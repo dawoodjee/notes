@@ -78,13 +78,19 @@ Run together in one session with both devices to hand. **The 0.2.4 checklist** (
    - iPad: no bar under the list, search from the top bar, the folders button in Recently Deleted;
    - iPad in a narrow Split View: the phone layout, with its search bar.
 
+6. **Web app at web.notes.casa** (in a normal browser, since the in-app one can't run service workers):
+   - an edit reaches the phone, and one from the phone reaches the web;
+   - it opens offline;
+   - passkey unlock.
+
 ## Carried in from iteration 3: where each was deferred, and what forces it
 
 | Item | Deferred in | What forces it |
 |---|---|---|
 | **Expo SDK 58 upgrade**; delete `plugins/withSceneLifecycle.js` | iteration 3 Decisions Log, 2026-12-08 (iOS 27 scene lifecycle) | Any further Expo or React Native update; the plugin's guard throws if the template changes |
-| **Custom SMTP** for sign-in email; unlocks the code template on live | Decisions Log, 2026-12-08 (link sign-in) | Before live is opened to anyone but Adam |
+| **Custom SMTP** for sign-in email; unlocks the code template on live | Decisions Log, 2026-12-08 (link sign-in) | Before the web app is announced. It's hosted but unannounced since 2026-12-19, with sign-ups open |
 | **PKCE** for the email link and Google | same entry | Same moment as custom SMTP: tokens in the `notes://` URL |
+| **Announce the web app:** drop `noindex`, set the website's Web App URL, fix its "v0.1", merge `notes-casa-subdomains` | iteration 3 Decisions Log, 2026-12-19 (notes.casa is live) | Right after custom SMTP and PKCE |
 | ~~**Double "Check your email" screen**~~ **fixed 2026-12-09** (`app/+native-intent.tsx`), proven on the dev simulator; confirm on the 0.2.1 devices | "Release 0.2 to live" | Checked during the 0.2.1 install (iteration-3 plan, "Release 0.2.1") |
 | **Issues noise:** "Couldn't check the note's title line (Component unmounted)" | release rehearsal, 2026-12-08 | Small; anytime |
 | **Google sign-in flow polish** (Adam: works, "needs perfecting") | 2026-12-09 | Folds into stage 2 |
