@@ -49,15 +49,30 @@ account deletion with a 30-day grace period, dark mode.
 browser: the same editor, the same sync, a local database that is encrypted at
 rest, and a lock (passkey or a 6-digit PIN) that wipes the keys from memory. It
 installs as an app and is built to open offline. Tables and attachments are not
-available in the web editor. It is not hosted publicly yet — build and serve it
-yourself, see [building](docs/building.md#web). Passkey unlock and offline
-launch have had the least testing.
+available in the web editor. Passkey unlock and offline launch have had the
+least testing.
 
 Not working: a **desktop app** of its own (undecided — see the
 [roadmap](docs/roadmap.md)), **Apple sign-in** (needs credentials), and there is
 **no MCP server yet**, only the seam it will plug into.
 
 This is a personal project built in the open. Expect rough edges.
+
+---
+
+## Try it
+
+- **Android:** download the APK from the
+  [latest release](https://github.com/dawoodjee/open-notes/releases/latest) and
+  open it on your phone.
+- **Web:** [web.notes.casa](https://web.notes.casa). It installs as an app from
+  the browser.
+- **iPhone and iPad:** build it yourself for now (below); the App Store listing
+  is coming.
+
+These sync through the hosted service I run; [notes.casa](https://notes.casa)
+has its [privacy](https://notes.casa/privacy) and [terms](https://notes.casa/terms).
+Or run your own backend.
 
 ---
 

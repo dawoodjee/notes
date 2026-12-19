@@ -3396,3 +3396,12 @@ Five calls, all Adam's; three differ from what I recommended, so the tradeoffs a
 - **What changes:** the live Supabase redirect URL becomes `https://notes.casa/web/**`, and `apply_web_nginx.py` runs with `--domain notes.casa`. No code changes: the web app builds its Google return address from the page it's served on, and passkeys bind to the page's hostname, so the existing `/web` build works on any domain.
 - **Open:** what happens to `adam.dawoodjee.com` and the IDEAS site there (left as is, redirected, or IDEAS uninstalled). It currently returns 500 on every page (seen 2026-10-16).
 - **Status:** Adam is bringing up the server for notes.casa.
+
+### 2026-10-26 — notes.casa is its own site; the web app moves to web.notes.casa
+
+- **Decision:** `notes.casa` is a **new Frappe site** on the bench, with only Builder and the website app. `www.notes.casa` redirects to it. The web app is served at the root of its own subdomain, **`https://web.notes.casa/`**, not at `/web`. `adam.dawoodjee.com` and the IDEAS site stay as they are for now. Later they'll be updated and linked to notes.casa (Adam: "just update it after and link the two").
+- **Why a new site:** the server is a shared production bench (its certificate covers `bantoo.app` and its subdomains, `www.aabrick.com` and `adam.dawoodjee.com`), so nothing existing is touched. That also rules out `bench setup production` and `bench setup lets-encrypt`, which regenerate shared nginx and certificate config. notes.casa gets its own certificate, issued with certbot's nginx authenticator (it doesn't edit config files).
+- **Why a subdomain for the app:** the app gets a standalone nginx server block in its own file, which bench never regenerates. This **replaces** the accepted tradeoff in the 2026-10-16 entry (re-applying a `/web` include after every `bench setup nginx`), so that chore is gone. The `WEB_BASE_URL` support stays: it's harmless at the root and documented for self-hosters.
+- **Consequences:** the live Supabase redirect URL is `https://web.notes.casa/**`. The website's Web App URL setting is `https://web.notes.casa`. The app's origin changes from what was planned, which only matters for passkeys and local data, and nothing has been served from the old origin.
+- **Deferred:** updating `adam.dawoodjee.com` (IDEAS) and linking it to notes.casa. That lands after notes.casa is live, as its own small step, with no stage attached.
+- **Status:** building; server steps for Adam next.

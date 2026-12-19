@@ -191,14 +191,17 @@ Release rather than Debug matters: a Debug build fetches its JavaScript from
 your Mac at launch, so it only runs while that Mac is reachable. Release bundles
 the JavaScript in, which is the point of putting it on a device you carry.
 
-### A warning about `npm run ios:live`
+### The hosted service, or your own server
 
-That script exists in `package.json` and it is **not for you**. It builds
-against the maintainer's own hosted backend, whose addresses are hardcoded in
-`eas.json` under the `live` profile. Running it would build an app pointing at
-someone else's server. Use `npx expo run:ios` and your own `.env`.
+To put the app on your iPhone or iPad and sync with the web and Android apps,
+follow [notes.casa/apple](https://notes.casa/apple). It copies the hosted
+service's public addresses from `eas.json`'s `live` profile into `.env`.
 
-The same applies to `eas.json`'s `live` profile for Android.
+To use your own server, put its addresses in `.env` instead, as described above.
+
+`npm run ios:live` is the maintainer's shortcut. It always builds against the
+hosted service, whatever your `.env` says, and so does the `live` profile for
+Android. Don't use either for a self-hosted build.
 
 ---
 
@@ -254,7 +257,7 @@ Everything in `package.json`:
 | `npm run build:web` | Static web build into `dist/`, with PWA tags and offline list |
 | `npm test` | Unit tests |
 | `npm run lint` | ESLint |
-| `npm run ios:live` | **Maintainer only** — builds against the maintainer's backend |
+| `npm run ios:live` | Maintainer's shortcut — always builds against the hosted service |
 
 Plus, not in `package.json`:
 
