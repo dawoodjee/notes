@@ -795,8 +795,9 @@ Listed so these don't evaporate:
 - a font selector in Settings (only open-licence fonts, never SF Pro);
 - the three "Coming soon" themes (Glass, Cosmic, Horizon);
 - Apple sign-in, which needs credentials;
-- notes.casa hosting, paused on the server question. Branch
-  `notes-casa-subdomains` stays unmerged until the site is live.
+- ~~notes.casa hosting~~ **live, unannounced, 2026-12-19** (Decisions Log, "notes.casa
+  and web.notes.casa are live"). Branch `notes-casa-subdomains` (the README's
+  "Try it" section) stays unmerged until the web app is announced.
 
 ### Investigation (2026-12-04, branch `android-remote-ime`): duplicated and lost words between two devices
 
@@ -1513,3 +1514,48 @@ Two-device run (5 alternating rounds about 1 s apart, logged):
 - **"Empty" moved** next to the 30-day notice on wide layouts: the folders button, the title and "Empty" don't fit one row of the list column. The phone is unchanged.
 - **The list jumped wider when no note was open** (about 600pt on an upright iPad). It carried the phone's `flex-1` onto wide screens, so it grew into the editor's space. `w-full` alone fills a phone, so `flex-1` is gone.
 - **Verified on the iPad Air simulator:** the round trip to Recently Deleted and back, upright; hiding and showing folders, landscape; trash and restore; no keyboard on return after a search. The iPhone list and desktop web were looked at again. 542/542 tests.
+
+### 2026-12-19 — notes.casa and web.notes.casa are live, but the web app is unannounced (Adam: "host it unadvertised")
+- **Decision:** host the web app on the live backend now, and announce it only after custom SMTP and PKCE. The alternative was to finish both first, then host and announce together.
+- **Why:** Adam can use and test it for real now. The 2026-12-08 rule (custom SMTP before live is opened to anyone else) still gates the announcement.
+- **Accepted:** the address is public and sign-ups are open, so anyone who finds it can create an account. Supabase's built-in email sender is rate-limited, so their sign-in email may not arrive.
+- **"Unannounced" means three things:** no web app link on the website (its Web App URL setting is empty), a `noindex` header on the app's pages, and the README branch unmerged.
+
+**The website, `https://notes.casa`:**
+- A Frappe site on its own v16 bench (`bench-casa`: Python 3.14, Node 24, 2 web workers), with Builder pinned to 1.34.0 and `open_notes_website`. Its home page is `open-notes`.
+- ERPNext is downloaded on that bench but not installed on this site. It's there for other sites to move to later.
+- HTTPS goes through bench's own site settings, so `bench setup nginx` is safe **on this bench**. On the server's older benches it would erase the HTTPS lines certbot wrote.
+- Database and attachment backups run every 6 hours, to a separate volume attached to the same server.
+
+**The web app, `https://web.notes.casa`:**
+- Static files served by nginx; Frappe isn't involved. Each release has its own folder, `~/web-apps/open-notes/<date>-<commit>/`, and `current` is a symlink to the one being served. The first is `20261219-0b3c125`.
+- nginx config: `/etc/nginx/conf.d/web-notes-casa.conf`, filled in from `open_notes_website/deploy/web-app.nginx.conf`. The same file redirects `www.notes.casa` to `notes.casa`. Bench never writes it.
+- One certificate, `notes.casa`, covers all three names. It's separate from the server's other sites, renews by itself and reloads nginx.
+- Supabase (live) → Redirect URLs includes `https://web.notes.casa/**`.
+
+**To release a new web version,** from a clean `main`. `dev` is the server's SSH host name on Adam's Mac:
+```bash
+eval "$(node -e 'for (const [k, v] of Object.entries(require("./eas.json").build.live.env)) console.log(`export ${k}=${JSON.stringify(v)}`)')"
+npx expo export --platform web --clear && npx tsx scripts/inject-pwa-head.ts
+grep -rl svbrvtnldkjwtnppsugi dist/_expo     # must list a file
+grep -rlE '127\.0\.0\.1:(54321|8080)' dist   # must list nothing
+REL=$(date -u +%Y%m%d)-$(git rev-parse --short HEAD)
+rsync -rt --chmod=D755,F644 dist/ dev:web-apps/open-notes/$REL/
+ssh dev "ln -sfn $REL ~/web-apps/open-notes/current"
+```
+- `--clear` matters: without it, Metro's cache can quietly keep the dev addresses.
+- No nginx reload is needed. To go back, point `current` at the previous folder.
+- Run it in a fresh terminal and close it afterwards: the exported live addresses would override `.env` in anything else started there.
+
+**Verified:**
+- From outside: valid HTTPS on all three names; the `www` redirect keeps the path; file types and caching are right; the served page matches the build; the app opens to the list and editor.
+- The first backup's database dump and archives are readable.
+- Adam signed in on `web.notes.casa` ("sign-in works").
+
+**Not confirmed yet:** an edit syncing between the web app and a phone, opening it offline, and passkey unlock on this address. A test restore of a backup hasn't been done either.
+
+**Before announcing** (tracked in the iteration-4 plan, "Carried in from iteration 3"):
+1. Custom SMTP, then PKCE.
+2. Remove the `X-Robots-Tag` line from the nginx config and reload nginx.
+3. Set Web App URL to `https://web.notes.casa` in Open Notes Website Settings, and correct the page's "v0.1".
+4. Merge `notes-casa-subdomains`.
