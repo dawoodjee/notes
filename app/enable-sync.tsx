@@ -19,7 +19,7 @@ import { supabase } from '@/lib/supabase/client';
 import { isValidEmail, normalizeEmail } from '@/lib/validation/email';
 import { REDIRECT_TO, signInWithGoogle } from '@/lib/auth/oauth';
 import { onEmailLinkError } from '@/lib/auth/emailLinkSignIn';
-import { SIGNUPS_CLOSED_NOTICE, fetchSignupsClosed } from '@/lib/auth/signups';
+import { EMAIL_SIGN_IN_OFF_NOTICE, SIGNUPS_CLOSED_NOTICE, fetchSignInOptions } from '@/lib/auth/signups';
 import { useAuth } from '@/contexts/AuthContext';
 import { BACKGROUND, useTheme } from '@/contexts/ThemeContext';
 
@@ -75,11 +75,14 @@ export default function EnableSyncScreen() {
   // Asked of the server, not configured in the app -- see lib/auth/signups.ts.
   // null (could not ask) shows nothing; a refusal is still explained below.
   const [signupsClosed, setSignupsClosed] = useState<boolean | null>(null);
+  const [emailOff, setEmailOff] = useState(false);
 
   useEffect(() => {
     let live = true;
-    void fetchSignupsClosed().then((closed) => {
-      if (live) setSignupsClosed(closed);
+    void fetchSignInOptions().then((options) => {
+      if (!live) return;
+      setSignupsClosed(options.signupsClosed);
+      setEmailOff(options.emailOff === true);
     });
     return () => {
       live = false;
@@ -256,9 +259,13 @@ export default function EnableSyncScreen() {
                   <RNText className="text-[15px] text-muted-foreground">{SIGNUPS_CLOSED_NOTICE}</RNText>
                 )}
 
-                <VStack className="gap-1.5">
+                {emailOff && (
+                  <RNText className="text-[15px] text-muted-foreground">{EMAIL_SIGN_IN_OFF_NOTICE}</RNText>
+                )}
+
+                <VStack className={`gap-1.5 ${emailOff ? 'opacity-50' : ''}`}>
                   <RNText className="text-[13px] font-medium text-muted-foreground">Email</RNText>
-                  <Input className="rounded-xl h-12 px-3">
+                  <Input className="rounded-xl h-12 px-3" isDisabled={emailOff}>
                     <InputField
                       value={email}
                       onChangeText={(text) => {
@@ -274,7 +281,7 @@ export default function EnableSyncScreen() {
                       // Return sends, so a keyboard user never has to reach for the button.
                       returnKeyType="send"
                       onSubmitEditing={() => {
-                        if (emailIsValid && !isSubmitting) void handleSendCode();
+                        if (emailIsValid && !emailOff && !isSubmitting) void handleSendCode();
                       }}
                       accessibilityLabel="Email address"
                       className="text-[17px]"
@@ -283,9 +290,10 @@ export default function EnableSyncScreen() {
                 </VStack>
 
                 <AuthButton
+                  variant={emailOff ? 'secondary' : 'primary'}
                   label="Email me a sign-in link"
                   onPress={() => void handleSendCode()}
-                  disabled={!emailIsValid}
+                  disabled={!emailIsValid || emailOff}
                   busy={isSubmitting}
                 />
 
@@ -296,7 +304,7 @@ export default function EnableSyncScreen() {
                 </HStack>
 
                 <AuthButton
-                  variant="secondary"
+                  variant={emailOff ? 'primary' : 'secondary'}
                   label="Continue with Google"
                   icon={<GoogleMark />}
                   onPress={() => void handleGoogleSignIn()}
