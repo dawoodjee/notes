@@ -1586,3 +1586,11 @@ ssh dev "ln -sfn $REL ~/web-apps/open-notes/current"
 - **To undo:** clear Android Download URL in Open Notes Website Settings, and the button disappears.
 - **Website copy, same day:** v0.2, shorter text, and two claims corrected against the code: notes start *visible* to apps (the master API access setting is what starts off), and an app without consent gets dates, never titles.
 - **Open:** the Privacy page describes Google Analytics and Clarity, but neither is set up.
+
+### 2026-12-19: Email sign-in greys out when the server has it off
+
+- **Fact (Supabase docs):** without custom SMTP, Supabase only emails members of the project's own team, two an hour. Anyone else gets "Email address not authorized". Google sign-in isn't affected.
+- **Decision (Adam):** go ahead without SMTP. Where email isn't set up, the app greys it out, and it comes back by itself once it's on.
+- **How:** the app already reads `/auth/v1/settings` when the sign-in screen opens. It now also reads `external.email` (`lib/auth/signups.ts`). Supabase doesn't reveal whether SMTP is set up, so the switch is its own **Email provider** setting: off on live until SMTP exists, then on. No app release is needed to bring email back.
+- **Consequence:** while it's off, nobody can sign in to live by email, Adam included. Devices already signed in stay signed in. Builds made before this change don't grey it out; they show an error after the tap.
+- **Ships:** in the next web release and the next app build. Turn the provider off only after the web release.

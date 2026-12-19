@@ -1,5 +1,5 @@
 /**
- * Whether this server is taking new accounts (Stage 16).
+ * What this server offers at sign-in: new accounts (Stage 16), and email.
  *
  * ENFORCEMENT IS THE SERVER'S, NOT THIS FILE'S. GoTrue refuses a new address
  * with 422 `signup_disabled` whatever the app does -- measured on the dev stack
@@ -38,20 +38,46 @@ export function isSignupClosedCode(code: string | undefined): boolean {
 }
 
 /**
- * true = closed, false = open, null = could not ask (offline, old server,
- * anything odd). null shows no notice: better silent than wrong.
+ * Shown over a greyed-out email option. The switch is Supabase's own Email
+ * provider: while live has no custom SMTP, Supabase only emails the project's
+ * own team, so the provider is turned off there and every installed app greys
+ * the option out. Turning it back on brings the option back, with no release.
  */
-export async function fetchSignupsClosed(
+export const EMAIL_SIGN_IN_OFF_NOTICE = "Email sign-in isn't available yet. Use Google for now.";
+
+// The first is the provider turned off; the second is Supabase's built-in
+// sender refusing an address outside the project's team.
+const EMAIL_OFF_CODES = ['email_provider_disabled', 'email_address_not_authorized'];
+
+export function isEmailSignInOffError(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === 'string' && EMAIL_OFF_CODES.includes(code);
+}
+
+/** null = could not tell (offline, old server, anything odd): change nothing. */
+export interface SignInOptions {
+  signupsClosed: boolean | null;
+  emailOff: boolean | null;
+}
+
+/** The pure half: GoTrue's /settings body, or anything else, into options. */
+export function readSignInOptions(body: any): SignInOptions {
+  const email = body?.external?.email;
+  return {
+    signupsClosed: typeof body?.disable_signup === 'boolean' ? body.disable_signup : null,
+    emailOff: typeof email === 'boolean' ? !email : null,
+  };
+}
+
+export async function fetchSignInOptions(
   url = process.env.EXPO_PUBLIC_SUPABASE_URL,
   anonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY
-): Promise<boolean | null> {
-  if (!url || !anonKey) return null;
+): Promise<SignInOptions> {
+  if (!url || !anonKey) return readSignInOptions(null);
   try {
     const response = await fetch(`${url}/auth/v1/settings`, { headers: { apikey: anonKey } });
-    if (!response.ok) return null;
-    const body = await response.json();
-    return typeof body?.disable_signup === 'boolean' ? body.disable_signup : null;
+    return readSignInOptions(response.ok ? await response.json() : null);
   } catch {
-    return null;
+    return readSignInOptions(null);
   }
 }

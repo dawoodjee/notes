@@ -1,5 +1,6 @@
 import { describe, it, expect } from './harness';
-import { SIGNUPS_CLOSED_MESSAGE, isSignupClosedError } from '../lib/auth/signups';
+import { EMAIL_SIGN_IN_OFF_NOTICE, SIGNUPS_CLOSED_MESSAGE, isSignupClosedError, readSignInOptions } from '../lib/auth/signups';
+import { friendlyAuthError } from '../lib/auth/authErrors';
 import { classifyOAuthError, OAuthExpiredError } from '../lib/auth/oauthErrors';
 
 describe('isSignupClosedError — the email code request', () => {
@@ -39,5 +40,22 @@ describe('classifyOAuthError — a new Google account on a closed server', () =>
   it('leaves the other classifications alone', () => {
     expect(classifyOAuthError({ error_code: 'bad_oauth_state' }) instanceof OAuthExpiredError).toBe(true);
     expect(classifyOAuthError({})).toBe(null);
+  });
+});
+
+describe('readSignInOptions — what the sign-in screen offers', () => {
+  it('greys out email only when the server says the provider is off', () => {
+    expect(readSignInOptions({ disable_signup: false, external: { email: false, google: true } }).emailOff).toBe(true);
+    expect(readSignInOptions({ disable_signup: false, external: { email: true } }).emailOff).toBe(false);
+  });
+
+  it('changes nothing when the server could not be asked', () => {
+    expect(readSignInOptions(null).emailOff).toBe(null);
+    expect(readSignInOptions({}).signupsClosed).toBe(null);
+  });
+
+  it('points to Google when the email itself is refused', () => {
+    expect(friendlyAuthError({ code: 'email_address_not_authorized', message: 'Email address "a@b.c" cannot be used as it is not authorized' })).toBe(EMAIL_SIGN_IN_OFF_NOTICE);
+    expect(friendlyAuthError({ code: 'email_provider_disabled', message: 'Email logins are disabled' })).toBe(EMAIL_SIGN_IN_OFF_NOTICE);
   });
 });

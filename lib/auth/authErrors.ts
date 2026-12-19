@@ -1,4 +1,9 @@
-import { SIGNUPS_CLOSED_MESSAGE, isSignupClosedError } from './signups';
+import {
+  EMAIL_SIGN_IN_OFF_NOTICE,
+  SIGNUPS_CLOSED_MESSAGE,
+  isEmailSignInOffError,
+  isSignupClosedError,
+} from './signups';
 
 /**
  * Sign-in errors in words a person would use. GoTrue's own messages are
@@ -12,6 +17,7 @@ import { SIGNUPS_CLOSED_MESSAGE, isSignupClosedError } from './signups';
 export function friendlyAuthError(error: { message?: string; code?: string; status?: number } | null | undefined): string {
   if (!error) return 'Something went wrong. Try again.';
   if (isSignupClosedError(error as any)) return SIGNUPS_CLOSED_MESSAGE;
+  if (isEmailSignInOffError(error)) return EMAIL_SIGN_IN_OFF_NOTICE;
 
   const message = String(error.message ?? '');
   const code = String(error.code ?? '');
