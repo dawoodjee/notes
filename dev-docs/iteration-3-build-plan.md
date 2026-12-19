@@ -4,8 +4,9 @@
 (`iteration-2-build-plan.md`) are history but still explain the code they built.
 
 **Status: closed 2026-12-10.** Stages 17–21 and 20b merged, then a run of
-sync and polish fixes (below), then releases 0.2.1–0.2.3 to live. The devices
-are on 0.2.3 (`main` @ `a7e9975`, 542/542 tests). The device checks still
+sync and polish fixes (below), then releases 0.2.1–0.2.4 to live. The devices
+are on 0.2.4. Four small UI changes have landed on `main` since (Decisions Log,
+2026-12-19) and wait for the next release. The device checks still
 outstanding are grouped in the iteration-4 plan, "Pending device tests", to be
 run together (Adam, 2026-12-10). Everything else open moved to iteration 4.
 
@@ -1495,7 +1496,7 @@ Two-device run (5 alternating rounds about 1 s apart, logged):
 - **Badge:** neutral grey with normal-coloured initials, in the header and in the menu's account row.
 - **Accepted:** this is the one exception to "lime is never solid behind an icon". The ✓ buttons keep the tint, so solid lime means only "new note".
 - **Not changed:** the iPad and desktop top bars, where New note is a plain icon.
-- **Verified:** dark on the iPhone simulator, signed in; light on the web build at phone width, signed out. The grey badge in light mode and the menu's account row weren't seen on screen. 542/542 tests.
+- **Verified:** dark on the iPhone simulator, signed in; light on the web build at phone width, signed out. The grey badge in light mode, in the menu's account row, was seen later the same day on the iPad simulator. 542/542 tests.
 
 ### 2026-12-19 — iPad: no search bar or new-note button under the note list
 - **Adam:** "the list search bar and icon should not show on mobile", confirmed as **iPad only**. The iPad's top bar already had both. The phone keeps its bar, where it's the only way to search or create a note. Desktop web is unchanged.
@@ -1505,4 +1506,10 @@ Two-device run (5 alternating rounds about 1 s apart, logged):
 - **Fixed on the way:**
   - after one search, the keyboard would have come up again on every return from Recently Deleted;
   - the search button did nothing in Recently Deleted, so it's hidden there.
-- **Verified on the iPad Air simulator:** the bar is gone; search opens, filters and closes. The no-note layout was seen by forcing it in code for a moment. The phone's bar was checked on the iPhone simulator. Not run: Split View and the two Recently Deleted fixes.
+- **Verified on the iPad Air simulator:** the bar is gone; search opens, filters and closes. The no-note layout was seen by forcing it in code for a moment. The phone's bar was checked on the iPhone simulator. The two Recently Deleted fixes were checked later the same day. Split View can't be driven from a script; `tests/editorChrome.test.ts` covers the width rule it depends on.
+
+### 2026-12-19 — Closing checks: two iPad layout faults found and fixed · branch `iteration-3-close`
+- **Recently Deleted had no way back on an upright iPad.** Folders float there, the folders button lives in the note list's header, and Recently Deleted replaces that list. Its own back button was phone-only. It now has the same folders button beside its title on every wide layout.
+- **"Empty" moved** next to the 30-day notice on wide layouts: the folders button, the title and "Empty" don't fit one row of the list column. The phone is unchanged.
+- **The list jumped wider when no note was open** (about 600pt on an upright iPad). It carried the phone's `flex-1` onto wide screens, so it grew into the editor's space. `w-full` alone fills a phone, so `flex-1` is gone.
+- **Verified on the iPad Air simulator:** the round trip to Recently Deleted and back, upright; hiding and showing folders, landscape; trash and restore; no keyboard on return after a search. The iPhone list and desktop web were looked at again. 542/542 tests.

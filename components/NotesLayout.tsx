@@ -1171,7 +1171,7 @@ export default function NotesLayout() {
           'trash' ? (
           <View
             className={`border-r border-border shrink-0 ${
-              selectedNoteId ? 'hidden md:flex' : 'w-full flex-1'
+              selectedNoteId ? 'hidden md:flex' : 'w-full'
             } ${isSidebarTucked ? 'md:hidden' : 'md:w-80'}`}
           >
             <RecentlyDeletedPane
@@ -1183,6 +1183,8 @@ export default function NotesLayout() {
               onOpenFolders={
                 foldersArePersistent ? undefined : () => setIsFolderPaneOpen(true)
               }
+              onToggleSidebar={() => setIsFolderSidebarCollapsed((v) => !v)}
+              foldersHidden={!foldersArePersistent || isFolderSidebarCollapsed}
               useCompactHeader={useCompactHeader}
             />
           </View>
