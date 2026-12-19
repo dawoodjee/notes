@@ -611,7 +611,7 @@ export default function NoteListPane({
 
         {/* The one primary action on this screen: a filled accent circle
             standing alone, never absorbed into a capsule. */}
-        <IconButton icon={SquarePen} label="New note" variant="accent" onPress={onCreateNote} />
+        <IconButton icon={SquarePen} label="New note" variant="solid" onPress={onCreateNote} />
       </View>
       )}
 

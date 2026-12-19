@@ -76,7 +76,8 @@ export default function AvatarMenuTrigger({
             <Pressable
               {...triggerProps}
               // DELIBERATELY NOT an IconButton. This branch is an AVATAR: it
-              // carries identity (initials, a logged-in tint and a rim) rather
+              // carries identity (initials on neutral grey -- it must not
+              // outshine New note) rather
               // than naming an action, and the icon-button system's rest/hover/
               // press backgrounds would fight its own fill. What it does take
               // from the system is SURFACE, so it sits on the same optical line
@@ -84,7 +85,7 @@ export default function AvatarMenuTrigger({
               // they were 44, and now everything on that row is 36.
               style={{ width: SURFACE, height: SURFACE }}
               className={`rounded-full items-center justify-center border ${
-                isLoggedIn ? 'bg-lime-100 border-lime-300' : 'bg-transparent border-border'
+                isLoggedIn ? 'bg-foreground/10 border-transparent' : 'bg-transparent border-border'
               } ${className ?? ''}`}
             >
               {isLoggedIn ? (
@@ -99,7 +100,7 @@ export default function AvatarMenuTrigger({
                 // lost: the initials are an identity marker, and the account
                 // name itself is one tap away in the menu this opens, at full
                 // scale.
-                <RNText allowFontScaling={false} className="text-xs font-bold text-lime-800">
+                <RNText allowFontScaling={false} className="text-xs font-bold text-foreground">
                   {initials}
                 </RNText>
               ) : (
@@ -128,8 +129,8 @@ export default function AvatarMenuTrigger({
         >
           {isLoggedIn ? (
             <>
-              <View className="w-9 h-9 rounded-full items-center justify-center border bg-lime-100 border-lime-300">
-                <RNText allowFontScaling={false} className="text-xs font-bold text-lime-800">
+              <View className="w-9 h-9 rounded-full items-center justify-center bg-foreground/10">
+                <RNText allowFontScaling={false} className="text-xs font-bold text-foreground">
                   {initials}
                 </RNText>
               </View>
