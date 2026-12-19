@@ -1576,5 +1576,13 @@ ssh dev "ln -sfn $REL ~/web-apps/open-notes/current"
 **Before announcing** (tracked in the iteration-4 plan, "Carried in from iteration 3"):
 1. Custom SMTP, then PKCE.
 2. Remove the `X-Robots-Tag` line from the nginx config and reload nginx.
-3. Set Web App URL to `https://web.notes.casa` in Open Notes Website Settings, and correct the page's "v0.1".
+3. Set Web App URL to `https://web.notes.casa` in Open Notes Website Settings. (The "v0.1" label was fixed the same day.)
 4. Merge `notes-casa-subdomains`.
+
+### 2026-12-19 — The website offers the Android download before custom SMTP (Adam turned it on)
+- **Decision:** `notes.casa` links to the latest GitHub release, so Android users are invited now. The web app stays unannounced, as in the entry above.
+- **Why it was flagged:** the 2026-12-08 rule puts custom SMTP before the website or a public release invites sign-ups.
+- **Accepted:** the app works without an account, but someone who turns on sync may not get their sign-in email while Supabase's rate-limited sender is in use. This makes custom SMTP more pressing.
+- **To undo:** clear Android Download URL in Open Notes Website Settings, and the button disappears.
+- **Website copy, same day:** v0.2, shorter text, and two claims corrected against the code: notes start *visible* to apps (the master API access setting is what starts off), and an app without consent gets dates, never titles.
+- **Open:** the Privacy page describes Google Analytics and Clarity, but neither is set up.
