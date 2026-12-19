@@ -516,7 +516,7 @@ export default function NoteEditorPane({
               onToggleMaximised={() => onToggleMaximised?.()}
               onNewNote={onNewNote}
               onShare={handleShare}
-              onSearch={() => onFocusSearch?.()}
+              onSearch={onFocusSearch}
               canFormat={EDITOR_SUPPORTS_FORMATTING}
               onTextStyles={() => setTextStyleOpen((v) => !v)}
               menuTrigger={renderOverflowMenu(selectedNote)}
@@ -765,6 +765,16 @@ export default function NoteEditorPane({
           className="flex-1 items-center justify-center p-4 bg-secondary"
           style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}
         >
+          {usePadBar ? (
+            <PadTopBar
+              empty
+              chrome={chrome}
+              onToggleMaximised={() => onToggleMaximised?.()}
+              onNewNote={onNewNote}
+              onSearch={onFocusSearch}
+              topInset={insets.top}
+            />
+          ) : null}
           <RNText className="text-muted-foreground text-base font-medium">
             Select a note or create a new one.
           </RNText>

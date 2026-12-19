@@ -1,6 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IconButton } from './IconButton';
-import { SectionList, Text as RNText, TextInput, View, Platform } from 'react-native';
+import {
+  Platform,
+  SectionList,
+  Text as RNText,
+  TextInput,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // Gluestack UI Primitives
@@ -13,12 +20,14 @@ import { Menu, MenuItem, MenuItemLabel } from '@/components/ui/menu';
 import {
   Search,
   SquarePen,
+  X,
   PanelLeft,
   PanelLeftClose,
   ChevronLeft,
   Check,
 } from 'lucide-react-native';
 import type { PaneChrome } from '@/lib/layout/paneChrome';
+import { editorChrome } from '@/lib/layout/editorChrome';
 
 // Custom Types & Helpers
 import { Note, parseNoteContent } from '@/types/note';
@@ -196,11 +205,34 @@ export default function NoteListPane({
 
   const isDesktop = Platform.OS === 'web';
 
+  /**
+   * iPAD: no bottom bar (Adam, 2026-12-19). PadTopBar carries search and New
+   * Note -- with or without a note open -- so the bar repeated both. Its search
+   * circle opens a field at the top of this list.
+   *
+   * Asked of editorChrome(), not Platform.isPad: a narrow Split View gets the
+   * phone layout, where the bottom bar is still the only way to do either.
+   */
+  const isPadChrome =
+    editorChrome({
+      width: useWindowDimensions().width,
+      platform: Platform.OS === 'ios' ? 'ios' : Platform.OS === 'web' ? 'web' : 'android',
+      isPad: Platform.OS === 'ios' && Platform.isPad,
+    }) === 'pad';
+  const [padSearchOpen, setPadSearchOpen] = useState(false);
+
   const searchRef = useRef<TextInput>(null);
+  // The last signal acted on, starting from whatever it is at mount. This pane
+  // remounts (Recently Deleted and back) while the counter lives on above it,
+  // so "not zero" is not "just pressed": without this, one search made the
+  // keyboard come up again on every later return to the list.
+  const handledSearchSignal = useRef(focusSearchSignal);
   useEffect(() => {
-    // Skipped on mount: `focusSearchSignal` starts at 0 and raising the
-    // keyboard the moment the list appears would be startling.
-    if (!focusSearchSignal) return;
+    if (focusSearchSignal === handledSearchSignal.current) return;
+    handledSearchSignal.current = focusSearchSignal;
+    // Opens the iPad's field, which focuses itself as it mounts; focuses the
+    // field directly when it is already on screen.
+    setPadSearchOpen(true);
     searchRef.current?.focus();
   }, [focusSearchSignal]);
 
@@ -303,6 +335,37 @@ export default function NoteListPane({
   const subtitle = isSearching
     ? `${filteredNotes.length} ${filteredNotes.length === 1 ? 'Result' : 'Results'}`
     : `${filteredNotes.length} ${filteredNotes.length === 1 ? 'Note' : 'Notes'}`;
+
+  // One field, two homes: the phone's bottom bar, or the top of the iPad's list.
+  // minHeight, not a fixed h-10. The placeholder and value scale with Dynamic
+  // Type, and at accessibility sizes a fixed 40pt box clipped the text through
+  // the middle -- visible in the Android font_scale 1.6 screenshot. The New
+  // Note button beside it KEEPS its fixed circle on purpose: it holds an icon,
+  // and icons do not scale.
+  const searchField = (
+    <Input className="flex-1 rounded-full bg-background border-border px-3" style={{ minHeight: 40 }}>
+      <InputSlot>
+        <InputIcon as={Search} className="text-muted-foreground ml-1 shrink-0" />
+      </InputSlot>
+      <InputField
+        // Cast because Gluestack types InputField's ref as its own props
+        // object rather than the TextInput it forwards to. The instance at
+        // runtime is a TextInput, which is what `.focus()` needs.
+        ref={searchRef as any}
+        placeholder="Search"
+        value={searchQuery}
+        onChangeText={onSearchChange}
+        // Only when the person just asked for it -- not when the field comes
+        // back because a search was still running.
+        autoFocus={isPadChrome && padSearchOpen}
+        // Tapping away from an empty field puts it away again.
+        onBlur={() => {
+          if (!isSearching) setPadSearchOpen(false);
+        }}
+        className="text-sm text-foreground flex-1 min-w-0"
+      />
+    </Input>
+  );
 
   return (
     <VStack
@@ -423,6 +486,21 @@ export default function NoteListPane({
             )
           ) : null}
         </HStack>
+
+        {isPadChrome && !isSelectMode && (padSearchOpen || isSearching) ? (
+          <HStack className="items-center gap-2 mt-3">
+            {searchField}
+            <IconButton
+              icon={X}
+              label="Close search"
+              surface="none"
+              onPress={() => {
+                onSearchChange('');
+                setPadSearchOpen(false);
+              }}
+            />
+          </HStack>
+        ) : null}
       </VStack>
 
       {/* Notes Scroll Area */}
@@ -559,8 +637,7 @@ export default function NoteListPane({
           floating bar now carries both, and two search fields on one screen is
           worse than the wrong one -- you cannot tell which list either filters.
 
-          A wide iPad keeps this bar: it does not get the desktop chrome until
-          12e, so for now it is still the only place either control lives.
+          GONE on a full-width iPad too (2026-12-19) -- see `isPadChrome`.
 
           HIDDEN WHILE SELECTING, for two reasons that happen to agree: the
           floating bulk pills dock to the bottom and would otherwise land on
@@ -568,7 +645,7 @@ export default function NoteListPane({
           searching would change the list out from under a selection, and
           creating a note during one is incoherent. The reference shows no
           bottom bar in select mode either. */}
-      {isSelectMode || useDesktopChrome ? null : (
+      {isSelectMode || useDesktopChrome || isPadChrome ? null : (
       <View
         style={{
           flexDirection: 'row',
@@ -582,32 +659,7 @@ export default function NoteListPane({
           width: '100%',
         }}
       >
-        {/* minHeight, not a fixed h-10. The placeholder and value scale with
-            Dynamic Type, and at accessibility sizes a fixed 40pt box clipped
-            the text through the middle -- visible in the Android font_scale
-            1.6 screenshot. The New Note button beside it KEEPS its fixed 40pt
-            circle on purpose: it holds an icon, and icons do not scale, so
-            growing it would just make a bigger circle around the same glyph.
-            alignItems:'center' on the row keeps the two optically aligned as
-            the field grows. */}
-        <Input
-          className="flex-1 rounded-full bg-background border-border px-3"
-          style={{ minHeight: 40 }}
-        >
-          <InputSlot>
-            <InputIcon as={Search} className="text-muted-foreground ml-1 shrink-0" />
-          </InputSlot>
-          <InputField
-            // Cast because Gluestack types InputField's ref as its own props
-            // object rather than the TextInput it forwards to. The instance at
-            // runtime is a TextInput, which is what `.focus()` needs.
-            ref={searchRef as any}
-            placeholder="Search"
-            value={searchQuery}
-            onChangeText={onSearchChange}
-            className="text-sm text-foreground flex-1 min-w-0"
-          />
-        </Input>
+        {searchField}
 
         {/* The one primary action on this screen: a filled accent circle
             standing alone, never absorbed into a capsule. */}

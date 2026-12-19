@@ -1496,3 +1496,13 @@ Two-device run (5 alternating rounds about 1 s apart, logged):
 - **Accepted:** this is the one exception to "lime is never solid behind an icon". The ✓ buttons keep the tint, so solid lime means only "new note".
 - **Not changed:** the iPad and desktop top bars, where New note is a plain icon.
 - **Verified:** dark on the iPhone simulator, signed in; light on the web build at phone width, signed out. The grey badge in light mode and the menu's account row weren't seen on screen. 542/542 tests.
+
+### 2026-12-19 — iPad: no search bar or new-note button under the note list
+- **Adam:** "the list search bar and icon should not show on mobile", confirmed as **iPad only**. The iPad's top bar already had both. The phone keeps its bar, where it's the only way to search or create a note. Desktop web is unchanged.
+- **Search:** the top bar's search button opens a field at the top of the list, focused. × clears and closes it, and so does tapping away while it's empty.
+- **No note open:** the top bar now stays, with hide panes, new note and search in their usual spots. The approved option put them in the list header; on screen that cut the title to "All No…", so they went here instead (my call).
+- **Split View:** decided by `editorChrome()`, so a narrow window gets the phone layout and keeps the bar.
+- **Fixed on the way:**
+  - after one search, the keyboard would have come up again on every return from Recently Deleted;
+  - the search button did nothing in Recently Deleted, so it's hidden there.
+- **Verified on the iPad Air simulator:** the bar is gone; search opens, filters and closes. The no-note layout was seen by forcing it in code for a moment. The phone's bar was checked on the iPhone simulator. Not run: Split View and the two Recently Deleted fixes.
