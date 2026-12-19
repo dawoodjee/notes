@@ -1488,3 +1488,11 @@ Two-device run (5 alternating rounds about 1 s apart, logged):
   - **Unchanged:** light mode, and every other lime surface in both modes, keep the 20% tint.
   - **Verified:** in the web build, dark mode computes lime-400 at 0.5 alpha, and light mode still shows the pale tint.
 - **Then, light mode too (Adam: "yes, sign in button only"):** `AuthButton` primary is `bg-lime-400/50` (pressed `/60`) in both modes. Normal text: 13.3:1 in light, 4.7:1 in dark. All other lime surfaces keep the 20% tint. Checked in the web build in both modes.
+
+### 2026-12-19 — New note outranks the user badge (Adam: "the new notes button should be more visible than the user badge", picked "A")
+- **Cause:** the lime tint change took the phone's New note button from solid lime to a 20% tint, while the badge kept its own bright fill.
+- **New note (phone list):** solid lime-500 with a dark pencil in both modes, through a new `IconButton` variant, `solid`.
+- **Badge:** neutral grey with normal-coloured initials, in the header and in the menu's account row.
+- **Accepted:** this is the one exception to "lime is never solid behind an icon". The ✓ buttons keep the tint, so solid lime means only "new note".
+- **Not changed:** the iPad and desktop top bars, where New note is a plain icon.
+- **Verified:** dark on the iPhone simulator, signed in; light on the web build at phone width, signed out. The grey badge in light mode and the menu's account row weren't seen on screen. 542/542 tests.

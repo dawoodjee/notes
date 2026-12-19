@@ -88,7 +88,9 @@ export type IconButtonProps = {
    * A primary/confirm action: a filled accent circle that stands alone and is
    * never absorbed into a capsule, per the reference's Done button.
    */
-  variant?: 'plain' | 'accent';
+  /** `solid`: full-strength lime with a dark glyph, for the ONE action that
+   *  must outrank everything else on the screen (New note on a phone). */
+  variant?: 'plain' | 'accent' | 'solid';
   disabled?: boolean;
   /**
    * WHY a disabled button needs to say which KIND of disabled it is. Two
@@ -204,8 +206,6 @@ export const IconButton = React.forwardRef<View, IconButtonProps>(function IconB
     opacity: hovered.value * 0.1 + pressed.value * 0.16,
   }));
 
-  const accent = variant === 'accent' || selected;
-
   /** The inset: a rounded square for hover/press, a circle when selected. */
   const inset: ViewStyle = {
     width: INSET,
@@ -236,8 +236,10 @@ export const IconButton = React.forwardRef<View, IconButtonProps>(function IconB
         className={
           disabled
             ? 'text-muted-foreground opacity-60'
-            : accent
-              ? 'text-foreground'
+            : variant === 'solid'
+              ? // Fixed, not text-foreground: lime is bright in both modes, so
+                // the glyph stays dark in both. White on it is 1.9:1.
+                'text-zinc-900'
               : 'text-foreground'
         }
       />
@@ -250,7 +252,7 @@ export const IconButton = React.forwardRef<View, IconButtonProps>(function IconB
    * did, and a second one would read as a button-within-a-button. An accent
    * button always paints its own -- it is never absorbed.
    */
-  const paintsSurface = surface !== 'none' && (!inCapsule || variant === 'accent');
+  const paintsSurface = surface !== 'none' && (!inCapsule || variant !== 'plain');
 
   return (
     <PressableScale
@@ -275,9 +277,11 @@ export const IconButton = React.forwardRef<View, IconButtonProps>(function IconB
       }}
       className={
         paintsSurface
-          ? variant === 'accent'
-            ? 'bg-lime-500/20'
-            : 'bg-foreground/10'
+          ? variant === 'solid'
+            ? 'bg-lime-500'
+            : variant === 'accent'
+              ? 'bg-lime-500/20'
+              : 'bg-foreground/10'
           : undefined
       }
       accessibilityRole="button"
