@@ -6,7 +6,7 @@
 **Status: closed 2026-12-10.** Stages 17–21 and 20b merged, then a run of
 sync and polish fixes (below), then releases 0.2.1–0.2.4 to live. The devices
 are on 0.2.4. Four small UI changes have landed on `main` since (Decisions Log,
-2026-12-19) and wait for the next release. The device checks still
+2026-12-19) and are in 0.2.5, published and waiting to be installed. The device checks still
 outstanding are grouped in the iteration-4 plan, "Pending device tests", to be
 run together (Adam, 2026-12-10). Everything else open moved to iteration 4.
 
@@ -787,6 +787,25 @@ All are in the Decisions Log, 2026-12-10 and 2026-12-11. JavaScript and styles o
 **Release:** GitHub `v0.2.4` with the APK (Adam: "release").
 
 **Next:** the device checklist (iteration-4 plan, "Pending device tests").
+
+## Release 0.2.5: closes iteration 3 (2026-12-19) · branch `release-0.2.5`
+
+**What's in it** (Decisions Log, 2026-12-19). JavaScript and styles only; no native or server change:
+- phone: New note is solid lime, and the account badge is grey;
+- iPad: no bar under the note list; search opens from the top bar;
+- iPad: a way back from Recently Deleted, and the list keeps its width with no note open.
+
+**Builds at `c1040fb`, both against live:**
+- **APK:** versionName 0.2.5, certificate `f07d7219…` unchanged, live addresses only, no debug logging.
+- **iPad:** CFBundleShortVersionString 0.2.5, with the same checks.
+
+**Release:** GitHub `v0.2.5` with the APK (Adam: "yes, release 0.2.5, device to install later").
+
+**Not installed yet.** Both devices are still on 0.2.4:
+- phone: `adb install -r` of `~/React/notes-apk/open-notes-live-c1040fb.apk`;
+- iPad: `npm run ios:live` with it plugged in. It signs again if the 7 days have passed.
+
+**Next:** install, then the device checklist (iteration-4 plan, "Pending device tests").
 
 ## Out of scope for iteration 3
 
