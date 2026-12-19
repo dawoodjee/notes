@@ -1264,13 +1264,19 @@ export default function NotesLayout() {
             setIsSidebarTucked(maximising);
             setIsFolderSidebarCollapsed(maximising);
           }}
-          onFocusSearch={() => {
-            // Search lives in the list pane, so revealing it is part of the
-            // action -- the alternative is a button that does nothing whenever
-            // the panes happen to be hidden.
-            setIsSidebarTucked(false);
-            setFocusSearchSignal((n) => n + 1);
-          }}
+          // Recently Deleted has no search field, so no button that would do
+          // nothing.
+          onFocusSearch={
+            selection.kind === 'trash'
+              ? undefined
+              : () => {
+                  // Search lives in the list pane, so revealing it is part of
+                  // the action -- the alternative is a button that does nothing
+                  // whenever the panes happen to be hidden.
+                  setIsSidebarTucked(false);
+                  setFocusSearchSignal((n) => n + 1);
+                }
+          }
           searchQuery={searchQuery}
           onSearchChange={(query) =>
             dispatch({ type: 'SET_SEARCH_QUERY', payload: { query } })

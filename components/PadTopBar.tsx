@@ -55,8 +55,11 @@ export interface PadTopBarProps {
   /** Hides both panes, or brings them back. */
   onToggleMaximised: () => void;
   onNewNote: () => void;
-  onShare: () => void;
-  onSearch: () => void;
+  onShare?: () => void;
+  /** Omitted where the list on screen has no search (Recently Deleted). */
+  onSearch?: () => void;
+  /** No note open: only the controls that don't need one -- in the same spots. */
+  empty?: boolean;
   onTextStyles?: () => void;
   /** False when the editor behind this bar cannot format — see DesktopTopBar. */
   canFormat?: boolean;
@@ -81,6 +84,7 @@ export function PadTopBar({
   canFormat = true,
   menuTrigger,
   topInset = 0,
+  empty = false,
 }: PadTopBarProps) {
   // `editorShowsRestorePanes` means the list is hidden, which on iPad is the
   // maximised state. The matrix already knows this; the bar only renames it.
@@ -105,7 +109,9 @@ export function PadTopBar({
         zIndex: 10,
       }}
     >
-      <ChromeScrim height={PAD_BAR_HEIGHT + topInset} />
+      {/* Fades note text scrolling under the bar; with no note it is only a
+          pale band across the empty pane. */}
+      {empty ? null : <ChromeScrim height={PAD_BAR_HEIGHT + topInset} />}
 
       {/* LEFT: one capsule, both states. Unlike desktop, its shape does not
           change — only the maximise glyph flips. */}
@@ -124,16 +130,20 @@ export function PadTopBar({
           clear gaps, and they are four unrelated things — a formatting menu, an
           export, an overflow and a search — so nothing here shares a surface. */}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: GROUP_GAP }}>
-        <IconButton
-          icon={Type}
-          label="Text styles"
-          onPress={onTextStyles}
-          disabled={!canFormat}
-          disabledReason="Not available in this editor yet"
-        />
-        <IconButton icon={ShareIcon} label="Share this note" onPress={onShare} />
-        {menuTrigger ?? <IconButton icon={MoreHorizontal} label="More options" />}
-        <IconButton icon={Search} label="Search notes" onPress={onSearch} />
+        {empty ? null : (
+          <>
+            <IconButton
+              icon={Type}
+              label="Text styles"
+              onPress={onTextStyles}
+              disabled={!canFormat}
+              disabledReason="Not available in this editor yet"
+            />
+            <IconButton icon={ShareIcon} label="Share this note" onPress={onShare} />
+            {menuTrigger ?? <IconButton icon={MoreHorizontal} label="More options" />}
+          </>
+        )}
+        {onSearch ? <IconButton icon={Search} label="Search notes" onPress={onSearch} /> : null}
       </View>
     </View>
   );
