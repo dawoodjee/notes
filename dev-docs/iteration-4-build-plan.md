@@ -73,6 +73,10 @@ Run together in one session with both devices to hand. **The 0.2.4 checklist** (
 4. **Swipe edge cases:**
    - iOS: a swipe from the far left edge still goes back, not nest;
    - Android: whether a vertical drag on a short note raising the keyboard also happens on 0.2.1, or is new.
+5. **After the next release only** (these aren't in 0.2.4):
+   - phone: solid lime New note, grey badge;
+   - iPad: no bar under the list, search from the top bar, the folders button in Recently Deleted;
+   - iPad in a narrow Split View: the phone layout, with its search bar.
 
 ## Carried in from iteration 3: where each was deferred, and what forces it
 

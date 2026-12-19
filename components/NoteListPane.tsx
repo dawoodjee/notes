@@ -376,7 +376,7 @@ export default function NoteListPane({
       }
       className={`
         border-r border-border bg-secondary shrink-0
-        ${selectedNoteId ? 'hidden md:flex' : 'w-full flex-1'}
+        ${selectedNoteId ? 'hidden md:flex' : 'w-full'}
         ${isSidebarTucked ? 'md:hidden' : 'md:w-80'}
       `}
     >

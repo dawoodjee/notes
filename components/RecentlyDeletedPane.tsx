@@ -3,7 +3,7 @@ import { IconButton } from './IconButton';
 import { FlatList, Text as RNText, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { RotateCcw, ChevronLeft } from 'lucide-react-native';
+import { RotateCcw, ChevronLeft, PanelLeft } from 'lucide-react-native';
 import { PressableScale } from './PressableScale';
 import { DialogOverlay } from './DialogOverlay';
 import { HeaderCircleButton } from './HeaderCircleButton';
@@ -30,6 +30,8 @@ export function RecentlyDeletedPane({
   onRestoreNote,
   onEmptyTrash,
   onOpenFolders,
+  onToggleSidebar,
+  foldersHidden,
   useCompactHeader,
 }: {
   notes: Note[];
@@ -39,11 +41,31 @@ export function RecentlyDeletedPane({
   onEmptyTrash: () => void;
   /** Undefined only where the folder pane is already permanently on screen. */
   onOpenFolders?: () => void;
+  /** Shows or hides the permanent folder pane, where there is one. */
+  onToggleSidebar: () => void;
+  /** Whether the folders are off screen now. Names the button's next action. */
+  foldersHidden: boolean;
   /** True on phones. Decides the header shape, same as NoteListPane. */
   useCompactHeader: boolean;
 }) {
   const insets = useSafeAreaInsets();
   const [confirmingEmpty, setConfirmingEmpty] = useState(false);
+
+  // Beside the title on a phone. The wide layouts' list column is too narrow
+  // for the folders button, this title and "Empty" in one row, so there it
+  // moves down next to the notice.
+  const emptyButton =
+    notes.length > 0 ? (
+      <PressableScale
+        onPress={() => setConfirmingEmpty(true)}
+        style={{ minHeight: 44, justifyContent: 'center' }}
+        className="px-3 rounded-xl"
+        accessibilityRole="button"
+        accessibilityLabel="Empty trash"
+      >
+        <RNText className="text-base text-destructive font-medium">Empty</RNText>
+      </PressableScale>
+    ) : null;
 
   return (
     <View className="flex-1 bg-secondary" style={{ paddingTop: insets.top }}>
@@ -63,10 +85,26 @@ export function RecentlyDeletedPane({
         ) : null}
 
         <View className="flex-row items-start justify-between">
+          {/* The wide layouts' way out, the same control NoteListPane puts
+              beside its title. It was missing, so on an iPad held upright
+              (folders float, nothing permanent on screen) choosing Recently
+              Deleted left no route back to the notes. */}
+          {!useCompactHeader ? (
+            <View className="mr-2">
+              <IconButton
+                icon={PanelLeft}
+                label={foldersHidden ? 'Show folders' : 'Hide folders'}
+                surface="none"
+                onPress={onOpenFolders ?? onToggleSidebar}
+              />
+            </View>
+          ) : null}
           <View className="flex-1 min-w-0">
             <RNText
               className="text-3xl font-bold text-foreground"
               numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.8}
               ellipsizeMode="tail"
             >
               Recently Deleted
@@ -76,23 +114,16 @@ export function RecentlyDeletedPane({
             </RNText>
           </View>
 
-          {notes.length > 0 ? (
-            <PressableScale
-              onPress={() => setConfirmingEmpty(true)}
-              style={{ minHeight: 44, justifyContent: 'center' }}
-              className="px-3 rounded-xl"
-              accessibilityRole="button"
-              accessibilityLabel="Empty trash"
-            >
-              <RNText className="text-base text-destructive font-medium">Empty</RNText>
-            </PressableScale>
-          ) : null}
+          {useCompactHeader ? emptyButton : null}
         </View>
 
         {notes.length > 0 ? (
-          <RNText className="text-xs text-muted-foreground mt-2">
-            Notes here are deleted permanently after {TRASH_RETENTION_DAYS} days.
-          </RNText>
+          <View className="flex-row items-center mt-2">
+            <RNText className="flex-1 text-xs text-muted-foreground">
+              Notes here are deleted permanently after {TRASH_RETENTION_DAYS} days.
+            </RNText>
+            {useCompactHeader ? null : emptyButton}
+          </View>
         ) : null}
       </View>
 
