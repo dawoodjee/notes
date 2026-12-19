@@ -88,9 +88,9 @@ Run together in one session with both devices to hand. **The 0.2.5 checklist** (
 | Item | Deferred in | What forces it |
 |---|---|---|
 | **Expo SDK 58 upgrade**; delete `plugins/withSceneLifecycle.js` | iteration 3 Decisions Log, 2026-12-08 (iOS 27 scene lifecycle) | Any further Expo or React Native update; the plugin's guard throws if the template changes |
-| **Custom SMTP** for sign-in email; unlocks the code template on live | Decisions Log, 2026-12-08 (link sign-in) | Before the web app is announced. More pressing since 2026-12-19: the website offers the Android download, and sign-ups are open |
+| **Custom SMTP** for sign-in email; unlocks the code template on live | Decisions Log, 2026-12-08 (link sign-in) | As soon as possible: the web app was announced 2026-12-19 without it. Turn the Supabase Email provider back on once it works, and the app offers email again by itself |
 | **PKCE** for the email link and Google | same entry | Same moment as custom SMTP: tokens in the `notes://` URL |
-| **Announce the web app:** drop `noindex`, set the website's Web App URL, merge `notes-casa-subdomains` | iteration 3 Decisions Log, 2026-12-19 (notes.casa is live) | Right after custom SMTP and PKCE |
+| **Announce the web app:** drop `noindex`, set the website's Web App URL, merge `notes-casa-subdomains` | iteration 3 Decisions Log, 2026-12-19 (notes.casa is live) | **Done 2026-12-19**, before SMTP and PKCE (iteration 3 Decisions Log) |
 | ~~**Double "Check your email" screen**~~ **fixed 2026-12-09** (`app/+native-intent.tsx`), proven on the dev simulator; confirm on the 0.2.1 devices | "Release 0.2 to live" | Checked during the 0.2.1 install (iteration-3 plan, "Release 0.2.1") |
 | **Issues noise:** "Couldn't check the note's title line (Component unmounted)" | release rehearsal, 2026-12-08 | Small; anytime |
 | **Google sign-in flow polish** (Adam: works, "needs perfecting") | 2026-12-09 | Folds into stage 2 |

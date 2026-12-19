@@ -1594,3 +1594,10 @@ ssh dev "ln -sfn $REL ~/web-apps/open-notes/current"
 - **How:** the app already reads `/auth/v1/settings` when the sign-in screen opens. It now also reads `external.email` (`lib/auth/signups.ts`). Supabase doesn't reveal whether SMTP is set up, so the switch is its own **Email provider** setting: off on live until SMTP exists, then on. No app release is needed to bring email back.
 - **Consequence:** while it's off, nobody can sign in to live by email, Adam included. Devices already signed in stay signed in. Builds made before this change don't grey it out; they show an error after the tap.
 - **Ships:** in the next web release and the next app build. Turn the provider off only after the web release.
+
+### 2026-12-19: The web app is announced, before custom SMTP and PKCE
+
+- **Done by Adam:** the website links to `https://web.notes.casa`, and `noindex` is gone. The README's "Try it" section is merged.
+- **Released:** web app `20261219-5d4d706`, with the greyed-out email option (entry above). Previous: `20261219-0b3c125`.
+- **Accepted:** Google sign-in works for everyone. Email only reaches the Supabase team until custom SMTP, so the Email provider should be off on live until then. PKCE still comes with SMTP.
+- **To undo:** clear Web App URL in Open Notes Website Settings, and put the `X-Robots-Tag` line back in nginx.
