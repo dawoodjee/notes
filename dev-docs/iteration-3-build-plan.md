@@ -4,9 +4,9 @@
 (`iteration-2-build-plan.md`) are history but still explain the code they built.
 
 **Status: closed 2026-12-10.** Stages 17–21 and 20b merged, then a run of
-sync and polish fixes (below), then releases 0.2.1–0.2.4 to live. The devices
-are on 0.2.4. Four small UI changes have landed on `main` since (Decisions Log,
-2026-12-19) and are in 0.2.5, published and waiting to be installed. The device checks still
+sync and polish fixes (below), then releases 0.2.1–0.2.5 to live. The devices
+are on 0.2.5. Four small UI changes have landed after 0.2.4 (Decisions Log,
+2026-12-19) and are in 0.2.5. The device checks still
 outstanding are grouped in the iteration-4 plan, "Pending device tests", to be
 run together (Adam, 2026-12-10). Everything else open moved to iteration 4.
 
@@ -801,11 +801,11 @@ All are in the Decisions Log, 2026-12-10 and 2026-12-11. JavaScript and styles o
 
 **Release:** GitHub `v0.2.5` with the APK (Adam: "yes, release 0.2.5, device to install later").
 
-**Not installed yet.** Both devices are still on 0.2.4:
-- phone: `adb install -r` of `~/React/notes-apk/open-notes-live-c1040fb.apk`;
-- iPad: `npm run ios:live` with it plugged in. It signs again if the 7 days have passed.
+**Installed (2026-12-19), over 0.2.4 with data kept:**
+- phone: versionName 0.2.5;
+- iPad: `devicectl` reports 0.2.5. The signature runs out 2026-12-26.
 
-**Next:** install, then the device checklist (iteration-4 plan, "Pending device tests").
+**Next:** the device checklist (iteration-4 plan, "Pending device tests").
 
 ## Out of scope for iteration 3
 
