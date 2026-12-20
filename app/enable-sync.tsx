@@ -23,6 +23,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { SheetFrame } from '@/components/AppSheet';
 import { useEscape } from '@/lib/layout/useOverlay';
 import { backdropColour, SIGN_IN_WIDTH } from '@/lib/layout/sheetShape';
+import { usePauseShortcuts } from '@/lib/keyboard/useShortcuts';
 import { BACKGROUND, useTheme } from '@/contexts/ThemeContext';
 
 type Step = 'email' | 'sent';
@@ -60,6 +61,7 @@ const CAN_OPEN_MAIL = Platform.OS === 'ios';
 // owns profile details outright -- it seeds a new account's name and a free
 // username from the sign-in provider, so the step wasn't buying much anyway.
 export default function EnableSyncScreen() {
+  usePauseShortcuts();
   const router = useRouter();
   const { session } = useAuth();
   const { scheme, tint } = useTheme();

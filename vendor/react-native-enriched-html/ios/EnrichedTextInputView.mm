@@ -1456,6 +1456,8 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
     [self indentList];
   } else if ([commandName isEqualToString:@"outdentList"]) {
     [self outdentList];
+  } else if ([commandName isEqualToString:@"toggleChecked"]) {
+    [self toggleChecked];
   } else if ([commandName isEqualToString:@"nestListAt"]) {
     CGFloat x = [(NSNumber *)args[0] floatValue];
     CGFloat y = [(NSNumber *)args[1] floatValue];
@@ -1873,6 +1875,28 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
   NSRange selection = textView.selectedRange;
   [(ListStyleBase *)activeListStyle modifyListNestingInRange:range
                                                   increasing:increasing];
+  if (NSMaxRange(selection) <= textView.textStorage.length) {
+    textView.selectedRange = selection;
+  }
+  [self anyTextMayHaveBeenModified];
+}
+
+// Vendored (patch 0014): tick or untick the caret's checklist item.
+- (void)toggleChecked {
+  NSUInteger length = textView.textStorage.length;
+  if (length == 0) {
+    return;
+  }
+  NSRange paragraph = [textView.textStorage.string
+      paragraphRangeForRange:NSMakeRange(textView.selectedRange.location, 0)];
+  CheckboxListStyle *style =
+      (CheckboxListStyle *)stylesDict[@([CheckboxListStyle getType])];
+  if (paragraph.location >= length ||
+      [self activeListStyleForRange:paragraph] != style) {
+    return;
+  }
+  NSRange selection = textView.selectedRange;
+  [style toggleCheckedAt:paragraph.location withDirtyRange:YES];
   if (NSMaxRange(selection) <= textView.textStorage.length) {
     textView.selectedRange = selection;
   }

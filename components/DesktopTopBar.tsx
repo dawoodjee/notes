@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, TextInput, View } from 'react-native';
+import { useShortcuts } from '@/lib/keyboard/useShortcuts';
 import {
   MoreHorizontal,
   Paperclip,
@@ -18,6 +19,8 @@ import { useTheme } from '@/contexts/ThemeContext';
 import type { PaneChrome } from '@/lib/layout/paneChrome';
 import { TOP_BAR_HEIGHT } from '@/lib/layout/chromeMetrics';
 import { BAR_PADDING, topBarLayout } from '@/lib/layout/desktopTopBar';
+import { useWindowButtons, windowBar } from '@/lib/layout/WindowPane';
+import { clearOf } from '@/lib/layout/windowStrip';
 import { PALETTE } from '@/lib/theme/palette';
 
 /**
@@ -114,7 +117,13 @@ export function DesktopTopBar({
    * lib/layout/desktopTopBar.ts for the rule and the bug behind it.
    */
   const [barWidth, setBarWidth] = useState<number | null>(null);
-  const { form, searchWidth, gap } = topBarLayout(barWidth);
+  // The installed app's window buttons can sit over either end of this bar.
+  const buttons = useWindowButtons();
+  const padLeft = clearOf(buttons.left, BAR_PADDING);
+  const padRight = clearOf(buttons.right, BAR_PADDING);
+  const { form, searchWidth, gap } = topBarLayout(
+    barWidth === null ? null : barWidth - (padLeft + padRight - 2 * BAR_PADDING)
+  );
   const searchIsButton = form === 'button' || form === 'compact';
 
   /**
@@ -129,6 +138,13 @@ export function DesktopTopBar({
   useEffect(() => {
     if (searchOpen) searchRef.current?.focus();
   }, [searchOpen]);
+
+  useShortcuts({
+    searchNotes: () => {
+      if (searchIsButton) setSearchOpen(true);
+      searchRef.current?.focus();
+    },
+  });
 
   const searchField = (fill: boolean) => (
     <View
@@ -184,6 +200,7 @@ export function DesktopTopBar({
       // this a transparent full-width strip sits over the top of every
       // document and swallows the first line of text.
       pointerEvents="box-none"
+      {...windowBar}
       style={{
         position: 'absolute',
         top: 0,
@@ -195,7 +212,8 @@ export function DesktopTopBar({
         // is the default but is stated because clipping it is the obvious
         // "tidy-up" that would silently remove the fade.
         overflow: 'visible',
-        paddingHorizontal: BAR_PADDING,
+        paddingLeft: padLeft,
+        paddingRight: padRight,
         flexDirection: 'row',
         alignItems: 'center',
         zIndex: 10,

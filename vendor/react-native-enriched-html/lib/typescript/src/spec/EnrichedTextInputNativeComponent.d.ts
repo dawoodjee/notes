@@ -441,6 +441,7 @@ interface NativeCommands {
     toggleCheckboxList: (viewRef: React.ElementRef<ComponentType>, checked: boolean) => void;
     indentList: (viewRef: React.ElementRef<ComponentType>) => void;
     outdentList: (viewRef: React.ElementRef<ComponentType>) => void;
+    toggleChecked: (viewRef: React.ElementRef<ComponentType>) => void;
     nestListAt: (viewRef: React.ElementRef<ComponentType>, x: CodegenTypes.Float, y: CodegenTypes.Float, increasing: boolean) => void;
     addLink: (viewRef: React.ElementRef<ComponentType>, start: CodegenTypes.Int32, end: CodegenTypes.Int32, text: string, url: string) => void;
     removeLink: (viewRef: React.ElementRef<ComponentType>, start: CodegenTypes.Int32, end: CodegenTypes.Int32) => void;

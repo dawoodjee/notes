@@ -307,6 +307,11 @@ export interface RichEditorHandle {
   /** Replace the whole document. Used by Replace, which rewrites text nodes in
    *  the HTML and hands the result back. */
   setHtml: (html: string) => void;
+  /** Tick or untick the checklist item at the caret. */
+  toggleChecked: () => void;
+  /** Move the caret's list item up (-1) or down (1). Web only. */
+  moveListItem: (by: 1 | -1) => void;
+  isFocused: () => boolean;
   /** Step back / forward through this session's edits. See lib/notes/undoHistory.ts. */
   undo: () => void;
   redo: () => void;
@@ -448,6 +453,16 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     () => ({
       blur: () => ref.current?.blur(),
       run: (key: ToolKey) => runToolRef.current(key),
+      toggleChecked: () => {
+        beginActionRef.current();
+        ref.current?.toggleChecked();
+      },
+      moveListItem: (by: 1 | -1) => {
+        beginActionRef.current();
+        ref.current?.moveListItem(by);
+      },
+      // The web's listener has already looked at the page's focus.
+      isFocused: () => IS_WEB || focusedRef.current,
       selectRange: (start: number, end: number) => {
         // Focus first: a selection set on an unfocused editor is not shown, so
         // Find would report "3 of 7" while the note looked untouched.
@@ -480,6 +495,8 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
    * at is current.
    */
   const runToolRef = useRef<(key: ToolKey) => void>(() => {});
+  const beginActionRef = useRef<() => void>(() => {});
+  const focusedRef = useRef(false);
   const { scheme, tint } = useTheme();
 
   const migrated = useMemo(() => toEnrichedHtml(initialContent), [initialContent]);
@@ -992,18 +1009,22 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
 
   const keyboardShown = useKeyboardShown();
 
+  const beginAction = useCallback(() => {
+    // A toolbar button or shortcut is the person acting, and the bar sits
+    // outside the editor element where the listeners cannot see the press.
+    userActedRef.current = true;
+    renditionUntilRef.current = 0;
+    // One undo step per toolbar action, not merged into the typing before it.
+    personActedRef.current = true;
+    setHistory(markBoundary(historyRef.current));
+  }, [setHistory]);
+  beginActionRef.current = beginAction;
+
   const runTool = useCallback(
     (key: ToolKey) => {
       const instance = ref.current;
       if (!instance) return;
-
-      // A toolbar button or shortcut is the person acting, and the bar sits
-      // outside the editor element where the listeners cannot see the press.
-      userActedRef.current = true;
-      renditionUntilRef.current = 0;
-      // One undo step per toolbar action, not merged into the typing before it.
-      personActedRef.current = true;
-      setHistory(markBoundary(historyRef.current));
+      beginAction();
 
       /**
        * BODY IS NOT A FORMAT, it is the absence of one, and the editor has no
@@ -1048,7 +1069,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       // place to crash an editor holding unsaved text.
       if (run) run(instance);
     },
-    [activeTools, hue, selectionHue, setHistory]
+    [activeTools, beginAction, hue, selectionHue]
   );
 
   runToolRef.current = runTool;
@@ -1088,6 +1109,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
   /** Once per opened note, on its first focus -- the moment someone is about to type. */
   const titleCheckedRef = useRef(false);
   const handleFocus = useCallback(() => {
+    focusedRef.current = true;
     if (titleCheckedRef.current) return;
     titleCheckedRef.current = true;
     void ensureTitle();
@@ -1212,7 +1234,10 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
           autoFocus={autoFocus}
           onFocus={handleFocus}
           // Done, or anything else that ends editing, takes the panel with it.
-          onBlur={panelOpen ? () => showPanel(false) : undefined}
+          onBlur={() => {
+            focusedRef.current = false;
+            if (panelOpen) showPanel(false);
+          }}
           textShortcuts={LIST_SHORTCUTS}
           listSwipeNesting={Platform.OS !== 'web'}
           softKeyboardHidden={panelOpen}

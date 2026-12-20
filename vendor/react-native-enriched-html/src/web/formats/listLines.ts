@@ -423,6 +423,53 @@ export function shiftLines(
 }
 
 /**
+ * Vendored (patch 0014): the caret's line, with its sub-items, swaps places
+ * with the line above (-1) or below (+1) at its own level. It stays inside its
+ * parent, as in Apple Notes.
+ */
+export function moveLine(state: EditorState, by: 1 | -1): Transaction | null {
+  const { $from, $to } = state.selection;
+  const at = runAtCaret($from);
+  if (!at) return null;
+  const { run, index } = at;
+  const lines = run.lines;
+  const { level } = lines[index]!;
+  const end = endOfBranch(lines, index);
+
+  let from: number;
+  let middle: number;
+  let to: number;
+  let moved: number;
+  if (by < 0) {
+    from = index - 1;
+    while (from >= 0 && lines[from]!.level > level) from--;
+    if (from < 0 || lines[from]!.level < level) return null;
+    middle = index;
+    to = end;
+    moved = from;
+  } else {
+    if (end >= lines.length || lines[end]!.level < level) return null;
+    from = index;
+    middle = end;
+    to = endOfBranch(lines, end);
+    moved = index + (to - end);
+  }
+  const nodes = writeLines([
+    ...lines.slice(0, from),
+    ...lines.slice(middle, to),
+    ...lines.slice(from, middle),
+    ...lines.slice(to),
+  ]);
+  if (!fits(state.doc.resolve(run.from), run.from, run.to, nodes)) return null;
+  const tr = state.tr.replaceWith(run.from, run.to, nodes);
+  const start = lineStart(tr.doc, run.from, moved);
+  const head = $to.sameParent($from) ? $to.parentOffset : $from.parentOffset;
+  return tr.setSelection(
+    TextSelection.create(tr.doc, start + $from.parentOffset, start + head)
+  );
+}
+
+/**
  * Vendored (patch 0012): the selected lines become another kind of list, or
  * ordinary text for null. Their indent stays, and no other line changes. Null
  * when the selection isn't inside one run of lists.

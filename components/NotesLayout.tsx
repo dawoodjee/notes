@@ -75,6 +75,9 @@ import { MIN_BAR_WIDTH } from '@/lib/layout/desktopTopBar';
 // almost the same thing would drift the first time one was tuned.
 import { WIDE_LAYOUT_MIN_WIDTH,  } from '@/lib/layout/editorChrome';
 import { useEditorChrome } from '@/lib/layout/useEditorChrome';
+import { useAccountScreenShowing } from './AccountSuspendedOverlay';
+import { usePauseShortcuts, useShortcuts } from '@/lib/keyboard/useShortcuts';
+import { WindowPane } from '@/lib/layout/WindowPane';
 import { clearIssue, logIssue } from '@/lib/errors/issueLog';
 
 // How long the launch gate below will wait before giving up and painting
@@ -178,8 +181,12 @@ export default function NotesLayout() {
     chrome: useEditorChrome(),
   });
   const foldersArePersistent = folderPane === 'persistent';
+  const panesOpen = {
+    folders: foldersArePersistent && !isFolderSidebarCollapsed,
+    list: !isSidebarTucked,
+  };
   const panes = usePaneSlide(
-    { folders: foldersArePersistent && !isFolderSidebarCollapsed, list: !isSidebarTucked },
+    panesOpen,
     foldersArePersistent,
     { folders: Platform.OS === 'web' ? FOLDER_PANE_WIDTH : 288, list: 320 }
   );
@@ -664,6 +671,12 @@ export default function NotesLayout() {
     if (leaving && created && leaving !== created.id) void discardIfEmpty(leaving);
   }, [selectedNoteId, handleCreateNote, discardIfEmpty]);
 
+  /** The New Folder shortcut: the folder pane shows its dialog once it's open. */
+  const [newFolderRequested, setNewFolderRequested] = useState(false);
+  const handleNewFolderShown = useCallback(() => setNewFolderRequested(false), []);
+  const accountScreenShowing = useAccountScreenShowing();
+  usePauseShortcuts(accountScreenShowing);
+
   // --- Derived folder state -------------------------------------------------
 
   const activeNotes = useMemo(() => notes.filter((n) => !n.isTrashed), [notes]);
@@ -1105,6 +1118,26 @@ export default function NotesLayout() {
     };
   }, [selectedNote?.id]);
 
+  useShortcuts({
+    newNote: () => void handleCreateNotePressed(),
+    newFolder: () => {
+      if (foldersArePersistent) setIsFolderSidebarCollapsed(false);
+      else setIsFolderPaneOpen(true);
+      setNewFolderRequested(true);
+    },
+    toggleFolders: () => {
+      if (foldersArePersistent) setIsFolderSidebarCollapsed((hidden) => !hidden);
+      else setIsFolderPaneOpen((open) => !open);
+    },
+    searchNotes: () => {
+      // A wide web window has its search in the editor's bar (DesktopTopBar).
+      if (Platform.OS === 'web' && !useCompactHeader) return false;
+      if (selection.kind === 'trash') return false;
+      setIsSidebarTucked(false);
+      setFocusSearchSignal((n) => n + 1);
+    },
+  });
+
   // Every hook is above this line, and must stay there: the watch query, the
   // ui_state writes and the AppState handlers all have to keep running while
   // the gate is up. It is the panes that wait, not the work.
@@ -1158,6 +1191,7 @@ export default function NotesLayout() {
           style={[slot('folders'), panes.styles.folders]}
           onLayout={(event) => panes.measure('folders')(event.nativeEvent.layout.width)}
         >
+        <WindowPane pane="folders" {...panesOpen}>
         <FolderSidebar
           tree={folderTree}
           selection={selection}
@@ -1182,6 +1216,8 @@ export default function NotesLayout() {
           onSelect={handleSelectFolder}
           onToggleExpanded={handleToggleExpanded}
           onCreateFolder={handleCreateFolder}
+          newFolderRequested={newFolderRequested}
+          onNewFolderShown={handleNewFolderShown}
           onRenameFolder={handleRenameFolder}
           onDeleteFolder={handleDeleteFolder}
           onToggleIncludeInNotes={handleToggleIncludeInNotes}
@@ -1189,6 +1225,7 @@ export default function NotesLayout() {
           onMoveFolder={handleMoveFolder}
           onMoveFolderToIndex={handleMoveFolderToIndex}
         />
+        </WindowPane>
         </Animated.View>
 
         {/* ========================================================= */}
@@ -1200,6 +1237,7 @@ export default function NotesLayout() {
           style={[slot('list'), panes.styles.list]}
           onLayout={(event) => panes.measure('list')(event.nativeEvent.layout.width)}
         >
+        <WindowPane pane="list" {...panesOpen}>
         {isFolderPaneOpen && useCompactHeader && !selectedNoteId ? null : selection.kind ===
           'trash' ? (
           <View
@@ -1263,12 +1301,14 @@ export default function NotesLayout() {
           selectedNoteId={selectedNoteId}
           onStartResizing={startResizing}
         />
+        </WindowPane>
         </Animated.View>
 
         {/* ========================================================= */}
         {/* RIGHT PANE: Editor Component                              */}
         {/* ========================================================= */}
         <Animated.View style={[useCompactHeader ? CONTENTS : EDITOR, panes.styles.editor]}>
+        <WindowPane pane="editor" {...panesOpen}>
         <NoteEditorPane
           selectedNote={selectedNote}
           selectedNoteId={selectedNoteId}
@@ -1313,6 +1353,7 @@ export default function NotesLayout() {
             dispatch({ type: 'SET_SEARCH_QUERY', payload: { query } })
           }
         />
+        </WindowPane>
         </Animated.View>
       </HStack>
     </View>

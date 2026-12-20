@@ -598,6 +598,20 @@ export interface EnrichedTextInputInstance {
   outdentList: () => void;
 
   /**
+   * Vendored (patch 0014). Ticks or unticks the checklist item the caret is
+   * in. Does nothing anywhere else.
+   */
+  toggleChecked: () => void;
+
+  /**
+   * Vendored (patch 0014). Moves the caret's list item, with its sub-items,
+   * one place up (-1) or down (1) among the items beside it.
+   *
+   * @platform web
+   */
+  moveListItem: (by: 1 | -1) => void;
+
+  /**
    * Vendored (patch 0008). Nests (`increasing`) or un-nests the list item
    * under the point (x, y), given in this input's own coordinates with (0, 0)
    * at its top-left -- what a gesture handler on the input reports. Not the

@@ -508,6 +508,7 @@ interface NativeCommands {
   ) => void;
   indentList: (viewRef: React.ElementRef<ComponentType>) => void;
   outdentList: (viewRef: React.ElementRef<ComponentType>) => void;
+  toggleChecked: (viewRef: React.ElementRef<ComponentType>) => void;
   nestListAt: (
     viewRef: React.ElementRef<ComponentType>,
     x: CodegenTypes.Float,
@@ -585,6 +586,7 @@ export const Commands: NativeCommands = codegenNativeCommands<NativeCommands>({
     'toggleCheckboxList',
     'indentList',
     'outdentList',
+    'toggleChecked',
     'nestListAt',
     'addLink',
     'removeLink',

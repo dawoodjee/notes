@@ -21,6 +21,7 @@ import {
   type ModalBottomSheetProps,
 } from '@swmansion/react-native-bottom-sheet';
 
+import { usePauseShortcuts } from '@/lib/keyboard/useShortcuts';
 import { initialSheetMount, reduceSheetMount } from '@/lib/layout/sheetMount';
 
 /**
@@ -54,6 +55,7 @@ type Props = ModalBottomSheetProps & {
 
 export function ModalBottomSheet({ onRequestClose, ...props }: Props) {
   const open = props.index > 0;
+  usePauseShortcuts(open);
   useEffect(() => {
     if (!open || !onRequestClose || Platform.OS !== 'android') return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {

@@ -205,6 +205,9 @@ public class EnrichedTextInputViewManagerDelegate<T extends View, U extends Base
       case "outdentList":
         mViewManager.outdentList(view);
         break;
+      case "toggleChecked":
+        mViewManager.toggleChecked(view);
+        break;
       case "nestListAt":
         mViewManager.nestListAt(view, (float) args.getDouble(0), (float) args.getDouble(1), args.getBoolean(2));
         break;

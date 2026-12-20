@@ -293,6 +293,10 @@ export const EnrichedTextInput = ({
     outdentList: () => {
       Commands.outdentList(nullthrows(nativeRef.current));
     },
+    toggleChecked: () => {
+      Commands.toggleChecked(nullthrows(nativeRef.current));
+    },
+    moveListItem: () => {},
     nestListAt: (x: number, y: number, increasing: boolean) => {
       Commands.nestListAt(nullthrows(nativeRef.current), x, y, increasing);
     },

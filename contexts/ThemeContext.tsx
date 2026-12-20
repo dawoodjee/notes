@@ -317,6 +317,12 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   // amount of styling inside the app can reach.
   useEffect(() => {
     void SystemUI.setBackgroundColorAsync(BACKGROUND[scheme]).catch(() => {});
+    // The browser's own strip around the installed app, and its window buttons.
+    if (Platform.OS === 'web') {
+      document
+        .querySelector('meta[name="theme-color"]')
+        ?.setAttribute('content', BACKGROUND[scheme]);
+    }
   }, [scheme]);
 
   // Android's navigation bar buttons, which are a SEPARATE system flag from

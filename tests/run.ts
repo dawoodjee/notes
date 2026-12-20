@@ -58,6 +58,8 @@ import './readingWidth.test';
 import './listMetrics.test';
 import './listMotion.test';
 import './paneSlide.test';
+import './shortcuts.test';
+import './windowStrip.test';
 import './listLines.test';
 import { report } from './harness';
 

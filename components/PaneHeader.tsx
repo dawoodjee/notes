@@ -2,6 +2,8 @@ import React from 'react';
 import { Text as RNText, View } from 'react-native';
 
 import { TOP_BAR_HEIGHT } from '@/lib/layout/chromeMetrics';
+import { useWindowButtons, windowBar } from '@/lib/layout/WindowPane';
+import { clearOf } from '@/lib/layout/windowStrip';
 import { useTypeScale } from '@/lib/theme/useTypeScale';
 
 /**
@@ -30,12 +32,15 @@ export function PaneHeader({
   topInset: number;
 }) {
   const type = useTypeScale();
+  const buttons = useWindowButtons();
   return (
     <View
+      {...windowBar}
       style={{
         height: TOP_BAR_HEIGHT + topInset,
         paddingTop: topInset,
-        paddingHorizontal: 16,
+        paddingLeft: clearOf(buttons.left, 16),
+        paddingRight: 16,
         flexDirection: 'row',
         alignItems: 'center',
         gap: 12,

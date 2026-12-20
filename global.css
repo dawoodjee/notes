@@ -168,6 +168,25 @@
   }
 }
 
+/* The installed app without its title strip: the empty parts of our top bars
+   drag the window. Dragging ignores what is drawn on top, so everything that
+   can be clicked has to opt out, and so does whatever opens over a bar. */
+@media (display-mode: window-controls-overlay) {
+  [data-window-bar] {
+    -webkit-app-region: drag;
+    app-region: drag;
+  }
+  [data-window-bar] :is(button, input, a, [role='button'], [tabindex]),
+  :is([role='menu'], [role='dialog'], [aria-modal='true']) {
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+  }
+  body:has([aria-modal='true']) [data-window-bar] {
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+  }
+}
+
 @theme inline {
   --color-primary: rgb(var(--primary));
   --color-primary-foreground: rgb(var(--primary-foreground));

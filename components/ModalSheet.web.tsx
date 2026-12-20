@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { usePauseShortcuts } from '@/lib/keyboard/useShortcuts';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 /**
@@ -40,6 +41,7 @@ export function ModalBottomSheet({
   onRequestClose,
 }: ModalBottomSheetProps) {
   const open = index > 0;
+  usePauseShortcuts(open);
   useEffect(() => {
     if (!open || !onRequestClose) return;
     const onKey = (event: KeyboardEvent) => {

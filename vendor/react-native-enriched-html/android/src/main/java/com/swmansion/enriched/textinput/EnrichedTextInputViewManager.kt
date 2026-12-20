@@ -476,6 +476,10 @@ class EnrichedTextInputViewManager :
     view?.outdentList()
   }
 
+  override fun toggleChecked(view: EnrichedTextInputView?) {
+    view?.toggleChecked()
+  }
+
   override fun nestListAt(
     view: EnrichedTextInputView?,
     x: Float,

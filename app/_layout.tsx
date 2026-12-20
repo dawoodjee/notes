@@ -7,6 +7,8 @@ import { GluestackUIProvider } from '@/components/ui/gluestack-ui-provider';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { VaultProvider, useVault } from '@/contexts/VaultContext';
 import { LockScreen } from '@/components/LockScreen';
+import { WindowStripProvider } from '@/lib/layout/WindowPane';
+import { PauseShortcuts, usePauseShortcuts } from '@/lib/keyboard/useShortcuts';
 import { AdoptKeyScreen, usePendingAdoption } from '@/components/AdoptKeyScreen';
 import { SecureAccountScreen, usePendingKeySetup } from '@/components/SecureAccountScreen';
 import { PlaintextConsentDialog } from '@/components/PlaintextConsentDialog';
@@ -83,6 +85,8 @@ function KeyStepOverlay() {
     if (showing) Keyboard.dismiss();
   }, [showing]);
 
+  usePauseShortcuts(showing);
+
   if (!showing) return null;
 
   return (
@@ -154,7 +158,9 @@ function ThemedRoot() {
     <GluestackUIProvider>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <VaultProvider>
-        <VaultGate />
+        <WindowStripProvider>
+          <VaultGate />
+        </WindowStripProvider>
       </VaultProvider>
     </GluestackUIProvider>
   );
@@ -247,6 +253,7 @@ function VaultGate() {
         // Opaque and absolutely positioned rather than conditional, so the
         // note UI underneath is never briefly visible behind it.
         <View className="absolute inset-0 bg-background">
+          <PauseShortcuts />
           <LockScreen />
         </View>
       ) : (

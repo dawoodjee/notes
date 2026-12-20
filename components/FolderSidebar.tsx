@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text as RNText, View } from 'react-native';
 /**
  * Gesture-handler's ScrollView, not React Native's, and only because of the
@@ -16,6 +16,7 @@ import { useOverlay } from '@/lib/layout/useOverlay';
 import { AppMenu, menuRow } from './AppMenu';
 import { FolderPlus, MoreHorizontal, Scroll } from 'lucide-react-native';
 
+import { usePauseShortcuts } from '@/lib/keyboard/useShortcuts';
 import { Collapsible } from './Collapsible';
 import { FolderRow } from './FolderRow';
 import { PaneFade } from './PaneFade';
@@ -74,6 +75,9 @@ export interface FolderSidebarProps {
   onSelect: (selection: FolderSelection) => void;
   onToggleExpanded: (folderId: string) => void;
   onCreateFolder: (parentId: string | null, name: string) => void;
+  /** The New Folder shortcut: show its dialog, then say it's showing. */
+  newFolderRequested: boolean;
+  onNewFolderShown: () => void;
   onRenameFolder: (folderId: string, name: string) => void;
   onDeleteFolder: (folderId: string) => void;
   onToggleIncludeInNotes: (folderId: string, next: boolean) => void;
@@ -112,6 +116,8 @@ export function FolderSidebar({
   onSelect,
   onToggleExpanded,
   onCreateFolder,
+  newFolderRequested,
+  onNewFolderShown,
   onRenameFolder,
   onDeleteFolder,
   onToggleIncludeInNotes,
@@ -128,6 +134,12 @@ export function FolderSidebar({
   const [menuTarget, setMenuTarget] = useState<FolderMenuTarget | null>(null);
   const [dialog, setDialog] = useState<PendingDialog>(null);
   useOverlay(dialog !== null, () => setDialog(null));
+  usePauseShortcuts(dialog !== null);
+  useEffect(() => {
+    if (!newFolderRequested) return;
+    setDialog({ kind: 'create', parentId: null, parentLabel: 'Folders' });
+    onNewFolderShown();
+  }, [newFolderRequested, onNewFolderShown]);
   const [isEditing, setIsEditing] = useState(false);
 
   /** Frozen while a folder is being dragged -- see ReorderableFolderList. */

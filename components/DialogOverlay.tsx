@@ -1,4 +1,5 @@
 import React from 'react';
+import { usePauseShortcuts } from '@/lib/keyboard/useShortcuts';
 import { Modal, View } from 'react-native';
 
 /**
@@ -38,6 +39,7 @@ export function DialogOverlay({
   onDismiss: () => void;
   children: React.ReactNode;
 }) {
+  usePauseShortcuts();
   return (
     <Modal
       visible

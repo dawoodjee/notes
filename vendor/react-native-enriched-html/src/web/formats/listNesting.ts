@@ -2,7 +2,7 @@ import type { Editor } from '@tiptap/core';
 import type { ResolvedPos } from '@tiptap/pm/model';
 import type { EditorState } from '@tiptap/pm/state';
 
-import { levelAt, shiftLines } from './listLines';
+import { levelAt, moveLine, shiftLines } from './listLines';
 
 /*
  * Nested lists on web -- the counterpart of iOS #814 and Android #836.
@@ -75,6 +75,32 @@ export const indentList = (editor: Editor): boolean => shift(editor, 1);
 /** One level shallower, stopping at the top level: leaving the list is
  *  Backspace's job, not outdent's. */
 export const outdentList = (editor: Editor): boolean => shift(editor, -1);
+
+/** Vendored (patch 0014): the caret's list item, up or down. */
+export function moveListItem(editor: Editor, by: 1 | -1): boolean {
+  const tr = moveLine(editor.state, by);
+  if (tr) editor.view.dispatch(tr.scrollIntoView());
+  return tr !== null;
+}
+
+/** Vendored (patch 0014): tick or untick the caret's checklist item. */
+export function toggleChecked(editor: Editor): boolean {
+  const { $from } = editor.state.selection;
+  for (let d = $from.depth; d > 0; d--) {
+    const node = $from.node(d);
+    if (!(ITEM_NAMES as readonly string[]).includes(node.type.name)) continue;
+    if (node.type.name !== 'checkboxItem') return false;
+    editor.view.dispatch(
+      editor.state.tr.setNodeAttribute(
+        $from.before(d),
+        'checked',
+        !node.attrs.checked
+      )
+    );
+    return true;
+  }
+  return false;
+}
 
 /**
  * Vendored (patch 0008): nest or un-nest the list item at document position

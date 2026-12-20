@@ -69,8 +69,8 @@ export function pwaHeadTags(base: string = BASE_PATH): HeadTag[] {
      * cannot know whether this user chose light. A `prefers-color-scheme` pair
      * would follow the DEVICE, which is exactly what the in-app preference
      * overrides, so it would be wrong for anyone who chose against their
-     * system. The app's own surfaces are correct either way; only the strip
-     * around them is fixed, and dark recedes rather than flashing white.
+     * system. Dark recedes rather than flashing white, and once the app is
+     * running ThemeContext sets this to the real background.
      */
     tag: 'meta',
     attrs: { name: 'theme-color', content: THEME_COLOR },
