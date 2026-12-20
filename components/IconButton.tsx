@@ -1,5 +1,12 @@
 import React, { createContext, useCallback, useContext } from 'react';
-import { Text as RNText, View, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
+import {
+  Text as RNText,
+  View,
+  type PressableProps,
+  type StyleProp,
+  type TextStyle,
+  type ViewStyle,
+} from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 
 import { Icon } from '@/components/ui/icon';
@@ -82,6 +89,8 @@ export type IconButtonProps = {
   icon?: React.ComponentType<any>;
   /** Letters in the system font in place of an icon: "Aa". */
   glyph?: string;
+  /** How the letters are set. A single letter is drawn a little larger than "Aa". */
+  letterStyle?: TextStyle;
   /** Icon line weight. Lucide's own is 2. */
   strokeWidth?: number;
   /** Spoken by screen readers and used as the hit-test name in tests. */
@@ -136,6 +145,7 @@ export type IconButtonProps = {
 export const IconButton = React.forwardRef<View, IconButtonProps>(function IconButton({
   icon,
   glyph: letters,
+  letterStyle,
   strokeWidth,
   label,
   selected = false,
@@ -246,7 +256,12 @@ export const IconButton = React.forwardRef<View, IconButtonProps>(function IconB
             allowFontScaling={false}
             numberOfLines={1}
             className={glyphColour}
-            style={{ fontSize: 16, lineHeight: GLYPH, fontWeight: '400', letterSpacing: -0.3 }}
+            style={[
+              letters.length > 1
+                ? { fontSize: 16, lineHeight: GLYPH, fontWeight: '400', letterSpacing: -0.3 }
+                : { fontSize: 18, lineHeight: 24, fontWeight: '400' },
+              letterStyle,
+            ]}
           >
             {letters}
           </RNText>

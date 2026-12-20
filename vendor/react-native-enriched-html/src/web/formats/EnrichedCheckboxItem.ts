@@ -1,6 +1,6 @@
 import { TaskItem } from '@tiptap/extension-list';
 
-import { listBackspace, listEnter } from './listKeyboard';
+import { listBackspace, listDelete, listEnter } from './listKeyboard';
 import { listTabShortcuts } from './listNesting';
 
 const CHECKBOX_LIST_WRAPPERS = [
@@ -28,12 +28,8 @@ export const EnrichedCheckboxItem = TaskItem.extend({
     return {
       ...listTabShortcuts,
       Enter: ({ editor }) => listEnter(editor, 'checkboxItem'),
-      Backspace: ({ editor }) => {
-        if (editor.isActive('listItem')) {
-          return false;
-        }
-        return listBackspace(editor, 'checkboxItem', CHECKBOX_LIST_WRAPPERS);
-      },
+      Backspace: ({ editor }) => listBackspace(editor, CHECKBOX_LIST_WRAPPERS),
+      Delete: ({ editor }) => listDelete(editor),
     };
   },
 });

@@ -7,21 +7,18 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  Bold,
   ChevronLeft,
   Code,
   Highlighter,
   IndentDecrease,
   IndentIncrease,
-  Italic,
   List,
   ListOrdered,
   Quote,
-  Strikethrough,
-  Underline,
   X,
 } from 'lucide-react-native';
 
+import { FORMAT_LETTERS } from './formatLetters';
 import { FormatPanel, type FormatControls } from './FormatPanel';
 import { IconButton } from './IconButton';
 import { CircleChecklist, DashedList } from './icons';
@@ -39,12 +36,12 @@ import { BAR_ORDER, type BarTool } from '@/lib/notes/toolbarContext';
  * around the cursor. Apple's doesn't, and a button that stays put is one you
  * can reach without looking.
  */
-const TOOLS: Record<BarTool, { icon: React.ComponentType<any>; label: string }> = {
+const TOOLS: Record<BarTool, { icon?: React.ComponentType<any>; label: string }> = {
   checklist: { icon: CircleChecklist, label: 'Checklist' },
-  bold: { icon: Bold, label: 'Bold' },
-  italic: { icon: Italic, label: 'Italic' },
-  underline: { icon: Underline, label: 'Underline' },
-  strikethrough: { icon: Strikethrough, label: 'Strikethrough' },
+  bold: { label: 'Bold' },
+  italic: { label: 'Italic' },
+  underline: { label: 'Underline' },
+  strikethrough: { label: 'Strikethrough' },
   highlight: { icon: Highlighter, label: 'Highlight' },
   textColor: { icon: Highlighter, label: 'Highlight colour' },
   outdent: { icon: IndentDecrease, label: 'Outdent' },
@@ -172,6 +169,7 @@ export function FormatBar({
                     key,
                     <IconButton
                       icon={key === 'textColor' ? HUE_DOT[hue] : TOOLS[key].icon}
+                      {...FORMAT_LETTERS[key]}
                       label={TOOLS[key].label}
                       surface="none"
                       selected={active[key] === true}

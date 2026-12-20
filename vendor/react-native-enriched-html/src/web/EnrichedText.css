@@ -9,6 +9,8 @@
 
 .eti-editor .tiptap {
   flex: 1;
+  padding-left: var(--eti-padding-left, 0);
+  padding-right: var(--eti-padding-right, 0);
 }
 
 .eti-editor {
@@ -358,7 +360,13 @@
   height: 100%;
   margin: 0;
   flex-shrink: 0;
-  accent-color: var(--et-checkbox-box-color, #0000ff);
+}
+
+/* The label is the tap target, so it reaches past the circle it draws. */
+.eti-editor ul[data-type='checkboxList'] > li > label::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
 }
 
 .eti-editor ul[data-type='checkboxList'] > li > div {
@@ -393,7 +401,6 @@
 
   width: var(--et-checkbox-box-size, 24px);
   height: var(--et-checkbox-box-size, 24px);
-  accent-color: var(--et-checkbox-box-color, #0000ff);
   /* disable checkbox press style as it's read-only */
   pointer-events: none;
   -webkit-tap-highlight-color: transparent;
@@ -425,4 +432,29 @@
   background-color: currentColor;
   -webkit-mask: var(--et-broken-image-glyph) no-repeat center / contain;
   mask: var(--et-broken-image-glyph) no-repeat center / contain;
+}
+
+/* Checkboxes are circles: a quiet ring to do, filled with the tick cut out when
+   done. The cut is a mask, so the note's own background shows through it in
+   either theme. The tick sits slightly below the middle, where it looks
+   centred. */
+.eti-editor ul[data-type='checkboxList'] > li > label input[type='checkbox'],
+.et-view ul[data-type='checkbox'] > li > input[type='checkbox'] {
+  appearance: none;
+  -webkit-appearance: none;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: calc(var(--et-checkbox-box-size, 24px) * 0.08) solid
+    color-mix(in srgb, var(--et-checkbox-box-color, #0000ff) 60%, transparent);
+  background: none;
+  cursor: pointer;
+}
+
+.eti-editor ul[data-type='checkboxList'] > li > label input[type='checkbox']:checked,
+.et-view ul[data-type='checkbox'] > li > input[type='checkbox']:checked {
+  border: none;
+  background: var(--et-checkbox-box-color, #0000ff);
+  --et-checkbox-cut: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cmask id='m'%3E%3Crect width='100' height='100' fill='%23fff'/%3E%3Cpath d='M29 54L44 69L71 38' fill='none' stroke='%23000' stroke-width='10' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/mask%3E%3Crect width='100' height='100' mask='url(%23m)'/%3E%3C/svg%3E");
+  -webkit-mask: var(--et-checkbox-cut) center / 100% 100% no-repeat;
+  mask: var(--et-checkbox-cut) center / 100% 100% no-repeat;
 }

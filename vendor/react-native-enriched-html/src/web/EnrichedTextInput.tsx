@@ -562,10 +562,21 @@ export const EnrichedTextInput = ({
     [resolvedHtmlStyle]
   );
 
-  const finalStyle = useMemo(
-    () => ({ ...editorStyle, ...cssVars, ...themingStyle }),
-    [editorStyle, cssVars, themingStyle]
-  );
+  // Vendored (patch 0011): side padding goes on the typing area itself, not
+  // around it. Around it, the padding is a dead strip: a click beside the text
+  // took the focus away instead of putting the caret on that line.
+  const finalStyle = useMemo(() => {
+    const { paddingLeft, paddingRight, ...rest } = editorStyle;
+    const px = (value: unknown) =>
+      typeof value === 'number' ? `${value}px` : (value ?? '0px');
+    return {
+      ...rest,
+      ...cssVars,
+      ...themingStyle,
+      '--eti-padding-left': px(paddingLeft),
+      '--eti-padding-right': px(paddingRight),
+    } as CSSProperties;
+  }, [editorStyle, cssVars, themingStyle]);
 
   return (
     <>

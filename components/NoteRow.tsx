@@ -42,6 +42,9 @@ export interface NoteRowProps {
   variant: 'card' | 'flat';
   isFirstInSection: boolean;
   isLastInSection: boolean;
+  /** The row below is the open one: a line touching its fill reads as an
+   *  underline on this note. */
+  isAboveOpen: boolean;
   isSelectMode: boolean;
   isChecked: boolean;
   onPress: () => void;
@@ -55,6 +58,7 @@ function NoteRowInner({
   variant,
   isFirstInSection,
   isLastInSection,
+  isAboveOpen,
   isSelectMode,
   isChecked,
   onPress,
@@ -149,7 +153,10 @@ function NoteRowInner({
             paddingVertical: 10,
             borderBottomWidth: isLastInSection ? 0 : StyleSheet.hairlineWidth,
           }}
-          className="border-border/60 dark:border-border/50 justify-center"
+          // Transparent rather than gone, so selecting a note moves nothing.
+          className={`justify-center ${
+            isOpen || isAboveOpen ? 'border-transparent' : 'border-border/60 dark:border-border/50'
+          }`}
         >
           <RNText
             className="font-semibold text-foreground"

@@ -1,47 +1,55 @@
-import { isTextSelection, type Editor } from '@tiptap/core';
+import type { Editor } from '@tiptap/core';
+import type { EditorState, Transaction } from '@tiptap/pm/state';
 
+import {
+  backspaceAtLineStart,
+  deleteAtLineEnd,
+  enterOnEmptyLine,
+} from './listLines';
 import { lineStartBackspace } from './wrappedBlockKeyboard';
-import { withPreservedAlignment } from './formatRules';
 
-// Enter: extend the list — splitListItem fails on an empty item (see TipTap splitListItem),
-// in which case the item gets lifted out, ending the list.
+function run(
+  editor: Editor,
+  move: (state: EditorState) => Transaction | null
+): boolean {
+  const tr = move(editor.state);
+  if (!tr) return false;
+  editor.view.dispatch(tr);
+  return true;
+}
+
+// Enter: on an empty item, out one level (or out of the list). Checked first:
+// splitListItem "succeeds" on an empty item that has sub-items, which made it
+// impossible to leave the list there. Otherwise split the item.
 export function listEnter(editor: Editor, itemName: string): boolean {
   if (!editor.isActive(itemName)) {
     return false;
   }
-  if (editor.chain().focus().splitListItem(itemName).scrollIntoView().run()) {
+  if (run(editor, enterOnEmptyLine)) {
     return true;
   }
-
-  const { selection } = editor.state;
-  if (!selection.empty || !isTextSelection(selection)) {
-    return false;
-  }
-
-  const $from = selection.$from;
-  if ($from.parent.content.size > 0) {
-    return false;
-  }
-
-  return withPreservedAlignment(editor, editor.chain(), (c) =>
-    c.focus().liftListItem(itemName)
-  );
+  return editor.chain().focus().splitListItem(itemName).scrollIntoView().run();
 }
 
-// Backspace: first press at line start lifts the list item; second press (paragraph below list) joins backward.
+// Backspace at the start of an item joins it to the line above, as in Apple
+// Notes; the first item leaves the list. In a paragraph below a list it joins
+// the list's last line.
 export function listBackspace(
   editor: Editor,
-  itemName: string,
   wrapperNames: readonly string[]
 ): boolean {
+  if (run(editor, backspaceAtLineStart)) {
+    return true;
+  }
   return lineStartBackspace(editor, {
-    isActive: () => editor.isActive(itemName),
-    lift: () => {
-      return withPreservedAlignment(editor, editor.chain(), (c) =>
-        c.focus().liftListItem(itemName)
-      );
-    },
+    isActive: () => false,
+    lift: () => false,
     shouldJoinBefore: (beforeName) =>
       beforeName != null && wrapperNames.includes(beforeName),
   });
+}
+
+// Delete at the end of a line pulls the next line up, in and around lists.
+export function listDelete(editor: Editor): boolean {
+  return run(editor, deleteAtLineEnd);
 }

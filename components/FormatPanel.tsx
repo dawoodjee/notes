@@ -8,18 +8,15 @@ import {
   View,
 } from 'react-native';
 import {
-  Bold,
   Highlighter,
   IndentDecrease,
   IndentIncrease,
-  Italic,
   List,
   ListOrdered,
   Quote,
-  Strikethrough,
-  Underline,
 } from 'lucide-react-native';
 
+import { FORMAT_LETTERS } from './formatLetters';
 import { IconButton } from './IconButton';
 import { CircleChecklist, DashedList } from './icons';
 import { HUE_DOT, HueSwatches } from './HueSwatches';
@@ -60,13 +57,13 @@ const STYLES: { key: ToolKey; label: string; className: string }[] = [
   { key: 'codeBlock', label: 'Monostyled', className: 'text-base font-mono' },
 ];
 
-type Tool = { key: ToolKey; icon: React.ComponentType<any>; label: string };
+type Tool = { key: ToolKey; icon?: React.ComponentType<any>; label: string };
 
 const INLINE: Tool[] = [
-  { key: 'bold', icon: Bold, label: 'Bold' },
-  { key: 'italic', icon: Italic, label: 'Italic' },
-  { key: 'underline', icon: Underline, label: 'Underline' },
-  { key: 'strikethrough', icon: Strikethrough, label: 'Strikethrough' },
+  { key: 'bold', label: 'Bold' },
+  { key: 'italic', label: 'Italic' },
+  { key: 'underline', label: 'Underline' },
+  { key: 'strikethrough', label: 'Strikethrough' },
 ];
 const MARKS: Tool[] = [
   { key: 'highlight', icon: Highlighter, label: 'Highlight' },
@@ -125,6 +122,7 @@ export function FormatPanel({
         >
           <IconButton
             icon={key === 'textColor' ? HUE_DOT[hue] : icon}
+            {...FORMAT_LETTERS[key]}
             label={label}
             surface="none"
             selected={key === 'textColor' ? huesOpen : active[key] === true}

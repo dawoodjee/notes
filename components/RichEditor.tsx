@@ -68,6 +68,7 @@ import type { ToolKey } from '@/lib/notes/toolbarContext';
 import { guard, logIssue } from '@/lib/errors/issueLog';
 import { PALETTE } from '@/lib/theme/palette';
 import { useTypeScale } from '@/lib/theme/useTypeScale';
+import { checkboxSize, readingPadding } from '@/lib/layout/readingWidth';
 
 /**
  * The note editor. Native, no WebView.
@@ -1184,6 +1185,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
   }, []);
 
   const type = useTypeScale();
+  const [paneWidth, setPaneWidth] = useState(0);
   const isDark = scheme === 'dark';
   const palette = isDark ? PALETTE.dark : PALETTE.light;
   const text = palette.foreground;
@@ -1197,7 +1199,11 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
           in a phone browser; vertical panning stays the browser's, and a
           sideways flick still reaches the gesture. */}
       <GestureDetector gesture={swipeIndent} touchAction="pan-y" userSelect="auto">
-      <View ref={editorWrapRef} style={{ flex: 1 }}>
+      <View
+        ref={editorWrapRef}
+        style={{ flex: 1 }}
+        onLayout={(e) => setPaneWidth(e.nativeEvent.layout.width)}
+      >
         <EnrichedTextInput
           ref={ref}
           defaultValue={seedRef.current}
@@ -1221,7 +1227,8 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
           // had failed to load rather than like a styling bug.
           style={{
             flex: 1,
-            paddingHorizontal: 16,
+            paddingLeft: 16,
+            paddingRight: readingPadding(paneWidth),
             paddingTop: 12 + contentInsetTop,
             color: text,
             fontSize: type.body,
@@ -1251,14 +1258,23 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
             // dot -- shrinks with them to 7.5 (Adam's pick "C", 2026-12-10).
             // The TEXT column must not move: Android and web count the dot's
             // width in the indent, so their gap grows by the 3pt the dot lost;
-            // iOS indents by margin + gap alone, so its gap stays 8.
+            // iOS indents by margin + gap alone, so its margin is 8 more. That
+            // puts the text 28 in on every device, in line with a checklist's.
             ul: {
               bulletColor: muted,
               bulletSize: 5,
-              marginLeft: 12,
+              marginLeft: Platform.OS === 'ios' ? 20 : 12,
               gapWidth: Platform.OS === 'ios' ? 8 : 11,
             },
-            ol: { markerColor: muted, marginLeft: 12, gapWidth: 8 },
+            ol: { markerColor: muted, marginLeft: Platform.OS === 'ios' ? 20 : 12, gapWidth: 8 },
+            // A circle 75% of the line (Adam, 2026-12-20). The margin makes the
+            // text start in the same column as a bullet's.
+            ulCheckbox: {
+              boxColor: tint.tint,
+              boxSize: checkboxSize(type.bodyLineHeight),
+              marginLeft: 28 - 8 - checkboxSize(type.bodyLineHeight),
+              gapWidth: 8,
+            },
           }}
         />
       </View>

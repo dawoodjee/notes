@@ -2,7 +2,7 @@
 
 **Status:** Stages 1 to 5 (standardise and beautify) approved 2026-12-20. Stages 6 to 8 are backlog, and each gets its own plan before it starts.
 
-**Progress:** Stage 1 done 2026-12-20 (checked on web, iPhone and iPad simulators, light and dark; Android waits for its Stage 4 pass). Stage 2 done 2026-12-20 (every bar control measured on one centre line: web 1440 and the iPad both ways up; looked at on web 1024, 780 and 390; undo/redo used on web and iPad. iPhone checked in dark only. The two-simulator sync check was not run: nothing stored changed). Adam's review fixes done the same day on `i4-moss-theme` (see the Decisions Log). Stage 3 done 2026-12-20 on `i4-menus` (web 1440, 1024 and 390 and a 260-high window; iPad both ways up, light; iPhone dark. The new Android keyboard code is not run yet: it waits for Stage 4's Android pass). Stage 5 done 2026-12-20 on `i4-sign-in-settings`, ahead of Stage 4 at Adam's request (web 1440, 1024 and 390, the whole sign-in and unlock flow run against the dev stack; iPad both ways up; iPhone dark. Gallery: `design/iteration-4/`. Not checked: Android, iPhone light, the camera itself, deleting an account, and logging out with unsynced changes). Next: Stage 4, branch `i4-editor-polish`.
+**Progress:** Stage 1 done 2026-12-20 (checked on web, iPhone and iPad simulators, light and dark; Android waits for its Stage 4 pass). Stage 2 done 2026-12-20 (every bar control measured on one centre line: web 1440 and the iPad both ways up; looked at on web 1024, 780 and 390; undo/redo used on web and iPad. iPhone checked in dark only. The two-simulator sync check was not run: nothing stored changed). Adam's review fixes done the same day on `i4-moss-theme` (see the Decisions Log). Stage 3 done 2026-12-20 on `i4-menus` (web 1440, 1024 and 390 and a 260-high window; iPad both ways up, light; iPhone dark. The new Android keyboard code is not run yet: it waits for Stage 4's Android pass). Stage 5 done 2026-12-20 on `i4-sign-in-settings`, ahead of Stage 4 at Adam's request (web 1440, 1024 and 390, the whole sign-in and unlock flow run against the dev stack; iPad both ways up; iPhone dark. Gallery: `design/iteration-4/`. Not checked: Android, iPhone light, the camera itself, deleting an account, and logging out with unsynced changes). Stage 4 done 2026-12-20 on `i4-editor-polish` (web 1440, 1280, 1024 and 390, all list kinds with real key presses; iPad both ways up, light and dark; iPhone dark; Android's one pass, dark, which also covered Stage 3's keyboard code, the Stage 5 sheets and the Title rule. Moves table: `editor-moves.md`). The design stages are finished. Next: a release on Adam's go, then Stage 6 (sync), planned on its own.
 
 ## Context
 The app works well on the phone, but iPad and web grew screen by screen. Icons sit at different heights, colours and sizes are written out in several files, and menus open under the bars. You asked for the look and behaviour of Apple Notes, with our own lime feel.
@@ -201,6 +201,15 @@ I compared Apple Notes on your Mac and your Apple Notes iPad screenshots with ou
 - **New Folder still opens over the folder picker.** It is a small naming box, not a confirmation, so it stays.
 - **The link code carries the logo** (Adam chose A of three): round dots, soft square eyes, and the pencil smile in the middle. The smile covers under 5% of a code that survives losing about 15%. Accepted: a little less tolerance for glare. It stays dark on light in dark mode, because many cameras can't read an inverted code. Scanned from the rendered page with Apple's decoder; a real phone camera is still to be tried.
 - **"Type it back" and "Open Mail" both stay** (Adam, 2026-12-20).
+
+### Stage 4 (2026-12-20)
+- **Delete at the start of a list item joins the line above in one press**, on every device, as Apple Notes does. Before, the first press only removed the bullet. Consequence: removing just a bullet is now the list button, or Delete on the first item.
+- **Enter on an empty sub-item comes out one level** at a time, on every device.
+- **Accepted limit:** when an item leaves the list, its sub-items come up one level together; Apple leaves them indented. Matching Apple would mean changing how notes are stored.
+- **Format buttons use the system font** (Adam: "i also dont like the font on the icons", "Aa is good"), so B, I, U and S are real letters like Aa.
+- **Bullets, numbers and checkboxes share one text column** on iPhone and iPad, 28 points in. Bulleted text there moved 8 points right.
+- **Note text stops at 720 wide**; the left edge stays put.
+- **Seen, not changed:** with an external keyboard attached, the iPhone hides the format bar along with the on-screen keyboard.
 
 ---
 

@@ -206,7 +206,9 @@ export function FolderRow({
             Text was not. */}
         <View style={{ flex: 1, minWidth: 0 }}>
           <RNText
-            className={isSelected ? 'text-foreground font-medium' : 'text-foreground'}
+            // Same weight selected or not: bolder is wider, and "Recently
+            // Deleted" lost its end on iPad when selected.
+            className="text-foreground"
             style={{ fontSize: type.folderRow }}
             numberOfLines={1}
             ellipsizeMode="tail"
