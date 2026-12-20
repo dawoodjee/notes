@@ -1,0 +1,109 @@
+diff --git a/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedStrikeThroughSpan.kt b/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedStrikeThroughSpan.kt
+index 59e5e1d..f74c7c8 100644
+--- a/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedStrikeThroughSpan.kt
++++ b/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedStrikeThroughSpan.kt
+@@ -1,11 +1,24 @@
+ package com.swmansion.enriched.common.spans
+ 
++import android.graphics.Color
++import android.text.TextPaint
+ import android.text.style.StrikethroughSpan
+ import com.swmansion.enriched.common.EnrichedStyle
+ import com.swmansion.enriched.common.spans.interfaces.EnrichedInlineSpan
+ 
+-@Suppress("UNUSED_PARAMETER")
+ open class EnrichedStrikeThroughSpan(
+   private val enrichedStyle: EnrichedStyle,
+ ) : StrikethroughSpan(),
+-  EnrichedInlineSpan
++  EnrichedInlineSpan {
++  /**
++   * Vendored: struck text steps back. Only how it's drawn, never saved. Text
++   * with a colour of its own (a highlight, a quote, a link) keeps it; the
++   * platform draws the line in the letters' colour.
++   */
++  override fun updateDrawState(ds: TextPaint) {
++    super.updateDrawState(ds)
++    val color = ds.color
++    if (ds.bgColor != 0 || color == enrichedStyle.blockquoteColor || color == enrichedStyle.aColor) return
++    ds.color = Color.argb((Color.alpha(color) * 0.68f).toInt(), Color.red(color), Color.green(color), Color.blue(color))
++  }
++}
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/spans/EnrichedInputStrikeThroughSpan.kt b/android/src/main/java/com/swmansion/enriched/textinput/spans/EnrichedInputStrikeThroughSpan.kt
+index 3f6fdb6..b3e6923 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/spans/EnrichedInputStrikeThroughSpan.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/spans/EnrichedInputStrikeThroughSpan.kt
+@@ -8,7 +8,7 @@ class EnrichedInputStrikeThroughSpan(
+   htmlStyle: HtmlStyle,
+ ) : EnrichedStrikeThroughSpan(htmlStyle),
+   EnrichedInputSpan {
+-  override val dependsOnHtmlStyle: Boolean = false
++  override val dependsOnHtmlStyle: Boolean = true
+ 
+   override fun rebuildWithStyle(htmlStyle: HtmlStyle): EnrichedInputStrikeThroughSpan = EnrichedInputStrikeThroughSpan(htmlStyle)
+ }
+diff --git a/ios/styles/StrikethroughStyle.mm b/ios/styles/StrikethroughStyle.mm
+index 872bbd9..471c0c3 100644
+--- a/ios/styles/StrikethroughStyle.mm
++++ b/ios/styles/StrikethroughStyle.mm
+@@ -16,10 +16,33 @@ - (BOOL)isParagraph {
+ }
+ 
+ - (void)applyStyling:(NSRange)range {
+-  [self.host.textView.textStorage addAttributes:@{
+-    NSStrikethroughStyleAttributeName : @(NSUnderlineStyleSingle)
+-  }
+-                                          range:range];
++  NSTextStorage *storage = self.host.textView.textStorage;
++  [storage addAttribute:NSStrikethroughStyleAttributeName
++                  value:@(NSUnderlineStyleSingle)
++                  range:range];
++
++  // Vendored: struck text steps back, its letters a little and its line more.
++  // Only how it's drawn: what is saved comes from the key above, never from
++  // these colours. Text with a colour of its own (a quote, a link) keeps it, and
++  // a highlight is applied after this.
++  UIColor *primary = [self.host.config primaryColor];
++  if (primary == nil)
++    return;
++  CGFloat alpha = CGColorGetAlpha(primary.CGColor);
++  [storage enumerateAttribute:NSForegroundColorAttributeName
++                      inRange:range
++                      options:0
++                   usingBlock:^(id value, NSRange subRange, BOOL *stop) {
++                     if (value != nil && ![value isEqual:primary])
++                       return;
++                     [storage addAttributes:@{
++                       NSForegroundColorAttributeName :
++                           [primary colorWithAlphaComponent:alpha * 0.68],
++                       NSStrikethroughColorAttributeName :
++                           [primary colorWithAlphaComponent:alpha * 0.5]
++                     }
++                                      range:subRange];
++                   }];
+ }
+ 
+ @end
+diff --git a/src/web/EnrichedText.css b/src/web/EnrichedText.css
+index 6893d37..5c1aaa2 100644
+--- a/src/web/EnrichedText.css
++++ b/src/web/EnrichedText.css
+@@ -138,6 +138,18 @@
+   margin: 0;
+ }
+ 
++/* Struck text steps back, its letters a little and its line more. Only how it's
++   drawn. Text with a colour of its own (a highlight, a quote, a link) keeps it. */
++.eti-editor s,
++.et-view s {
++  color: color-mix(in srgb, currentColor 68%, transparent);
++  text-decoration: line-through 1px color-mix(in srgb, currentColor 74%, transparent);
++}
++.eti-editor :is([style*='color'], blockquote, a) s,
++.et-view :is([style*='color'], blockquote, a) s {
++  color: inherit;
++}
++
+ .eti-editor a,
+ .et-view a {
+   color: var(--et-link-color);

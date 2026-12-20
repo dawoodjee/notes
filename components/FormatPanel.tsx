@@ -7,21 +7,19 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import {
-  Highlighter,
-  Quote,
-} from 'lucide-react-native';
 
 import { Breathe } from './Breathe';
 import { FORMAT_LETTERS } from './formatLetters';
+import { FormatList } from './FormatList';
+import { INLINE, LISTS, MARKS, NESTING, QUOTE, STYLES, type Tool } from './formatTools';
 import { IconButton } from './IconButton';
-import { BulletedList, CircleChecklist, DashedList, Indent, NumberedList, Outdent } from './icons';
 import { HUE_DOT, HueSwatches } from './HueSwatches';
 import { PagePortal } from './PagePortal';
-import { ROW_HEIGHT, placeUnder, type Rect } from '@/lib/layout/formatPanel';
+import { LIST_WIDTH, ROW_HEIGHT, placeUnder, type Rect } from '@/lib/layout/formatPanel';
 import type { HueKey } from '@/lib/notes/colourPalette';
 import { useEscape } from '@/lib/layout/useOverlay';
 import { isSupported, type ToolKey } from '@/lib/notes/toolbarContext';
+import { hasCoarsePointer } from '@/lib/notes/swipeIndent';
 import { activeTextStyle } from '@/lib/notes/paragraphStyle';
 
 /**
@@ -45,39 +43,6 @@ export interface FormatControls {
   hue: HueKey;
   onPickHue: (key: HueKey) => void;
 }
-
-const STYLES: { key: ToolKey; label: string; className: string }[] = [
-  { key: 'heading', label: 'Title', className: 'text-xl font-bold' },
-  { key: 'heading2', label: 'Heading', className: 'text-lg font-bold' },
-  { key: 'heading3', label: 'Subheading', className: 'text-base font-bold' },
-  { key: 'body', label: 'Body', className: 'text-base' },
-  { key: 'codeBlock', label: 'Monostyled', className: 'text-base font-mono' },
-];
-
-type Tool = { key: ToolKey; icon?: React.ComponentType<any>; label: string };
-
-const INLINE: Tool[] = [
-  { key: 'bold', label: 'Bold' },
-  { key: 'italic', label: 'Italic' },
-  { key: 'underline', label: 'Underline' },
-  { key: 'strikethrough', label: 'Strikethrough' },
-];
-const MARKS: Tool[] = [
-  { key: 'highlight', icon: Highlighter, label: 'Highlight' },
-  // Drawn as a dot in the current colour; opens the colours.
-  { key: 'textColor', icon: Highlighter, label: 'Highlight colour' },
-];
-const LISTS: Tool[] = [
-  { key: 'bulletList', icon: BulletedList, label: 'Bulleted list' },
-  { key: 'dashedList', icon: DashedList, label: 'Dashed list' },
-  { key: 'numberedList', icon: NumberedList, label: 'Numbered list' },
-  { key: 'checklist', icon: CircleChecklist, label: 'Checklist' },
-];
-const NESTING: Tool[] = [
-  { key: 'outdent', icon: Outdent, label: 'Outdent' },
-  { key: 'indent', icon: Indent, label: 'Indent' },
-];
-const QUOTE: Tool[] = [{ key: 'blockquote', icon: Quote, label: 'Block quote' }];
 
 /**
  * The styles are mutually exclusive, which is what `menuitemradio` means and
@@ -198,7 +163,8 @@ export function FormatPanel({
 }
 
 /**
- * The panel hanging under the Aa button, on iPad and web.
+ * What hangs under the Aa button on iPad and web: the panel for a finger, a list
+ * for a mouse.
  *
  * Everything is placed in window coordinates. The backdrop measures where it
  * starts, because that isn't always the window's corner on Android.
@@ -211,7 +177,8 @@ export function FormatPopover({
   const { width, height } = useWindowDimensions();
   const backdrop = useRef<View>(null);
   const [origin, setOrigin] = useState<{ x: number; y: number } | null>(null);
-  const place = placeUnder(anchor, { width, height });
+  const [asList] = useState(() => Platform.OS === 'web' && !hasCoarsePointer());
+  const place = placeUnder(anchor, { width, height }, asList ? LIST_WIDTH : undefined);
 
   const closeRef = useRef(onClose);
   useEffect(() => {
@@ -255,7 +222,7 @@ export function FormatPopover({
               top: place.top - origin.y,
               width: place.width,
               maxHeight: place.maxHeight,
-              borderRadius: 24,
+              borderRadius: asList ? 14 : 24,
               shadowColor: '#000',
               shadowOpacity: 0.18,
               shadowRadius: 24,
@@ -265,10 +232,14 @@ export function FormatPopover({
           >
             <ScrollView
               keyboardShouldPersistTaps="always"
-              contentContainerStyle={{ padding: 12 }}
+              contentContainerStyle={{ padding: asList ? 6 : 12 }}
               bounces={false}
             >
-              <FormatPanel {...controls} gap={8} />
+              {asList ? (
+                <FormatList {...controls} onClose={onClose} />
+              ) : (
+                <FormatPanel {...controls} gap={8} />
+              )}
             </ScrollView>
           </View>
         ) : null}

@@ -138,6 +138,18 @@
   margin: 0;
 }
 
+/* Struck text steps back, its letters a little and its line more. Only how it's
+   drawn. Text with a colour of its own (a highlight, a quote, a link) keeps it. */
+.eti-editor s,
+.et-view s {
+  color: color-mix(in srgb, currentColor 68%, transparent);
+  text-decoration: line-through 1px color-mix(in srgb, currentColor 74%, transparent);
+}
+.eti-editor :is([style*='color'], blockquote, a) s,
+.et-view :is([style*='color'], blockquote, a) s {
+  color: inherit;
+}
+
 .eti-editor a,
 .et-view a {
   color: var(--et-link-color);

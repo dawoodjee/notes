@@ -12,5 +12,14 @@ export const FORMAT_LETTERS: Partial<Record<ToolKey, Letter>> = {
   bold: { glyph: 'B', letterStyle: { fontWeight: '700' } },
   italic: { glyph: 'I', letterStyle: { fontWeight: '500', fontStyle: 'italic' } },
   underline: { glyph: 'U', letterStyle: { fontWeight: '500', textDecorationLine: 'underline' } },
-  strikethrough: { glyph: 'S', letterStyle: { fontWeight: '500', textDecorationLine: 'line-through' } },
+  strikethrough: {
+    glyph: 'S',
+    // The line is fainter than the letter, as in the note. Mid grey, so it
+    // works on light and dark. Android draws it in the letter's colour.
+    letterStyle: {
+      fontWeight: '500',
+      textDecorationLine: 'line-through',
+      textDecorationColor: 'rgba(128, 128, 128, 0.9)',
+    },
+  },
 };

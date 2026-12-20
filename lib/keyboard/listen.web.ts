@@ -1,7 +1,6 @@
 import { run } from './handlers';
+import { APPLE } from './platform';
 import { matchShortcut } from './shortcuts';
-
-const APPLE = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
 let listening = false;
 

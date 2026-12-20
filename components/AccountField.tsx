@@ -3,7 +3,7 @@ import { Animated, Easing, StyleSheet, Text as RNText, View } from 'react-native
 import { Input, InputField, InputSlot } from '@/components/ui/input';
 import { VStack } from '@/components/ui/vstack';
 import { Icon } from '@/components/ui/icon';
-import { Check, X } from 'lucide-react-native';
+import { Check, Dices, X } from 'lucide-react-native';
 
 export type FieldTone = 'neutral' | 'ok' | 'error';
 
@@ -20,6 +20,8 @@ export interface AccountFieldProps {
   /** Whether that button is usable -- green tick vs grey cross. */
   canCommit?: boolean;
   onCommit?: () => void;
+  /** Shows a dice in the field, for a name the app makes up. */
+  onShuffle?: () => void;
   /** One line under the field. Always occupies its slot, so fields don't
    *  shift vertically as messages come and go. */
   status?: string;
@@ -52,6 +54,7 @@ export default function AccountField({
   showAction = false,
   canCommit = false,
   onCommit,
+  onShuffle,
   status,
   statusTone = 'neutral',
   flash = 0,
@@ -128,6 +131,16 @@ export default function AccountField({
             keyboardType={keyboardType}
             className="text-base"
           />
+          {onShuffle && (
+            <InputSlot
+              onPress={onShuffle}
+              accessibilityRole="button"
+              accessibilityLabel="Pick another name"
+              className="w-9 h-9 rounded-xl items-center justify-center active:bg-foreground/10 web:hover:bg-foreground/5"
+            >
+              <Icon as={Dices} className="w-[18px] h-[18px] text-muted-foreground" />
+            </InputSlot>
+          )}
           {showAction && (
             <InputSlot
               onPress={canCommit ? onCommit : undefined}

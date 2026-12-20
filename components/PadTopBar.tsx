@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { View } from 'react-native';
 import {
   MoreHorizontal,
@@ -6,9 +6,9 @@ import {
   Share as ShareIcon,
 } from 'lucide-react-native';
 
-import { GROUP_GAP, IconButton } from './IconButton';
-import { FormatButton } from './FormatPanel';
-import type { Rect } from '@/lib/layout/formatPanel';
+import { IconButton } from './IconButton';
+import { FormatCentre, type FormatCentreProps } from './FormatCentre';
+import { PAD_PADDING, padBarLayout } from '@/lib/layout/padTopBar';
 import { EditorLeftGroup, type HistoryControls } from './EditorLeftGroup';
 import { ChromeScrim } from './ChromeScrim';
 import { TOP_BAR_HEIGHT } from '@/lib/layout/chromeMetrics';
@@ -19,19 +19,13 @@ import type { PaneChrome } from '@/lib/layout/paneChrome';
  *
  * ── WHY THIS IS NOT `DesktopTopBar` ───────────────────────────────────────
  *
- * The stage plan says iPad "inherits desktop's left/centre/right grouping".
- * `ipad-collapsed-groups.jpeg` says otherwise, and the screenshot wins — the
- * standing rule for this stage. What it actually draws is:
- *
  *   left    ONE capsule: maximise, compose, and our undo and redo
- *   right   SEPARATE circles: Aa, Share, more, search
+ *   centre  Aa and your two most used formats, shared with web (Adam,
+ *           2026-12-20)
+ *   right   SEPARATE circles: Share, more, search
  *
- * No centre zone at all, and no inline search field: search is a circle that
- * opens the field, because an iPad in Split View can be 320pt wide and a
- * permanently-expanded field would take most of it. The desktop bar's centre
- * capsule of four formatting controls is likewise absent — on iPad the
- * formatting lives behind `Aa`, which is what "Aa pinned to the top nav bar"
- * in the plan means.
+ * No inline search field: search is a circle that opens the field, because a
+ * permanently-expanded one would take most of a narrow iPad window.
  *
  * Two components rather than one with a `variant` prop: the zones differ, the
  * grouping differs, and the search affordance differs. A shared component would
@@ -60,10 +54,9 @@ export interface PadTopBarProps {
   onSearch?: () => void;
   /** No note open: only the controls that don't need one -- in the same spots. */
   empty?: boolean;
-  onTextStyles?: (anchor: Rect) => void;
+  /** Aa and the two tools beside it. */
+  format?: FormatCentreProps;
   history?: HistoryControls;
-  /** False when the editor behind this bar cannot format — see DesktopTopBar. */
-  canFormat?: boolean;
   /**
    * Safe-area top inset. Zero on web, which is why this was missed until the
    * bar reached an iPad: there the status bar runs across the top of the screen
@@ -81,9 +74,8 @@ export function PadTopBar({
   onNewNote,
   onShare,
   onSearch,
-  onTextStyles,
+  format,
   history,
-  canFormat = true,
   menuTrigger,
   topInset = 0,
   empty = false,
@@ -91,9 +83,12 @@ export function PadTopBar({
   // `editorShowsRestorePanes` means the list is hidden, which on iPad is the
   // maximised state. The matrix already knows this; the bar only renames it.
   const maximised = chrome.editorShowsRestorePanes;
+  const [width, setWidth] = useState<number | null>(null);
+  const { shown, gap } = padBarLayout(width);
 
   return (
     <View
+      onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
       // `box-none` so the bar never eats a tap meant for the note underneath —
       // only its actual controls are hit-testable. See DesktopTopBar.
       pointerEvents="box-none"
@@ -105,7 +100,7 @@ export function PadTopBar({
         height: PAD_BAR_HEIGHT + topInset,
         paddingTop: topInset,
         overflow: 'visible',
-        paddingHorizontal: 16,
+        paddingHorizontal: PAD_PADDING,
         flexDirection: 'row',
         alignItems: 'center',
         zIndex: 10,
@@ -122,17 +117,18 @@ export function PadTopBar({
         history={empty ? undefined : history}
       />
 
-      <View style={{ flex: 1 }} pointerEvents="box-none" />
+      <View style={{ flex: 1, alignItems: 'center' }} pointerEvents="box-none">
+        {empty || !format ? null : <FormatCentre {...format} shown={shown} />}
+      </View>
 
       {/* RIGHT: separate circles, not a capsule. The reference draws them with
-          clear gaps, and they are four unrelated things — a formatting menu, an
-          export, an overflow and a search — so nothing here shares a surface. */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: GROUP_GAP }}>
+          clear gaps, and they are three unrelated things — an export, an
+          overflow and a search — so nothing here shares a surface. */}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap }}>
         {empty ? (
           menuTrigger
         ) : (
           <>
-            <FormatButton onPress={onTextStyles} disabled={!canFormat} />
             <IconButton icon={ShareIcon} label="Share this note" onPress={onShare} />
             {menuTrigger ?? <IconButton icon={MoreHorizontal} label="More options" />}
           </>

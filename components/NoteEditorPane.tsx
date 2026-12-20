@@ -14,6 +14,7 @@ import { useKeyboardShown } from '@/hooks/useKeyboardShown';
 import RichEditor, {
   EDITOR_SUPPORTS_FORMATTING,
   type RichEditorHandle,
+  type ToolStates,
 } from './RichEditor';
 import { ChromeScrim } from './ChromeScrim';
 import { BAR_HEIGHT, DesktopTopBar } from './DesktopTopBar';
@@ -29,6 +30,7 @@ import { useOverlay } from '@/lib/layout/useOverlay';
 import { SHORTCUTS } from '@/lib/keyboard/shortcuts';
 import { useShortcuts } from '@/lib/keyboard/useShortcuts';
 import type { ToolKey } from '@/lib/notes/toolbarContext';
+import { useFormatPair } from '@/lib/notes/useFormatUse';
 import type { Rect } from '@/lib/layout/formatPanel';
 import { GROUP_GAP, IconButton, IconButtonGroup, SURFACE } from './IconButton';
 
@@ -164,6 +166,16 @@ export default function NoteEditorPane({
   const closeFormat = useCallback(() => setFormatAnchor(null), []);
   useOverlay(formatAnchor !== null, closeFormat);
   const toggleFormat = (anchor: Rect) => setFormatAnchor((open) => (open ? null : anchor));
+  /** What is on and what is dimmed at the cursor, as the editor last said. */
+  const [tools, setTools] = useState<ToolStates>({ active: {}, blocked: {} });
+  const formatPair = useFormatPair(selectedNoteId);
+  const formatCentre = {
+    canFormat: EDITOR_SUPPORTS_FORMATTING && !selectedNote?.isTrashed,
+    onTextStyles: toggleFormat,
+    pair: formatPair,
+    ...tools,
+    onRun: (key: ToolKey) => editorRef.current?.run(key),
+  };
   /** Phone: the format panel is in the keyboard's place. */
   const [panelOpen, setPanelOpen] = useState(false);
   const editorRef = useRef<RichEditorHandle>(null);
@@ -409,14 +421,14 @@ export default function NoteEditorPane({
   );
   // iPad and web keep these two here, as Apple's Mac app does; the phone has
   // them on its badge menu.
-  const accountRows = useCompact ? null : [account.settingsRow, account.syncRow];
+  const accountRows = useCompact ? null : [account.syncRow, account.settingsRow];
 
   /** With no note open, or a deleted one, the same button stays with only what
    *  doesn't act on a note. */
   const emptyMenu = (
     <AppMenu placement="bottom right" trigger={menuButton}>
-      {account.settingsRow}
       {account.syncRow}
+      {account.settingsRow}
     </AppMenu>
   );
 
@@ -494,8 +506,7 @@ export default function NoteEditorPane({
               onNewNote={onNewNote}
               onShare={handleShare}
               onSearch={onFocusSearch}
-              canFormat={EDITOR_SUPPORTS_FORMATTING}
-              onTextStyles={toggleFormat}
+              format={formatCentre}
               menuTrigger={selectedNote.isTrashed ? emptyMenu : renderOverflowMenu(selectedNote)}
               history={historyControls}
               topInset={insets.top}
@@ -521,9 +532,7 @@ export default function NoteEditorPane({
               searchQuery={searchQuery}
               onSearchChange={onSearchChange}
               menuTrigger={selectedNote.isTrashed ? emptyMenu : renderOverflowMenu(selectedNote)}
-              canFormat={EDITOR_SUPPORTS_FORMATTING}
-              onTextStyles={toggleFormat}
-              onChecklist={() => editorRef.current?.run('checklist')}
+              format={formatCentre}
               topInset={insets.top}
             />
           ) : (
@@ -694,6 +703,7 @@ export default function NoteEditorPane({
               }
               formatAnchor={formatAnchor}
               onCloseFormat={closeFormat}
+              onToolsChange={setTools}
               onPanelChange={setPanelOpen}
             />
           </Box>

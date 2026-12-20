@@ -138,3 +138,16 @@ export function matchShortcut(press: KeyPress, apple: boolean): Shortcut | undef
     );
   });
 }
+
+/** How a menu writes a shortcut: "⇧⌘T" on Apple devices, "Ctrl+Shift+T" elsewhere.
+ *  Empty for something that has none. */
+export function shortcutLabel(id: string, apple: boolean): string {
+  const shortcut = SHORTCUTS.find((s) => s.id === id);
+  if (!shortcut) return '';
+  const keys: Keys = apple ? shortcut : (shortcut.elsewhere ?? shortcut);
+  const key = ({ up: '↑', down: '↓' } as Record<string, string>)[keys.key] ?? keys.key.toUpperCase();
+  if (apple) {
+    return `${keys.ctrl ? '⌃' : ''}${keys.alt ? '⌥' : ''}${keys.shift ? '⇧' : ''}⌘${key}`;
+  }
+  return ['Ctrl', keys.alt && 'Alt', keys.shift && 'Shift', key].filter(Boolean).join('+');
+}

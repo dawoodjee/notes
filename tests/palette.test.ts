@@ -100,6 +100,20 @@ describe('tints', () => {
         expect([name, ...low]).toEqual([name]);
       }
     });
+    it(`${scheme}: struck text is readable, at the strength every editor draws it`, () => {
+      const at = join(__dirname, '..', 'vendor', 'react-native-enriched-html');
+      const kt = 'android/src/main/java/com/swmansion/enriched/common/spans/EnrichedStrikeThroughSpan.kt';
+      const drawn = [
+        ['ios/styles/StrikethroughStyle.mm', 'alpha * 0.68]'],
+        [kt, '* 0.68f'],
+        ['src/web/EnrichedText.css', 'color: color-mix(in srgb, currentColor 68%'],
+      ] as const;
+      expect(drawn.filter(([file, text]) => !readFileSync(join(at, file), 'utf8').includes(text))).toEqual([]);
+      for (const name of Object.keys(TINTS) as AvailableTheme[]) {
+        const c = colorsFor(name, scheme);
+        expect([name, contrast(over(c.foreground, c.background, 0.68), c.background) >= 4.5]).toEqual([name, true]);
+      }
+    });
     it(`${scheme}: monospace text is readable, and its block stands out from the note`, () => {
       for (const name of Object.keys(TINTS) as AvailableTheme[]) {
         const c = colorsFor(name, scheme);

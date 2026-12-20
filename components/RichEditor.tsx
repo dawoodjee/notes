@@ -65,6 +65,7 @@ import {
 } from '@/lib/notes/colourPalette';
 import { useKeyboardShown } from '@/hooks/useKeyboardShown';
 import type { ToolKey } from '@/lib/notes/toolbarContext';
+import { noteFormatUse } from '@/lib/notes/useFormatUse';
 import { guard, logIssue } from '@/lib/errors/issueLog';
 import { useTypeScale } from '@/lib/theme/useTypeScale';
 import { listMetrics } from '@/lib/layout/listMetrics';
@@ -142,6 +143,8 @@ export interface RichEditorProps {
    */
   formatAnchor?: Rect | null;
   onCloseFormat?: () => void;
+  /** What is on and what is dimmed at the cursor, for the top bar's buttons. */
+  onToolsChange?: (tools: ToolStates) => void;
   /** Phone: the format panel took the keyboard's place, or gave it back. */
   onPanelChange?: (open: boolean) => void;
   /** Draw the keyboard-docked format bar. Phones only. */
@@ -285,6 +288,11 @@ const STATE_KEY: Partial<Record<ToolKey, StyleKey>> = {
  */
 export const EDITOR_SUPPORTS_FORMATTING = true;
 
+export interface ToolStates {
+  active: Partial<Record<ToolKey, boolean>>;
+  blocked: Partial<Record<ToolKey, boolean>>;
+}
+
 export interface RichEditorHandle {
   /** Removes focus and dismisses the software keyboard. */
   blur: () => void;
@@ -325,6 +333,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     contentInsetTop = 0,
     formatAnchor = null,
     onCloseFormat,
+    onToolsChange,
     onPanelChange,
     formatBar = true,
     onPlainTextChange,
@@ -977,6 +986,16 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     return out;
   }, [styleState, onListItem, listDepth]);
 
+  // Only when something really changed: the editor reports its state on every
+  // key press, and each report here redraws the whole pane.
+  const toolsKeyRef = useRef('');
+  useEffect(() => {
+    const key = JSON.stringify([activeTools, blockedTools]);
+    if (key === toolsKeyRef.current) return;
+    toolsKeyRef.current = key;
+    onToolsChange?.({ active: activeTools, blocked: blockedTools });
+  }, [activeTools, blockedTools, onToolsChange]);
+
   /**
    * Whether any text is actually SELECTED, as opposed to the caret merely
    * sitting somewhere.
@@ -1019,11 +1038,21 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
   }, [setHistory]);
   beginActionRef.current = beginAction;
 
+  /** Web, with a mouse: put the cursor back in the note after using a button or
+   *  the Aa list. Not for touch, where it would raise the keyboard. */
+  const refocusForMouse = useCallback(() => {
+    if (IS_WEB && !hasCoarsePointer()) ref.current?.focus();
+  }, []);
+
   const runTool = useCallback(
     (key: ToolKey) => {
       const instance = ref.current;
       if (!instance) return;
       beginAction();
+      // iPad and web, whose top bar shows the two used most.
+      if (!formatBar) noteFormatUse(key);
+      // The button that was clicked has the focus now. Hand it back.
+      refocusForMouse();
 
       /**
        * BODY IS NOT A FORMAT, it is the absence of one, and the editor has no
@@ -1068,7 +1097,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       // place to crash an editor holding unsaved text.
       if (run) run(instance);
     },
-    [activeTools, beginAction, hue, selectionHue]
+    [activeTools, beginAction, formatBar, hue, refocusForMouse, selectionHue]
   );
 
   runToolRef.current = runTool;
@@ -1303,7 +1332,10 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       {formatAnchor ? (
         <FormatPopover
           anchor={formatAnchor}
-          onClose={() => onCloseFormat?.()}
+          onClose={() => {
+            onCloseFormat?.();
+            refocusForMouse();
+          }}
           active={activeTools}
           blocked={blockedTools}
           onRun={runTool}

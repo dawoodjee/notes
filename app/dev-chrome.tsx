@@ -150,8 +150,14 @@ function Harness() {
             onShare={() => note('share')}
             searchQuery={query}
             onSearchChange={setQuery}
-            onTextStyles={setAnchor}
-            onChecklist={() => runFixture('checklist')}
+            format={{
+              canFormat: true,
+              onTextStyles: setAnchor,
+              pair: ['bold', 'highlight'],
+              active,
+              blocked: {},
+              onRun: runFixture,
+            }}
           />
 
           {anchor ? (
