@@ -28,6 +28,7 @@ import {
   isSameSelection,
 } from '@/types/folder';
 import { useTypeScale } from '@/lib/theme/useTypeScale';
+import { PaneHeader } from './PaneHeader';
 
 /**
  * The folder pane.
@@ -260,7 +261,7 @@ export function FolderSidebar({
   const body = (
     <View
       style={{
-        paddingTop: isOverlay ? 8 : insets.top,
+        paddingTop: useCompactHeader ? insets.top : 0,
         ...(width ? { width } : {}),
       }}
       className={`bg-secondary ${
@@ -285,21 +286,28 @@ export function FolderSidebar({
         was neither -- and it meant the same control moved across the screen
         depending on how you were holding the device.
       */}
-      <View className="flex-row items-center justify-between px-4 pt-4 pb-2 gap-2">
-        {/* Truncates rather than clipping. At Android font_scale 1.6 both this
-            title and the Edit button were hard-clipped mid-word ("Folder",
-            "E") because nothing told either one how to yield. */}
-        <RNText
-          className="font-bold text-foreground flex-1 min-w-0"
-          style={{ fontSize: type.paneTitle }}
-          numberOfLines={1}
-          ellipsizeMode="tail"
-        >
-          Folders
-        </RNText>
-        <EditButton isEditing={isEditing} onPress={() => setIsEditing((v) => !v)} />
-        {overflowMenu}
-      </View>
+      {useCompactHeader ? (
+        <View className="flex-row items-center justify-between px-4 pt-4 pb-2 gap-2">
+          {/* Truncates rather than clipping. At Android font_scale 1.6 both this
+              title and the Edit button were hard-clipped mid-word ("Folder",
+              "E") because nothing told either one how to yield. */}
+          <RNText
+            className="font-bold text-foreground flex-1 min-w-0"
+            style={{ fontSize: type.paneTitle }}
+            numberOfLines={1}
+            ellipsizeMode="tail"
+          >
+            Folders
+          </RNText>
+          <EditButton isEditing={isEditing} onPress={() => setIsEditing((v) => !v)} />
+          {overflowMenu}
+        </View>
+      ) : (
+        <PaneHeader title="Folders" topInset={isOverlay ? 0 : insets.top}>
+          <EditButton isEditing={isEditing} onPress={() => setIsEditing((v) => !v)} />
+          {overflowMenu}
+        </PaneHeader>
+      )}
 
       <ScrollView
         ref={scrollRef}

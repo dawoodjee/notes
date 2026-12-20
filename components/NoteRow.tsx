@@ -102,7 +102,7 @@ function NoteRowInner({
       : 'border border-transparent bg-lime-500/20'
     : variant === 'card'
       ? 'bg-card'
-      : 'border border-transparent';
+      : 'border border-transparent hover:bg-foreground/5';
 
   return (
     <PressableScale

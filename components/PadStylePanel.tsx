@@ -7,15 +7,14 @@ import {
   IndentIncrease,
   Italic,
   List,
-  ListChecks,
   ListOrdered,
-  Minus,
   Quote,
   Strikethrough,
   Underline,
 } from 'lucide-react-native';
 
 import { IconButton, IconButtonGroup } from './IconButton';
+import { CircleChecklist, DashedList } from './icons';
 import { HUE_DOT, HueSwatches } from './HueSwatches';
 import type { HueKey } from '@/lib/notes/colourPalette';
 import { isSupported, type ToolKey } from '@/lib/notes/toolbarContext';
@@ -67,8 +66,8 @@ const MARKS: { key: ToolKey; icon: React.ComponentType<any>; label: string }[] =
 
 const LISTS: { key: ToolKey; icon: React.ComponentType<any>; label: string }[] = [
   { key: 'bulletList', icon: List, label: 'Bulleted list' },
-  { key: 'dashedList', icon: Minus, label: 'Dashed list' },
-  { key: 'checklist', icon: ListChecks, label: 'Checklist' },
+  { key: 'dashedList', icon: DashedList, label: 'Dashed list' },
+  { key: 'checklist', icon: CircleChecklist, label: 'Checklist' },
   { key: 'numberedList', icon: ListOrdered, label: 'Numbered list' },
 ];
 
@@ -223,10 +222,10 @@ export function PadStylePanel({
           })}
         </ScrollView>
 
-        <View className="bg-foreground/10 rounded-2xl px-1 py-0.5">{group(INLINE)}</View>
+        <View className="bg-foreground/10 rounded-2xl px-1 py-0.5 items-start">{group(INLINE)}</View>
 
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <View className="bg-foreground/10 rounded-2xl px-1 py-0.5">{group(MARKS)}</View>
+          <View className="bg-foreground/10 rounded-2xl px-1 py-0.5 items-start">{group(MARKS)}</View>
           <View className="bg-foreground/10 rounded-2xl px-1 py-0.5 flex-1 items-center">
             {group(LISTS)}
           </View>
@@ -245,7 +244,7 @@ export function PadStylePanel({
         ) : null}
 
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <View className="bg-foreground/10 rounded-2xl px-1 py-0.5">{group(NESTING)}</View>
+          <View className="bg-foreground/10 rounded-2xl px-1 py-0.5 items-start">{group(NESTING)}</View>
           <View className="bg-foreground/10 rounded-2xl px-1 py-0.5 flex-1 items-center">
             {group([{ key: 'blockquote', icon: Quote, label: 'Block quote' }])}
           </View>

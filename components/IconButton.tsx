@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext } from 'react';
-import { View, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
+import { Text as RNText, View, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 
 import { Icon } from '@/components/ui/icon';
@@ -79,7 +79,11 @@ const HIT_SLOP = (44 - SURFACE) / 2;
 const InCapsule = createContext(false);
 
 export type IconButtonProps = {
-  icon: React.ComponentType<any>;
+  icon?: React.ComponentType<any>;
+  /** Letters in the system font in place of an icon: "Aa". */
+  glyph?: string;
+  /** Icon line weight. Lucide's own is 2. */
+  strokeWidth?: number;
   /** Spoken by screen readers and used as the hit-test name in tests. */
   label: string;
   /** Toggled ON. Draws the filled accent circle. */
@@ -88,9 +92,9 @@ export type IconButtonProps = {
    * A primary/confirm action: a filled accent circle that stands alone and is
    * never absorbed into a capsule, per the reference's Done button.
    */
-  /** `solid`: full-strength lime with a dark glyph, for the ONE action that
-   *  must outrank everything else on the screen (New note on a phone). */
-  variant?: 'plain' | 'accent' | 'solid';
+  variant?: 'plain' | 'accent';
+  /** Diameter of a lone button. Only for one that must match a neighbour. */
+  size?: number;
   disabled?: boolean;
   /**
    * WHY a disabled button needs to say which KIND of disabled it is. Two
@@ -131,9 +135,12 @@ export type IconButtonProps = {
  */
 export const IconButton = React.forwardRef<View, IconButtonProps>(function IconButton({
   icon,
+  glyph: letters,
+  strokeWidth,
   label,
   selected = false,
   variant = 'plain',
+  size = SURFACE,
   disabled = false,
   disabledReason,
   surface = 'auto',
@@ -216,6 +223,8 @@ export const IconButton = React.forwardRef<View, IconButtonProps>(function IconB
     overflow: 'hidden',
   };
 
+  const glyphColour = disabled ? 'text-muted-foreground opacity-60' : 'text-foreground';
+
   const glyph = (
     <View style={inset} className={selected ? 'bg-lime-500/20' : undefined}>
       {/* Not rendered at all when selected or disabled: a toggled button has
@@ -230,19 +239,25 @@ export const IconButton = React.forwardRef<View, IconButtonProps>(function IconB
         />
       ) : null}
       <AnimatedIconWrapper style={glyphStyle}>
-      <Icon
-        as={icon}
-        style={{ width: GLYPH, height: GLYPH }}
-        className={
-          disabled
-            ? 'text-muted-foreground opacity-60'
-            : variant === 'solid'
-              ? // Fixed, not text-foreground: lime is bright in both modes, so
-                // the glyph stays dark in both. White on it is 1.9:1.
-                'text-zinc-900'
-              : 'text-foreground'
-        }
-      />
+        {letters ? (
+          // Doesn't scale with Dynamic Type, like the icons beside it: the
+          // circle around it is a fixed size.
+          <RNText
+            allowFontScaling={false}
+            numberOfLines={1}
+            className={glyphColour}
+            style={{ fontSize: 16, lineHeight: GLYPH, fontWeight: '500', letterSpacing: -0.3 }}
+          >
+            {letters}
+          </RNText>
+        ) : (
+          <Icon
+            as={icon}
+            style={{ width: GLYPH, height: GLYPH }}
+            className={glyphColour}
+            {...(strokeWidth ? { strokeWidth } : null)}
+          />
+        )}
       </AnimatedIconWrapper>
     </View>
   );
@@ -267,21 +282,19 @@ export const IconButton = React.forwardRef<View, IconButtonProps>(function IconB
         hovered.value = spring(0, SPRING_PRESS);
       }}
       hitSlop={HIT_SLOP}
-      containerStyle={{ width: inCapsule ? SLOT : SURFACE, height: SURFACE }}
+      containerStyle={{ width: inCapsule ? SLOT : size, height: size }}
       style={{
-        width: inCapsule ? SLOT : SURFACE,
-        height: SURFACE,
-        borderRadius: SURFACE / 2,
+        width: inCapsule ? SLOT : size,
+        height: size,
+        borderRadius: size / 2,
         alignItems: 'center',
         justifyContent: 'center',
       }}
       className={
         paintsSurface
-          ? variant === 'solid'
-            ? 'bg-lime-500'
-            : variant === 'accent'
-              ? 'bg-lime-500/20'
-              : 'bg-foreground/10'
+          ? variant === 'accent'
+            ? 'bg-lime-500/20'
+            : 'bg-foreground/10'
           : undefined
       }
       accessibilityRole="button"
@@ -334,10 +347,10 @@ export function IconButtonGroup({ children }: { children: React.ReactNode }) {
           alignItems: 'center',
           height: SURFACE,
           borderRadius: SURFACE / 2,
-          // A row inside a COLUMN parent stretches to full width by default,
-          // which turned a 4-icon capsule into a 368pt bar. It must always be
-          // exactly as wide as the icons it holds.
-          alignSelf: 'flex-start',
+          // No alignSelf: in a bar, the row centres it. It was 'flex-start',
+          // which pinned every group to the TOP of its bar, about 10px above the
+          // lone circles beside it. flexGrow 0 keeps it as wide as its icons.
+          flexGrow: 0,
           // The reference leaves ~10pt between the capsule's rounded end and
           // the first inset. A centred 28pt inset in a 39pt slot only gives
           // 5.5, so the end caps get the difference.

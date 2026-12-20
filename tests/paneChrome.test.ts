@@ -11,7 +11,7 @@
  * them rather than any single row.
  */
 import { describe, it, expect } from './harness';
-import { paneChrome, restoreControlCount, type PaneVisibility } from '../lib/layout/paneChrome';
+import { paneChrome, restoreControlCount, toggleMaximised, type PaneVisibility } from '../lib/layout/paneChrome';
 
 const BOTH: PaneVisibility = { foldersVisible: true, listVisible: true };
 const LIST_ONLY: PaneVisibility = { foldersVisible: false, listVisible: true };
@@ -51,7 +51,6 @@ describe('paneChrome — the four combinations', () => {
     expect(c.editorShowsRestorePanes).toBe(true);
     // The list is not on screen, so it cannot be offering anything.
     expect(c.listPaneShowsRestoreFolders).toBe(false);
-    expect(c.listPaneShowsCollapse).toBe(false);
   });
 });
 
@@ -75,16 +74,7 @@ describe('paneChrome — invariants that hold across all four', () => {
       }
       if (!v.listVisible) {
         expect(c.listPaneShowsRestoreFolders).toBe(false);
-        expect(c.listPaneShowsCollapse).toBe(false);
-      }
-    }
-  });
-
-  it('every visible pane can be collapsed, so no state is a dead end', () => {
-    for (const v of ALL) {
-      const c = paneChrome(v);
-      expect(c.folderPaneShowsCollapse).toBe(v.foldersVisible);
-      expect(c.listPaneShowsCollapse).toBe(v.listVisible);
+          }
     }
   });
 
@@ -97,6 +87,25 @@ describe('paneChrome — invariants that hold across all four', () => {
         const toggled = { ...v, [key]: !v[key] };
         const back = { ...toggled, [key]: v[key] };
         expect(JSON.stringify(paneChrome(back))).toBe(JSON.stringify(paneChrome(v)));
+      }
+    }
+  });
+});
+
+describe('toggleMaximised', () => {
+  it('hides both panes, then brings back exactly what was showing', () => {
+    for (const start of [BOTH, LIST_ONLY]) {
+      const on = toggleMaximised(start, false);
+      expect(on.next).toEqual(EDITOR_ONLY);
+      expect(toggleMaximised(on.next, on.foldersBefore).next).toEqual(start);
+    }
+  });
+
+  it('never leaves folders showing without the list', () => {
+    for (const start of ALL) {
+      for (const before of [true, false]) {
+        const { next } = toggleMaximised(start, before);
+        expect(next.foldersVisible && !next.listVisible).toBe(false);
       }
     }
   });

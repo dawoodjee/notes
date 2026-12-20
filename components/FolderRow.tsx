@@ -171,7 +171,7 @@ export function FolderRow({
         // Type makes the label taller, instead of clipping its descenders.
         style={{ minHeight: 44, paddingVertical: 6 }}
         className={`flex-row items-center gap-2 px-3 rounded-xl ${
-          isSelected ? 'bg-lime-500/20' : 'bg-transparent'
+          isSelected ? 'bg-lime-500/20' : 'bg-transparent hover:bg-foreground/5'
         }`}
         accessibilityRole="button"
         accessibilityLabel={`${label}, ${noteCount} ${noteCount === 1 ? 'note' : 'notes'}`}
