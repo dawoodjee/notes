@@ -42,6 +42,10 @@ people. This is an attempt at both halves: something you can start writing in
 before you have an account, that syncs across your devices, that you can host
 yourself, and that other apps can build on when you say so.
 
+**Calm to use.** Writing things down is a way to clear a full head: set the
+clutter aside, then come back to the thoughts worth keeping. The app should feel
+therapeutic, so it stays quiet and out of the way.
+
 **No login wall.** The app opens straight into a note and works offline. Sync is
 something you switch on.
 
@@ -97,7 +101,11 @@ and web, development and distributable builds.
 
 **Where it's going** — [docs/roadmap.md](docs/roadmap.md).
 
-**Contributing** — [CONTRIBUTING.md](CONTRIBUTING.md). Pull requests welcome.
+**Contributing** — [CONTRIBUTING.md](CONTRIBUTING.md). How to report a problem,
+suggest an idea or open a pull request. All are welcome.
+
+**Found a security problem?** — [SECURITY.md](SECURITY.md). Please report it
+privately.
 
 **Why encryption shapes everything else** — [NOTES.md](NOTES.md). Which AI
 features fit inside the model and which need an explicit opt-in pipe.
