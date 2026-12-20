@@ -1,0 +1,243 @@
+import { Schema, type Node as PMNode } from '@tiptap/pm/model';
+import { EditorState, TextSelection, type Transaction } from '@tiptap/pm/state';
+
+import {
+  backspaceAtLineStart,
+  deleteAtLineEnd,
+  enterOnEmptyLine,
+} from '../vendor/react-native-enriched-html/src/web/formats/listLines';
+import { describe, it, expect } from './harness';
+
+/*
+ * Enter, Backspace and Delete in lists, against what Apple Notes on the Mac
+ * does (checked by hand 2026-12-20, dev-docs/editor-moves.md).
+ *
+ * Documents are written as lines: "- one", two spaces per level, "#" for a
+ * numbered list, "[ ]" for a checklist, no marker for ordinary text. "|" is
+ * the caret.
+ */
+
+const inner = 'paragraph (unorderedList | orderedList | checkboxList)?';
+const schema = new Schema({
+  nodes: {
+    doc: { content: 'block+' },
+    paragraph: { group: 'block', content: 'text*' },
+    unorderedList: { group: 'block', content: 'listItem+' },
+    orderedList: { group: 'block', content: 'listItem+' },
+    checkboxList: { group: 'block', content: 'checkboxItem+' },
+    listItem: { content: inner },
+    checkboxItem: { content: inner, attrs: { checked: { default: false } } },
+    text: {},
+  },
+});
+const KINDS = { '-': 'unorderedList', '#': 'orderedList', '[ ]': 'checkboxList', '[x]': 'checkboxList' } as const;
+type Marker = keyof typeof KINDS;
+
+interface Row { level: number; marker: Marker | null; text: string }
+
+function parse(source: string): Row[] {
+  return source.split('\n').map((line) => {
+    const m = /^( *)(?:(-|#|\[ \]|\[x\]) ?)?(.*)$/.exec(line)!;
+    return { level: m[1].length / 2, marker: (m[2] as Marker) ?? null, text: m[3] };
+  });
+}
+
+function build(rows: Row[]): PMNode {
+  let i = 0;
+  const list = (level: number): PMNode => {
+    const kind = KINDS[rows[i].marker!];
+    const items: PMNode[] = [];
+    while (i < rows.length && rows[i].marker && rows[i].level >= level && KINDS[rows[i].marker!] === kind) {
+      const row = rows[i++];
+      const children = [para(row.text)];
+      if (i < rows.length && rows[i].marker && rows[i].level > level) children.push(list(level + 1));
+      items.push(
+        kind === 'checkboxList'
+          ? schema.nodes.checkboxItem.create({ checked: row.marker === '[x]' }, children)
+          : schema.nodes.listItem.create(null, children)
+      );
+    }
+    return schema.nodes[kind].create(null, items);
+  };
+  const para = (text: string) => schema.nodes.paragraph.create(null, text ? schema.text(text) : null);
+  const blocks: PMNode[] = [];
+  while (i < rows.length) blocks.push(rows[i].marker ? list(0) : para(rows[i++].text));
+  const doc = schema.nodes.doc.create(null, blocks);
+  doc.check();
+  return doc;
+}
+
+function print(doc: PMNode): string {
+  const out: string[] = [];
+  const walk = (node: PMNode, level: number) => {
+    node.forEach((child) => {
+      if (child.type.name === 'paragraph') out.push(child.textContent);
+      else
+        child.forEach((item) => {
+          const marker =
+            child.type.name === 'checkboxList'
+              ? item.attrs.checked ? '[x]' : '[ ]'
+              : child.type.name === 'orderedList' ? '#' : '-';
+          out.push(`${'  '.repeat(level)}${marker} ${item.child(0).textContent}`);
+          if (item.childCount > 1) {
+            const at = out.length;
+            walk(schema.nodes.doc.create(null, item.child(1)), level + 1);
+            if (out.length === at) throw new Error('empty list');
+          }
+        });
+    });
+  };
+  walk(doc, 0);
+  return out.join('\n');
+}
+
+function caretPos(doc: PMNode): number {
+  let found = -1;
+  doc.descendants((node, pos) => {
+    if (node.isText && node.text!.includes('|')) found = pos + node.text!.indexOf('|');
+  });
+  return found;
+}
+
+function stateFrom(source: string): EditorState {
+  const marked = EditorState.create({ doc: build(parse(source)) });
+  const pos = caretPos(marked.doc);
+  const tr = marked.tr.delete(pos, pos + 1);
+  return marked.apply(tr.setSelection(TextSelection.create(tr.doc, pos)));
+}
+
+type Move = (state: EditorState) => Transaction | null;
+
+function after(source: string, move: Move): string {
+  const state = stateFrom(source);
+  const tr = move(state);
+  if (!tr) return 'left to the editor';
+  tr.doc.check();
+  return print(tr.insertText('|').doc);
+}
+
+const lines = (...all: string[]) => all.join('\n');
+
+describe('Backspace at the start of a bullet, as Apple Notes', () => {
+  it('joins the bullet above, and nothing else moves', () => {
+    expect(after(lines('- one', '- |two', '  - a', '  - b', '- three'), backspaceAtLineStart)).toBe(
+      lines('- one|two', '  - a', '  - b', '- three')
+    );
+  });
+  it('joins a first sub-bullet to its parent; the next one stays a sub-bullet', () => {
+    expect(after(lines('- two', '  - |a', '  - b', '- three'), backspaceAtLineStart)).toBe(
+      lines('- two|a', '  - b', '- three')
+    );
+  });
+  it('brings its own sub-bullets up together when it joins its parent', () => {
+    expect(after(lines('- two', '  - |a', '    - x', '    - y', '  - b'), backspaceAtLineStart)).toBe(
+      lines('- two|a', '  - x', '  - y', '  - b')
+    );
+  });
+  it('joins the line above even when that is a sub-bullet', () => {
+    expect(after(lines('- two', '  - a', '  - b', '- |three'), backspaceAtLineStart)).toBe(
+      lines('- two', '  - a', '  - b|three')
+    );
+  });
+  it('takes the first bullet out of the list', () => {
+    expect(after(lines('Title', '- |one', '- two', '  - a'), backspaceAtLineStart)).toBe(
+      lines('Title', '|one', '- two', '  - a')
+    );
+  });
+  it('removes an empty sub-bullet', () => {
+    expect(after(lines('- two', '  - |', '- three'), backspaceAtLineStart)).toBe(lines('- two|', '- three'));
+  });
+  it('joins across a change of list, keeping ticks', () => {
+    expect(after(lines('- one', '[x] |two', '[x] three'), backspaceAtLineStart)).toBe(
+      lines('- one|two', '[x] three')
+    );
+  });
+  it('leaves the middle of a line to the editor', () => {
+    expect(after(lines('- one', '- t|wo'), backspaceAtLineStart)).toBe('left to the editor');
+  });
+});
+
+describe('Delete at the end of a bullet', () => {
+  it('pulls the next bullet up instead of indenting it', () => {
+    expect(after(lines('- one|', '- two', '  - a', '- three'), deleteAtLineEnd)).toBe(
+      lines('- one|two', '  - a', '- three')
+    );
+  });
+  it('pulls up a first sub-bullet', () => {
+    expect(after(lines('- two|', '  - a', '  - b'), deleteAtLineEnd)).toBe(lines('- two|a', '  - b'));
+  });
+  it('pulls ordinary text into the last bullet', () => {
+    expect(after(lines('- one', '  - a|', 'text', 'more'), deleteAtLineEnd)).toBe(
+      lines('- one', '  - a|text', 'more')
+    );
+  });
+  it('pulls the first bullet up into ordinary text', () => {
+    expect(after(lines('text|', '- one', '- two'), deleteAtLineEnd)).toBe(lines('text|one', '- two'));
+  });
+  it('does nothing special at the end of the note', () => {
+    expect(after(lines('- one', '- two|'), deleteAtLineEnd)).toBe('left to the editor');
+  });
+});
+
+describe('Enter on an empty bullet', () => {
+  it('leaves the list, and the bullets below stay a list', () => {
+    expect(after(lines('- one', '- |', '- two', '  - a'), enterOnEmptyLine)).toBe(
+      lines('- one', '|', '- two', '  - a')
+    );
+  });
+  it('leaves the list even when the empty bullet has sub-bullets', () => {
+    expect(after(lines('- one', '- |', '  - a', '  - b', '- two'), enterOnEmptyLine)).toBe(
+      lines('- one', '|', '- a', '- b', '- two')
+    );
+  });
+  it('comes out one level from a sub-bullet; those below keep their indent', () => {
+    expect(after(lines('- one', '  - a', '  - |', '  - b', '- two'), enterOnEmptyLine)).toBe(
+      lines('- one', '  - a', '- |', '  - b', '- two')
+    );
+  });
+});
+
+describe('every move, on random lists', () => {
+  it('never loses text and never changes lines outside the one it acts on', () => {
+    let seed = 7;
+    // The high bits: the low ones of this kind of generator repeat quickly.
+    const rand = (n: number) => {
+      seed = (seed * 16807) % 2147483647;
+      return Math.floor((seed / 2147483647) * n);
+    };
+    const bad: string[] = [];
+    for (let round = 0; round < 3000; round++) {
+      const rows: Row[] = [];
+      let level = 0;
+      for (let i = 0; i < 3 + rand(6); i++) {
+        level = i === 0 ? 0 : rand(level + 2);
+        rows.push({ level, marker: '-', text: rand(4) === 0 ? '' : `t${i}` });
+      }
+      const at = rand(rows.length);
+      const move = [backspaceAtLineStart, deleteAtLineEnd, enterOnEmptyLine][rand(3)];
+      const before = rows.map((r) => ({ ...r }));
+      rows[at].text = move === deleteAtLineEnd ? `${rows[at].text}|` : `|${rows[at].text}`;
+      const source = rows.map((r) => `${'  '.repeat(r.level)}- ${r.text}`).join('\n');
+      const result = after(source, move);
+      if (result === 'left to the editor') continue;
+
+      // The line that goes, and the end of its sub-bullets.
+      const gone = move === deleteAtLineEnd ? at + 1 : at;
+      let end = gone + 1;
+      while (end < before.length && before[end].level > before[gone].level) end++;
+      const tail = (all: string[]) => all.slice(all.length - (before.length - end));
+      const plain = before.map((r) => `${'  '.repeat(r.level)}- ${r.text}`);
+      const got = result.split('\n');
+      const sameText = got.join('').replace(/[- |]/g, '') === plain.join('').replace(/[- |]/g, '');
+      const sameBelow = end >= before.length || tail(got).join('\n') === tail(plain).join('\n');
+      const sameAbove = got.slice(0, Math.max(gone - 1, 0)).join('\n') === plain.slice(0, Math.max(gone - 1, 0)).join('\n');
+      // Its sub-bullets may come up, but only together: their shape is kept.
+      const fromEnd = (i: number) => got.length - (before.length - i);
+      const indent = (line: string) => /^ */.exec(line)![0].length / 2;
+      const lifts = before.slice(gone + 1, end).map((r, i) => r.level - indent(got[fromEnd(gone + 1 + i)]));
+      const sameShape = lifts.every((by) => by === lifts[0] && by >= 0 && by <= 1);
+      if (!sameText || !sameBelow || !sameAbove || !sameShape) bad.push(`${source}\n=>\n${result}`);
+    }
+    expect(bad.slice(0, 2).join('\n\n')).toBe('');
+  });
+});

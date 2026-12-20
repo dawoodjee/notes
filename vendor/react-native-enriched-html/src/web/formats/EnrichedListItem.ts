@@ -1,6 +1,6 @@
 import { ListItem } from '@tiptap/extension-list';
 
-import { listBackspace, listEnter } from './listKeyboard';
+import { listBackspace, listDelete, listEnter } from './listKeyboard';
 import { listTabShortcuts } from './listNesting';
 
 const LIST_WRAPPERS = ['unorderedList', 'dashedList', 'orderedList'] as const;
@@ -13,8 +13,8 @@ export const EnrichedListItem = ListItem.extend({
     return {
       ...listTabShortcuts,
       Enter: ({ editor }) => listEnter(editor, 'listItem'),
-      Backspace: ({ editor }) =>
-        listBackspace(editor, 'listItem', LIST_WRAPPERS),
+      Backspace: ({ editor }) => listBackspace(editor, LIST_WRAPPERS),
+      Delete: ({ editor }) => listDelete(editor),
     };
   },
 });
