@@ -85,6 +85,8 @@ Ours, in order:
   - **Tests:** the app's `tests/listLines.test.ts`. Reading and writing checked by hand: web byte for byte, and one note synced Android to iOS and back.
   - **Not run:** the library's own jest and C++ suites; there was no clone at hand.
 
+- `0013`: **long list lines wrap beside their marker (web)** (app branch `i4-wrapping-bullets`, 2026-12-20). CSS only. `0002` made items wrap so a nested list could sit on its own row, which also dropped any long line under its bullet.
+
 **Stored form, on every platform:** `<ul><li>a<ul><li>b</li></ul></li></ul>`. It's standard HTML, and the form both PRs write. Checklists nest as `<ul data-type="checkbox">`.
 
 ## What differs from the npm package
@@ -109,7 +111,7 @@ Ours, in order:
 
 1. Clone upstream and check out the new tag.
 2. `git fetch origin pull/836/head:pr836 && git merge pr836`. Resolve conflicts with `0000` as the guide.
-3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply` the plain diffs `0007` to `0012` (not `git am` format).
+3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply` the plain diffs `0007` to `0013` (not `git am` format).
 4. Run the tests above, then copy `src android ios cpp Package.swift *.podspec react-native.config.js package.json LICENSE README.md` over this folder. Regenerate `lib/typescript` and the codegen output, and re-apply the `package.json` edits described above.
 
 ## Going back to npm
