@@ -48,7 +48,7 @@ import {
   FolderInput,
   Menu,
   Search,
-  MoreVertical,
+  MoreHorizontal,
   Share,
   Trash2,
   Undo2,
@@ -83,8 +83,6 @@ export interface NoteEditorPaneProps {
   onCreateFolder: (parentId: string | null, name: string) => void | Promise<void>;
   /** Which pane controls the editor owns right now. From `paneChrome()`. */
   chrome: PaneChrome;
-  /** Brings back the pane immediately to the editor's left. */
-  onRestorePanes: () => void;
   onNewNote: () => void;
   /** iPad only: hide both panes, or bring them back. */
   onToggleMaximised?: () => void;
@@ -110,7 +108,6 @@ export default function NoteEditorPane({
   onMoveNote,
   onCreateFolder,
   chrome,
-  onRestorePanes,
   onNewNote,
   onToggleMaximised,
   onFocusSearch,
@@ -345,6 +342,11 @@ export default function NoteEditorPane({
   const editorRef = useRef<RichEditorHandle>(null);
   // Per open note: RichEditor is keyed by note id, so a new note starts empty.
   const [history, setHistory] = useState({ canUndo: false, canRedo: false });
+  const historyControls = {
+    ...history,
+    onUndo: () => editorRef.current?.undo(),
+    onRedo: () => editorRef.current?.redo(),
+  };
 
   /**
    * An account screen (scheduled for deletion / account deleted) covers the
@@ -403,7 +405,7 @@ export default function NoteEditorPane({
       trigger={({ ...triggerProps }) => (
         // IconButton forwards the ref the Menu needs to position
         // its popover.
-        <IconButton {...triggerProps} icon={MoreVertical} label="More options" />
+        <IconButton {...triggerProps} icon={MoreHorizontal} label="More options" />
       )}
     >
       {/* The label states what the note IS, not what tapping will
@@ -520,6 +522,7 @@ export default function NoteEditorPane({
               canFormat={EDITOR_SUPPORTS_FORMATTING}
               onTextStyles={() => setTextStyleOpen((v) => !v)}
               menuTrigger={renderOverflowMenu(selectedNote)}
+              history={historyControls}
               topInset={insets.top}
             />
           ) : useDesktopBar ? (
@@ -537,12 +540,13 @@ export default function NoteEditorPane({
             */
             <DesktopTopBar
               chrome={chrome}
-              onRestorePanes={onRestorePanes}
+              onToggleMaximised={() => onToggleMaximised?.()}
               onNewNote={onNewNote}
               onShare={handleShare}
               searchQuery={searchQuery}
               onSearchChange={onSearchChange}
               menuTrigger={renderOverflowMenu(selectedNote)}
+              history={historyControls}
               canFormat={EDITOR_SUPPORTS_FORMATTING}
               onTextStyles={() => setTextStyleOpen((v) => !v)}
               onChecklist={() => editorRef.current?.run('checklist')}
@@ -699,6 +703,8 @@ export default function NoteEditorPane({
               // the three-way contention the stage plan asked to be decided
               // rather than discovered.
               suppressFormatBar={findOpen}
+              // iPad and web format from the Aa panel; only the phone has the bar.
+              formatBar={useCompact}
               // Clears whichever bar is floating. A wide iPad still has a real
               // bordered row above the document and needs nothing.
               contentInsetTop={
@@ -762,7 +768,7 @@ export default function NoteEditorPane({
         </>
       ) : (
         <VStack
-          className="flex-1 items-center justify-center p-4 bg-secondary"
+          className="flex-1 items-center justify-center p-4 bg-background"
           style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}
         >
           {usePadBar ? (
@@ -772,6 +778,16 @@ export default function NoteEditorPane({
               onToggleMaximised={() => onToggleMaximised?.()}
               onNewNote={onNewNote}
               onSearch={onFocusSearch}
+              topInset={insets.top}
+            />
+          ) : useDesktopBar ? (
+            <DesktopTopBar
+              empty
+              chrome={chrome}
+              onToggleMaximised={() => onToggleMaximised?.()}
+              onNewNote={onNewNote}
+              searchQuery={searchQuery}
+              onSearchChange={onSearchChange}
               topInset={insets.top}
             />
           ) : null}

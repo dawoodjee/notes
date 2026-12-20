@@ -1,17 +1,15 @@
 import React from 'react';
 import { View } from 'react-native';
 import {
-  Maximize2,
-  Minimize2,
   MoreHorizontal,
   Search,
   Share as ShareIcon,
-  SquarePen,
-  Type,
 } from 'lucide-react-native';
 
-import { GROUP_GAP, IconButton, IconButtonGroup, SURFACE } from './IconButton';
+import { GROUP_GAP, IconButton } from './IconButton';
+import { EditorLeftGroup, type HistoryControls } from './EditorLeftGroup';
 import { ChromeScrim } from './ChromeScrim';
+import { TOP_BAR_HEIGHT } from '@/lib/layout/chromeMetrics';
 import type { PaneChrome } from '@/lib/layout/paneChrome';
 
 /**
@@ -23,7 +21,7 @@ import type { PaneChrome } from '@/lib/layout/paneChrome';
  * `ipad-collapsed-groups.jpeg` says otherwise, and the screenshot wins — the
  * standing rule for this stage. What it actually draws is:
  *
- *   left    ONE capsule: maximise, compose
+ *   left    ONE capsule: maximise, compose, and our undo and redo
  *   right   SEPARATE circles: Aa, Share, more, search
  *
  * No centre zone at all, and no inline search field: search is a circle that
@@ -48,7 +46,7 @@ import type { PaneChrome } from '@/lib/layout/paneChrome';
  */
 
 /** Bar height including its padding. Callers inset their content by this. */
-export const PAD_BAR_HEIGHT = SURFACE + 20;
+export const PAD_BAR_HEIGHT = TOP_BAR_HEIGHT;
 
 export interface PadTopBarProps {
   chrome: PaneChrome;
@@ -61,6 +59,7 @@ export interface PadTopBarProps {
   /** No note open: only the controls that don't need one -- in the same spots. */
   empty?: boolean;
   onTextStyles?: () => void;
+  history?: HistoryControls;
   /** False when the editor behind this bar cannot format — see DesktopTopBar. */
   canFormat?: boolean;
   /**
@@ -81,6 +80,7 @@ export function PadTopBar({
   onShare,
   onSearch,
   onTextStyles,
+  history,
   canFormat = true,
   menuTrigger,
   topInset = 0,
@@ -113,16 +113,12 @@ export function PadTopBar({
           pale band across the empty pane. */}
       {empty ? null : <ChromeScrim height={PAD_BAR_HEIGHT + topInset} />}
 
-      {/* LEFT: one capsule, both states. Unlike desktop, its shape does not
-          change — only the maximise glyph flips. */}
-      <IconButtonGroup>
-        <IconButton
-          icon={maximised ? Minimize2 : Maximize2}
-          label={maximised ? 'Show the note list' : 'Hide the panes'}
-          onPress={onToggleMaximised}
-        />
-        <IconButton icon={SquarePen} label="New note" onPress={onNewNote} />
-      </IconButtonGroup>
+      <EditorLeftGroup
+        maximised={maximised}
+        onToggleMaximised={onToggleMaximised}
+        onNewNote={onNewNote}
+        history={empty ? undefined : history}
+      />
 
       <View style={{ flex: 1 }} pointerEvents="box-none" />
 
@@ -133,7 +129,7 @@ export function PadTopBar({
         {empty ? null : (
           <>
             <IconButton
-              icon={Type}
+              glyph="Aa"
               label="Text styles"
               onPress={onTextStyles}
               disabled={!canFormat}

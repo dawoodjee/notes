@@ -66,8 +66,9 @@ import {
 import { isBlankNote, noteToPlainText } from '@/types/note';
 import { BootSpinner } from '@/components/BootSpinner';
 import { BACKGROUND, useTheme } from '@/contexts/ThemeContext';
-import { paneChrome } from '@/lib/layout/paneChrome';
-import { folderPanePresentation } from '@/lib/layout/folderPane';
+import { paneChrome, toggleMaximised } from '@/lib/layout/paneChrome';
+import { FOLDER_PANE_WIDTH, PANE_BORDERS, folderPanePresentation } from '@/lib/layout/folderPane';
+import { MIN_BAR_WIDTH } from '@/lib/layout/desktopTopBar';
 // The same constant the editor's chrome decision uses. Two literals meaning
 // almost the same thing would drift the first time one was tuned.
 import { WIDE_LAYOUT_MIN_WIDTH, editorChrome } from '@/lib/layout/editorChrome';
@@ -104,7 +105,9 @@ export default function NotesLayout() {
   // way the note list already can. Separate state from isFolderPaneOpen, which
   // is the narrow-layout "am I on the folders screen" flag -- one is a
   // collapse, the other is navigation.
-  const [isFolderSidebarCollapsed, setIsFolderSidebarCollapsed] = useState(false);
+  const [isFolderSidebarCollapsed, setIsFolderSidebarCollapsed] = useState(Platform.OS === 'web');
+  // What the folders were when the note was maximised, to put back after.
+  const foldersBeforeMaximise = useRef(!isFolderSidebarCollapsed);
 
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   // 768 is the `md:` breakpoint the rest of the app already uses. Above it,
@@ -184,10 +187,11 @@ export default function NotesLayout() {
 
   const resize = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!isResizing.current) return;
-    const newWidth = e.clientX;
-    if (newWidth >= 200 && newWidth <= 480) {
-      setSidebarWidth(newWidth);
-    }
+    // From the list's own left edge, not the window's: with folders showing the
+    // list starts after them. And never so wide that the editor's bar can't fit.
+    const listLeft = foldersArePersistent && !isFolderSidebarCollapsed ? FOLDER_PANE_WIDTH : 0;
+    const widest = Math.min(480, windowWidth - listLeft - PANE_BORDERS - MIN_BAR_WIDTH);
+    setSidebarWidth(Math.max(240, Math.min(widest, e.clientX - listLeft)));
   };
 
   const selectedNote = notes.find((n) => n.id === selectedNoteId);
@@ -1149,7 +1153,7 @@ export default function NotesLayout() {
           onSetSubtreeApiVisibility={handleSetSubtreeApiVisibility}
           onDismiss={() => setIsFolderPaneOpen(false)}
           width={
-            Platform.OS === 'web' && foldersArePersistent ? 288 : undefined
+            Platform.OS === 'web' && foldersArePersistent ? FOLDER_PANE_WIDTH : undefined
           }
           onSelect={handleSelectFolder}
           onToggleExpanded={handleToggleExpanded}
@@ -1219,11 +1223,6 @@ export default function NotesLayout() {
             onToggleSidebar={() => setIsFolderSidebarCollapsed((v) => !v)}
             chrome={chrome}
             focusSearchSignal={focusSearchSignal}
-            onCollapseList={
-              Platform.OS === 'web' && isWideLayout
-                ? () => setIsSidebarTucked(true)
-                : undefined
-            }
           />
         )}
 
@@ -1255,16 +1254,15 @@ export default function NotesLayout() {
           onMoveNote={(id, folderId) => handleMoveNotes([id], folderId)}
           onCreateFolder={handleCreateFolder}
           chrome={chrome}
-          onRestorePanes={() => setIsSidebarTucked(false)}
           onNewNote={handleCreateNotePressed}
           onToggleMaximised={() => {
-            // "Maximise" hides BOTH panes, which is two flags here: the list is
-            // `isSidebarTucked`, the folder tree is `isFolderSidebarCollapsed`.
-            // Restoring brings back both, so the gesture is its own inverse
-            // rather than leaving you one control short of where you started.
-            const maximising = !isSidebarTucked;
-            setIsSidebarTucked(maximising);
-            setIsFolderSidebarCollapsed(maximising);
+            const { next, foldersBefore } = toggleMaximised(
+              { foldersVisible: !isFolderSidebarCollapsed, listVisible: !isSidebarTucked },
+              foldersBeforeMaximise.current
+            );
+            foldersBeforeMaximise.current = foldersBefore;
+            setIsSidebarTucked(!next.listVisible);
+            setIsFolderSidebarCollapsed(!next.foldersVisible);
           }}
           // Recently Deleted has no search field, so no button that would do
           // nothing.

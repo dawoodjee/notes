@@ -2,7 +2,7 @@
 
 **Status:** Stages 1 to 5 (standardise and beautify) approved 2026-12-20. Stages 6 to 8 are backlog, and each gets its own plan before it starts.
 
-**Progress:** Stage 1 done 2026-12-20 (checked on web, iPhone and iPad simulators, light and dark; Android waits for its Stage 4 pass). Stage 2 in progress, branch `i4-top-bar`.
+**Progress:** Stage 1 done 2026-12-20 (checked on web, iPhone and iPad simulators, light and dark; Android waits for its Stage 4 pass). Stage 2 done 2026-12-20 (every bar control measured on one centre line: web 1440 and the iPad both ways up; looked at on web 1024, 780 and 390; undo/redo used on web and iPad. iPhone checked in dark only. The two-simulator sync check was not run: nothing stored changed). Next: Stage 3, branch `i4-menus`.
 
 ## Context
 The app works well on the phone, but iPad and web grew screen by screen. Icons sit at different heights, colours and sizes are written out in several files, and menus open under the bars. You asked for the look and behaviour of Apple Notes, with our own lime feel.
@@ -101,6 +101,7 @@ I compared Apple Notes on your Mac and your Apple Notes iPad screenshots with ou
 
   The tick is cut out of the circle rather than painted, so the background shows through in both themes. The tap area stays larger than the circle.
 - **Web dev warnings:** find and fix the "Unknown event handler property" errors (12 on load).
+- **Folder names on iPad:** "Recently Deleted" loses its end when selected, because the bold text is wider than the column allows. Found in Stage 2.
 
 ## Stage 5: sign-in, Settings and Sync & Devices (branch `i4-sign-in-settings`)
 - **One sheet shape:** on web and iPad, a centred card with a maximum width of 560 for Settings and Sync & Devices, and 420 for sign-in. The phone keeps full-width sheets. Files: `ModalSheet.tsx`, `ModalSheet.web.tsx`, `ManageAccountDialog.tsx`, `app/enable-sync.tsx`.
@@ -155,6 +156,11 @@ I compared Apple Notes on your Mac and your Apple Notes iPad screenshots with ou
 ---
 
 # Backlog (as written before this plan)
+
+### 2026-12-20: Stage 2 calls (Claude, within the approved plan)
+- **A 1024-wide web window floats the Folders pane** instead of pinning it. Undo and redo made the editor's bar wider, so all three columns no longer fit below about 1,030px. Folders start hidden on web, so this shows only after opening them.
+- **In the narrowest web bar, Table and Attach drop out.** Neither does anything yet, and something had to give for undo and redo to fit beside an open list.
+- **"Empty" in Recently Deleted stays beside the notice on iPad and web,** not in the header: the column is too narrow for both.
 
 ## Candidate scope (Adam, 2026-12-09)
 

@@ -1,28 +1,22 @@
 import { GROUP_GAP, SURFACE, groupWidth } from './chromeMetrics';
 
 /**
- * Which form the desktop top bar takes, from its own measured width.
+ * Which form the web editor's top bar takes, from its own measured width.
  *
- * WHY THIS EXISTS. The bar is one row -- compose | four formatting icons |
- * Share, More, Search -- and it used to assume it had room. In a landscape
- * window narrower than ~1150 with both side panes open it does not: the centre
- * zone was `flex: 1`, shrank to nothing, and its icons overflowed sideways
- * UNDER the right-hand group. Clicking "Checklist" clicked "Share this note".
- * Nothing looked obviously broken, which is how it survived: the icons were
- * still drawn, just not on top.
- *
- * So the bar now picks a form that FITS, and Search is what gives way:
+ * WHY THIS EXISTS. The bar is one row: maximise, New note, undo, redo |
+ * formatting | Share, More | Search. It once assumed it had room, and in a
+ * narrow pane the centre icons slid UNDER the right-hand group: clicking
+ * "Checklist" clicked "Share this note". So the bar picks a form that fits, and
+ * things give way in this order:
  *
  *   full     Search field at its designed width
  *   narrow   Search field takes what is left, down to SEARCH_MIN
- *   button   Search is a round button; pressing it opens the field in place of
- *            the formatting icons, because there is no room for both
+ *   button   Search is a round button that opens the field in the centre
+ *   compact  also drops Table and Attach (which can't do anything yet) and
+ *            tightens the gaps
  *
- * Below `minBarWidth` not even `button` fits. The bar cannot solve that -- the
- * window layout does, by not pinning the Folders pane (lib/layout/folderPane.ts).
- *
- * Keyed on the BAR's width, not the window's: the bar's room depends on which
- * panes are open, which the window width alone does not say.
+ * Keyed on the BAR's width, not the window's: the room depends on which panes
+ * are open and how wide the list has been dragged.
  */
 
 /** The bar's own horizontal padding, each side. */
@@ -32,54 +26,48 @@ export const SEARCH_FULL = 200;
 /** Narrower than this a search FIELD stops being usable; it becomes a button. */
 export const SEARCH_MIN = 120;
 
-/** Formatting icons: text styles, checklist, table, attach. */
+/** Maximise, New note, undo, redo. */
+const LEFT_COUNT = 4;
+/** Text styles, checklist, table, attach. */
 const FORMAT_COUNT = 4;
+const FORMAT_COUNT_COMPACT = 2;
+const GAP_COMPACT = 12;
 /** Share and More. */
 const NOTE_ACTION_COUNT = 2;
 
-export type TopBarForm = 'full' | 'narrow' | 'button';
+export type TopBarForm = 'full' | 'narrow' | 'button' | 'compact';
 
 export interface TopBarLayout {
   form: TopBarForm;
   /** Width of the Search surface: the field, or the round button. */
   searchWidth: number;
+  /** Between two surfaces. */
+  gap: number;
 }
 
-/**
- * Everything in the bar except Search, with a GROUP_GAP between each surface.
- * `leftCount` is 1 (compose) or 2 (restore-panes + compose).
- */
-export function fixedWidth(leftCount: number): number {
+/** Everything in the bar except Search, with a gap between each surface. */
+export function fixedWidth(compact = false): number {
+  const gap = compact ? GAP_COMPACT : GROUP_GAP;
   return (
     2 * BAR_PADDING +
-    groupWidth(leftCount) +
-    GROUP_GAP +
-    groupWidth(FORMAT_COUNT) +
-    GROUP_GAP +
+    groupWidth(LEFT_COUNT) +
+    groupWidth(compact ? FORMAT_COUNT_COMPACT : FORMAT_COUNT) +
     groupWidth(NOTE_ACTION_COUNT) +
-    GROUP_GAP
+    3 * gap
   );
 }
 
 /** The narrowest bar that still shows every control without overlap. */
-export function minBarWidth(leftCount: number): number {
-  return fixedWidth(leftCount) + SURFACE;
-}
+export const MIN_BAR_WIDTH = fixedWidth(true) + SURFACE;
 
-export function topBarLayout({
-  barWidth,
-  leftCount,
-}: {
-  /** null before the first measurement. */
-  barWidth: number | null;
-  leftCount: number;
-}): TopBarLayout {
+export function topBarLayout(barWidth: number | null): TopBarLayout {
   // Not measured yet: draw the designed form. Most windows are wide, and one
   // frame of the wrong form beats collapsing Search on every first paint.
-  if (barWidth === null) return { form: 'full', searchWidth: SEARCH_FULL };
+  if (barWidth === null) return { form: 'full', searchWidth: SEARCH_FULL, gap: GROUP_GAP };
 
-  const room = barWidth - fixedWidth(leftCount);
-  if (room >= SEARCH_FULL) return { form: 'full', searchWidth: SEARCH_FULL };
-  if (room >= SEARCH_MIN) return { form: 'narrow', searchWidth: Math.floor(room) };
-  return { form: 'button', searchWidth: SURFACE };
+  const room = barWidth - fixedWidth();
+  if (room >= SEARCH_FULL) return { form: 'full', searchWidth: SEARCH_FULL, gap: GROUP_GAP };
+  if (room >= SEARCH_MIN) return { form: 'narrow', searchWidth: Math.floor(room), gap: GROUP_GAP };
+  if (room >= SURFACE) return { form: 'button', searchWidth: SURFACE, gap: GROUP_GAP };
+  return { form: 'compact', searchWidth: SURFACE, gap: GAP_COMPACT };
 }

@@ -134,7 +134,6 @@ function Harness() {
             <PaneHeader
               title="All Notes"
               leading={chrome.listPaneShowsRestoreFolders ? 'Restore folders' : undefined}
-              trailing={chrome.listPaneShowsCollapse ? 'Collapse' : undefined}
             />
           </View>
         ) : null}
@@ -142,9 +141,9 @@ function Harness() {
         <View style={{ flex: 1 }}>
           <DesktopTopBar
             chrome={chrome}
-            onRestorePanes={() => {
-              setList(true);
-              note('restore panes');
+            onToggleMaximised={() => {
+              setList((v) => !v);
+              note('maximise');
             }}
             onNewNote={() => note('new note')}
             onShare={() => note('share')}

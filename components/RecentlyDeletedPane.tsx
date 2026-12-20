@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { IconButton } from './IconButton';
+import { PaneHeader } from './PaneHeader';
 import { FlatList, Text as RNText, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -51,6 +52,7 @@ export function RecentlyDeletedPane({
 }) {
   const insets = useSafeAreaInsets();
   const type = useTypeScale();
+  const count = `${notes.length} ${notes.length === 1 ? 'Note' : 'Notes'}`;
   const [confirmingEmpty, setConfirmingEmpty] = useState(false);
 
   // Beside the title on a phone. The wide layouts' list column is too narrow
@@ -70,8 +72,24 @@ export function RecentlyDeletedPane({
     ) : null;
 
   return (
-    <View className="flex-1 bg-secondary" style={{ paddingTop: insets.top }}>
-      <View className="px-4 pt-4 pb-2">
+    <View className="flex-1 bg-secondary">
+      {useCompactHeader ? null : (
+        <PaneHeader
+          title="Recently Deleted"
+          subtitle={count}
+          topInset={insets.top}
+          leading={
+            // The wide layouts' way out. Without it, on an iPad held upright,
+            // choosing Recently Deleted left no route back to the notes.
+            <IconButton
+              icon={PanelLeft}
+              label={foldersHidden ? 'Show folders' : 'Hide folders'}
+              onPress={onOpenFolders ?? onToggleSidebar}
+            />
+          }
+        />
+      )}
+      <View className="px-4 pb-2" style={{ paddingTop: useCompactHeader ? insets.top + 16 : 0 }}>
         {/* Same two-shape header as NoteListPane, and for the same reason --
             see the long note there. Without a back control at all this screen
             was a dead end on a phone: the folder button lives in the list
@@ -86,46 +104,33 @@ export function RecentlyDeletedPane({
           </View>
         ) : null}
 
-        <View className="flex-row items-start justify-between">
-          {/* The wide layouts' way out, the same control NoteListPane puts
-              beside its title. It was missing, so on an iPad held upright
-              (folders float, nothing permanent on screen) choosing Recently
-              Deleted left no route back to the notes. */}
-          {!useCompactHeader ? (
-            <View className="mr-2">
-              <IconButton
-                icon={PanelLeft}
-                label={foldersHidden ? 'Show folders' : 'Hide folders'}
-                surface="none"
-                onPress={onOpenFolders ?? onToggleSidebar}
-              />
+        {useCompactHeader ? (
+          <View className="flex-row items-start justify-between">
+            <View className="flex-1 min-w-0">
+              <RNText
+                className="font-bold text-foreground"
+                style={{ fontSize: type.paneTitle }}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.8}
+                ellipsizeMode="tail"
+              >
+                Recently Deleted
+              </RNText>
+              <RNText
+                className="text-muted-foreground font-medium mt-0.5"
+                style={{ fontSize: type.paneCount }}
+              >
+                {count}
+              </RNText>
             </View>
-          ) : null}
-          <View className="flex-1 min-w-0">
-            <RNText
-              className="font-bold text-foreground"
-              style={{ fontSize: type.paneTitle }}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.8}
-              ellipsizeMode="tail"
-            >
-              Recently Deleted
-            </RNText>
-            <RNText
-              className="text-muted-foreground font-medium mt-0.5"
-              style={{ fontSize: type.paneCount }}
-            >
-              {notes.length} {notes.length === 1 ? 'Note' : 'Notes'}
-            </RNText>
+            {emptyButton}
           </View>
-
-          {useCompactHeader ? emptyButton : null}
-        </View>
+        ) : null}
 
         {notes.length > 0 ? (
-          <View className="flex-row items-center mt-2">
-            <RNText className="flex-1 text-muted-foreground" style={{ fontSize: type.listMeta }}>
+          <View className={useCompactHeader ? 'mt-2' : 'flex-row items-center'}>
+            <RNText className={`text-muted-foreground ${useCompactHeader ? '' : 'flex-1'}`} style={{ fontSize: type.listMeta }}>
               Notes here are deleted permanently after {TRASH_RETENTION_DAYS} days.
             </RNText>
             {useCompactHeader ? null : emptyButton}

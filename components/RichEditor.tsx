@@ -144,6 +144,8 @@ export interface RichEditorProps {
   textStyleTop?: number;
   /** Which shape of `Aa` panel this platform's chrome wants. */
   stylePanel?: 'desktop' | 'pad';
+  /** Draw the keyboard-docked format bar. Phones only. */
+  formatBar?: boolean;
   /** Whether Undo and Redo have anything to do, whenever that changes. */
   onHistoryChange?: (state: { canUndo: boolean; canRedo: boolean }) => void;
   /**
@@ -327,6 +329,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     onCloseTextStyle,
     textStyleTop = 0,
     stylePanel = 'desktop',
+    formatBar = true,
     onPlainTextChange,
     suppressFormatBar = false,
     onHistoryChange,
@@ -1150,13 +1153,15 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
    * a height of 0, and keying off the height left the editor running under
    * the bar there.
    */
-  const barVisible = !suppressFormatBar && styleState !== null && (keyboardShown || hasSelection);
+  const barVisible = formatBar && !suppressFormatBar && styleState !== null && (keyboardShown || hasSelection);
   const [barHeight, setBarHeight] = useState(0);
   const keyboard = useAnimatedKeyboard();
   const insets = useSafeAreaInsets();
   const barSpacer = useAnimatedStyle(() => {
-    if (!barVisible) return { height: 0 };
     const kb = keyboard.height.value;
+    // No bar (iPad): the editor still has to end above the keyboard.
+    if (!formatBar) return { height: keyboardShown ? kb : 0 };
+    if (!barVisible) return { height: 0 };
     return { height: Math.max(0, kb + barHeight - (keyboardShown ? 0 : insets.bottom)) };
   });
 
@@ -1295,19 +1300,21 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
         />
       )}
 
-      <FormatBar
-        active={activeTools}
-        blocked={blockedTools}
-        onListItem={onListItem}
-        onBlankBodyLine={onBlankBodyLine}
-        onRun={runTool}
-        hue={hue}
-        onPickHue={pickHue}
-        expanded={barExpanded}
-        onToggleExpanded={() => setBarExpanded((v) => !v)}
-        visible={barVisible}
-        onHeightChange={setBarHeight}
-      />
+      {formatBar ? (
+        <FormatBar
+          active={activeTools}
+          blocked={blockedTools}
+          onListItem={onListItem}
+          onBlankBodyLine={onBlankBodyLine}
+          onRun={runTool}
+          hue={hue}
+          onPickHue={pickHue}
+          expanded={barExpanded}
+          onToggleExpanded={() => setBarExpanded((v) => !v)}
+          visible={barVisible}
+          onHeightChange={setBarHeight}
+        />
+      ) : null}
     </Box>
   );
 });

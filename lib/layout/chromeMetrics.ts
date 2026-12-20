@@ -16,6 +16,13 @@ export const GROUP_GAP = 18;
 /** A capsule's end-cap padding, each side. See IconButtonGroup. */
 export const CAPSULE_PADDING = 4;
 
+/**
+ * The top bar's height, under the status bar, in EVERY pane of a wide layout.
+ * Folders, list and editor each draw their own bar; one height with centred
+ * contents is what puts all their icons on one line.
+ */
+export const TOP_BAR_HEIGHT = SURFACE + 20;
+
 /** Width of an IconButtonGroup holding `count` buttons: a circle, or a capsule. */
 export function groupWidth(count: number): number {
   if (count <= 0) return 0;

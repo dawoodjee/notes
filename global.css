@@ -101,6 +101,21 @@
   }
 }
 
+/* ─── Keyboard focus (web only) ───────────────────────────────────
+   One ring for every button and row. :focus-visible, so it appears
+   for Tab and never for a mouse click. Text fields show a caret and
+   draw their own state, so they're left out. */
+@supports selector(div > div) {
+  [role='button']:focus-visible,
+  [role='menuitem']:focus-visible,
+  [role='menuitemradio']:focus-visible,
+  button:focus-visible {
+    outline: 2px solid #84cc16;
+    outline-offset: 2px;
+    border-radius: 18px;
+  }
+}
+
 /* ─── Text sizes: the web app in a wide window ────────────────────
    Menus, settings and dialogs use Tailwind's text-* classes. On a
    desktop screen those defaults (16px body) read large beside Apple

@@ -4,7 +4,7 @@ import {
   folderPanePresentation,
   presentationDiffersByPlatform,
 } from '../lib/layout/folderPane';
-import { minBarWidth } from '../lib/layout/desktopTopBar';
+import { MIN_BAR_WIDTH } from '../lib/layout/desktopTopBar';
 
 /**
  * Real device dimensions in POINTS, so a failure names a device rather than a
@@ -135,11 +135,14 @@ describe('folderPanePresentation — the desktop bar needs room (2026-10-13)', (
 
   it('at the floor the editor is exactly as wide as the smallest bar', () => {
     // 612 = both columns plus their borders; what is left is the bar.
-    expect(DESKTOP_PINNED_FOLDERS_MIN_WIDTH - 612).toBe(minBarWidth(1));
+    expect(DESKTOP_PINNED_FOLDERS_MIN_WIDTH - 612).toBe(MIN_BAR_WIDTH);
   });
 
-  it('a 1024-wide window keeps both columns (the bar collapses Search instead)', () => {
-    expect(desktop(1024)).toBe('persistent');
+  // Undo and redo joined the bar on 2026-12-20, so 1024 no longer fits both
+  // columns. Folders float there instead; they start hidden on web anyway.
+  it('a 1024-wide window floats the folders', () => {
+    expect(desktop(1024)).toBe('overlay');
+    expect(desktop(1100)).toBe('persistent');
   });
 
   it('ordinary desktop sizes are untouched', () => {

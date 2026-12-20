@@ -1,21 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, TextInput, View } from 'react-native';
 import {
-  ListChecks,
   MoreHorizontal,
   Paperclip,
-  PanelLeft,
   Search,
   Share as ShareIcon,
-  SquarePen,
   Table,
-  Type,
 } from 'lucide-react-native';
 
-import { GROUP_GAP, IconButton, IconButtonGroup, SURFACE } from './IconButton';
+import { IconButton, IconButtonGroup, SURFACE } from './IconButton';
+import { EditorLeftGroup, type HistoryControls } from './EditorLeftGroup';
+import { CircleChecklist } from './icons';
 import { ChromeScrim } from './ChromeScrim';
 import { useTheme } from '@/contexts/ThemeContext';
 import type { PaneChrome } from '@/lib/layout/paneChrome';
+import { TOP_BAR_HEIGHT } from '@/lib/layout/chromeMetrics';
 import { BAR_PADDING, topBarLayout } from '@/lib/layout/desktopTopBar';
 import { PALETTE } from '@/lib/theme/palette';
 
@@ -23,20 +22,14 @@ import { PALETTE } from '@/lib/theme/palette';
  * The desktop editor's top bar. Transparent, FLOATING OVER the note rather
  * than sitting in a row above it.
  *
- * ── LAYOUT, READ OFF THE TWO REFERENCES ───────────────────────────────────
+ * ── LAYOUT ────────────────────────────────────────────────────────────────
  *
- * `desktop-top-bar-groups.png` (folders hidden, list shown) and
- * `desktop-minimize-restore-states.png` (both hidden) show the same three
- * zones, and the LEFT one changes shape between them:
- *
- *   left    compose alone           -> a circle
- *           restore + compose       -> ONE capsule
+ *   left    maximise, New note, undo, redo -- the same group the iPad has
  *   centre  Aa / checklist / table / paperclip, one capsule
  *   right   Share / more, one capsule, then the search field as its own group
  *
- * That left-hand change is not decoration: it is the minimize/restore matrix
- * surfacing. Which controls exist is decided in `lib/layout/paneChrome.ts` and
- * asserted by tests, not here -- this component only draws what it is handed.
+ * The centre hangs off `desktop-top-bar-groups.png`. The left is the iPad's
+ * (Adam, 2026-12-20), so the list is hidden from inside the note on both.
  *
  * ── WHY THE TITLE IS NOT OVERLAPPED ON A NEW NOTE ─────────────────────────
  *
@@ -54,13 +47,16 @@ import { PALETTE } from '@/lib/theme/palette';
  */
 
 /** Bar height including its padding. Callers inset their content by this. */
-export const BAR_HEIGHT = SURFACE + 20;
+export const BAR_HEIGHT = TOP_BAR_HEIGHT;
 
 export interface DesktopTopBarProps {
   chrome: PaneChrome;
-  onRestorePanes: () => void;
+  onToggleMaximised: () => void;
   onNewNote: () => void;
-  onShare: () => void;
+  onShare?: () => void;
+  history?: HistoryControls;
+  /** No note open: only the controls that don't need one, in the same spots. */
+  empty?: boolean;
   searchQuery: string;
   onSearchChange: (next: string) => void;
   /**
@@ -96,9 +92,11 @@ const PLACEHOLDER = {
 
 export function DesktopTopBar({
   chrome,
-  onRestorePanes,
+  onToggleMaximised,
   onNewNote,
   onShare,
+  history,
+  empty = false,
   searchQuery,
   onSearchChange,
   menuTrigger,
@@ -115,17 +113,17 @@ export function DesktopTopBar({
    * lib/layout/desktopTopBar.ts for the rule and the bug behind it.
    */
   const [barWidth, setBarWidth] = useState<number | null>(null);
-  const leftCount = chrome.editorShowsRestorePanes ? 2 : 1;
-  const { form, searchWidth } = topBarLayout({ barWidth, leftCount });
+  const { form, searchWidth, gap } = topBarLayout(barWidth);
+  const searchIsButton = form === 'button' || form === 'compact';
 
   /**
-   * In `button` form there is no room for the Search field AND the formatting
+   * In the two narrowest forms there is no room for the Search field AND the formatting
    * icons, so the field opens in their place. It stays open while there is a
    * query, so whatever is filtering the list is always visible.
    */
   const [searchOpen, setSearchOpen] = useState(false);
   const searchRef = useRef<TextInput>(null);
-  const searchTakesCentre = form === 'button' && (searchOpen || searchQuery !== '');
+  const searchTakesCentre = searchIsButton && (searchOpen || searchQuery !== '');
 
   useEffect(() => {
     if (searchOpen) searchRef.current?.focus();
@@ -204,18 +202,12 @@ export function DesktopTopBar({
     >
       <ChromeScrim height={BAR_HEIGHT + topInset} />
 
-      {/* LEFT */}
-      <IconButtonGroup>
-        {chrome.editorShowsRestorePanes ? (
-          <IconButton
-            key="restore"
-            icon={PanelLeft}
-            label="Show note list"
-            onPress={onRestorePanes}
-          />
-        ) : null}
-        <IconButton key="new" icon={SquarePen} label="New note" onPress={onNewNote} />
-      </IconButtonGroup>
+      <EditorLeftGroup
+        maximised={chrome.editorShowsRestorePanes}
+        onToggleMaximised={onToggleMaximised}
+        onNewNote={onNewNote}
+        history={empty ? undefined : history}
+      />
 
       {/* CENTRE. Flexed on both sides so it stays optically centred in the bar
           regardless of how wide the left and right groups happen to be. */}
@@ -223,22 +215,22 @@ export function DesktopTopBar({
         // The margin is the gap the width rule budgets between surfaces. It was
         // zero, which is how the centre group could end up touching -- and then
         // under -- its neighbours.
-        style={{ flex: 1, alignItems: 'center', marginHorizontal: GROUP_GAP }}
+        style={{ flex: 1, alignItems: 'center', marginHorizontal: gap }}
         pointerEvents="box-none"
       >
         {searchTakesCentre ? (
           searchField(true)
-        ) : (
+        ) : empty ? null : (
           <IconButtonGroup>
             <IconButton
-              icon={Type}
+              glyph="Aa"
               label="Text styles"
               onPress={onTextStyles}
               disabled={!canFormat}
               disabledReason="Not available in this editor yet"
             />
             <IconButton
-              icon={ListChecks}
+              icon={CircleChecklist}
               label="Checklist"
               onPress={onChecklist}
               disabled={!canFormat}
@@ -246,36 +238,43 @@ export function DesktopTopBar({
             />
             {/* Rendered, dimmed, in their real positions. The editor cannot do
                 either yet, and hiding them would mean the bar's layout shifts
-                the day it can -- see the Decisions Log. */}
+                the day it can -- see the Decisions Log. Only the narrowest bar
+                drops them, where something has to go. */}
+            {form === 'compact' ? null : (
             <IconButton
               icon={Table}
               label="Table"
               disabled
               disabledReason="Not available in this editor yet"
             />
+            )}
+            {form === 'compact' ? null : (
             <IconButton
               icon={Paperclip}
               label="Attach"
               disabled
               disabledReason="Not available in this editor yet"
             />
+            )}
           </IconButtonGroup>
         )}
       </View>
 
       {/* RIGHT: two groups, not one -- Share/more act on the note, search acts
           on the library. The reference draws them as separate surfaces. */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: GROUP_GAP }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap }}>
+        {empty ? null : (
         <IconButtonGroup>
           <IconButton icon={ShareIcon} label="Share this note" onPress={onShare} />
           {menuTrigger ?? <IconButton icon={MoreHorizontal} label="More options" />}
         </IconButtonGroup>
+        )}
 
         {/* Restored here, not rebuilt: Stage 11 removed the search field from
             the list pane on the understanding that this bar would carry it.
             Three forms, chosen by `topBarLayout`: the field, a narrower field,
             or -- when neither fits -- a button that opens it in the centre. */}
-        {form !== 'button' ? (
+        {!searchIsButton ? (
           searchField(false)
         ) : searchTakesCentre ? null : (
           <IconButtonGroup>

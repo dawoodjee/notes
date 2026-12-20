@@ -38,14 +38,8 @@ export interface PaneChrome {
    * is the leftmost thing on screen.
    */
   listPaneShowsRestoreFolders: boolean;
-  /** The control that collapses the list, hiding it into the editor. */
-  listPaneShowsCollapse: boolean;
   /**
-   * The editor's left group grows a restore control when the list is hidden,
-   * because at that point the editor is the only pane left to put it in. This
-   * is what turns the editor's lone compose circle into a two-icon capsule --
-   * see icon-buttons-groups-dark.png for why that is a capsule and not two
-   * adjacent circles.
+   * The list is hidden, so the editor's maximise button becomes the way back.
    */
   editorShowsRestorePanes: boolean;
 }
@@ -60,7 +54,6 @@ export function paneChrome({ foldersVisible, listVisible }: PaneVisibility): Pan
     folderPaneShowsNewFolder: foldersVisible,
     folderPaneShowsCollapse: foldersVisible,
     listPaneShowsRestoreFolders: !foldersVisible && listVisible,
-    listPaneShowsCollapse: listVisible,
     editorShowsRestorePanes: !listVisible,
   };
 }
@@ -75,4 +68,23 @@ export function paneChrome({ foldersVisible, listVisible }: PaneVisibility): Pan
 export function restoreControlCount(v: PaneVisibility): number {
   const c = paneChrome(v);
   return (c.listPaneShowsRestoreFolders ? 1 : 0) + (c.editorShowsRestorePanes ? 1 : 0);
+}
+
+/**
+ * The editor's maximise button. It hides BOTH side panes, and pressing it again
+ * puts back exactly what was there: folders that were tucked away stay tucked.
+ *
+ * This is the only thing that hides the list, so "folders showing, list hidden"
+ * can't happen (Adam, 2026-12-20).
+ *
+ * `foldersBefore` is what the folders were when maximise was pressed. The caller
+ * keeps it between presses.
+ */
+export function toggleMaximised(
+  now: PaneVisibility,
+  foldersBefore: boolean
+): { next: PaneVisibility; foldersBefore: boolean } {
+  return now.listVisible
+    ? { next: { foldersVisible: false, listVisible: false }, foldersBefore: now.foldersVisible }
+    : { next: { foldersVisible: foldersBefore, listVisible: true }, foldersBefore };
 }

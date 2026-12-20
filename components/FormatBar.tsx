@@ -20,11 +20,9 @@ import {
   Italic,
   Link as LinkIcon,
   List,
-  ListChecks,
   ListOrdered,
   type LucideIcon,
   Menu,
-  Minus,
   ChevronLeft,
   Pilcrow,
   Quote,
@@ -35,6 +33,7 @@ import {
 } from 'lucide-react-native';
 
 import { IconButton, SLOT, SURFACE } from './IconButton';
+import { CircleChecklist, DashedList } from './icons';
 import { HUE_DOT, HueSwatches } from './HueSwatches';
 import type { HueKey } from '@/lib/notes/colourPalette';
 import { spring, SPRING_EXPAND } from '@/lib/theme/motion';
@@ -86,10 +85,10 @@ const ICONS: Record<ToolKey, LucideIcon> = {
   heading2: Heading2,
   heading3: Heading3,
   body: Pilcrow,
-  dashedList: Minus,
+  dashedList: DashedList,
   bulletList: List,
   numberedList: ListOrdered,
-  checklist: ListChecks,
+  checklist: CircleChecklist,
   blockquote: Quote,
   code: Code,
   codeBlock: SquareCode,

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IconButton } from './IconButton';
+import { PaneHeader } from './PaneHeader';
 import {
   Platform,
   SectionList,
@@ -22,7 +23,6 @@ import {
   SquarePen,
   X,
   PanelLeft,
-  PanelLeftClose,
   ChevronLeft,
   Check,
 } from 'lucide-react-native';
@@ -85,9 +85,6 @@ export interface NoteListPaneProps {
   onToggleSidebar?: () => void;
   /** Which controls this pane owns right now. From `paneChrome()`. */
   chrome: PaneChrome;
-  /** Hides the list into the editor. Desktop only -- there is nowhere for the
-   *  editor's restore control to live on a phone. */
-  onCollapseList?: () => void;
   /**
    * Bumped by the iPad bar's search circle to put the caret in this pane's
    * search field.
@@ -101,6 +98,9 @@ export interface NoteListPaneProps {
   /** True on phones. Decides the header shape -- see the note on the header. */
   useCompactHeader: boolean;
 }
+
+/** The phone's search field, and the New note button that matches it. */
+const FIELD_HEIGHT = 40;
 
 export default function NoteListPane({
   notes,
@@ -126,7 +126,6 @@ export default function NoteListPane({
   onOpenFolders,
   onToggleSidebar,
   chrome,
-  onCollapseList,
   focusSearchSignal,
   useCompactHeader,
 }: NoteListPaneProps) {
@@ -346,7 +345,7 @@ export default function NoteListPane({
   // Note button beside it KEEPS its fixed circle on purpose: it holds an icon,
   // and icons do not scale.
   const searchField = (
-    <Input className="flex-1 rounded-full bg-background border-border px-3" style={{ minHeight: 40 }}>
+    <Input className="flex-1 rounded-full bg-background border-border px-3" style={{ minHeight: FIELD_HEIGHT }}>
       <InputSlot>
         <InputIcon as={Search} className="text-muted-foreground ml-1 shrink-0" />
       </InputSlot>
@@ -391,7 +390,36 @@ export default function NoteListPane({
         -- i.e. on a phone, and on an iPad in portrait -- so it doubles as the
         signal for which shape to draw.
       */}
-      <VStack className="p-4 pb-2" style={{ paddingTop: insets.top + 16 }}>
+      {useCompactHeader ? null : (
+        <PaneHeader
+          title={headline}
+          subtitle={subtitle}
+          topInset={insets.top}
+          leading={
+            // THE LABEL IS NOT FIXED: which job it is doing right now is the
+            // matrix's answer, not this component's -- lib/layout/paneChrome.ts.
+            <IconButton
+              icon={PanelLeft}
+              label={chrome.listPaneShowsRestoreFolders ? 'Show folders' : 'Hide folders'}
+              onPress={onOpenFolders ?? onToggleSidebar}
+            />
+          }
+        >
+          {isSelectMode ? (
+            <DoneButton onPress={exitSelectMode} />
+          ) : (
+            <AvatarMenuTrigger
+              variant="overflow"
+              onSelectNotes={() => setIsSelectMode(true)}
+            />
+          )}
+        </PaneHeader>
+      )}
+
+      <VStack
+        className="px-4 pb-2"
+        style={{ paddingTop: useCompactHeader ? insets.top + 16 : 0 }}
+      >
         {useCompactHeader && onOpenFolders ? (
           <HStack className="justify-between items-center mb-2">
             {/* In select mode the back button would leave a selection stranded
@@ -417,85 +445,27 @@ export default function NoteListPane({
           </HStack>
         ) : null}
 
-        <HStack className="items-start justify-between">
-          <HStack className="flex-1 min-w-0 items-center gap-2">
-            {!useCompactHeader ? (
-              // WIDE LAYOUT (iPad both orientations, desktop): the folder
-              // control, INLINE with the title rather than stacked above it.
-              //
-              // THE LABEL IS NOT FIXED, and that was a real bug: it read "Show
-              // folders" while the folders were plainly on screen, so a screen
-              // reader announced the opposite of what the button did half the
-              // time. Which job it is doing right now is the matrix's answer,
-              // not this component's -- see lib/layout/paneChrome.ts.
-              <IconButton
-                icon={PanelLeft}
-                label={chrome.listPaneShowsRestoreFolders ? 'Show folders' : 'Hide folders'}
-                // Bare: it sits inline with the large title rather than in a
-                // bar of its own, so a filled circle would read as chrome
-                // dropped into the middle of a heading.
-                surface="none"
-                onPress={onOpenFolders ?? onToggleSidebar}
-              />
-            ) : null}
-
-            <VStack className="flex-1 min-w-0">
-              <RNText
-                className="font-bold text-foreground"
-                style={{ fontSize: type.paneTitle }}
-                numberOfLines={1}
-                ellipsizeMode="tail"
-              >
-                {headline}
-              </RNText>
-              <RNText
-                className="text-muted-foreground font-medium mt-0.5"
-                style={{ fontSize: type.paneCount }}
-              >
-                {subtitle}
-              </RNText>
-            </VStack>
-          </HStack>
-
-          {!useCompactHeader ? (
-            isSelectMode ? (
-              <DoneButton onPress={exitSelectMode} />
-            ) : (
-              <HStack className="items-center shrink-0">
-                {/*
-                  HIDE THE NOTE LIST -- a deliberate divergence from the
-                  reference, which shows no such control anywhere.
-
-                  It shows the RESULT of hiding the list
-                  (`desktop-minimize-restore-states.png`: the editor's left
-                  group becomes a restore+compose capsule) but never the control
-                  that got there, because macOS Notes puts it in the View menu
-                  and a menu bar is not something this app has. Without a
-                  button, the both-panes-hidden state is unreachable and half
-                  the minimize/restore matrix is dead code that tests pass over.
-
-                  `PanelLeftClose` rather than a second `PanelLeft`: the two
-                  controls sit inches apart and must not be the same glyph.
-                */}
-                {chrome.listPaneShowsCollapse && onCollapseList ? (
-                  <IconButton
-                    icon={PanelLeftClose}
-                    label="Hide note list"
-                    surface="none"
-                    onPress={onCollapseList}
-                  />
-                ) : null}
-                <AvatarMenuTrigger
-                  variant="overflow"
-                  onSelectNotes={() => setIsSelectMode(true)}
-                />
-              </HStack>
-            )
-          ) : null}
-        </HStack>
+        {useCompactHeader ? (
+          <View>
+            <RNText
+              className="font-bold text-foreground"
+              style={{ fontSize: type.paneTitle }}
+              numberOfLines={1}
+              ellipsizeMode="tail"
+            >
+              {headline}
+            </RNText>
+            <RNText
+              className="text-muted-foreground font-medium mt-0.5"
+              style={{ fontSize: type.paneCount }}
+            >
+              {subtitle}
+            </RNText>
+          </View>
+        ) : null}
 
         {isPadChrome && !isSelectMode && (padSearchOpen || isSearching) ? (
-          <HStack className="items-center gap-2 mt-3">
+          <HStack className="items-center gap-2">
             {searchField}
             <IconButton
               icon={X}
@@ -670,9 +640,18 @@ export default function NoteListPane({
       >
         {searchField}
 
-        {/* The one primary action on this screen: a filled accent circle
-            standing alone, never absorbed into a capsule. */}
-        <IconButton icon={SquarePen} label="New note" variant="solid" onPress={onCreateNote} />
+        {/* The search field's own surface and height, so the two read as a pair;
+            the heavier pen is what marks it as the action (Adam, 2026-12-20). */}
+        <View className="rounded-full bg-background border border-border">
+          <IconButton
+            icon={SquarePen}
+            label="New note"
+            surface="none"
+            strokeWidth={2.5}
+            size={FIELD_HEIGHT - 2}
+            onPress={onCreateNote}
+          />
+        </View>
       </View>
       )}
 

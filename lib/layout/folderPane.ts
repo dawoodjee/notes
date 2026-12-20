@@ -1,5 +1,5 @@
 import { WIDE_LAYOUT_MIN_WIDTH, type EditorChromeKind } from './editorChrome';
-import { minBarWidth } from './desktopTopBar';
+import { MIN_BAR_WIDTH } from './desktopTopBar';
 
 /**
  * How the folder pane is presented: replacing the screen, floating over it, or
@@ -73,16 +73,16 @@ export interface FolderPaneInput {
 }
 
 /** The pinned Folders column (`md:w-72` in FolderSidebar). */
-const FOLDER_PANE_WIDTH = 288;
+export const FOLDER_PANE_WIDTH = 288;
 /** The note list column (`md:w-80` in NotesLayout). */
 const NOTE_LIST_WIDTH = 320;
 /** The two columns' right-hand borders. Measured: the editor starts at 612. */
-const PANE_BORDERS = 4;
+export const PANE_BORDERS = 4;
 
 /**
  * Below this window width the Folders pane is not pinned under DESKTOP chrome.
  *
- * WHY. The desktop top bar needs `minBarWidth` to show every control without
+ * WHY. The desktop top bar needs `MIN_BAR_WIDTH` to show every control without
  * overlap, even in its smallest form (lib/layout/desktopTopBar.ts). With both
  * columns pinned the editor gets `window - 612`. Narrower than this, no form of
  * the bar fits and its formatting icons end up underneath Share and Search --
@@ -97,7 +97,7 @@ const PANE_BORDERS = 4;
  * Derived, not typed in: add a control to the desktop bar and this moves with it.
  */
 export const DESKTOP_PINNED_FOLDERS_MIN_WIDTH =
-  FOLDER_PANE_WIDTH + NOTE_LIST_WIDTH + PANE_BORDERS + minBarWidth(1);
+  FOLDER_PANE_WIDTH + NOTE_LIST_WIDTH + PANE_BORDERS + MIN_BAR_WIDTH;
 
 export function folderPanePresentation({
   width,
