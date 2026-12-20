@@ -54,7 +54,7 @@ import './oauthReturn.test';
 import './editingRules.test';
 import './colourPalette.test';
 import './brandedQr.test';
-import './readingWidth.test';
+import './noteMargin.test';
 import './listMetrics.test';
 import './listMotion.test';
 import './paneSlide.test';

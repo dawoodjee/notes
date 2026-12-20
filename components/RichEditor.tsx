@@ -69,7 +69,7 @@ import { guard, logIssue } from '@/lib/errors/issueLog';
 import { PALETTE } from '@/lib/theme/palette';
 import { useTypeScale } from '@/lib/theme/useTypeScale';
 import { listMetrics } from '@/lib/layout/listMetrics';
-import { readingPadding } from '@/lib/layout/readingWidth';
+import { NOTE_MARGIN } from '@/lib/layout/noteMargin';
 
 /**
  * The note editor. Native, no WebView.
@@ -1209,7 +1209,6 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
 
   const type = useTypeScale();
   const lists = listMetrics(type.bodyLineHeight, Platform.OS);
-  const [paneWidth, setPaneWidth] = useState(0);
   const isDark = scheme === 'dark';
   const palette = isDark ? PALETTE.dark : PALETTE.light;
   const text = palette.foreground;
@@ -1226,7 +1225,6 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       <View
         ref={editorWrapRef}
         style={{ flex: 1 }}
-        onLayout={(e) => setPaneWidth(e.nativeEvent.layout.width)}
       >
         <EnrichedTextInput
           ref={ref}
@@ -1254,8 +1252,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
           // had failed to load rather than like a styling bug.
           style={{
             flex: 1,
-            paddingLeft: 16,
-            paddingRight: readingPadding(paneWidth),
+            paddingHorizontal: NOTE_MARGIN,
             paddingTop: 12 + contentInsetTop,
             color: text,
             fontSize: type.body,
@@ -1282,8 +1279,8 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
             codeblock: { color: text, backgroundColor: surface, borderRadius: 8 },
             a: { color: tint.tint, textDecorationLine: 'underline' },
             // Positions: lib/layout/listMetrics.ts.
-            ul: { bulletColor: muted, ...lists.ul },
-            ol: { markerColor: muted, ...lists.ol },
+            ul: { bulletColor: text, ...lists.ul },
+            ol: { markerColor: text, ...lists.ol },
             ulCheckbox: { boxColor: tint.tint, ...lists.ulCheckbox },
           }}
         />
