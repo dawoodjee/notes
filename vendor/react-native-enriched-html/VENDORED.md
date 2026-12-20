@@ -106,6 +106,11 @@ Ours, in order:
   - **Numbered lists (Android):** the margin is used as given. Upstream added half the font size, which put a number's text to the right of every other list's.
   - **Formatting at the end of a note (iOS):** after loading, a caret at the end of the last line was reported as plain Body until it moved once. `InputAttributesManager.mm` now takes the line's kind from the line.
 
+- `0016`: **Struck text steps back** (app branch `i4-format-reach`, 2026-12-20).
+  - The letters are drawn at 68% of the text colour and the line fainter still. On Android the platform draws the line in the letters' colour.
+  - **Drawn only, never saved.** Text with a colour of its own (a highlight, a quote, a link) keeps it.
+  - 68% is the floor: below about 65% the light themes fall under 4.5:1. `tests/palette.test.ts` in the app checks it.
+
 - **Code:** `package.json` points `main` and `exports` at `src/`, so Metro compiles the TypeScript like the app's own code, with no JS build step.
 - **Types:** they come from `lib/typescript/`, declaration files generated in the clone with `npx tsc -p tsconfig.build.json --noEmit false --declaration --emitDeclarationOnly --outDir <dir>`.
   - Why not from `src/`: the app's `tsc` would then typecheck the library's source against the app's React Native types. NativeWind widens `style.cursor` to `string` there, which fails three library files that are correct on their own terms.
@@ -126,7 +131,7 @@ Ours, in order:
 
 1. Clone upstream and check out the new tag.
 2. `git fetch origin pull/836/head:pr836 && git merge pr836`. Resolve conflicts with `0000` as the guide.
-3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply` the plain diffs `0007` to `0015` (not `git am` format).
+3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply` the plain diffs `0007` to `0016` (not `git am` format).
 4. Run the tests above, then copy `src android ios cpp Package.swift *.podspec react-native.config.js package.json LICENSE README.md` over this folder. Regenerate `lib/typescript` and the codegen output, and re-apply the `package.json` edits described above.
 
 ## Going back to npm

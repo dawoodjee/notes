@@ -9,7 +9,7 @@ Adam's list (2026-12-20), with what is already known. Each item gets its own sho
 ## 2. Planned but not built
 - Tables and attachments. Their buttons left the top bar in iteration 4 and come back when they work.
 - Fonts, and the Glass, Cosmic and Horizon themes (Settings > Appearance, "Coming soon").
-- **Sign-in and upkeep** (was iteration 4, Stage 12): hands-free sign-in testing, Google sign-in polish, custom email sending, PKCE, then the Expo 58 upgrade. Moving this group here was Claude's reading of the list; Adam can pull it back.
+- **Sign-in and upkeep** (was iteration 4, Stage 12): hands-free sign-in testing, Google sign-in polish, custom email sending, PKCE, then the Expo 58 upgrade. Also check that VoiceOver can reach the save and dice buttons inside the account fields. Moving this group here was Claude's reading of the list; Adam can pull it back.
 
 ## 3. Storage with almost nothing on the server
 **The goal (Adam):** media lives in the person's own linked cloud drive. The server only passes changes between devices. A file missing on one device is fetched from another. Each device watches its free space and fetches only what's needed; the cloud account keeps the rest. Negligible or no server storage, even for 1,000 users, and very reliable.

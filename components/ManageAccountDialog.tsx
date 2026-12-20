@@ -578,7 +578,7 @@ export default function ManageAccountDialog({ isOpen, onClose }: ManageAccountDi
         ) : pane === 'newCode' && session ? (
           <NewRecoveryCodeView userId={session.user.id} onDone={() => setPane(null)} />
         ) : (
-        <ScrollView className="flex-1 px-5 pt-4 bg-background">
+        <ScrollView keyboardShouldPersistTaps="handled" className="flex-1 px-5 pt-4 bg-background">
           {profileError && (
             <HStack className="items-center justify-between bg-red-50 rounded-2xl px-4 py-3">
               <RNText className="text-xs text-destructive flex-1 pr-2">
@@ -611,7 +611,7 @@ export default function ManageAccountDialog({ isOpen, onClose }: ManageAccountDi
               accessibilityLabel="Anonymous"
               accessibilityState={{ checked: anonymous }}
               aria-checked={anonymous}
-              className={`flex-row items-center gap-3 px-1 min-h-11 ${anonymous ? '' : '-mt-5'}`}
+              className={`flex-row items-center gap-3 px-1 min-h-11 mb-1.5 ${anonymous ? '' : '-mt-5'}`}
             >
               <View
                 className={`w-[22px] h-[22px] rounded-full items-center justify-center ${
