@@ -1,9 +1,12 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { IconButton } from './IconButton';
-import { Alert, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { X } from 'lucide-react-native';
+import { ConfirmStep } from '@/components/auth/Step';
 import { HStack } from '@/components/ui/hstack';
+import { useEditorChrome } from '@/lib/layout/useEditorChrome';
+import { SIGN_IN_WIDTH } from '@/lib/layout/sheetShape';
 
 /**
  * Shared chrome for the two screens that can block the whole app after
@@ -26,10 +29,16 @@ import { HStack } from '@/components/ui/hstack';
  */
 export function KeyStepScreen({
   onCancel,
+  leaveMessage,
   cancelDisabled,
   children,
 }: {
   onCancel: () => void;
+  /**
+   * What leaving means, asked before `onCancel` runs. Per screen, because the
+   * consequence differs. Left out, the X leaves at once.
+   */
+  leaveMessage?: string;
   /**
    * Set while the step is committing. Not cosmetic -- see the call sites:
    * completing either step runs irreversible key work (uploading the account
@@ -40,6 +49,9 @@ export function KeyStepScreen({
   cancelDisabled?: boolean;
   children: React.ReactNode;
 }) {
+  const phone = useEditorChrome() === 'phone';
+  const [leaving, setLeaving] = useState(false);
+
   return (
     // style={{ flex: 1 }}, NOT className="flex-1". NativeWind's className does
     // not reach this component -- it is react-native-safe-area-context's, not
@@ -57,36 +69,45 @@ export function KeyStepScreen({
       <HStack className="justify-end px-4 py-3">
         <IconButton
           icon={X}
-          label="Sign out and leave setup"
+          label={leaveMessage ? 'Sign out and leave setup' : 'Close'}
           disabled={cancelDisabled}
-          onPress={onCancel}
+          onPress={leaveMessage ? () => setLeaving(true) : onCancel}
         />
       </HStack>
 
       {/* The centring wrapper lives here rather than in each screen -- it was
           copy-pasted in three places before this. */}
-      <View className="flex-1 justify-center px-8">{children}</View>
+      {/* One readable column on iPad and web; on a phone the limit never bites. */}
+      <ScrollView
+        className="flex-1"
+        contentContainerStyle={{
+          flexGrow: 1,
+          // At the top on a phone, so the words, the suggestions and the button
+          // all fit above the keyboard.
+          justifyContent: phone ? 'flex-start' : 'center',
+          paddingTop: phone ? 16 : 0,
+          width: '100%',
+          maxWidth: SIGN_IN_WIDTH + 64,
+          alignSelf: 'center',
+          paddingHorizontal: 32,
+          paddingBottom: 24,
+        }}
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+      >
+        {leaving && leaveMessage ? (
+          <ConfirmStep
+            title="Sign out of this account?"
+            message={leaveMessage}
+            confirmLabel="Sign Out"
+            onConfirm={onCancel}
+            onCancel={() => setLeaving(false)}
+          />
+        ) : null}
+        {/* Hidden, not removed: a link code being shown has a server request
+            behind it, and cancelling should come back to the same one. */}
+        <View style={leaving ? { display: 'none' } : null}>{children}</View>
+      </ScrollView>
     </SafeAreaView>
   );
-}
-
-/**
- * The confirmation behind the X, shared so the title and the button labels
- * cannot drift apart between the two screens.
- *
- * `message` is per-screen because the consequence genuinely differs -- one
- * abandons setting sync up, the other abandons reading an existing account's
- * notes here -- and a single sentence vague enough to cover both would tell
- * the user less than either specific one.
- *
- * Alert.alert rather than a custom dialog: it's what the other destructive
- * confirmations in this codebase already use (see EndpointsView's endpoint
- * removal and ManageAccountDialog's unsynced-changes logout), and it renders
- * above a full-screen overlay with no z-index reasoning required.
- */
-export function confirmSignOut(message: string, onConfirm: () => void): void {
-  Alert.alert('Sign out of this account?', message, [
-    { text: 'Cancel', style: 'cancel' },
-    { text: 'Sign Out', style: 'destructive', onPress: onConfirm },
-  ]);
 }

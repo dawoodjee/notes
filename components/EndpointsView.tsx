@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { IconButton } from './IconButton';
-import { Alert, Pressable, ScrollView, Text as RNText, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, Text as RNText, TextInput, View } from 'react-native';
 import { Trash2 } from 'lucide-react-native';
+import { ConfirmStep } from '@/components/auth/Step';
 import { SettingsGroup, SettingsSubHeader } from '@/components/ui/settings-group';
 import {
   Endpoint,
@@ -30,6 +31,8 @@ export function EndpointsView({ onBack }: { onBack: () => void }) {
   // Every handler here is guarded: local SQLite and the secure store can both
   // fail (a locked vault, a closed database), and a failure belongs in the
   // issue log, not in an unhandled rejection.
+  const [removing, setRemoving] = useState<Endpoint | null>(null);
+
   const refresh = useCallback(
     () =>
       guard('app:endpoints', "Couldn't load the endpoints", async () => {
@@ -53,24 +56,28 @@ export function EndpointsView({ onBack }: { onBack: () => void }) {
       await refresh();
     });
 
-  const handleDelete = (endpoint: Endpoint) => {
-    Alert.alert(
-      'Remove this endpoint?',
-      `${endpoint.name || 'Untitled'} will be removed along with its token. Nothing further can be sent there.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Remove',
-          style: 'destructive',
-          onPress: () =>
-            void guard('app:endpoints', "Couldn't remove the endpoint", async () => {
-              await deleteEndpoint(endpoint.id);
-              await refresh();
-            }),
-        },
-      ]
+  if (removing) {
+    return (
+      <>
+        <SettingsSubHeader title="Endpoints" onBack={() => setRemoving(null)} />
+        <View className="px-5 pt-6">
+          <ConfirmStep
+            title="Remove this endpoint?"
+            message={`${removing.name || 'Untitled'} will be removed along with its token. Nothing further can be sent there.`}
+            confirmLabel="Remove"
+            onCancel={() => setRemoving(null)}
+            onConfirm={() => {
+              setRemoving(null);
+              void guard('app:endpoints', "Couldn't remove the endpoint", async () => {
+                await deleteEndpoint(removing.id);
+                await refresh();
+              });
+            }}
+          />
+        </View>
+      </>
     );
-  };
+  }
 
   return (
     <>
@@ -79,7 +86,7 @@ export function EndpointsView({ onBack }: { onBack: () => void }) {
       <ScrollView className="flex-1 px-5 pt-4 bg-background">
         <SettingsGroup
           caption="Destinations"
-          footnote="Decrypted note text is sent only to endpoints listed here, and only for the request that asks for it. Changing a URL asks for your approval again."
+          footnote="Readable notes are sent only to these, and only when asked for. Changing a URL asks for your approval again."
         >
           {endpoints.length === 0 ? (
             <View className="px-4 py-3">
@@ -92,7 +99,7 @@ export function EndpointsView({ onBack }: { onBack: () => void }) {
                 endpoint={endpoint}
                 token={tokens[endpoint.id] ?? null}
                 onChanged={refresh}
-                onDelete={() => handleDelete(endpoint)}
+                onDelete={() => setRemoving(endpoint)}
               />
             ))
           )}
@@ -227,7 +234,7 @@ function Field({
       autoCorrect={false}
       spellCheck={false}
       placeholderTextColor="#9CA3AF"
-      className={`border border-border rounded-xl h-10 px-3 text-sm text-foreground bg-background ${
+      className={`border border-border focus:border-tint web:outline-none rounded-xl h-10 px-3 text-sm text-foreground bg-background ${
         last ? '' : 'mb-2'
       }`}
     />

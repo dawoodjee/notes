@@ -13,6 +13,7 @@ import './paneChrome.test';
 import './toolbarContext.test';
 import './overlay.test';
 import './formatPanel.test';
+import './sheetShape.test';
 import './swipeIndent.test';
 import './undoHistory.test';
 import './caretMap.test';

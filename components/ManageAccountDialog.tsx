@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { IconButton } from './IconButton';
-import { Alert, ScrollView, Text as RNText, View } from 'react-native';
-import { Modal, ModalBackdrop, ModalContent } from '@/components/ui/modal';
+import { ScrollView, Text as RNText, View } from 'react-native';
+import { AppSheet } from './AppSheet';
+import { ConfirmStep } from './auth/Step';
 import { Pressable } from '@/components/ui/pressable';
 import { VStack } from '@/components/ui/vstack';
 import { HStack } from '@/components/ui/hstack';
@@ -9,7 +10,7 @@ import { Icon } from '@/components/ui/icon';
 import { X, LogOut, UserRound, QrCode as QrCodeIcon, KeyRound } from 'lucide-react-native';
 
 import AccountField, { FieldTone } from '@/components/AccountField';
-import { SettingsGroup, SettingsHeader, SettingsRow } from '@/components/ui/settings-group';
+import { SettingsGroup, SettingsHeader, SettingsSubHeader, SettingsRow } from '@/components/ui/settings-group';
 import { SyncRecoverySection } from '@/components/SyncRecoverySection';
 import { NewRecoveryCodeView } from '@/components/NewRecoveryCodeView';
 import { useVault } from '@/contexts/VaultContext';
@@ -86,9 +87,6 @@ type FieldStatus = 'idle' | 'checking' | 'available' | 'taken' | 'saving' | 'sav
 export default function ManageAccountDialog({ isOpen, onClose }: ManageAccountDialogProps) {
   const { session } = useAuth();
   const { profile, isLoading, error: profileError, refetch } = useProfile();
-  // Read HERE, above the Modal, and handed to SyncRecoverySection as a prop.
-  // The modal portals its children outside <VaultProvider>, so a useVault()
-  // call inside it throws. See the comment in SyncRecoverySection.
   const { resetLocalData } = useVault();
 
   // Linking a device and replacing the recovery code each take over the sheet
@@ -380,6 +378,8 @@ export default function ManageAccountDialog({ isOpen, onClose }: ManageAccountDi
   // Colour is a weak signal on its own, but this one is paired with the tap
   // visibly not working, which is the actual message.
   const [flash, setFlash] = useState(0);
+  /** Set when logging out would lose changes; asks first, in place of the list. */
+  const [unsynced, setUnsynced] = useState<string | null>(null);
   const missingFullName = fullName.trim().length === 0;
   const missingEmail = email.trim().length === 0;
 
@@ -407,6 +407,8 @@ export default function ManageAccountDialog({ isOpen, onClose }: ManageAccountDi
       setFlash((n) => n + 1);
       return;
     }
+    setPane(null);
+    setUnsynced(null);
     onClose();
   }
 
@@ -506,23 +508,10 @@ export default function ManageAccountDialog({ isOpen, onClose }: ManageAccountDi
 
     const pending = await getPendingWrites();
     const names = pending.length > 0 ? pending.map((p) => `"${p.title}"`).join(', ') : null;
-    Alert.alert(
-      'You have unsynced changes',
+    setUnsynced(
       names
         ? `${pending.length === 1 ? "This note hasn't" : "These notes haven't"} finished syncing yet and will be lost if you log out now: ${names}`
-        : `You have ${pendingCount} unsynced ${pendingCount === 1 ? 'change' : 'changes'} that will be lost if you log out now.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Log Out Anyway',
-          style: 'destructive',
-          onPress: () =>
-            void guard('app:sign-out', "Couldn't sign out", async () => {
-              await logout();
-              onClose();
-            }),
-        },
-      ]
+        : `You have ${pendingCount} unsynced ${pendingCount === 1 ? 'change' : 'changes'} that will be lost if you log out now.`
     );
   }
 
@@ -531,40 +520,35 @@ export default function ManageAccountDialog({ isOpen, onClose }: ManageAccountDi
   if (!session) return null;
 
   return (
-    // Full-bleed sheet: full width, anchored to the bottom edge, 4/5 of the
-    // screen tall, square bottom corners so it reads as attached to the
-    // screen rather than floating. mt-auto is what pushes it down inside the
-    // modal's centering container.
-    //
-    // The shell carries NO horizontal padding, exactly as SettingsDialog's
-    // does not. Padding lives on the header and the scroll area instead, and
-    // that is the whole reason the three sheets now line up: when the shell
-    // pads, the header inherits one inset and the scroll content another, and
-    // the two drift apart the moment either is touched. One owner per edge.
-    <Modal isOpen={isOpen} onClose={handleAttemptClose} size="full">
-      <ModalBackdrop />
-      <ModalContent className="w-full max-w-full h-4/5 mt-auto mb-0 mx-0 rounded-t-2xl rounded-b-none border-0 pb-8 bg-background">
-        {/* The same primitive Settings uses, rather than a hand-rolled
-            ModalHeader: gluestack's ModalHeader brings its own padding, which
-            is what made this title sit at a different inset and size from the
-            one next door. */}
-        <SettingsHeader
-          title="Sync & Devices"
-          icon={UserRound}
-          right={
-            // A plain Pressable, not ModalCloseButton: that one closes through
-            // the modal's own context and would bypass the required-field
-            // check, so the X and the backdrop would disagree.
-            <IconButton icon={X} label="Close" onPress={handleAttemptClose} />
-          }
-        />
-
-        {/* A plain ScrollView rather than ModalBody, for the reason spelled
-            out in SettingsDialog: ModalBody is itself a ScrollView, NativeWind
-            maps className to the component's own style, and a ScrollView lays
-            its children out in an internal content container -- so gap and
-            padding set there never reach the content. */}
+    <AppSheet isOpen={isOpen} onClose={handleAttemptClose} dragToClose={false}>
+        {/* One header at a time: the recovery-code steps bring their own X. */}
         {pane === 'link' ? (
+          <SettingsSubHeader title="Link a device" onBack={() => setPane(null)} />
+        ) : pane === 'newCode' ? null : (
+          <SettingsHeader
+            title="Sync & Devices"
+            icon={UserRound}
+            right={<IconButton icon={X} label="Close" onPress={handleAttemptClose} />}
+          />
+        )}
+
+        {unsynced ? (
+          <View className="px-5 pt-6">
+            <ConfirmStep
+              title="You have unsynced changes"
+              message={unsynced}
+              confirmLabel="Log Out Anyway"
+              onCancel={() => setUnsynced(null)}
+              onConfirm={() =>
+                void guard('app:sign-out', "Couldn't sign out", async () => {
+                  await logout();
+                  setUnsynced(null);
+                  onClose();
+                })
+              }
+            />
+          </View>
+        ) : pane === 'link' ? (
           <LazyLinkScanner onDone={() => setPane(null)} />
         ) : pane === 'newCode' && session ? (
           <NewRecoveryCodeView userId={session.user.id} onDone={() => setPane(null)} />
@@ -588,6 +572,7 @@ export default function ManageAccountDialog({ isOpen, onClose }: ManageAccountDi
             {/* No status line: full name autosaves, has no validation and
                 nothing to be unavailable, so a "Saved" flag would be noise. */}
             <AccountField
+              label="Full name"
               value={fullName}
               onChangeText={handleFullNameChange}
               placeholder="Jane Doe"
@@ -595,6 +580,7 @@ export default function ManageAccountDialog({ isOpen, onClose }: ManageAccountDi
             />
 
             <AccountField
+              label="Username"
               value={username}
               onChangeText={handleUsernameChange}
               placeholder="Username"
@@ -608,6 +594,7 @@ export default function ManageAccountDialog({ isOpen, onClose }: ManageAccountDi
             />
 
             <AccountField
+              label="Email"
               value={email}
               onChangeText={setEmail}
               placeholder="Email"
@@ -694,7 +681,7 @@ export default function ManageAccountDialog({ isOpen, onClose }: ManageAccountDi
 
           <SettingsGroup
             caption="Devices"
-            footnote="A device that can't read your notes yet can be unlocked from this one, or with your recovery code. A new code replaces the old one; your devices stay signed in."
+            footnote="A new recovery code replaces the old one. Your devices stay signed in."
           >
             <SettingsRow icon={QrCodeIcon} label="Link a device" onPress={() => setPane('link')} />
             <SettingsRow icon={KeyRound} label="New recovery code" onPress={() => setPane('newCode')} />
@@ -735,8 +722,7 @@ export default function ManageAccountDialog({ isOpen, onClose }: ManageAccountDi
           <View className="h-8" />
         </ScrollView>
         )}
-      </ModalContent>
-    </Modal>
+    </AppSheet>
   );
 }
 

@@ -2,7 +2,7 @@
 
 **Status:** Stages 1 to 5 (standardise and beautify) approved 2026-12-20. Stages 6 to 8 are backlog, and each gets its own plan before it starts.
 
-**Progress:** Stage 1 done 2026-12-20 (checked on web, iPhone and iPad simulators, light and dark; Android waits for its Stage 4 pass). Stage 2 done 2026-12-20 (every bar control measured on one centre line: web 1440 and the iPad both ways up; looked at on web 1024, 780 and 390; undo/redo used on web and iPad. iPhone checked in dark only. The two-simulator sync check was not run: nothing stored changed). Adam's review fixes done the same day on `i4-moss-theme` (see the Decisions Log). Stage 3 done 2026-12-20 on `i4-menus` (web 1440, 1024 and 390 and a 260-high window; iPad both ways up, light; iPhone dark. The new Android keyboard code is not run yet: it waits for Stage 4's Android pass). Next: Stage 4, branch `i4-editor-polish`.
+**Progress:** Stage 1 done 2026-12-20 (checked on web, iPhone and iPad simulators, light and dark; Android waits for its Stage 4 pass). Stage 2 done 2026-12-20 (every bar control measured on one centre line: web 1440 and the iPad both ways up; looked at on web 1024, 780 and 390; undo/redo used on web and iPad. iPhone checked in dark only. The two-simulator sync check was not run: nothing stored changed). Adam's review fixes done the same day on `i4-moss-theme` (see the Decisions Log). Stage 3 done 2026-12-20 on `i4-menus` (web 1440, 1024 and 390 and a 260-high window; iPad both ways up, light; iPhone dark. The new Android keyboard code is not run yet: it waits for Stage 4's Android pass). Stage 5 done 2026-12-20 on `i4-sign-in-settings`, ahead of Stage 4 at Adam's request (web 1440, 1024 and 390, the whole sign-in and unlock flow run against the dev stack; iPad both ways up; iPhone dark. Gallery: `design/iteration-4/`. Not checked: Android, iPhone light, the camera itself, deleting an account, and logging out with unsynced changes). Next: Stage 4, branch `i4-editor-polish`.
 
 ## Context
 The app works well on the phone, but iPad and web grew screen by screen. Icons sit at different heights, colours and sizes are written out in several files, and menus open under the bars. You asked for the look and behaviour of Apple Notes, with our own lime feel.
@@ -190,6 +190,15 @@ I compared Apple Notes on your Mac and your Apple Notes iPad screenshots with ou
 - **Open and close animations** for menus and sheets also move to Stage 5, with the sheets. The phone bar and panel are animated.
 - **Dev backend:** `scripts/dev-backend.sh` starts only what the app uses (about 500 MB, was 2.1 GB) and pauses it when idle. OrbStack itself stays on, because other projects use it.
 - **Known gap:** in a phone's browser, the panel can't put the browser's keyboard away. The apps are fine. Check on a real phone before the release.
+
+### Stage 5 (2026-12-20)
+- **Stage 5 went before Stage 4**, at Adam's request: the busy note list behind Settings and sign-in was "visually overstimulating".
+- **Sheets cover a phone and are a card on iPad and web**, over the app's own background colour at 95%. Faded, not blurred: a blur keeps patches of colour and needs a new native library. Solid is one number away (`BACKDROP_OPACITY`); Adam is shown both.
+- **Steps, not paragraphs** (Adam: "we have to be concise and lighten cognitive load"). Link a device is three numbered steps on both sides, and the other help texts are cut to a sentence or two. Accepted: less explanation of how the encryption works inside the app. Warnings about losing notes stay.
+- **Questions are asked in the page, not in a system pop-up.** React Native's `Alert` does nothing in a browser, so three buttons looked dead on web: leaving key setup, removing an endpoint, and logging out with unsynced changes.
+- **Sync & Devices can't be dragged closed**, because it can refuse to close (missing name) and a drag has already hidden it by then. Settings and the folder picker still can.
+- **Menus have no open animation.** Stage 3 moved this here; leaving it out is the calmer choice. Sheets fade on web (not with Reduce Motion) and slide on devices.
+- **New Folder still opens over the folder picker.** It is a small naming box, not a confirmation, so it stays.
 
 ---
 

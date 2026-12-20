@@ -10,7 +10,7 @@ import {
 import { Cog, Lock, Plug, ScrollText, ShieldCheck } from 'lucide-react-native';
 import { UnlockLabels, getUnlockLabels } from '@/lib/auth/deviceAuth';
 import type { LockSettings } from '@/lib/settings/lockSettings';
-import { PasscodeSetupDialog } from '@/components/PasscodeSetupDialog';
+import { PasscodeSetupView } from '@/components/PasscodeSetupView';
 import { clearGate } from '@/lib/crypto/webGate';
 import { isDeviceKeyGated, retireGate } from '@/lib/crypto/deviceKeyStore';
 import { getDeviceKey } from '@/lib/crypto/vault';
@@ -70,7 +70,7 @@ export function SecurityView({
    * nothing to set up -- the OS already holds the credential. On web the keys
    * ARE discarded, and the only way back in is a passcode or passkey that does
    * not exist yet. Writing `enabled: true` first would produce a tab nobody can
-   * open, so the setting is written by the dialog below, only after an
+   * open, so the setting is written by PasscodeSetupView, only after an
    * enrolment has actually succeeded.
    *
    * Turning it OFF is symmetrical and just as necessary: the gate is retired
@@ -152,6 +152,21 @@ export function SecurityView({
   // the switch flicker from disabled to enabled on every open.
   const canLock = unlock !== null && unlock.capability !== 'none';
 
+  // In place of the Security page, not in a second sheet on top of it.
+  if (setupOpen) {
+    return (
+      <PasscodeSetupView
+        onCancel={() => setSetupOpen(false)}
+        onEnrolled={() => {
+          setSetupOpen(false);
+          void guard('app:lock-settings', "Couldn't change the lock setting", () =>
+            updateLockSettings({ ...lockSettings, enabled: true })
+          );
+        }}
+      />
+    );
+  }
+
   return (
     <>
       <SettingsSubHeader title="Security" onBack={onBack} />
@@ -163,7 +178,7 @@ export function SecurityView({
             unlock === null
               ? undefined
               : unlock.capability === 'none'
-                ? `No ${unlock.credential} is set on this device. Anyone with this phone can open your notes. Your notes are still unreadable to the server and to anyone reading the app’s files directly.`
+                ? `No ${unlock.credential} is set on this device, so anyone holding it can open your notes.`
                 : `Unlocks with ${unlock.phrase}.`
           }
         >
@@ -203,22 +218,9 @@ export function SecurityView({
           ) : null}
         </SettingsGroup>
 
-        {Platform.OS === 'web' ? (
-          <PasscodeSetupDialog
-            isOpen={setupOpen}
-            onCancel={() => setSetupOpen(false)}
-            onEnrolled={() => {
-              setSetupOpen(false);
-              void guard('app:lock-settings', "Couldn't change the lock setting", () =>
-                updateLockSettings({ ...lockSettings, enabled: true })
-              );
-            }}
-          />
-        ) : null}
-
         <SettingsGroup
           caption="Data access"
-          footnote="Off, nothing can read your notes but this app. On, notes an outside request asks for are decrypted here and sent as readable text to an endpoint you choose. Your key never leaves this device, and the server still can’t read your notes on its own."
+          footnote="When on, notes an app asks for are sent as readable text to the endpoints you choose. Your key stays here."
         >
           <GateRow
             label="Allow API access"
@@ -248,7 +250,7 @@ export function SecurityView({
         {disclosures.length > 0 ? (
           <SettingsGroup
             caption="Recent disclosures"
-            footnote="What has actually left this device. Recorded before each request, so a failed one still shows up."
+            footnote="What has left this device, failed requests included."
           >
             {disclosures.slice(0, 5).map((d) => (
               <SettingsRow
@@ -265,7 +267,7 @@ export function SecurityView({
 
         <SettingsGroup
           caption="Encryption"
-          footnote="Your notes are encrypted on this device and stay encrypted on the server. Nobody else — including us — can read them."
+          footnote="Only your devices can read your notes. We can’t."
         >
           <SettingsRow icon={ShieldCheck} label="End-to-end encryption" value="On" />
         </SettingsGroup>

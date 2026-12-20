@@ -8,6 +8,8 @@ import { Check, X } from 'lucide-react-native';
 export type FieldTone = 'neutral' | 'ok' | 'error';
 
 export interface AccountFieldProps {
+  /** Always shown above the field: a placeholder vanishes once it's filled. */
+  label: string;
   value: string;
   onChangeText: (text: string) => void;
   placeholder: string;
@@ -41,6 +43,7 @@ export interface AccountFieldProps {
  * "can I submit this?" shouldn't depend on seeing hue.
  */
 export default function AccountField({
+  label,
   value,
   onChangeText,
   placeholder,
@@ -113,12 +116,14 @@ export default function AccountField({
 
   return (
     <VStack className="gap-1.5">
+      <RNText className="text-[13px] font-medium text-muted-foreground px-1">{label}</RNText>
       <View>
         <Input className="rounded-2xl h-12 pl-4 pr-1.5">
           <InputField
             value={value}
             onChangeText={onChangeText}
             placeholder={placeholder}
+            accessibilityLabel={label}
             autoCapitalize={autoCapitalize}
             keyboardType={keyboardType}
             className="text-base"

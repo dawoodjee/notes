@@ -25,6 +25,7 @@ export interface ModalBottomSheetProps {
   surface?: React.ReactNode;
   /** Native-only; accepted and ignored so the call sites do not branch. */
   nativeOverlay?: boolean;
+  extendUnderStatusBar?: boolean;
   /** Escape, while open -- web's counterpart to Android's Back (see ModalSheet.tsx). */
   onRequestClose?: () => void;
 }
@@ -78,14 +79,14 @@ export function ModalBottomSheet({
    * Native is unaffected -- it never reaches this file.
    */
   const overlay = (
-    <View style={[styles.root, { position: 'fixed' } as any]} pointerEvents="box-none">
+    <View style={[styles.root, { position: 'fixed' } as any, FADE_IN]} pointerEvents="box-none">
       <Pressable
         style={[StyleSheet.absoluteFill, { backgroundColor: scrimColor }]}
         accessibilityRole="button"
         accessibilityLabel="Close"
         onPress={() => onSettle?.(0)}
       />
-      <View style={[styles.sheet, { height }]}>
+      <View style={[styles.sheet, { height }]} role="dialog" aria-modal>
         {surface ? <View style={StyleSheet.absoluteFill}>{surface}</View> : null}
         <View style={{ flex: 1 }}>{children}</View>
       </View>
@@ -97,6 +98,12 @@ export function ModalBottomSheet({
   if (typeof document === 'undefined' || !document.body) return overlay;
   return createPortal(overlay, document.body);
 }
+
+/** A short fade in, left out for anyone who asked their system for less motion. */
+const FADE_IN =
+  typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+    ? null
+    : ({ animationKeyframes: [{ from: { opacity: 0 }, to: { opacity: 1 } }], animationDuration: '180ms' } as any);
 
 const styles = StyleSheet.create({
   root: { top: 0, left: 0, right: 0, bottom: 0, zIndex: 50 },

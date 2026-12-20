@@ -1,9 +1,10 @@
 import React, { useCallback, useState, useSyncExternalStore } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { StepText, StepTitle } from '@/components/auth/Step';
 import { AuthButton } from '@/components/auth/AuthButton';
 import * as Haptics from 'expo-haptics';
 import { LegacyRecoveryCodeInput, RecoveryCodeInput } from '@/components/RecoveryCodeView';
-import { KeyStepScreen, confirmSignOut } from '@/components/KeyStepScreen';
+import { KeyStepScreen } from '@/components/KeyStepScreen';
 import { LinkRequestView } from '@/components/LinkRequestView';
 import { StartOverView } from '@/components/StartOverView';
 import { getPendingAdoption, subscribePendingAdoption } from '@/lib/crypto/adoption';
@@ -18,6 +19,9 @@ import { logIssue } from '@/lib/errors/issueLog';
 export function usePendingAdoption() {
   return useSyncExternalStore(subscribePendingAdoption, getPendingAdoption, getPendingAdoption);
 }
+
+const LEAVE_MESSAGE =
+  "Your notes stay on this device. You won't be able to read this account's notes here until you enter the recovery code.";
 
 /**
  * Shown when this device signs into an account whose notes were encrypted on
@@ -78,10 +82,7 @@ export function AdoptKeyScreen() {
    */
   const onCancel = useCallback(() => {
     if (!pending) return;
-    confirmSignOut(
-      "Your notes stay on this device. You won't be able to read this account's notes here until you enter the recovery code.",
-      () => void pending.cancel().catch((err) => logIssue('app:account', "Couldn't cancel signing in", err))
-    );
+    void pending.cancel().catch((err) => logIssue('app:account', "Couldn't cancel signing in", err));
   }, [pending]);
 
   if (!pending) return null;
@@ -90,7 +91,7 @@ export function AdoptKeyScreen() {
 
   if (mode === 'link') {
     return (
-      <KeyStepScreen onCancel={onCancel}>
+      <KeyStepScreen onCancel={onCancel} leaveMessage={LEAVE_MESSAGE}>
         <LinkRequestView pending={pending} onBack={() => setMode('code')} />
       </KeyStepScreen>
     );
@@ -98,7 +99,7 @@ export function AdoptKeyScreen() {
 
   if (mode === 'startOver') {
     return (
-      <KeyStepScreen onCancel={onCancel}>
+      <KeyStepScreen onCancel={onCancel} leaveMessage={LEAVE_MESSAGE}>
         <StartOverView pending={pending} onBack={() => setMode('code')} />
       </KeyStepScreen>
     );
@@ -110,12 +111,11 @@ export function AdoptKeyScreen() {
     // every local note through reEncryptLocalNotes. A sign-out landing
     // mid-rewrite is the one genuinely damaging thing a stray tap on these
     // screens could do.
-    <KeyStepScreen onCancel={onCancel} cancelDisabled={busy}>
-      <Text className="text-xl font-semibold text-foreground mb-3">Unlock your notes here</Text>
-      <Text className="text-sm text-muted-foreground mb-6">
-        This account&apos;s notes were encrypted on another device. Enter your recovery code to
-        unlock them here. We can&apos;t do this for you — the code is the only thing that can.
-      </Text>
+    <KeyStepScreen onCancel={onCancel} leaveMessage={LEAVE_MESSAGE} cancelDisabled={busy}>
+      <StepTitle>Unlock your notes here</StepTitle>
+      <StepText>
+        Enter your recovery code to read this account&apos;s notes on this device.
+      </StepText>
 
       {isWords ? (
         <RecoveryCodeInput value={words} onChange={setWords} />
@@ -140,8 +140,7 @@ export function AdoptKeyScreen() {
       />
 
       <Text className="text-xs text-muted-foreground mt-2">
-        No code and no other device? Then these notes can&apos;t be recovered by anyone, but you can
-        still start over with the notes on this device.
+        No code and no other device? These notes can&apos;t be recovered, but you can start over.
       </Text>
       <Pressable
         onPress={() => setMode('startOver')}

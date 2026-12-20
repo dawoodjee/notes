@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { IconButton } from '@/components/IconButton';
 import { Text as RNText, Linking, Platform, ScrollView, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { OtpInput } from 'react-native-otp-entry';
 import { useRouter } from 'expo-router';
 
@@ -21,6 +20,9 @@ import { REDIRECT_TO, signInWithGoogle } from '@/lib/auth/oauth';
 import { onEmailLinkError } from '@/lib/auth/emailLinkSignIn';
 import { EMAIL_SIGN_IN_OFF_NOTICE, SIGNUPS_CLOSED_NOTICE, fetchSignInOptions } from '@/lib/auth/signups';
 import { useAuth } from '@/contexts/AuthContext';
+import { SheetFrame } from '@/components/AppSheet';
+import { useEscape } from '@/lib/layout/useOverlay';
+import { backdropColour, SIGN_IN_WIDTH } from '@/lib/layout/sheetShape';
 import { BACKGROUND, useTheme } from '@/contexts/ThemeContext';
 
 type Step = 'email' | 'sent';
@@ -98,6 +100,7 @@ export default function EnableSyncScreen() {
     if (router.canDismiss()) router.dismiss();
     else router.replace('/');
   }, [router]);
+  useEscape(true, dismiss);
 
   /**
    * Close when a session EXISTS, not when a particular call reports one.
@@ -206,19 +209,9 @@ export default function EnableSyncScreen() {
   }
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: BACKGROUND[scheme] }}>
-      {/* px-6 pt-6 mirrors the p-6 that gluestack's ModalContent applies to
-          Settings and Manage Account. This screen is a ROUTE, not a modal, so
-          it never got that inset for free -- which is the whole reason its
-          content sat 24pt further left than the two sheets it sits beside,
-          even though all three ask for px-5 internally. The real inset on a
-          sheet is 24 + 20 = 44, so this screen has to say the 24 out loud.
-
-          Kept as a wrapper rather than folded into one px-11 so the number
-          keeps its meaning: 24 is "what the modal chrome would have added",
-          20 is "the settings inset", and if gluestack's padding ever changes
-          it is obvious which half to follow. */}
-      <View className="flex-1 px-6 pt-6">
+    // A route, not an AppSheet, so it draws the same frame and its own backdrop.
+    <View style={{ flex: 1, backgroundColor: backdropColour(BACKGROUND[scheme]) }}>
+      <SheetFrame width={SIGN_IN_WIDTH} height={showCode && step === 'sent' ? 620 : 500} onClose={dismiss}>
         {/* SettingsHeader rather than a hand-rolled row, so this sheet's title
             sits at the same left edge and weight as Settings and Manage
             Account. The header was the last thing on this screen still
@@ -315,7 +308,7 @@ export default function EnableSyncScreen() {
               <>
                 <VStack className="items-center gap-3 mt-2 mb-2">
                   <View className="w-16 h-16 rounded-full bg-tint-fill/20 items-center justify-center">
-                    <MailCheck size={30} color="#4d7c0f" />
+                    <MailCheck size={30} color={tint.tint} />
                   </View>
                   <RNText className="text-[22px] font-bold text-foreground text-center">Check your email</RNText>
                   <RNText className="text-[15px] leading-[21px] text-muted-foreground text-center">
@@ -416,7 +409,7 @@ export default function EnableSyncScreen() {
             )}
           </VStack>
         </ScrollView>
-      </View>
-    </SafeAreaView>
+      </SheetFrame>
+    </View>
   );
 }

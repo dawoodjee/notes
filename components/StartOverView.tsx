@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Text, TextInput, View } from 'react-native';
+import { StepText, StepTitle } from '@/components/auth/Step';
 import { AuthButton } from '@/components/auth/AuthButton';
 import { PendingAdoption } from '@/lib/crypto/adoption';
 import { logIssue } from '@/lib/errors/issueLog';
@@ -43,21 +44,17 @@ export function StartOverView({
 
   return (
     <View>
-      <Text className="text-xl font-semibold text-foreground mb-3">Start over</Text>
-      <Text className="text-sm text-muted-foreground mb-3">
-        Without the recovery code or a signed-in device, this account&apos;s notes can&apos;t be
-        unlocked by anyone. Starting over:
-      </Text>
+      <StepTitle>Start over</StepTitle>
+      <StepText className="mb-3">
+        Without the recovery code or a signed-in device, nobody can unlock this account&apos;s notes.
+      </StepText>
       <View className="mb-6 gap-1.5">
-        <Text className="text-sm text-foreground">• Erases this account&apos;s notes and folders from the server.</Text>
-        <Text className="text-sm text-foreground">
-          • Removes them from every other device still signed in, the next time it syncs.
-        </Text>
-        <Text className="text-sm text-foreground">• Keeps the notes on this device. They become the account&apos;s.</Text>
-        <Text className="text-sm text-foreground">• Gives the account a new recovery code.</Text>
+        <StepText className="">• Erases this account&apos;s notes and folders, on the server and your other devices.</StepText>
+        <StepText className="">• Keeps the notes on this device.</StepText>
+        <StepText className="">• Gives you a new recovery code.</StepText>
       </View>
 
-      <Text className="text-sm text-muted-foreground mb-2">Type {CONFIRM_WORD} to confirm.</Text>
+      <StepText className="mb-2">Type {CONFIRM_WORD} to confirm.</StepText>
       <TextInput
         value={typed}
         onChangeText={setTyped}
@@ -65,7 +62,7 @@ export function StartOverView({
         autoCorrect={false}
         editable={!busy}
         accessibilityLabel={`Type ${CONFIRM_WORD} to confirm`}
-        className="h-12 rounded-2xl border border-border px-4 text-base text-foreground mb-4"
+        className="h-12 rounded-2xl border border-border focus:border-tint px-4 text-base text-foreground mb-4 web:outline-none"
       />
 
       {error ? <Text className="text-sm text-destructive mb-4">{error}</Text> : null}
