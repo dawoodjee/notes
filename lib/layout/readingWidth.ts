@@ -10,7 +10,7 @@ export function readingPadding(paneWidth: number): number {
   return Math.max(SIDE, Math.round(paneWidth - SIDE - READING_WIDTH));
 }
 
-/** A checkbox is 75% of the line it sits on. */
+/** A checkbox is two thirds of the line it sits on: 16 on a phone. */
 export function checkboxSize(lineHeight: number): number {
-  return Math.round(lineHeight * 0.75);
+  return Math.round((lineHeight * 2) / 3);
 }

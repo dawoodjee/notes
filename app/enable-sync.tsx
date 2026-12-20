@@ -242,8 +242,7 @@ export default function EnableSyncScreen() {
                 <VStack className="gap-1.5 mb-1">
                   <RNText className="text-[22px] font-bold text-foreground">Sync your notes</RNText>
                   <RNText className="text-[15px] leading-[21px] text-muted-foreground">
-                    Keep your notes on all your devices. They&apos;re end-to-end encrypted, so only your
-                    devices can read them.
+                    End-to-end encrypted, only your devices can read them.
                   </RNText>
                 </VStack>
                 {signupsClosed === true && (

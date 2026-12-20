@@ -591,6 +591,14 @@ static bool is_checkbox_list(GumboElement *el) {
   return false;
 }
 
+/* Vendored (patch 0012): a list that starts indented, data-indent="1" to "8". */
+static void emit_list_indent(GumboElement *el, buffer_t *out) {
+  const char *value = get_attr(el, "data-indent");
+  if (value && value[0] >= '1' && value[0] <= '8' && value[1] == '\0') {
+    emit_one_attr(out, el, "data-indent");
+  }
+}
+
 static void emit_attributes(GumboElement *el, const char *tag_name,
                             buffer_t *out) {
   if (strcmp(tag_name, "a") == 0) {
@@ -606,6 +614,7 @@ static void emit_attributes(GumboElement *el, const char *tag_name,
     emit_one_attr(out, el, "width");
     emit_one_attr(out, el, "height");
   } else if (strcmp(tag_name, "ul") == 0) {
+    emit_list_indent(el, out);
     if (is_checkbox_list(el)) {
       buffer_append_str(out, " data-type=\"checkbox\"");
     } else {
@@ -615,6 +624,9 @@ static void emit_attributes(GumboElement *el, const char *tag_name,
         buffer_append_str(out, " data-type=\"dash\"");
       }
     }
+    emit_alignment(el, tag_name, out);
+  } else if (strcmp(tag_name, "ol") == 0) {
+    emit_list_indent(el, out);
     emit_alignment(el, tag_name, out);
   } else if (strcmp(tag_name, "li") == 0) {
     const char *data_checked = get_attr(el, "data-checked");

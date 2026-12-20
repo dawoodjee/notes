@@ -1267,13 +1267,14 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
               gapWidth: Platform.OS === 'ios' ? 8 : 11,
             },
             ol: { markerColor: muted, marginLeft: Platform.OS === 'ios' ? 20 : 12, gapWidth: 8 },
-            // A circle 75% of the line (Adam, 2026-12-20). The margin makes the
-            // text start in the same column as a bullet's.
+            // A circle two thirds of the line (Adam's pick "A", 2026-12-20). No
+            // margin, so it starts exactly where the text of the line it's
+            // indented under starts; the gap keeps its own text 28 in.
             ulCheckbox: {
               boxColor: tint.tint,
               boxSize: checkboxSize(type.bodyLineHeight),
-              marginLeft: 28 - 8 - checkboxSize(type.bodyLineHeight),
-              gapWidth: 8,
+              marginLeft: 0,
+              gapWidth: 28 - checkboxSize(type.bodyLineHeight),
             },
           }}
         />

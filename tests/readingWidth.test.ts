@@ -13,8 +13,11 @@ describe('readingPadding: lines stay readable on a wide screen', () => {
 });
 
 describe('checkboxSize', () => {
-  it('leaves room for its margin in the bullet column on every device', () => {
-    const fits = Object.values(TYPE_SCALE).every((t) => 28 - 8 - checkboxSize(t.bodyLineHeight) >= 0);
+  it('is two thirds of the line, whole points', () => {
+    expect([24, 22, 20].map(checkboxSize)).toEqual([16, 15, 13]);
+  });
+  it('leaves at least 8 between the circle and its text on every device', () => {
+    const fits = Object.values(TYPE_SCALE).every((t) => 28 - checkboxSize(t.bodyLineHeight) >= 8);
     expect(fits).toBe(true);
   });
 });

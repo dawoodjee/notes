@@ -71,9 +71,19 @@ Ours, in order:
   - **List moves (iOS, Android):** Backspace at the start of an item joins the item above in one press, and an empty item is removed; upstream turned it into plain text first. Enter on an empty nested item comes out one level. iOS `ZeroWidthSpaceUtils.mm` and `ParagraphAttributesUtils.mm`, Android `ListStyles.kt` (`joinPreviousItem`).
     - iOS keeps headings, quotes and code blocks in `textLists` too, so "is this a list item" has to ask the list styles, not count `textLists`.
   - **The rules** were read off Apple Notes on the Mac: the app's `dev-docs/editor-moves.md`.
-    - **Limit of the stored form:** a line can be only one level deeper than the one above. When a bullet leaves the list, its sub-bullets come up one level together, where Apple leaves them indented.
+    - **Limit of the stored form:** a line can be only one level deeper than the one above. `0012` lifts this for a list's first line.
   - **Side padding (web):** `paddingLeft` and `paddingRight` go on the typing area instead of around it. Around it they were a dead strip that took the focus away.
   - **Tests:** the app's own `tests/listLines.test.ts` (`npm test`), including random lists.
+
+- `0012`: **a list can start indented** (app branch `i4-pre-release`, 2026-12-20).
+  - **Stored form:** `data-indent="1"` to `"8"` on a top-level `<ul>` or `<ol>`, always the first attribute. Nested lists never carry it. Missing or nonsense values mean 0; larger ones are capped at 8.
+  - **iOS, Android:** the levels above an indented first item are held as "missing levels", always written internally as plain bullets, so two lines at one level compare equal. The repair pass keeps a first item's depth instead of pulling it to the edge. iOS `TextListsUtils missingAncestors:`, Android `ListIntegrityUtils.kt`.
+    - iOS counted headings and quotes as list lines, so a title could become the parent of the bullet below it. `isListFormat:` now asks.
+  - **Indent and outdent** take the line's sub-items along, on all three. Web `shiftLines`, iOS `ListStyleBase.mm`, Android `ListStyles.kt`.
+  - **Changing a line's kind (web)** goes through `setKind` in `listLines.ts`. The old path threw `RangeError: Invalid content for node type` on a parent with sub-items.
+  - **C++ normaliser:** keeps `data-indent`.
+  - **Tests:** the app's `tests/listLines.test.ts`. Reading and writing checked by hand: web byte for byte, and one note synced Android to iOS and back.
+  - **Not run:** the library's own jest and C++ suites; there was no clone at hand.
 
 **Stored form, on every platform:** `<ul><li>a<ul><li>b</li></ul></li></ul>`. It's standard HTML, and the form both PRs write. Checklists nest as `<ul data-type="checkbox">`.
 
@@ -99,7 +109,7 @@ Ours, in order:
 
 1. Clone upstream and check out the new tag.
 2. `git fetch origin pull/836/head:pr836 && git merge pr836`. Resolve conflicts with `0000` as the guide.
-3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply` the plain diffs `0007` to `0011` (not `git am` format).
+3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply` the plain diffs `0007` to `0012` (not `git am` format).
 4. Run the tests above, then copy `src android ios cpp Package.swift *.podspec react-native.config.js package.json LICENSE README.md` over this folder. Regenerate `lib/typescript` and the codegen output, and re-apply the `package.json` edits described above.
 
 ## Going back to npm

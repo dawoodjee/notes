@@ -225,6 +225,18 @@
   return statesInRange;
 }
 
+// Vendored (patch 0012): `<ul data-indent="1">` is a list that starts indented.
++ (NSInteger)listIndentFromTag:(NSString *)tag {
+  NSRange name = [tag rangeOfString:@"data-indent="];
+  if (name.location == NSNotFound) {
+    return 0;
+  }
+  NSString *value = [[tag substringFromIndex:NSMaxRange(name)]
+      stringByTrimmingCharactersInSet:
+          [NSCharacterSet characterSetWithCharactersInString:@"\"' "]];
+  return MAX(0, MIN(value.integerValue, 8));
+}
+
 // Moves lists nested inside list items (<li>a<ul>...</ul></li>) right after
 // them (<li>a</li><ul>...</ul>). This makes the structure more flat and more
 // accessible for the parser logic, as the whole parser was not designed to
@@ -233,6 +245,9 @@
   NSMutableString *output = [NSMutableString stringWithCapacity:html.length];
   // per open list: whether its current <li> is still open
   NSMutableArray<NSNumber *> *itemOpenStack = [NSMutableArray array];
+  // Vendored (patch 0012): how far in the open top-level list starts. The
+  // levels above it become plain lists around it, which the parser knows.
+  NSInteger listIndent = 0;
   NSCharacterSet *tagNameSet = [NSCharacterSet alphanumericCharacterSet];
   NSCharacterSet *whitespaceAndNewlineSet =
       [NSCharacterSet whitespaceAndNewlineCharacterSet];
@@ -280,10 +295,24 @@
         [output appendString:@"</li>"];
         itemOpenStack[itemOpenStack.count - 1] = @NO;
       }
+      if (itemOpenStack.count == 0) {
+        listIndent = [self listIndentFromTag:tag];
+        for (NSInteger n = 0; n < listIndent; n++) {
+          [output appendString:@"<ul>\n"];
+        }
+      }
       [itemOpenStack addObject:@NO];
     } else if (isList && closing) {
       if (itemOpenStack.count > 0) {
         [itemOpenStack removeLastObject];
+      }
+      if (itemOpenStack.count == 0 && listIndent > 0) {
+        [output appendString:tag];
+        for (NSInteger n = 0; n < listIndent; n++) {
+          [output appendString:@"\n</ul>"];
+        }
+        listIndent = 0;
+        continue;
       }
     } else if ([name isEqualToString:@"li"] && itemOpenStack.count > 0) {
       if (closing && !itemOpenStack.lastObject.boolValue) {
@@ -998,8 +1027,14 @@
     }
   }
 
+  // Vendored (patch 0012): an inner list closes first, so of two lists with the
+  // same range the later one is the outer. Reversed, and sorted stably, the
+  // outer one is applied first.
+  listStyles =
+      [[[listStyles reverseObjectEnumerator] allObjects] mutableCopy];
   [listStyles
-      sortUsingComparator:^NSComparisonResult(NSArray *arr1, NSArray *arr2) {
+      sortWithOptions:NSSortStable
+      usingComparator:^NSComparisonResult(NSArray *arr1, NSArray *arr2) {
         StylePair *pair1 = arr1.lastObject;
         StylePair *pair2 = arr2.lastObject;
         NSRange r1 = pair1.rangeValue.rangeValue;
@@ -1932,10 +1967,25 @@
                    host:(id<EnrichedViewHost>)host
                location:(NSInteger)location {
   NSUInteger commonPrefix = 0;
-  while (
-      commonPrefix < openListStack.count && commonPrefix < targetChain.count &&
-      [openListStack[commonPrefix] isEqualToNumber:targetChain[commonPrefix]]) {
+  // Vendored (patch 0012): a level of an indented list that has no line, and so
+  // no tag, of its own
+  NSNumber *missingLevel = @(-1);
+  NSNumber *plainList = @([UnorderedListStyle getType]);
+  NSUInteger missingCount = 0;
+  while (missingCount < openListStack.count &&
+         [openListStack[missingCount] isEqualToNumber:missingLevel]) {
+    missingCount++;
+  }
+  while (commonPrefix < openListStack.count &&
+         commonPrefix < targetChain.count &&
+         [(commonPrefix < missingCount ? plainList
+                                       : openListStack[commonPrefix])
+             isEqualToNumber:targetChain[commonPrefix]]) {
     commonPrefix++;
+  }
+  // sharing only missing levels is sharing nothing
+  if (commonPrefix <= missingCount) {
+    commonPrefix = 0;
   }
 
   NSString *closeItemTag = @"</li>";
@@ -1943,6 +1993,10 @@
 
   while (openListStack.count > commonPrefix) {
     NSNumber *type = openListStack.lastObject;
+    if ([type isEqualToNumber:missingLevel]) {
+      [openListStack removeLastObject];
+      continue;
+    }
     NSString *closeTag = @"";
 
     if ([type isEqualToNumber:@([UnorderedListStyle getType])] ||
@@ -1965,7 +2019,19 @@
     [result appendString:closeItemTag];
   }
 
-  for (NSUInteger k = commonPrefix; k < targetChain.count; k++) {
+  // no line above to hang under: one list that says how far in it starts
+  NSString *indentAttribute = @"";
+  NSUInteger firstOpened = commonPrefix;
+  if (commonPrefix == 0 && targetChain.count > 1) {
+    firstOpened = targetChain.count - 1;
+    indentAttribute = [NSString
+        stringWithFormat:@" data-indent=\"%lu\"", (unsigned long)firstOpened];
+    for (NSUInteger k = 0; k < firstOpened; k++) {
+      [openListStack addObject:missingLevel];
+    }
+  }
+
+  for (NSUInteger k = firstOpened; k < targetChain.count; k++) {
     NSNumber *type = targetChain[k];
     NSString *cssStyleString = [self prepareCssStyleString:location
                                               isOpeningTag:YES
@@ -1974,22 +2040,27 @@
     // append the '\n' for now, unless we are not in any nested context (k=0)
     // or a list has been just closed and we still have another one to open
     // (more than one list inside a <li> tag)
-    BOOL followsItemContent = k > 0 && (k > commonPrefix || !closedAnyList);
+    BOOL followsItemContent =
+        commonPrefix > 0 && (k > commonPrefix || !closedAnyList);
     NSString *newline = followsItemContent ? @"" : @"\n";
     NSString *openTag = @"";
 
     if ([type isEqualToNumber:@([UnorderedListStyle getType])]) {
       openTag =
-          [NSString stringWithFormat:@"%@<ul%@>", newline, cssStyleString];
+          [NSString stringWithFormat:@"%@<ul%@%@>", newline, indentAttribute,
+                                     cssStyleString];
     } else if ([type isEqualToNumber:@([OrderedListStyle getType])]) {
       openTag =
-          [NSString stringWithFormat:@"%@<ol%@>", newline, cssStyleString];
+          [NSString stringWithFormat:@"%@<ol%@%@>", newline, indentAttribute,
+                                     cssStyleString];
     } else if ([type isEqualToNumber:@([CheckboxListStyle getType])]) {
-      openTag = [NSString stringWithFormat:@"%@<ul data-type=\"checkbox\"%@>",
-                                           newline, cssStyleString];
+      openTag = [NSString stringWithFormat:@"%@<ul%@ data-type=\"checkbox\"%@>",
+                                           newline, indentAttribute,
+                                           cssStyleString];
     } else if ([type isEqualToNumber:@([DashedListStyle getType])]) {
-      openTag = [NSString stringWithFormat:@"%@<ul data-type=\"dash\"%@>",
-                                           newline, cssStyleString];
+      openTag = [NSString stringWithFormat:@"%@<ul%@ data-type=\"dash\"%@>",
+                                           newline, indentAttribute,
+                                           cssStyleString];
     }
 
     [result appendString:openTag];

@@ -114,6 +114,23 @@
   return updated;
 }
 
++ (BOOL)isListFormat:(NSString *_Nullable)format {
+  return [format isEqualToString:@"EnrichedUnorderedList"] ||
+         [format isEqualToString:@"EnrichedDashedList"] ||
+         [format isEqualToString:@"EnrichedOrderedList"] ||
+         [format hasPrefix:@"EnrichedCheckbox"];
+}
+
++ (NSArray<NSTextList *> *_Nonnull)missingAncestors:(NSUInteger)count {
+  NSMutableArray<NSTextList *> *chain = [NSMutableArray array];
+  for (NSUInteger i = 0; i < count; i++) {
+    [chain addObject:[[NSTextList alloc]
+                         initWithMarkerFormat:@"EnrichedUnorderedList"
+                                      options:0]];
+  }
+  return chain;
+}
+
 + (NSInteger)listDepthInArray:(NSArray<NSTextList *> *_Nullable)textLists {
   return [self listChainInArray:textLists].count;
 }

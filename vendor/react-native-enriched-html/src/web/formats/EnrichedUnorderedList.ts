@@ -3,6 +3,7 @@ import { BulletList } from '@tiptap/extension-list';
 
 import { applyWrappingListToSelection } from './applyWrappingListToSelection';
 import { withPreservedAlignment } from './formatRules';
+import { setKind } from './listLines';
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -27,8 +28,13 @@ export const EnrichedUnorderedList = BulletList.extend({
     return {
       toggleUnorderedList:
         () =>
-        ({ editor, chain }: CommandProps) => {
-          if (editor.isActive('unorderedList')) {
+        ({ editor, chain, state }: CommandProps) => {
+          const active = editor.isActive('unorderedList');
+          const changed = active
+            ? setKind(state, null, null)
+            : setKind(state, 'unorderedList', 'listItem');
+          if (changed) return true;
+          if (active) {
             return withPreservedAlignment(editor, chain(), (c) =>
               c.clearNodes().setParagraph()
             );

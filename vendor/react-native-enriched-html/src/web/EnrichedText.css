@@ -458,3 +458,47 @@
   -webkit-mask: var(--et-checkbox-cut) center / 100% 100% no-repeat;
   mask: var(--et-checkbox-cut) center / 100% 100% no-repeat;
 }
+
+/* Vendored (patch 0012): a list that starts indented. One step is a bullet's
+   own indent. Last of the list rules, so it wins over their `margin: 0`. */
+.eti-editor ul[data-indent],
+.eti-editor ol[data-indent],
+.et-view ul[data-indent],
+.et-view ol[data-indent] {
+  margin-left: calc(
+    var(--et-list-indent, 1) *
+    (
+      var(--et-ul-margin-left, 16px) +
+      var(--et-ul-bullet-size, 8px) +
+      var(--et-ul-gap-width, 16px)
+    )
+  );
+}
+
+[data-indent='2'] {
+  --et-list-indent: 2;
+}
+
+[data-indent='3'] {
+  --et-list-indent: 3;
+}
+
+[data-indent='4'] {
+  --et-list-indent: 4;
+}
+
+[data-indent='5'] {
+  --et-list-indent: 5;
+}
+
+[data-indent='6'] {
+  --et-list-indent: 6;
+}
+
+[data-indent='7'] {
+  --et-list-indent: 7;
+}
+
+[data-indent='8'] {
+  --et-list-indent: 8;
+}

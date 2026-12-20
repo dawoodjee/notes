@@ -3,6 +3,7 @@ package com.swmansion.enriched.textinput.utils
 import android.text.Spannable
 import com.swmansion.enriched.common.EnrichedSpanFlags
 import com.swmansion.enriched.common.spans.interfaces.EnrichedListSpan
+import com.swmansion.enriched.textinput.spans.EnrichedSpans
 
 fun Spannable.getParagraphListSpan(
   start: Int,
@@ -81,6 +82,12 @@ fun Spannable.getListCompoundRanges(
   return compoundRanges
 }
 
+// Vendored (patch 0012): a list may start indented. The levels above its first
+// item have no line of their own; they are always written as plain bullets.
+const val MAX_LIST_INDENT = 8
+
+fun missingAncestors(count: Int): List<String> = List(count) { EnrichedSpans.UNORDERED_LIST }
+
 // Walks the list compound validating the nested list structure. Returns `true`
 // if any list span had to be repaired.
 fun Spannable.repairListChains(
@@ -108,7 +115,7 @@ fun Spannable.repairListChains(
       depthsStack.removeLast()
       chainsStack.removeLast()
     }
-    val parentChain = chainsStack.lastOrNull() ?: emptyList()
+    val parentChain = chainsStack.lastOrNull() ?: missingAncestors(depth - 1)
 
     if (!chain.hasParentChain(parentChain)) {
       setAncestorListStyles(span, parentChain)

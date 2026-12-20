@@ -57,12 +57,9 @@ describe('paragraphStyleToggles', () => {
     ]);
   });
 
-  it('Bulleted to Dashed is a swap between two list kinds', () => {
-    expect(activeParagraphStyle({ dashedList: true })).toBe('dashedList');
-    expect(paragraphStyleToggles({ bulletList: true }, 'dashedList')).toEqual([
-      'bulletList',
-      'dashedList',
-    ]);
+  it('one list kind to another is a single step, so the line keeps its indent', () => {
+    expect(paragraphStyleToggles({ bulletList: true }, 'dashedList')).toEqual(['dashedList']);
+    expect(paragraphStyleToggles({ dashedList: true }, 'checklist')).toEqual(['checklist']);
   });
 
   it('re-selecting the active style turns it off, landing on Body', () => {

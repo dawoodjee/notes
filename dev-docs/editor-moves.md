@@ -1,6 +1,6 @@
 # Editing moves: Apple Notes and ours
 
-Checked by hand on 2026-12-20: Apple Notes on the Mac, our app on web, the iPad and iPhone simulators, and the Android emulator. The rules for web are in `listLines.ts` (vendored editor, patch `0011`) and tested by `tests/listLines.test.ts`.
+Checked by hand on 2026-12-20: Apple Notes on the Mac, our app on web, the iPad and iPhone simulators, and the Android emulator. The rules for web are in `listLines.ts` (vendored editor, patches `0011` and `0012`) and tested by `tests/listLines.test.ts`.
 
 **The idea behind all of it:** a list is plain lines, each with an indent level. A move changes the line you're on. It never moves the lines below.
 
@@ -16,12 +16,16 @@ Checked by hand on 2026-12-20: Apple Notes on the Mac, our app on web, the iPad 
 | Delete on an empty item | The item goes; the cursor is at the end of the line above | Same |
 | Forward Delete at the end of an item | Pulls the next line up | Same (web; on phones there is no such key) |
 | Undo after any of these | One step back | Same |
+| A blank line between a parent and its sub-items | Sub-items stay indented | Same |
+| Indent the first item of a list | Allowed | Same, up to 8 levels |
+| Indent or outdent a parent | Its sub-items move with it | Same |
+| Parent becomes plain text, or another kind of list | Sub-items stay as they are | Same |
 
 Tried with bulleted, dashed, numbered and checklist items on web, and with dashed and checklist items on the devices. Joining onto a ticked item keeps the tick.
 
 ## Where we differ
 
-- **Sub-items when their parent leaves the list.** Apple leaves them indented. Ours come up one level together. Notes are stored as nested HTML lists, where a line can be only one level deeper than the one above it.
+- **Two levels at once.** Inside one run of list lines, a line can be only one level deeper than the one above it. A list's first line can start at any level.
 - **Quote and monostyled blocks (web).** Forward Delete at the edge takes two presses, and Enter twice at the end doesn't leave the block. Not fixed.
 
 ## Not checked

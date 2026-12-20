@@ -1,6 +1,6 @@
 import React from 'react';
 import { Text as RNText, View } from 'react-native';
-import { CircleCheck, CircleUserRound, MoreHorizontal } from 'lucide-react-native';
+import { CircleCheck, MoreHorizontal, UserRound } from 'lucide-react-native';
 
 import { Pressable } from '@/components/ui/pressable';
 import { Icon } from '@/components/ui/icon';
@@ -85,7 +85,7 @@ export default function AvatarMenuTrigger({
                 {initials}
               </RNText>
             ) : (
-              <Icon as={CircleUserRound} className="text-muted-foreground w-5 h-5" />
+              <Icon as={UserRound} className="text-muted-foreground w-5 h-5" />
             )}
           </Pressable>
         )}

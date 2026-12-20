@@ -3,6 +3,9 @@
 #import "utils/RangeUtils.h"
 #import "utils/TextListsUtils.h"
 
+// Vendored (patch 0012): the deepest a list may start
+static const NSUInteger kMaxListIndent = 8;
+
 @implementation ListStyleBase
 
 - (NSArray<NSTextList *> *)textListsByAddingValue:(NSString *)value
@@ -233,57 +236,105 @@
 - (void)modifyListNestingInRange:(NSRange)range
                       increasing:(BOOL)increasingNesting {
   NSRange actualRange = [self actualUsedRange:range];
-  NSArray<NSValue *> *paragraphRanges =
-      [RangeUtils getSeparateParagraphsRangesIn:self.host.textView
-                                          range:actualRange];
+  NSMutableArray<NSValue *> *paragraphRanges =
+      [[RangeUtils getSeparateParagraphsRangesIn:self.host.textView
+                                           range:actualRange] mutableCopy];
+  NSUInteger ownCount = paragraphRanges.count;
+  [paragraphRanges
+      addObjectsFromArray:[self subItemRangesAfterParagraph:paragraphRanges
+                                                                .lastObject]];
 
-  for (NSValue *paragraphRangeValue in paragraphRanges) {
-    NSRange paragraphRange = [paragraphRangeValue rangeValue];
-    NSArray<NSTextList *> *textLists =
-        [self textListsAtParagraphRange:paragraphRange];
+  BOOL moved = NO;
+  for (NSUInteger index = 0; index < paragraphRanges.count; index++) {
+    // Vendored (patch 0012): sub-items move with their parent, or not at all
+    if (index >= ownCount && !moved) {
+      break;
+    }
+    moved = NO;
+
+    NSRange paragraphRange = [paragraphRanges[index] rangeValue];
+    NSArray<NSTextList *> *chain = [TextListsUtils
+        listChainInArray:[self textListsAtParagraphRange:paragraphRange]];
+    if (![TextListsUtils isListFormat:chain.lastObject.markerFormat]) {
+      continue;
+    }
+    NSUInteger currentDepth = chain.count;
+    NSArray<NSTextList *> *ancestors;
 
     if (increasingNesting) {
-      NSString *ownFormat =
-          [TextListsUtils deepestListMarkerFormatInArray:textLists];
-      if (ownFormat == nil || paragraphRange.location == 0) {
+      if (currentDepth > kMaxListIndent) {
         continue;
       }
 
       // we look at the line before, to inherit the parent list's textLists
-      NSRange prevRange = [self.host.textView.textStorage.string
-          paragraphRangeForRange:NSMakeRange(paragraphRange.location - 1, 0)];
-      NSArray<NSTextList *> *prevChain = [TextListsUtils
-          listChainInArray:[self textListsAtParagraphRange:prevRange]];
-      NSUInteger currentDepth = [TextListsUtils listDepthInArray:textLists];
+      NSArray<NSTextList *> *prevChain = @[];
+      if (paragraphRange.location > 0) {
+        NSRange prevRange = [self.host.textView.textStorage.string
+            paragraphRangeForRange:NSMakeRange(paragraphRange.location - 1, 0)];
+        prevChain = [TextListsUtils
+            listChainInArray:[self textListsAtParagraphRange:prevRange]];
+      }
+      if (![TextListsUtils isListFormat:prevChain.lastObject.markerFormat]) {
+        // Vendored (patch 0012): the first item of a list
+        prevChain = [TextListsUtils missingAncestors:currentDepth];
+      }
       if (prevChain.count < currentDepth) {
         continue;
       }
-
-      for (NSUInteger i = 0; i < currentDepth; i++) {
-        [self remove:paragraphRange withDirtyRange:NO];
+      ancestors = [prevChain subarrayWithRange:NSMakeRange(0, currentDepth)];
+    } else {
+      if (currentDepth < 2) {
+        continue;
       }
-
-      for (NSUInteger i = 0; i < currentDepth; i++) {
-        [self add:paragraphRange
-                 withValue:prevChain[i].markerFormat
-               withNesting:YES
-                withTyping:YES
-            withDirtyRange:NO];
-      }
-
-      [self add:paragraphRange
-               withValue:ownFormat
-             withNesting:YES
-              withTyping:YES
-          withDirtyRange:YES];
-    } else if ([TextListsUtils listDepthInArray:textLists] > 1) {
-      [self removeParentListInRange:paragraphRange];
+      ancestors = [chain subarrayWithRange:NSMakeRange(0, currentDepth - 2)];
     }
+
+    [self setAncestors:ancestors inRange:paragraphRange];
+    moved = YES;
   }
 }
 
-- (void)removeParentListInRange:(NSRange)range {
+// The list lines right below a paragraph that are deeper than it.
+- (NSArray<NSValue *> *)subItemRangesAfterParagraph:(NSValue *)paragraph {
+  NSMutableArray<NSValue *> *ranges = [NSMutableArray array];
+  if (paragraph == nil) {
+    return ranges;
+  }
+  NSString *string = self.host.textView.textStorage.string;
+  NSInteger depth = [TextListsUtils
+      listDepthInArray:[self textListsAtParagraphRange:paragraph.rangeValue]];
+  NSUInteger position =
+      NSMaxRange([string paragraphRangeForRange:paragraph.rangeValue]);
+  while (position < string.length) {
+    NSRange next = [string paragraphRangeForRange:NSMakeRange(position, 0)];
+    NSArray<NSTextList *> *textLists = [self textListsAtParagraphRange:next];
+    if (![TextListsUtils isListFormat:[TextListsUtils
+                                          deepestListMarkerFormatInArray:
+                                              textLists]] ||
+        [TextListsUtils listDepthInArray:textLists] <= depth) {
+      break;
+    }
+    [ranges addObject:[NSValue valueWithRange:next]];
+    position = NSMaxRange(next);
+  }
+  return ranges;
+}
+
+// Puts the list item in range under other levels, keeping its own kind.
+- (void)setAncestors:(NSArray<NSTextList *> *)ancestors
+             inRange:(NSRange)range {
   NSRange actualRange = [self actualUsedRange:range];
+  NSArray<NSTextList *> * (^withAncestors)(NSArray<NSTextList *> *) =
+      ^(NSArray<NSTextList *> *textLists) {
+        NSTextList *own = [TextListsUtils listChainInArray:textLists].lastObject;
+        if (own == nil) {
+          return textLists;
+        }
+        return [TextListsUtils
+            textListsByReplacingChainWith:[ancestors
+                                              arrayByAddingObject:own]
+                                  inArray:textLists];
+      };
 
   [self.host.textView.textStorage
       enumerateAttribute:NSParagraphStyleAttributeName
@@ -295,8 +346,7 @@
                     [(NSParagraphStyle *)existingValue mutableCopy];
                 if (pStyle == nullptr)
                   return;
-                pStyle.textLists = [TextListsUtils
-                    textListsByRemovingParentChainEntry:pStyle.textLists];
+                pStyle.textLists = withAncestors(pStyle.textLists);
                 [self.host.textView.textStorage
                     addAttribute:NSParagraphStyleAttributeName
                            value:pStyle
@@ -311,8 +361,7 @@
     NSMutableParagraphStyle *typingStyle =
         [newTypingAttrs[NSParagraphStyleAttributeName] mutableCopy];
     if (typingStyle != nil) {
-      typingStyle.textLists = [TextListsUtils
-          textListsByRemovingParentChainEntry:typingStyle.textLists];
+      typingStyle.textLists = withAncestors(typingStyle.textLists);
       newTypingAttrs[NSParagraphStyleAttributeName] = typingStyle;
       self.host.textView.typingAttributes = newTypingAttrs;
     }

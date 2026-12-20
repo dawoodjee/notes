@@ -2,7 +2,7 @@ import type { Editor } from '@tiptap/core';
 import type { ResolvedPos } from '@tiptap/pm/model';
 import type { EditorState } from '@tiptap/pm/state';
 
-import { withPreservedAlignment } from './formatRules';
+import { levelAt, shiftLines } from './listLines';
 
 /*
  * Nested lists on web -- the counterpart of iOS #814 and Android #836.
@@ -12,8 +12,8 @@ import { withPreservedAlignment } from './formatRules';
  *
  * In the editor a list item is `paragraph` optionally followed by ONE nested
  * list (EnrichedListItem / EnrichedCheckboxItem `content`), which is the
- * standard ProseMirror nested-list schema. Indent and outdent are
- * ProseMirror's own sink/lift, so the structure stays valid by construction.
+ * standard ProseMirror nested-list schema. Indent and outdent are in
+ * listLines.ts, which works on the list as lines.
  */
 
 export const LIST_NAMES = [
@@ -41,99 +41,58 @@ function innermostItemAt($from: ResolvedPos): ItemName | null {
   return null;
 }
 
-/** The lists around the caret, innermost first. */
-function enclosingLists(state: EditorState): ListName[] {
-  return enclosingListsAt(state.selection.$from);
-}
-
-function enclosingListsAt($from: ResolvedPos): ListName[] {
-  const out: ListName[] = [];
-  for (let d = $from.depth; d > 0; d--) {
-    const name = $from.node(d).type.name;
-    if ((LIST_NAMES as readonly string[]).includes(name))
-      out.push(name as ListName);
-  }
-  return out;
-}
-
 /**
  * Nesting depth of the caret's list, reported per list type the way native
  * does: 0 is top level; a type that is not the innermost list reports 0.
  */
 export function listDepth(state: EditorState, type: ListName): number {
-  const lists = enclosingLists(state);
-  if (lists[0] !== type) return 0;
-  return lists.length - 1;
+  const { $from } = state.selection;
+  for (let d = $from.depth; d > 0; d--) {
+    const { name } = $from.node(d).type;
+    if ((LIST_NAMES as readonly string[]).includes(name)) {
+      return name === type ? levelAt($from) : 0;
+    }
+  }
+  return 0;
+}
+
+function shift(editor: Editor, by: 1 | -1): boolean {
+  const { from, to } = editor.state.selection;
+  const tr = shiftLines(editor.state, from, to, by);
+  if (!tr) return false;
+  editor.view.dispatch(tr.scrollIntoView());
+  editor.view.focus();
+  return true;
 }
 
 /**
- * One level deeper. Needs a previous item to nest under (ProseMirror's
- * `sinkListItem` refuses otherwise), which is also what Apple Notes does:
- * the first item of a list cannot be indented.
+ * One level deeper, at most one deeper than the line above. The first item of
+ * a list can be indented too (patch 0012).
  */
-export function indentList(editor: Editor): boolean {
-  const item = innermostItem(editor.state);
-  if (!item) return false;
-  return withPreservedAlignment(editor, editor.chain(), (c) =>
-    c.focus().sinkListItem(item)
-  );
-}
+export const indentList = (editor: Editor): boolean => shift(editor, 1);
 
-/**
- * One level shallower, stopping at the top level: at depth 0 `liftListItem`
- * would take the item out of the list altogether, which is Backspace's job,
- * not outdent's.
- */
-export function outdentList(editor: Editor): boolean {
-  const item = innermostItem(editor.state);
-  if (!item) return false;
-  if (enclosingLists(editor.state).length < 2) return false;
-  return withPreservedAlignment(editor, editor.chain(), (c) =>
-    c.focus().liftListItem(item)
-  );
-}
+/** One level shallower, stopping at the top level: leaving the list is
+ *  Backspace's job, not outdent's. */
+export const outdentList = (editor: Editor): boolean => shift(editor, -1);
 
 /**
  * Vendored (patch 0008): nest or un-nest the list item at document position
  * `pos` -- the one under a finger, not the one with the caret. Used by the
  * swipe-to-indent gesture, through `nestListAtPoint` below.
  *
- * The caret is left where it was (mapped through the change), and the editor
- * is NOT focused: a swipe while reading must not raise the keyboard. Same
- * limits as indent/outdent: the first item cannot nest, and a top-level item
- * cannot un-nest (that would take it out of the list).
+ * The caret stays in its line, and the editor is NOT focused: a swipe while
+ * reading must not raise the keyboard. Same limits as indent/outdent.
  */
 export function nestListAtPos(
   editor: Editor,
   pos: number,
   increasing: boolean
 ): boolean {
-  const { doc, selection: before } = editor.state;
-  if (pos < 0 || pos > doc.content.size) return false;
-  const $pos = doc.resolve(pos);
-  const item = innermostItemAt($pos);
-  if (!item) return false;
-  if (!increasing && enclosingListsAt($pos).length < 2) return false;
-
-  // The item's own alignment, which sink/lift would otherwise drop.
-  let alignment: string | null = null;
-  for (let d = $pos.depth; d >= 0; d--) {
-    const a = $pos.node(d).attrs.textAlign;
-    if (a) {
-      alignment = a;
-      break;
-    }
-  }
-
-  let c = editor.chain().setTextSelection(pos);
-  c = increasing ? c.sinkListItem(item) : c.liftListItem(item);
-  if (alignment && alignment !== 'auto') c = c.setTextAlign(alignment);
-  return c
-    .command(({ tr }) => {
-      tr.setSelection(before.map(tr.doc, tr.mapping));
-      return true;
-    })
-    .run();
+  if (pos < 0 || pos > editor.state.doc.content.size) return false;
+  const tr = shiftLines(editor.state, pos, pos, increasing ? 1 : -1);
+  if (!tr) return false;
+  editor.view.dispatch(tr);
+  return true;
 }
 
 /**
@@ -162,7 +121,7 @@ export function nestListAtPoint(
 export const listTabShortcuts = {
   'Tab': ({ editor }: { editor: Editor }) => {
     if (!innermostItem(editor.state)) return false;
-    // Consumed even when sink is impossible (first item): a Tab that moved
+    // Consumed even when the item can't go deeper: a Tab that moved
     // focus out of the note from inside a list would be worse than nothing.
     indentList(editor);
     return true;
