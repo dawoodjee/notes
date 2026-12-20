@@ -352,6 +352,11 @@ In the note's ⋯ menu and the menu with no note open (`components/NoteEditorPan
 - **Strikethrough:** a struck and highlighted line on web, iPhone, iPad and Android. The saved note is identical before and after.
 - **Android:** one pass at the end, then the emulator is closed.
 
+#### 7c. About, and a log out you can find (Adam, 2026-12-20: "we need to do the about soon")
+- **About:** the app's name and version at the bottom of Settings, as a link. It opens a small About card with the version, the author, a one-line description, and a link or two (the website and the source code).
+- **Log out is hard to spot, mostly on phones.** Make it easy to find without making it louder than it needs to be. Look at where Apple puts Sign Out before choosing.
+- Small, so it goes before Stage 8. Its own short plan first.
+
 #### 8. How writing feels
 1. **Slow typing** (was 8). First in the stage, so the items after it are judged against a known speed. Measure with a long note, with sync on and off, then fix what the numbers show.
    - **Lead from Stage 7:** on iOS, nearly all of the time goes into turning the whole note into HTML on every key (1,683 of 1,763 samples in an 82-line checklist; 40 to 85 ms a key in a debug build).

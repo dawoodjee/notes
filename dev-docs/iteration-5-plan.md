@@ -34,7 +34,7 @@ Adam's list (2026-12-20), with what is already known. Each item gets its own sho
 **What exists:** `guard()` and `logIssue()` in `lib/errors/issueLog.ts` catch, show and record a problem, and `lib/errors/globalHandlers.ts` catches what nothing else did.
 
 **First view (Claude, to be tested in the plan):**
-- **List every place that can fail first:** the local database, sync and its upload queue, sign-in, keys and the keychain, the native editor, files, the network and the server's functions.
+- **List every place that can fail first:** the editor and its formatting (Adam, 2026-12-20), the local database, sync and its upload queue, sign-in, keys and the keychain, the native editor, files, the network and the server's functions.
 - **Decide the contingency for each, then write the catch.** Retry, fall back to what's on the device, undo the step, or say plainly what happened and what to do. A catch that only hides the error is worse than none, because the note looks saved when it isn't.
 - **A screen that fails to draw** needs a boundary of its own, so one broken part doesn't take the whole app down.
 - **Prove each one** by making it fail on purpose: server stopped, disk full, database locked, bad data in a note.
