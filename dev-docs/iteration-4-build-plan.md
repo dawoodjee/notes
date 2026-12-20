@@ -190,10 +190,13 @@ All use the timings already in `lib/theme/motion.ts`, stay under a third of a se
 - **Needs you, one minute at the end:** I can't install web apps in my browser. Open the installed app on your Mac, and click the small arrow in its title bar if Chrome shows one. I can simulate Windows' button position but not run Windows itself.
 
 ### Left in Stage 6 (paused 2026-12-20)
-- **Press each shortcut on an iPad with a real keyboard.** The module builds and loads; the key presses themselves are unproven.
+The finished parts are merged and go out as 0.3.1, because Adam asked to update the apps before pausing. This is ahead of the plan, which merged only when every check had passed. What follows gets its own branch, `i4-apple-feel-2`.
+
+- **iPad shortcuts: done.** All 22 pressed on the iPad simulator by a test that sends real key events. They work with and without the cursor in a note, and stay quiet behind a dialog.
 - **The tick animation on iPhone, iPad and Android.** Web has it.
 - **The installed web app:** Adam opens it on the Mac and clicks the small arrow in its title bar if Chrome shows one. The button positions were only simulated.
-- **Typing speed before and after, Reduce Motion, and the Android pass** (marker positions, Shift+Cmd+U's command).
+- **Typing speed before and after, and Reduce Motion.**
+- **Android: looked at once.** A mixed list lines up as on the iPhone, and a tick made there synced to the iPhone simulator with its formatting kept. Not looked at: numbers, deeper levels, light mode.
 - **Find in a note, as Apple Notes does it** (Adam, 2026-12-20, with a screenshot). Cmd+F puts the cursor in the field. Enter goes to the next match. The arrows point left and right, in one capsule with a line between them. Then "Done", then "Replace" as a checkbox. The count and a clear button sit inside the field.
 - **Text wraps too soon,** before the editor's right edge. Find the cause first: it may be a width limit for reading comfort. Then use the panel's full width, as Apple Notes does.
 - **The main search box grows to the left when focused** (Adam: "about 100%, recommend"). Recommendation: double its width, from its own left edge, over 200 ms, and give way to the formatting icons rather than cover them. It shrinks back when left empty.
