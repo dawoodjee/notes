@@ -1,4 +1,30 @@
-# Notes
+<div align="center">
+
+<img src="assets/images/icon.png" width="96" alt="open-notes icon">
+
+# open-notes
+
+**Private notes that open instantly and sync across your devices.**<br>
+No account needed to start. Only you can read what you write.
+
+### [Download for Android](https://github.com/dawoodjee/open-notes/releases/latest)
+Tap the download link on that page, then open the file on your phone. Already have the app? It updates and keeps your notes.
+
+### [Install on iPhone or iPad](https://notes.casa/apple)
+A step-by-step guide. You need a Mac for now; the App Store version is on its way.
+
+### [Web](https://web.notes.casa)
+Nothing to install.
+
+</div>
+
+**Keep your recovery code safe.** When you turn on sync, you get a twelve-word code. If you lose it and all your signed-in devices, nobody can get your notes back.
+
+The apps sync through the hosted service I run; [notes.casa](https://notes.casa)
+has its [privacy](https://notes.casa/privacy) and [terms](https://notes.casa/terms).
+Or [run your own backend](docs/self-hosting.md).
+
+---
 
 An open-source, cross-platform notes app that opens as fast as Apple Notes,
 syncs quietly in the background, and stores nothing the server can read.
@@ -57,22 +83,6 @@ Not working: a **desktop app** of its own (undecided — see the
 **no MCP server yet**, only the seam it will plug into.
 
 This is a personal project built in the open. Expect rough edges.
-
----
-
-## Try it
-
-- **Android:** download the APK from the
-  [latest release](https://github.com/dawoodjee/open-notes/releases/latest) and
-  open it on your phone.
-- **Web:** [web.notes.casa](https://web.notes.casa). It installs as an app from
-  the browser.
-- **iPhone and iPad:** build it yourself for now (below); the App Store listing
-  is coming.
-
-These sync through the hosted service I run; [notes.casa](https://notes.casa)
-has its [privacy](https://notes.casa/privacy) and [terms](https://notes.casa/terms).
-Or run your own backend.
 
 ---
 

@@ -29,7 +29,7 @@ Open the file on your phone to install it. Already have the app? It updates and 
 ### [Install on iPhone or iPad](https://notes.casa/apple)
 A step-by-step guide. You need a Mac for now; the App Store version is on its way.
 
-### [Use it on the web](https://web.notes.casa)
+### [Web](https://web.notes.casa)
 Nothing to install.
 
 </div>
