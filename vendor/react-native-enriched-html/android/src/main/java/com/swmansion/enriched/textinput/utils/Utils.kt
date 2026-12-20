@@ -80,6 +80,7 @@ fun TextView.setCheckboxClickListener() {
             // Reapply span so changes are visible without need to redraw entire TextView
             spannable.removeSpan(span)
             spannable.setSpan(span, start, end, EnrichedSpanFlags.forSpan(span, flags))
+            tv.animateTick(span)
 
             // For focused input, ensure cursor is active for affected paragraph
             if (tv.isFocused) {

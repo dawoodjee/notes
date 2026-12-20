@@ -8,7 +8,75 @@
 #import "utils/WeakBox.h"
 #import <objc/runtime.h>
 
+// Vendored: one checkbox on its way between empty and filled. It asks for its
+// own line to be redrawn each frame, and `drawCheckbox` reads how far along it
+// is. Nothing runs, and nothing is redrawn, at any other time.
+@interface TickAnimation : NSObject
+@property(nonatomic, weak) NSLayoutManager *layoutManager;
+@property(nonatomic) NSUInteger location;
+@property(nonatomic) CFTimeInterval start;
+@property(nonatomic, strong) CADisplayLink *link;
+- (CGFloat)progress;
+@end
+
+static const CFTimeInterval kTickDuration = 0.18;
+static void const *kTickKey = &kTickKey;
+
+@implementation TickAnimation
+
+- (CGFloat)progress {
+  if (self.start == 0) {
+    return 0;
+  }
+  CGFloat t = MIN(1, (CACurrentMediaTime() - self.start) / kTickDuration);
+  return 1 - (1 - t) * (1 - t);
+}
+
+- (void)step {
+  // The clock starts at the first frame, not at the tap: a tap can also open
+  // the keyboard, and the animation must not be half over by the time that ends.
+  if (self.start == 0) {
+    self.start = CACurrentMediaTime();
+  }
+  NSLayoutManager *layoutManager = self.layoutManager;
+  BOOL done = layoutManager == nil ||
+              CACurrentMediaTime() - self.start >= kTickDuration;
+  if (done) {
+    [self.link invalidate];
+    if (objc_getAssociatedObject(layoutManager, kTickKey) == self) {
+      objc_setAssociatedObject(layoutManager, kTickKey, nil,
+                               OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+  }
+  if (self.location < layoutManager.textStorage.length) {
+    [layoutManager
+        invalidateDisplayForCharacterRange:NSMakeRange(self.location, 1)];
+  }
+}
+
+@end
+
 @implementation NSLayoutManager (LayoutManagerExtension)
+
+- (void)animateTickAtLocation:(NSUInteger)location {
+  if (UIAccessibilityIsReduceMotionEnabled()) {
+    return;
+  }
+  TickAnimation *previous = objc_getAssociatedObject(self, kTickKey);
+  [previous.link invalidate];
+  if (previous != nil && previous.location < self.textStorage.length) {
+    [self invalidateDisplayForCharacterRange:NSMakeRange(previous.location, 1)];
+  }
+
+  TickAnimation *tick = [TickAnimation new];
+  tick.layoutManager = self;
+  tick.location = location;
+  tick.link = [CADisplayLink displayLinkWithTarget:tick
+                                          selector:@selector(step)];
+  objc_setAssociatedObject(self, kTickKey, tick,
+                           OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  [tick.link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+}
 
 static void const *kInputKey = &kInputKey;
 
@@ -453,6 +521,7 @@ static void const *kInputKey = &kInputKey;
                                                               @"ckbox"]) {
                                        [self drawCheckbox:host
                                              markerFormat:markerFormat
+                                                charIndex:charIdx
                                                    origin:origin
                                                  usedRect:textUsedRect
                                                    indent:indent];
@@ -585,13 +654,12 @@ static void const *kInputKey = &kInputKey;
 
 - (void)drawCheckbox:(id<EnrichedViewHost>)host
         markerFormat:(NSString *)markerFormat
+           charIndex:(NSUInteger)charIndex
               origin:(CGPoint)origin
             usedRect:(CGRect)usedRect
               indent:(CGFloat)indent {
   BOOL isChecked = [markerFormat isEqualToString:@"EnrichedCheckbox1"];
 
-  UIImage *image = isChecked ? host.config.checkboxCheckedImage
-                             : host.config.checkboxUncheckedImage;
   CGFloat gapWidth = [host.config checkboxListGapWidth];
   CGFloat configuredBoxSize = [host.config checkboxListBoxSize];
 
@@ -600,7 +668,22 @@ static void const *kInputKey = &kInputKey;
   CGFloat boxX = origin.x + indent - gapWidth - boxSize;
   CGFloat boxY = centerY - boxSize / 2.0;
 
-  [image drawInRect:CGRectMake(boxX, boxY, boxSize, boxSize)];
+  CGRect box = CGRectMake(boxX, boxY, boxSize, boxSize);
+
+  TickAnimation *tick = objc_getAssociatedObject(self, kTickKey);
+  if (tick != nil && tick.location == charIndex) {
+    CGFloat progress = [tick progress];
+    CGFloat fill = isChecked ? progress : 1 - progress;
+    CGFloat inset = boxSize * 0.3 * (1 - fill);
+    [host.config.checkboxUncheckedImage drawInRect:box];
+    [host.config.checkboxCheckedImage drawInRect:CGRectInset(box, inset, inset)
+                                       blendMode:kCGBlendModeNormal
+                                           alpha:fill];
+    return;
+  }
+
+  [(isChecked ? host.config.checkboxCheckedImage
+              : host.config.checkboxUncheckedImage) drawInRect:box];
 }
 
 - (void)drawBullet:(id<EnrichedViewHost>)host

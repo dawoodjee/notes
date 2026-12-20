@@ -52,6 +52,9 @@ export function Breathe({
   const left = useSharedValue(0);
 
   const watch = useMemo(() => {
+    // Every handler says 'worklet' itself. Babel only adds it to handlers
+    // chained straight onto `Gesture.X()`, and one missed handler moves them
+    // all to the slower JS thread.
     const letGo = () => {
       'worklet';
       held.value = timing(0, BREATHE_OUT);
@@ -60,18 +63,24 @@ export function Breathe({
       ? // A tap never "ends" for a scroll view, so listen for the finger itself.
         Gesture.Native()
           .onTouchesUp((e) => {
+            'worklet';
             if (e.numberOfTouches === 0) letGo();
           })
           .onTouchesCancelled(letGo)
       : Gesture.Manual()
           .cancelsTouchesInView(false)
           .onTouchesUp((e, manager) => {
+            'worklet';
             if (e.numberOfTouches === 0) manager.fail();
           })
-          .onTouchesCancelled((_, manager) => manager.fail());
+          .onTouchesCancelled((_, manager) => {
+            'worklet';
+            manager.fail();
+          });
     return gesture
       .enabled(!reduced)
       .onTouchesDown((e) => {
+        'worklet';
         // From the window, not the view: inside a scroll view, the view's own
         // positions move with what has been scrolled.
         left.value = measure(bar)?.pageX ?? 0;
@@ -79,6 +88,7 @@ export function Breathe({
         held.value = timing(1, BREATHE_IN);
       })
       .onTouchesMove((e) => {
+        'worklet';
         const touch = e.allTouches[0];
         if (touch) x.value = touch.absoluteX - left.value;
       })

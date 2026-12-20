@@ -13,6 +13,7 @@ import com.swmansion.enriched.textinput.spans.EnrichedInputDashedListSpan
 import com.swmansion.enriched.textinput.spans.EnrichedInputOrderedListSpan
 import com.swmansion.enriched.textinput.spans.EnrichedInputUnorderedListSpan
 import com.swmansion.enriched.textinput.spans.EnrichedSpans
+import com.swmansion.enriched.textinput.utils.animateTick
 import com.swmansion.enriched.textinput.utils.MAX_LIST_INDENT
 import com.swmansion.enriched.textinput.utils.getListCompoundRanges
 import com.swmansion.enriched.textinput.utils.getParagraphBounds
@@ -331,6 +332,7 @@ class ListStyles(
     span.isChecked = !span.isChecked
     spannable.removeSpan(span)
     spannable.setSpan(span, spanStart, spanEnd, EnrichedSpanFlags.forSpan(span, flags))
+    view.animateTick(span)
   }
 
   // Vendored (patch 0008): the paragraph at `offset`, not the selection's.

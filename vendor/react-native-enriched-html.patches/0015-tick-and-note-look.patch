@@ -1,0 +1,533 @@
+diff --git a/android/src/main/java/com/swmansion/enriched/common/CheckboxDrawable.kt b/android/src/main/java/com/swmansion/enriched/common/CheckboxDrawable.kt
+index d1731a9..18b52b9 100644
+--- a/android/src/main/java/com/swmansion/enriched/common/CheckboxDrawable.kt
++++ b/android/src/main/java/com/swmansion/enriched/common/CheckboxDrawable.kt
+@@ -17,8 +17,15 @@ class CheckboxDrawable(
+   private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+   private val path = Path()
+ 
+-  fun update(checked: Boolean) {
++  /** Vendored: how filled the circle is, 0 to 1, while a tick grows in or out. */
++  private var fill = if (isChecked) 1f else 0f
++
++  fun update(
++    checked: Boolean,
++    fill: Float = if (checked) 1f else 0f,
++  ) {
+     this.isChecked = checked
++    this.fill = fill
+     invalidateSelf()
+   }
+ 
+@@ -27,6 +34,23 @@ class CheckboxDrawable(
+   // in either theme. The tick sits slightly below the middle, where it looks
+   // centred.
+   override fun draw(canvas: Canvas) {
++    if (fill > 0f && fill < 1f) {
++      drawState(canvas, false)
++      val middle = size / 2f
++      val scale = 0.4f + 0.6f * fill
++      val layer = canvas.saveLayerAlpha(0f, 0f, size.toFloat(), size.toFloat(), (fill * 255).toInt())
++      canvas.scale(scale, scale, middle, middle)
++      drawState(canvas, true)
++      canvas.restoreToCount(layer)
++    } else {
++      drawState(canvas, isChecked)
++    }
++  }
++
++  private fun drawState(
++    canvas: Canvas,
++    isChecked: Boolean,
++  ) {
+     val side = size.toFloat()
+     val saveCount = canvas.saveLayer(0f, 0f, side, side, null)
+ 
+diff --git a/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedCheckboxListSpan.kt b/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedCheckboxListSpan.kt
+index 78385d3..e42381c 100644
+--- a/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedCheckboxListSpan.kt
++++ b/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedCheckboxListSpan.kt
+@@ -26,6 +26,9 @@ open class EnrichedCheckboxListSpan(
+   EnrichedListSpan {
+   override val listStyle: String = EnrichedSpans.CHECKBOX_LIST
+ 
++  /** Vendored: 0 to 1 while the tick animates, null the rest of the time. */
++  var tickProgress: Float? = null
++
+   private val checkboxDrawable =
+     CheckboxDrawable(enrichedStyle.ulCheckboxBoxSize, enrichedStyle.ulCheckboxBoxColor, isChecked).apply {
+       setBounds(0, 0, enrichedStyle.ulCheckboxBoxSize, enrichedStyle.ulCheckboxBoxSize)
+@@ -84,7 +87,12 @@ open class EnrichedCheckboxListSpan(
+     val spannedText = text as Spanned
+ 
+     if (spannedText.getSpanStart(this) == start) {
+-      checkboxDrawable.update(isChecked)
++      val progress = tickProgress
++      if (progress == null) {
++        checkboxDrawable.update(isChecked)
++      } else {
++        checkboxDrawable.update(isChecked, if (isChecked) progress else 1f - progress)
++      }
+ 
+       val fm = paint.fontMetricsInt
+       val textCenter = baseline + (fm.ascent + fm.descent) / 2f
+diff --git a/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedCodeBlockSpan.kt b/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedCodeBlockSpan.kt
+index 3eaa480..c001807 100644
+--- a/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedCodeBlockSpan.kt
++++ b/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedCodeBlockSpan.kt
+@@ -1,12 +1,15 @@
+ package com.swmansion.enriched.common.spans
+ 
++import android.content.res.Resources
+ import android.graphics.Canvas
+ import android.graphics.Paint
+ import android.graphics.Path
+ import android.graphics.RectF
+ import android.graphics.Typeface
++import android.text.Layout
+ import android.text.Spanned
+ import android.text.TextPaint
++import android.text.style.LeadingMarginSpan
+ import android.text.style.LineBackgroundSpan
+ import android.text.style.MetricAffectingSpan
+ import com.swmansion.enriched.common.EnrichedStyle
+@@ -16,7 +19,26 @@ open class EnrichedCodeBlockSpan(
+   private val enrichedStyle: EnrichedStyle,
+ ) : MetricAffectingSpan(),
+   LineBackgroundSpan,
++  LeadingMarginSpan,
+   EnrichedBlockSpan {
++  // Vendored: the text's distance from the block's edge, so it doesn't touch it.
++  override fun getLeadingMargin(first: Boolean): Int = (10 * Resources.getSystem().displayMetrics.density).toInt()
++
++  override fun drawLeadingMargin(
++    canvas: Canvas,
++    paint: Paint,
++    x: Int,
++    dir: Int,
++    top: Int,
++    baseline: Int,
++    bottom: Int,
++    text: CharSequence,
++    start: Int,
++    end: Int,
++    first: Boolean,
++    layout: Layout?,
++  ) = Unit
++
+   override fun updateDrawState(paint: TextPaint) {
+     paint.typeface = Typeface.MONOSPACE
+     paint.color = enrichedStyle.codeBlockColor
+diff --git a/android/src/main/java/com/swmansion/enriched/text/EnrichedTextStyle.kt b/android/src/main/java/com/swmansion/enriched/text/EnrichedTextStyle.kt
+index 0dde05c..67eb2c1 100644
+--- a/android/src/main/java/com/swmansion/enriched/text/EnrichedTextStyle.kt
++++ b/android/src/main/java/com/swmansion/enriched/text/EnrichedTextStyle.kt
+@@ -101,7 +101,7 @@ data class EnrichedTextStyle(
+         blockquoteStripeWidth = parseFloat(blockquote, "borderWidth", allowFontScaling).toInt(),
+         blockquoteGapWidth = parseFloat(blockquote, "gapWidth", allowFontScaling).toInt(),
+         olGapWidth = parseFloat(orderedList, "gapWidth", allowFontScaling).toInt(),
+-        olMarginLeft = calculateOlMarginLeft(fontSize, parseFloat(orderedList, "marginLeft", allowFontScaling).toInt()),
++        olMarginLeft = parseFloat(orderedList, "marginLeft", allowFontScaling).toInt(),
+         olMarkerFontWeight = parseOptionalFontWeight(orderedList, "markerFontWeight"),
+         olMarkerColor = parseOptionalColor(context, orderedList, "markerColor"),
+         ulGapWidth = parseFloat(unorderedList, "gapWidth", allowFontScaling).toInt(),
+@@ -172,14 +172,6 @@ data class EnrichedTextStyle(
+       return parseFontWeight(weight)
+     }
+ 
+-    private fun calculateOlMarginLeft(
+-      fontSize: Int,
+-      userMargin: Int,
+-    ): Int {
+-      val leadMargin = fontSize / 2
+-      return leadMargin + userMargin
+-    }
+-
+     private fun parseMentionsStyle(
+       context: ReactContext,
+       map: ReadableMap?,
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/styles/HtmlStyle.kt b/android/src/main/java/com/swmansion/enriched/textinput/styles/HtmlStyle.kt
+index 9e0a832..017030e 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/styles/HtmlStyle.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/styles/HtmlStyle.kt
+@@ -118,9 +118,9 @@ class HtmlStyle : EnrichedStyle {
+     blockquoteStripeWidth = parseFloat(blockquoteStyle, "borderWidth").toInt()
+ 
+     val olStyle = style.getMap("ol")
+-    val userDefinedMarginLeft = parseFloat(olStyle, "marginLeft").toInt()
+-    val calculatedMarginLeft = calculateOlMarginLeft(view, userDefinedMarginLeft)
+-    olMarginLeft = calculatedMarginLeft
++    // Vendored: the margin as given. Upstream adds half the font size, which put
++    // a number's text to the right of every other list's.
++    olMarginLeft = parseFloat(olStyle, "marginLeft").toInt()
+     olGapWidth = parseFloat(olStyle, "gapWidth").toInt()
+     olMarkerColor = parseOptionalColor(olStyle, "markerColor")
+     olMarkerFontWeight = parseOptionalFontWeight(olStyle, "markerFontWeight")
+@@ -209,16 +209,6 @@ class HtmlStyle : EnrichedStyle {
+     throw Error("Specified textDecorationLine value is not supported: $underline. Supported values are 'underline' and 'none'.")
+   }
+ 
+-  private fun calculateOlMarginLeft(
+-    view: EnrichedTextInputView?,
+-    userMargin: Int,
+-  ): Int {
+-    val fontSize = view?.fontSize?.toInt() ?: 0
+-    val leadMargin = fontSize / 2
+-
+-    return leadMargin + userMargin
+-  }
+-
+   private fun ensureValueIsSet(
+     map: ReadableMap?,
+     key: String,
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/styles/ListStyles.kt b/android/src/main/java/com/swmansion/enriched/textinput/styles/ListStyles.kt
+index b53a09f..8b4ff2f 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/styles/ListStyles.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/styles/ListStyles.kt
+@@ -13,6 +13,7 @@ import com.swmansion.enriched.textinput.spans.EnrichedInputDashedListSpan
+ import com.swmansion.enriched.textinput.spans.EnrichedInputOrderedListSpan
+ import com.swmansion.enriched.textinput.spans.EnrichedInputUnorderedListSpan
+ import com.swmansion.enriched.textinput.spans.EnrichedSpans
++import com.swmansion.enriched.textinput.utils.animateTick
+ import com.swmansion.enriched.textinput.utils.MAX_LIST_INDENT
+ import com.swmansion.enriched.textinput.utils.getListCompoundRanges
+ import com.swmansion.enriched.textinput.utils.getParagraphBounds
+@@ -331,6 +332,7 @@ class ListStyles(
+     span.isChecked = !span.isChecked
+     spannable.removeSpan(span)
+     spannable.setSpan(span, spanStart, spanEnd, EnrichedSpanFlags.forSpan(span, flags))
++    view.animateTick(span)
+   }
+ 
+   // Vendored (patch 0008): the paragraph at `offset`, not the selection's.
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/utils/TickAnimation.kt b/android/src/main/java/com/swmansion/enriched/textinput/utils/TickAnimation.kt
+new file mode 100644
+index 0000000..6f37dbc
+--- /dev/null
++++ b/android/src/main/java/com/swmansion/enriched/textinput/utils/TickAnimation.kt
+@@ -0,0 +1,53 @@
++package com.swmansion.enriched.textinput.utils
++
++import android.animation.Animator
++import android.animation.AnimatorListenerAdapter
++import android.animation.ValueAnimator
++import android.text.Spannable
++import android.text.Spanned
++import android.text.style.UpdateAppearance
++import android.view.animation.DecelerateInterpolator
++import android.widget.TextView
++import com.swmansion.enriched.textinput.spans.EnrichedInputCheckboxListSpan
++
++private const val TICK_MS = 180L
++
++/**
++ * Vendored: grows a checkbox's fill in or out after it was toggled.
++ *
++ * Android keeps a drawing of each block of text and reuses it, so `invalidate()`
++ * alone shows nothing new. Adding and removing an appearance span over the line
++ * is the public way to say "draw this line again". It isn't one of the editor's
++ * own spans, so no change is reported and nothing is saved.
++ *
++ * With animations turned off in Android's settings the animator ends at once.
++ */
++fun TextView.animateTick(span: EnrichedInputCheckboxListSpan) {
++  fun redraw() {
++    val text = text as? Spannable ?: return
++    val start = text.getSpanStart(span)
++    val end = text.getSpanEnd(span)
++    if (start < 0 || end <= start) return
++    val poke = object : UpdateAppearance {}
++    text.setSpan(poke, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
++    text.removeSpan(poke)
++  }
++
++  ValueAnimator.ofFloat(0f, 1f).apply {
++    duration = TICK_MS
++    interpolator = DecelerateInterpolator()
++    addUpdateListener {
++      span.tickProgress = it.animatedValue as Float
++      redraw()
++    }
++    addListener(
++      object : AnimatorListenerAdapter() {
++        override fun onAnimationEnd(animation: Animator) {
++          span.tickProgress = null
++          redraw()
++        }
++      },
++    )
++    start()
++  }
++}
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/utils/Utils.kt b/android/src/main/java/com/swmansion/enriched/textinput/utils/Utils.kt
+index bae9e14..e149679 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/utils/Utils.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/utils/Utils.kt
+@@ -80,6 +80,7 @@ fun TextView.setCheckboxClickListener() {
+             // Reapply span so changes are visible without need to redraw entire TextView
+             spannable.removeSpan(span)
+             spannable.setSpan(span, start, end, EnrichedSpanFlags.forSpan(span, flags))
++            tv.animateTick(span)
+ 
+             // For focused input, ensure cursor is active for affected paragraph
+             if (tv.isFocused) {
+diff --git a/ios/EnrichedTextInputView.mm b/ios/EnrichedTextInputView.mm
+index e52c7b2..f3baada 100644
+--- a/ios/EnrichedTextInputView.mm
++++ b/ios/EnrichedTextInputView.mm
+@@ -1897,6 +1897,7 @@ - (void)toggleChecked {
+   }
+   NSRange selection = textView.selectedRange;
+   [style toggleCheckedAt:paragraph.location withDirtyRange:YES];
++  [textView.layoutManager animateTickAtLocation:paragraph.location];
+   if (NSMaxRange(selection) <= textView.textStorage.length) {
+     textView.selectedRange = selection;
+   }
+@@ -2573,6 +2574,9 @@ - (void)onTextBlockTap:(TextBlockTapGestureRecognizer *)gr {
+       NSString *fullText = textView.textStorage.string;
+       NSRange paragraphRange =
+           [fullText paragraphRangeForRange:NSMakeRange(charIndex, 0)];
++      // Vendored: here and not in `toggleCheckedAt`, which loading a note also
++      // uses: opening a note must not replay its ticks.
++      [textView.layoutManager animateTickAtLocation:paragraphRange.location];
+       NSUInteger endOfLineIndex = NSMaxRange(paragraphRange);
+ 
+       // If the paragraph ends with a newline, step back by 1 so the cursor
+diff --git a/ios/extensions/LayoutManagerExtension.h b/ios/extensions/LayoutManagerExtension.h
+index e8e217a..45e7e8c 100644
+--- a/ios/extensions/LayoutManagerExtension.h
++++ b/ios/extensions/LayoutManagerExtension.h
+@@ -3,4 +3,7 @@
+ 
+ @interface NSLayoutManager (LayoutManagerExtension)
+ @property(nonatomic, weak) id input;
++/// Vendored: grows the fill of the checkbox on the line starting at `location`
++/// in or out, after it was toggled. Does nothing with Reduce Motion on.
++- (void)animateTickAtLocation:(NSUInteger)location;
+ @end
+diff --git a/ios/extensions/LayoutManagerExtension.mm b/ios/extensions/LayoutManagerExtension.mm
+index e8f5ce7..dfb0a78 100644
+--- a/ios/extensions/LayoutManagerExtension.mm
++++ b/ios/extensions/LayoutManagerExtension.mm
+@@ -8,8 +8,76 @@
+ #import "utils/WeakBox.h"
+ #import <objc/runtime.h>
+ 
++// Vendored: one checkbox on its way between empty and filled. It asks for its
++// own line to be redrawn each frame, and `drawCheckbox` reads how far along it
++// is. Nothing runs, and nothing is redrawn, at any other time.
++@interface TickAnimation : NSObject
++@property(nonatomic, weak) NSLayoutManager *layoutManager;
++@property(nonatomic) NSUInteger location;
++@property(nonatomic) CFTimeInterval start;
++@property(nonatomic, strong) CADisplayLink *link;
++- (CGFloat)progress;
++@end
++
++static const CFTimeInterval kTickDuration = 0.18;
++static void const *kTickKey = &kTickKey;
++
++@implementation TickAnimation
++
++- (CGFloat)progress {
++  if (self.start == 0) {
++    return 0;
++  }
++  CGFloat t = MIN(1, (CACurrentMediaTime() - self.start) / kTickDuration);
++  return 1 - (1 - t) * (1 - t);
++}
++
++- (void)step {
++  // The clock starts at the first frame, not at the tap: a tap can also open
++  // the keyboard, and the animation must not be half over by the time that ends.
++  if (self.start == 0) {
++    self.start = CACurrentMediaTime();
++  }
++  NSLayoutManager *layoutManager = self.layoutManager;
++  BOOL done = layoutManager == nil ||
++              CACurrentMediaTime() - self.start >= kTickDuration;
++  if (done) {
++    [self.link invalidate];
++    if (objc_getAssociatedObject(layoutManager, kTickKey) == self) {
++      objc_setAssociatedObject(layoutManager, kTickKey, nil,
++                               OBJC_ASSOCIATION_RETAIN_NONATOMIC);
++    }
++  }
++  if (self.location < layoutManager.textStorage.length) {
++    [layoutManager
++        invalidateDisplayForCharacterRange:NSMakeRange(self.location, 1)];
++  }
++}
++
++@end
++
+ @implementation NSLayoutManager (LayoutManagerExtension)
+ 
++- (void)animateTickAtLocation:(NSUInteger)location {
++  if (UIAccessibilityIsReduceMotionEnabled()) {
++    return;
++  }
++  TickAnimation *previous = objc_getAssociatedObject(self, kTickKey);
++  [previous.link invalidate];
++  if (previous != nil && previous.location < self.textStorage.length) {
++    [self invalidateDisplayForCharacterRange:NSMakeRange(previous.location, 1)];
++  }
++
++  TickAnimation *tick = [TickAnimation new];
++  tick.layoutManager = self;
++  tick.location = location;
++  tick.link = [CADisplayLink displayLinkWithTarget:tick
++                                          selector:@selector(step)];
++  objc_setAssociatedObject(self, kTickKey, tick,
++                           OBJC_ASSOCIATION_RETAIN_NONATOMIC);
++  [tick.link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
++}
++
+ static void const *kInputKey = &kInputKey;
+ 
+ - (id)input {
+@@ -453,6 +521,7 @@ - (void)drawLists:(id<EnrichedViewHost>)host
+                                                               @"ckbox"]) {
+                                        [self drawCheckbox:host
+                                              markerFormat:markerFormat
++                                                charIndex:charIdx
+                                                    origin:origin
+                                                  usedRect:textUsedRect
+                                                    indent:indent];
+@@ -585,13 +654,12 @@ - (CGRect)getTextAlignedUsedRect:(CGRect)usedRect font:(UIFont *)font {
+ 
+ - (void)drawCheckbox:(id<EnrichedViewHost>)host
+         markerFormat:(NSString *)markerFormat
++           charIndex:(NSUInteger)charIndex
+               origin:(CGPoint)origin
+             usedRect:(CGRect)usedRect
+               indent:(CGFloat)indent {
+   BOOL isChecked = [markerFormat isEqualToString:@"EnrichedCheckbox1"];
+ 
+-  UIImage *image = isChecked ? host.config.checkboxCheckedImage
+-                             : host.config.checkboxUncheckedImage;
+   CGFloat gapWidth = [host.config checkboxListGapWidth];
+   CGFloat configuredBoxSize = [host.config checkboxListBoxSize];
+ 
+@@ -600,7 +668,22 @@ - (void)drawCheckbox:(id<EnrichedViewHost>)host
+   CGFloat boxX = origin.x + indent - gapWidth - boxSize;
+   CGFloat boxY = centerY - boxSize / 2.0;
+ 
+-  [image drawInRect:CGRectMake(boxX, boxY, boxSize, boxSize)];
++  CGRect box = CGRectMake(boxX, boxY, boxSize, boxSize);
++
++  TickAnimation *tick = objc_getAssociatedObject(self, kTickKey);
++  if (tick != nil && tick.location == charIndex) {
++    CGFloat progress = [tick progress];
++    CGFloat fill = isChecked ? progress : 1 - progress;
++    CGFloat inset = boxSize * 0.3 * (1 - fill);
++    [host.config.checkboxUncheckedImage drawInRect:box];
++    [host.config.checkboxCheckedImage drawInRect:CGRectInset(box, inset, inset)
++                                       blendMode:kCGBlendModeNormal
++                                           alpha:fill];
++    return;
++  }
++
++  [(isChecked ? host.config.checkboxCheckedImage
++              : host.config.checkboxUncheckedImage) drawInRect:box];
+ }
+ 
+ - (void)drawBullet:(id<EnrichedViewHost>)host
+diff --git a/ios/inputAttributesManager/InputAttributesManager.mm b/ios/inputAttributesManager/InputAttributesManager.mm
+index d2d4ec5..25994d8 100644
+--- a/ios/inputAttributesManager/InputAttributesManager.mm
++++ b/ios/inputAttributesManager/InputAttributesManager.mm
+@@ -215,6 +215,29 @@ - (void)manageTypingAttributesWithOnlySelection:(BOOL)onlySelectionChanged {
+     }
+   }
+ 
++  // Vendored: the line's own kind (list, quote, heading, code) comes from the
++  // line. Right after a note loads, the typing attributes know nothing of the
++  // text, so a caret at the end of a checklist note looked like plain Body.
++  if (onlySelectionChanged && selectedRange.location > 0) {
++    NSRange line =
++        [textView.textStorage.string paragraphRangeForRange:selectedRange];
++    if (line.length > 0) {
++      NSParagraphStyle *lineStyle =
++          [textView.textStorage attribute:NSParagraphStyleAttributeName
++                                  atIndex:line.location
++                           effectiveRange:nil];
++      NSParagraphStyle *typingStyle = newAttrs[NSParagraphStyleAttributeName];
++      if (lineStyle.textLists.count > 0 && typingStyle.textLists.count == 0) {
++        NSMutableParagraphStyle *newPStyle =
++            [[NSMutableParagraphStyle alloc] init];
++        newPStyle.textLists = lineStyle.textLists;
++        newAttrs[NSParagraphStyleAttributeName] = newPStyle;
++        // `detect` below reads these, so they have to be in place first.
++        textView.typingAttributes = newAttrs;
++      }
++    }
++  }
++
+   // Then, we add typingAttributes from present inline styles.
+   // We check for the previous character to naturally extend typing attributes.
+   // getEntryIfPresent properly returns nullptr for styles that we don't want to
+diff --git a/ios/styles/CodeBlockStyle.mm b/ios/styles/CodeBlockStyle.mm
+index f01991f..4d9b5b1 100644
+--- a/ios/styles/CodeBlockStyle.mm
++++ b/ios/styles/CodeBlockStyle.mm
+@@ -2,6 +2,9 @@
+ #import "extensions/FontExtension.h"
+ #import "interfaces/StyleHeaders.h"
+ 
++// Vendored: the text's distance from the block's edge, so it doesn't touch it.
++static const CGFloat kCodeBlockInset = 10;
++
+ @implementation CodeBlockStyle
+ 
+ + (StyleType)getType {
+@@ -21,6 +24,22 @@ - (BOOL)needsZWS {
+ }
+ 
+ - (void)applyStyling:(NSRange)range {
++  [self.host.textView.textStorage
++      enumerateAttribute:NSParagraphStyleAttributeName
++                 inRange:range
++                 options:0
++              usingBlock:^(id _Nullable value, NSRange subRange,
++                           BOOL *_Nonnull stop) {
++                NSMutableParagraphStyle *pStyle =
++                    [(NSParagraphStyle *)value mutableCopy];
++                pStyle.headIndent = kCodeBlockInset;
++                pStyle.firstLineHeadIndent = kCodeBlockInset;
++                [self.host.textView.textStorage
++                    addAttribute:NSParagraphStyleAttributeName
++                           value:pStyle
++                           range:subRange];
++              }];
++
+   [self.host.textView.textStorage
+       enumerateAttribute:NSFontAttributeName
+                  inRange:range
+@@ -51,6 +70,13 @@ - (BOOL)appliesStylingToTyping {
+ }
+ 
+ - (void)applyStylingToTypingAttrs:(NSMutableDictionary *)attributes {
++  NSMutableParagraphStyle *pStyle =
++      [attributes[NSParagraphStyleAttributeName] mutableCopy];
++  if (pStyle != nil) {
++    pStyle.headIndent = kCodeBlockInset;
++    pStyle.firstLineHeadIndent = kCodeBlockInset;
++    attributes[NSParagraphStyleAttributeName] = pStyle;
++  }
+   UIFont *currentFont =
+       attributes[NSFontAttributeName] ?: [self.host.config primaryFont];
+   UIFont *monoFont = [[[self.host.config monospacedFont]
+diff --git a/src/web/EnrichedText.css b/src/web/EnrichedText.css
+index 22967fe..6893d37 100644
+--- a/src/web/EnrichedText.css
++++ b/src/web/EnrichedText.css
+@@ -129,6 +129,8 @@
+   background-color: var(--et-codeblock-bg-color);
+   color: var(--et-codeblock-color);
+   border-radius: var(--et-codeblock-border-radius);
++  /* The text's distance from the block's edge, as on iOS and Android. */
++  padding: 0 10px;
+ }
+ 
+ .eti-editor codeblock p,

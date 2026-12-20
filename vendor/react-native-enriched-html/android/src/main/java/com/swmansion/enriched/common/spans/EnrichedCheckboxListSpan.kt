@@ -26,6 +26,9 @@ open class EnrichedCheckboxListSpan(
   EnrichedListSpan {
   override val listStyle: String = EnrichedSpans.CHECKBOX_LIST
 
+  /** Vendored: 0 to 1 while the tick animates, null the rest of the time. */
+  var tickProgress: Float? = null
+
   private val checkboxDrawable =
     CheckboxDrawable(enrichedStyle.ulCheckboxBoxSize, enrichedStyle.ulCheckboxBoxColor, isChecked).apply {
       setBounds(0, 0, enrichedStyle.ulCheckboxBoxSize, enrichedStyle.ulCheckboxBoxSize)
@@ -84,7 +87,12 @@ open class EnrichedCheckboxListSpan(
     val spannedText = text as Spanned
 
     if (spannedText.getSpanStart(this) == start) {
-      checkboxDrawable.update(isChecked)
+      val progress = tickProgress
+      if (progress == null) {
+        checkboxDrawable.update(isChecked)
+      } else {
+        checkboxDrawable.update(isChecked, if (isChecked) progress else 1f - progress)
+      }
 
       val fm = paint.fontMetricsInt
       val textCenter = baseline + (fm.ascent + fm.descent) / 2f

@@ -1208,6 +1208,9 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
 
   const type = useTypeScale();
   const lists = listMetrics(type.bodyLineHeight, Platform.OS);
+  // Not quite opaque, on purpose: the native editor thins any fully opaque
+  // block colour to 40%, which left monospace hard to see.
+  const codeFill = `${colors.code}fe`;
   const text = colors.foreground;
   const muted = colors.mutedForeground;
 
@@ -1271,8 +1274,8 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
             h2: { fontSize: type.heading, bold: true },
             h3: { fontSize: type.subheading, bold: true },
             blockquote: { borderColor: muted, borderWidth: 3, gapWidth: 12, color: muted },
-            code: { color: text, backgroundColor: colors.code },
-            codeblock: { color: text, backgroundColor: colors.code, borderRadius: 8 },
+            code: { color: text, backgroundColor: codeFill },
+            codeblock: { color: text, backgroundColor: codeFill, borderRadius: 8 },
             a: { color: colors.tint, textDecorationLine: 'underline' },
             // Positions: lib/layout/listMetrics.ts.
             ul: { bulletColor: text, ...lists.ul },
