@@ -42,6 +42,10 @@ people. This is an attempt at both halves: something you can start writing in
 before you have an account, that syncs across your devices, that you can host
 yourself, and that other apps can build on when you say so.
 
+**Calm to use.** Writing things down is a way to clear a full head: set the
+clutter aside, then come back to the thoughts worth keeping. The app should feel
+therapeutic, so it stays quiet and out of the way.
+
 **No login wall.** The app opens straight into a note and works offline. Sync is
 something you switch on.
 
