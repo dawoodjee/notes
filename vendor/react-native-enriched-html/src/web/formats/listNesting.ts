@@ -10,9 +10,10 @@ import { levelAt, shiftLines } from './listLines';
  * Stored form, the same as native:
  *   <ul><li>a<ul><li>b</li></ul></li></ul>
  *
- * In the editor a list item is `paragraph` optionally followed by ONE nested
- * list (EnrichedListItem / EnrichedCheckboxItem `content`), which is the
- * standard ProseMirror nested-list schema. Indent and outdent are in
+ * In the editor a list item is `paragraph` followed by its sub-lists, one
+ * per run of the same kind (EnrichedListItem / EnrichedCheckboxItem `content`).
+ * It held a single one until patch 0014, which pulled the second sub-list of a
+ * native note out to the parent's level. Indent and outdent are in
  * listLines.ts, which works on the list as lines.
  */
 

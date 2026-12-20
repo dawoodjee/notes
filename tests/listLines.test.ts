@@ -19,7 +19,7 @@ import { describe, it, expect } from './harness';
  * the caret.
  */
 
-const inner = 'paragraph (unorderedList | orderedList | checkboxList)?';
+const inner = 'paragraph (unorderedList | orderedList | checkboxList)*';
 const schema = new Schema({
   nodes: {
     doc: { content: 'block+' },
@@ -52,7 +52,7 @@ function build(rows: Row[]): PMNode {
     while (i < rows.length && rows[i].marker && rows[i].level >= level && KINDS[rows[i].marker!] === kind) {
       const row = rows[i++];
       const children = [para(row.text)];
-      if (i < rows.length && rows[i].marker && rows[i].level > level) children.push(list(level + 1));
+      while (i < rows.length && rows[i].marker && rows[i].level > level) children.push(list(level + 1));
       items.push(
         kind === 'checkboxList'
           ? schema.nodes.checkboxItem.create({ checked: row.marker === '[x]' }, children)
@@ -84,7 +84,7 @@ function print(doc: PMNode): string {
           out.push(`${'  '.repeat(at0)}${marker} ${item.child(0).textContent}`);
           if (item.childCount > 1) {
             const at = out.length;
-            walk(schema.nodes.doc.create(null, item.child(1)), at0 + 1);
+            walk(schema.nodes.doc.create(null, item.content.cut(item.child(0).nodeSize)), at0 + 1);
             if (out.length === at) throw new Error('empty list');
           }
         });
@@ -254,6 +254,10 @@ describe('changing the kind of a line', () => {
     expect(after(lines('- one', '  - a', '  - b|', '  - c'), kind('checkboxList', 'checkboxItem'))).toBe(
       lines('- one', '  - a', '  [ ] b|', '  - c')
     );
+  });
+  it('keeps sub-points of several kinds inside their parent, as the phone stores them', () => {
+    const doc = after(lines('- one|', '  [ ] a', '  - b', '    # deep', '    - deeper', '  # c', '- two'), kind('orderedList'));
+    expect(doc).toBe(lines('# one|', '  [ ] a', '  - b', '    # deep', '    - deeper', '  # c', '- two'));
   });
   it('turns a parent into text and leaves its sub-bullets', () => {
     expect(after(lines('- o|ne', '  - a', '- two'), kind(null, null))).toBe(lines('o|ne', '  - a', '- two'));

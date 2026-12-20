@@ -68,7 +68,8 @@ import type { ToolKey } from '@/lib/notes/toolbarContext';
 import { guard, logIssue } from '@/lib/errors/issueLog';
 import { PALETTE } from '@/lib/theme/palette';
 import { useTypeScale } from '@/lib/theme/useTypeScale';
-import { checkboxSize, readingPadding } from '@/lib/layout/readingWidth';
+import { listMetrics } from '@/lib/layout/listMetrics';
+import { readingPadding } from '@/lib/layout/readingWidth';
 
 /**
  * The note editor. Native, no WebView.
@@ -1185,6 +1186,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
   }, []);
 
   const type = useTypeScale();
+  const lists = listMetrics(type.bodyLineHeight, Platform.OS);
   const [paneWidth, setPaneWidth] = useState(0);
   const isDark = scheme === 'dark';
   const palette = isDark ? PALETTE.dark : PALETTE.light;
@@ -1254,28 +1256,10 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
             code: { color: text, backgroundColor: surface },
             codeblock: { color: text, backgroundColor: surface, borderRadius: 8 },
             a: { color: tint.tint, textDecorationLine: 'underline' },
-            // 5pt dots (were the library's 8), and the dash -- drawn 1.5x the
-            // dot -- shrinks with them to 7.5 (Adam's pick "C", 2026-12-10).
-            // The TEXT column must not move: Android and web count the dot's
-            // width in the indent, so their gap grows by the 3pt the dot lost;
-            // iOS indents by margin + gap alone, so its margin is 8 more. That
-            // puts the text 28 in on every device, in line with a checklist's.
-            ul: {
-              bulletColor: muted,
-              bulletSize: 5,
-              marginLeft: Platform.OS === 'ios' ? 20 : 12,
-              gapWidth: Platform.OS === 'ios' ? 8 : 11,
-            },
-            ol: { markerColor: muted, marginLeft: Platform.OS === 'ios' ? 20 : 12, gapWidth: 8 },
-            // A circle two thirds of the line (Adam's pick "A", 2026-12-20). No
-            // margin, so it starts exactly where the text of the line it's
-            // indented under starts; the gap keeps its own text 28 in.
-            ulCheckbox: {
-              boxColor: tint.tint,
-              boxSize: checkboxSize(type.bodyLineHeight),
-              marginLeft: 0,
-              gapWidth: 28 - checkboxSize(type.bodyLineHeight),
-            },
+            // Positions: lib/layout/listMetrics.ts.
+            ul: { bulletColor: muted, ...lists.ul },
+            ol: { markerColor: muted, ...lists.ol },
+            ulCheckbox: { boxColor: tint.tint, ...lists.ulCheckbox },
           }}
         />
       </View>

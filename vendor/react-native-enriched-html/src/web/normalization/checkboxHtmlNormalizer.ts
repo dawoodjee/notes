@@ -18,10 +18,10 @@ const isList = (n: Node) =>
   ['UL', 'OL'].includes((n as Element).tagName.toUpperCase());
 
 /*
- * Nested lists (listNesting.ts): an item may end in one nested list,
+ * Nested lists (listNesting.ts): an item may end in nested lists,
  *   native  <li>a<ul>…</ul></li>
  *   TipTap  <li …><label>…</label><div><p>a</p><ul>…</ul></div></li>
- * so only the text BEFORE the nested list is the item's paragraph. Nodes are
+ * so only the text BEFORE the first nested list is the item's paragraph. Nodes are
  * moved rather than re-serialised through innerHTML, which keeps nested lists
  * attached so the outer loop still reaches them.
  */

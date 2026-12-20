@@ -55,6 +55,7 @@ import './editingRules.test';
 import './colourPalette.test';
 import './brandedQr.test';
 import './readingWidth.test';
+import './listMetrics.test';
 import './listLines.test';
 import { report } from './harness';
 

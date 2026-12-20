@@ -19,7 +19,7 @@ import com.swmansion.enriched.textinput.spans.EnrichedSpans
 // it line for line: the editor finds list items with getSpans(clazz), which
 // returns subclasses too, so a subclass would also count as a bulleted item
 // everywhere the code asks for one. Same indent and colour as the bullet; the
-// marker is a bar 1.5x the bullet's width, ending where the bullet ends.
+// marker is a bar 1.5x the bullet's width, with the bullet's centre.
 open class EnrichedDashedListSpan(
   private val enrichedStyle: EnrichedStyle,
   override var ancestorListStyles: List<String> = emptyList(),
@@ -68,10 +68,9 @@ open class EnrichedDashedListSpan(
       val height = maxOf(bulletSize * 0.2f, 2f)
       val fm = paint.fontMetricsInt
       val yCenter = baseline + (fm.ascent + fm.descent) / 2f
-      // The bullet's right edge, measured the way EnrichedUnorderedListSpan
-      // places its circle.
-      val right = x + dir * bulletSize + enrichedStyle.ulMarginLeft + ancestorsIndent()
-      val rect = RectF(right - width, yCenter - height / 2f, right, yCenter + height / 2f)
+      // The bullet's centre, as EnrichedUnorderedListSpan places its circle.
+      val xCenter = x + dir * bulletSize / 2f + enrichedStyle.ulMarginLeft + ancestorsIndent()
+      val rect = RectF(xCenter - width / 2f, yCenter - height / 2f, xCenter + width / 2f, yCenter + height / 2f)
 
       canvas.drawRoundRect(rect, height / 2f, height / 2f, paint)
 

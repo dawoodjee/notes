@@ -147,16 +147,15 @@ function writeLines(lines: Line[]): PMNode[] {
   const out: PMNode[] = [];
   let i = 0;
 
-  // One list, starting at line i. An item has room for a single list inside
-  // it, so a change of kind ends every open list, and the next one starts at
-  // the top of the document with its own indent.
-  function readList(top: boolean): { list: PMNode; ended: boolean } {
+  // One list, starting at line i. A change of kind ends it, and the next list
+  // starts beside it: in the same item, or at the top of the document with its
+  // own indent. That is the form native stores.
+  function readList(top: boolean): PMNode {
     const head = lines[i]!;
     const level = head.level;
     const items: PMNode[] = [];
     let previous = head.list;
-    let ended = false;
-    while (!ended && i < lines.length && lines[i]!.level >= level) {
+    while (i < lines.length && lines[i]!.level >= level) {
       const line = lines[i]!;
       if (line !== head) {
         // At the top, lists with different settings stay separate too
@@ -164,19 +163,14 @@ function writeLines(lines: Line[]): PMNode[] {
         const joins = top
           ? sameList(line.list, previous)
           : line.list.type === head.list.type;
-        if (!joins) {
-          ended = true;
-          break;
-        }
+        if (!joins) break;
         previous = line.list;
       }
       i++;
       const children: PMNode[] = [line.para];
-      if (i < lines.length && lines[i]!.level > level) {
+      while (i < lines.length && lines[i]!.level > level) {
         lines[i] = { ...lines[i]!, level: level + 1 };
-        const inner = readList(false);
-        children.push(inner.list);
-        ended = inner.ended;
+        children.push(readList(false));
       }
       items.push(line.item.type.create(line.item.attrs, children));
     }
@@ -184,11 +178,11 @@ function writeLines(lines: Line[]): PMNode[] {
       'indent' in head.list.attrs
         ? { ...head.list.attrs, indent: top ? level : 0 }
         : head.list.attrs;
-    return { list: head.list.type.create(attrs, items), ended };
+    return head.list.type.create(attrs, items);
   }
 
   lines = [...lines];
-  while (i < lines.length) out.push(readList(true).list);
+  while (i < lines.length) out.push(readList(true));
   return out;
 }
 
