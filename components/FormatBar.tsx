@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { ScrollView, View, useWindowDimensions } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { ScrollView, Text as RNText, View } from 'react-native';
 import Animated, {
   useAnimatedKeyboard,
   useAnimatedStyle,
@@ -8,335 +8,218 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   Bold,
-  ChevronDown,
+  ChevronLeft,
   Code,
-  Heading1,
-  Heading2,
-  Heading3,
   Highlighter,
-  Image as ImageIcon,
   IndentDecrease,
   IndentIncrease,
   Italic,
-  Link as LinkIcon,
   List,
   ListOrdered,
-  type LucideIcon,
-  Menu,
-  ChevronLeft,
-  Pilcrow,
   Quote,
-  SquareCode,
   Strikethrough,
-  Table,
   Underline,
+  X,
 } from 'lucide-react-native';
 
-import { IconButton, SLOT, SURFACE } from './IconButton';
+import { FormatPanel, type FormatControls } from './FormatPanel';
+import { IconButton } from './IconButton';
 import { CircleChecklist, DashedList } from './icons';
 import { HUE_DOT, HueSwatches } from './HueSwatches';
-import type { HueKey } from '@/lib/notes/colourPalette';
+import { BAR, DOCK, ROW_GAP } from '@/lib/layout/formatPanel';
 import { spring, SPRING_EXPAND } from '@/lib/theme/motion';
-import { isSupported, toolbarOrder, type ToolKey } from '@/lib/notes/toolbarContext';
+import { BAR_ORDER, type BarTool } from '@/lib/notes/toolbarContext';
 
 /**
- * The formatting bar, docked directly above the software keyboard.
+ * The phone's formatting: a bar above the keyboard, and a panel that takes the
+ * keyboard's place. Both follow Adam's recording of Apple Notes; the sizes are
+ * in lib/layout/formatPanel.ts.
  *
- * ── WHY IT MOVED FROM ABOVE THE CANVAS ────────────────────────────────────
- *
- * It used to sit in a row above the text. The comment there explained why:
- * "nothing here avoids the keyboard, so a toolbar underneath the text was
- * covered the moment you started typing -- unreachable exactly when it was
- * wanted." That was the right fix for a bar that could not track the keyboard.
- * This one can, so it goes where iOS puts its own in-context format selector:
- * against the top of the keyboard, under the thumb that is already typing.
- *
- * ── THE ORDER IS NOT DECIDED HERE ─────────────────────────────────────────
- *
- * `lib/notes/toolbarContext.ts` owns it, with the invariants under test. The
- * one that shapes this component: context REORDERS the bar and never adds or
- * removes anything. So this is a stable list whose sequence changes -- which is
- * what makes "swap in place, no bounce, no flash" achievable at all, because
- * reordering a fixed set is a layout change while a changing set is an
- * enter/exit animation, and those are what draw the eye.
- *
- * ── ONE CAPSULE THAT SCROLLS INSIDE ITSELF ────────────────────────────────
- *
- * Not a full-width strip. `mobile-navbar-default-aa-undo-redo.png` draws a
- * capsule inset from both screen edges with its rounded ends visible, and the
- * icons scrolling WITHIN it. Built as a full-width scroller first, and the
- * ends were clipped off the screen -- which read as a bar that had failed to
- * lay out rather than as one with more icons to the right.
- *
- * The expand affordance is pinned outside the scroller, at the capsule's right
- * end, so it never scrolls away from the thumb reaching for it.
+ * The bar is one fixed row that scrolls sideways. It used to reorder itself
+ * around the cursor. Apple's doesn't, and a button that stays put is one you
+ * can reach without looking.
  */
-
-const ICONS: Record<ToolKey, LucideIcon> = {
-  bold: Bold,
-  italic: Italic,
-  underline: Underline,
-  strikethrough: Strikethrough,
-  heading: Heading1,
-  // The four below are the desktop `Aa` panel's rows. They are here because
-  // these maps are TOTAL over ToolKey, which is what made the compiler point
-  // at this file the moment the vocabulary grew -- a partial map would have
-  // let the panel ship with a missing glyph instead.
-  heading2: Heading2,
-  heading3: Heading3,
-  body: Pilcrow,
-  dashedList: DashedList,
-  bulletList: List,
-  numberedList: ListOrdered,
-  checklist: CircleChecklist,
-  blockquote: Quote,
-  code: Code,
-  codeBlock: SquareCode,
-  link: LinkIcon,
-  image: ImageIcon,
-  indent: IndentIncrease,
-  outdent: IndentDecrease,
-  highlight: Highlighter,
-  // Drawn as a dot in the current hue (HUE_DOT); this is only the fallback.
-  textColor: Highlighter,
-  table: Table,
+const TOOLS: Record<BarTool, { icon: React.ComponentType<any>; label: string }> = {
+  checklist: { icon: CircleChecklist, label: 'Checklist' },
+  bold: { icon: Bold, label: 'Bold' },
+  italic: { icon: Italic, label: 'Italic' },
+  underline: { icon: Underline, label: 'Underline' },
+  strikethrough: { icon: Strikethrough, label: 'Strikethrough' },
+  highlight: { icon: Highlighter, label: 'Highlight' },
+  textColor: { icon: Highlighter, label: 'Highlight colour' },
+  outdent: { icon: IndentDecrease, label: 'Outdent' },
+  indent: { icon: IndentIncrease, label: 'Indent' },
+  blockquote: { icon: Quote, label: 'Block quote' },
+  bulletList: { icon: List, label: 'Bulleted list' },
+  dashedList: { icon: DashedList, label: 'Dashed list' },
+  numberedList: { icon: ListOrdered, label: 'Numbered list' },
+  code: { icon: Code, label: 'Code' },
 };
 
-const LABELS: Record<ToolKey, string> = {
-  bold: 'Bold',
-  italic: 'Italic',
-  underline: 'Underline',
-  strikethrough: 'Strikethrough',
-  heading: 'Title',
-  heading2: 'Heading',
-  heading3: 'Subheading',
-  body: 'Body',
-  dashedList: 'Dashed list',
-  bulletList: 'Bulleted list',
-  numberedList: 'Numbered list',
-  checklist: 'Checklist',
-  blockquote: 'Quote',
-  code: 'Code',
-  codeBlock: 'Monostyled',
-  link: 'Link',
-  image: 'Image',
-  indent: 'Indent',
-  outdent: 'Outdent',
-  highlight: 'Highlight',
-  textColor: 'Highlight colour',
-  table: 'Table',
-};
-
-export interface FormatBarProps {
-  /** Which tools are currently applied at the caret. */
-  active: Partial<Record<ToolKey, boolean>>;
-  /**
-   * Which tools cannot be applied HERE, as opposed to not existing at all.
-   * From the editor's `isBlocking` -- e.g. bold inside a code block.
-   */
-  blocked?: Partial<Record<ToolKey, boolean>>;
-  onListItem: boolean;
-  onBlankBodyLine: boolean;
-  onRun: (key: ToolKey) => void;
-  /** The highlighter's current hue, and how to pick another. */
-  hue: HueKey;
-  onPickHue: (key: HueKey) => void;
-  expanded: boolean;
-  onToggleExpanded: () => void;
-  /** False before the editor has reported any state at all. */
+export interface FormatBarProps extends FormatControls {
+  /** The bar is wanted: someone is typing, or text is selected. */
   visible: boolean;
-  /** The bar's full height (expanded panel included), so the editor can end
-   *  above it rather than run underneath -- see RichEditor's spacer. */
-  onHeightChange?: (height: number) => void;
+  /** The panel is in the keyboard's place. The bar gives way to it. */
+  panelOpen: boolean;
+  onOpenPanel: () => void;
+  onClosePanel: () => void;
+  /** How much of the screen's bottom each covers, so the note ends above it. */
+  onBarHeight: (height: number) => void;
+  onPanelHeight: (height: number) => void;
 }
 
 export function FormatBar({
-  active,
-  blocked,
-  onListItem,
-  onBlankBodyLine,
-  onRun,
-  hue,
-  onPickHue,
-  expanded,
-  onToggleExpanded,
   visible,
-  onHeightChange,
+  panelOpen,
+  onOpenPanel,
+  onClosePanel,
+  onBarHeight,
+  onPanelHeight,
+  ...controls
 }: FormatBarProps) {
-  /**
-   * The hue picker REPLACES the bar's buttons rather than popping over them,
-   * the way iOS Notes swaps its keyboard bar for a colour row: a popover above
-   * a keyboard-docked bar would land on the note you are formatting. Shut
-   * again whenever the bar goes away, so it never comes back mid-pick.
-   */
+  const { active, blocked, onRun, hue, onPickHue } = controls;
+  const barShown = visible && !panelOpen;
+
+  // The colours replace the bar's buttons, so they don't cover the note. Put
+  // away with the bar, so it never comes back mid-pick.
   const [huesOpen, setHuesOpen] = useState(false);
   useEffect(() => {
-    if (!visible) setHuesOpen(false);
-  }, [visible]);
-  const openHues = () => {
-    if (expanded) onToggleExpanded();
-    setHuesOpen(true);
-  };
+    if (!barShown) setHuesOpen(false);
+  }, [barShown]);
 
   const insets = useSafeAreaInsets();
-  const { height: screenHeight } = useWindowDimensions();
-
-  const order = useMemo(
-    () => toolbarOrder({ onListItem, onBlankBodyLine }),
-    [onListItem, onBlankBodyLine]
-  );
-
-  /**
-   * Tracks the keyboard rather than guessing at its height.
-   *
-   * `useAnimatedKeyboard` reports the real height on both platforms and
-   * animates with the system curve, so the bar rides up with the keyboard
-   * instead of snapping into place after it. It also handles the dismiss,
-   * which is the case a fixed offset always gets wrong.
-   */
   const keyboard = useAnimatedKeyboard();
+  // Clear of the home indicator for the moment the bar outlives the keyboard.
+  const bottomPad = useDerivedValue(() => (keyboard.height.value > 0 ? 0 : insets.bottom));
 
-  /**
-   * When the keyboard is down the bar is on its way out, but it can still be
-   * ON screen for a frame or two of the exit animation -- and during those
-   * frames it must clear the home indicator rather than sit under it.
-   */
-  const bottomPad = useDerivedValue(() =>
-    keyboard.height.value > 0 ? 0 : insets.bottom
-  );
-
-  /**
-   * Docking and appearing are TWO translateY entries in ONE transform array,
-   * not two styles in a style array.
-   *
-   * That distinction is the whole thing: React Native RESOLVES a style array by
-   * replacement, so a second style carrying its own `transform` discards the
-   * first one's entirely. Written as two styles, the appear animation silently
-   * cancelled the keyboard tracking and the bar stopped following the keyboard
-   * at all. Two entries in one array genuinely compose -- the bar can slide out
-   * from under a keyboard that is itself still moving, which is the real case,
-   * since dismissing the keyboard is what usually hides it.
-   *
-   * An unmount would be simpler and wrong: the bar would vanish instantly while
-   * the keyboard was still animating down, leaving a hole above it.
-   */
-  const dock = useAnimatedStyle(() => ({
-    opacity: spring(visible ? 1 : 0, SPRING_EXPAND),
+  // Riding the keyboard and appearing are two entries in ONE transform. Two
+  // styles would replace each other, and the bar would stop following.
+  const barStyle = useAnimatedStyle(() => ({
+    opacity: spring(barShown ? 1 : 0, SPRING_EXPAND),
     transform: [
       { translateY: -keyboard.height.value },
-      { translateY: spring(visible ? 0 : SLOT + 16, SPRING_EXPAND) },
+      { translateY: spring(barShown ? 0 : BAR.height + BAR.aboveKeyboard, SPRING_EXPAND) },
     ],
-    paddingBottom: bottomPad.value + 8,
+    paddingBottom: bottomPad.value + BAR.aboveKeyboard,
   }));
 
-  /**
-   * Grows UPWARD into a taller panel, proportional rather than full-screen, so
-   * the note stays partly visible behind it -- you are formatting something,
-   * and losing sight of it is the failure mode.
-   */
+  const [panelHeight, setPanelHeight] = useState(320);
+  // Past the home indicator too: while the panel is away, the note's pane ends
+  // above that strip, and the panel's top edge would show in it.
+  const away = panelHeight + insets.bottom + 40;
   const panelStyle = useAnimatedStyle(() => ({
-    height: spring(expanded ? Math.min(screenHeight * 0.32, 280) : 0, SPRING_EXPAND),
-    opacity: spring(expanded ? 1 : 0, SPRING_EXPAND),
+    transform: [{ translateY: spring(panelOpen ? 0 : away, SPRING_EXPAND) }],
   }));
 
-  const button = (key: ToolKey) => (
-    <IconButton
-      key={key}
-      icon={key === 'textColor' ? HUE_DOT[hue] : ICONS[key]}
-      label={LABELS[key]}
-      // The capsule around them provides the surface, so each glyph paints
-      // only its own inset -- see IconButton's `surface` prop.
-      surface="none"
-      selected={active[key] === true}
-      disabled={!isSupported(key) || blocked?.[key] === true}
-      // The two kinds of dimmed look identical and must not SOUND identical.
-      disabledReason={
-        !isSupported(key)
-          ? 'Not available in this editor yet'
-          : 'Not available where the cursor is'
-      }
-      onPress={() => (key === 'textColor' ? openHues() : onRun(key))}
-    />
+  const slot = (key: string, child: React.ReactNode) => (
+    <View key={key} style={{ width: BAR.pitch, alignItems: 'center' }}>
+      {child}
+    </View>
   );
 
   return (
-    <Animated.View
-      // 'none' while hidden, not just invisible: a bar animating out still
-      // occupies the bottom of the screen for the length of the animation, and
-      // it must not swallow a tap meant for the note underneath it.
-      pointerEvents={visible ? 'box-none' : 'none'}
-      style={[{ position: 'absolute', left: 0, right: 0, bottom: 0 }, dock]}
-      onLayout={(e) => onHeightChange?.(e.nativeEvent.layout.height)}
-    >
-      {/* The expanded panel, above the bar and sharing its inset. */}
+    <>
       <Animated.View
-        style={[{ marginHorizontal: 12, overflow: 'hidden', borderRadius: 20 }, panelStyle]}
-        className="bg-foreground/10"
+        // 'none' while hidden: a bar on its way out must not take a tap meant
+        // for the note.
+        pointerEvents={barShown ? 'box-none' : 'none'}
+        style={[{ position: 'absolute', left: 0, right: 0, bottom: 0 }, barStyle]}
+        onLayout={(e) => onBarHeight(e.nativeEvent.layout.height)}
       >
-        <ScrollView contentContainerStyle={{ padding: 8 }}>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-            {order.map(button)}
-          </View>
-        </ScrollView>
+        <View
+          className="bg-popover border border-border"
+          style={{
+            marginHorizontal: BAR.side,
+            marginTop: 8,
+            height: BAR.height,
+            borderRadius: BAR.height / 2,
+            overflow: 'hidden',
+          }}
+        >
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="always"
+            contentContainerStyle={{ alignItems: 'center', height: BAR.height - 2 }}
+          >
+            {huesOpen ? (
+              <>
+                {slot(
+                  'back',
+                  <IconButton
+                    icon={ChevronLeft}
+                    label="Back to formatting"
+                    surface="none"
+                    onPress={() => setHuesOpen(false)}
+                  />
+                )}
+                <HueSwatches
+                  current={hue}
+                  onPick={(key) => {
+                    onPickHue(key);
+                    setHuesOpen(false);
+                  }}
+                />
+              </>
+            ) : (
+              <>
+                {slot(
+                  'styles',
+                  <IconButton glyph="Aa" label="Text styles" surface="none" onPress={onOpenPanel} />
+                )}
+                {BAR_ORDER.map((key) =>
+                  slot(
+                    key,
+                    <IconButton
+                      icon={key === 'textColor' ? HUE_DOT[hue] : TOOLS[key].icon}
+                      label={TOOLS[key].label}
+                      surface="none"
+                      selected={active[key] === true}
+                      disabled={blocked?.[key] === true}
+                      disabledReason="Not available where the cursor is"
+                      onPress={() => (key === 'textColor' ? setHuesOpen(true) : onRun(key))}
+                    />
+                  )
+                )}
+              </>
+            )}
+          </ScrollView>
+        </View>
       </Animated.View>
 
-      <View
-        style={{
-          marginHorizontal: 12,
-          marginTop: 8,
-          height: SURFACE,
-          borderRadius: SURFACE / 2,
-          flexDirection: 'row',
-          alignItems: 'center',
-          overflow: 'hidden',
+      <Animated.View
+        pointerEvents={panelOpen ? 'auto' : 'none'}
+        accessibilityElementsHidden={!panelOpen}
+        importantForAccessibility={panelOpen ? 'auto' : 'no-hide-descendants'}
+        onLayout={(e) => {
+          const height = e.nativeEvent.layout.height;
+          setPanelHeight(height);
+          onPanelHeight(height + DOCK.side);
         }}
-        className="bg-foreground/10"
+        className="bg-popover border border-border"
+        style={[
+          {
+            position: 'absolute',
+            left: DOCK.side,
+            right: DOCK.side,
+            bottom: DOCK.side,
+            borderRadius: DOCK.radius,
+            paddingHorizontal: 16,
+            paddingTop: 12,
+            paddingBottom: Math.max(16, insets.bottom - DOCK.side),
+            gap: 10,
+          },
+          panelStyle,
+        ]}
       >
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          // No wrapping, and a flick lands on a clean icon edge rather than
-          // stopping mid-glyph. The pitch is the icon-button system's own SLOT,
-          // so this bar and every other row of controls agree on it.
-          snapToInterval={SLOT}
-          decelerationRate="fast"
-          contentContainerStyle={{ paddingHorizontal: 4, alignItems: 'center' }}
-          style={{ flex: 1 }}
-        >
-          {huesOpen ? (
-            <>
-              <IconButton
-                icon={ChevronLeft}
-                label="Back to formatting"
-                surface="none"
-                onPress={() => setHuesOpen(false)}
-              />
-              <HueSwatches
-                current={hue}
-                onPick={(key) => {
-                  onPickHue(key);
-                  setHuesOpen(false);
-                }}
-              />
-            </>
-          ) : (
-            order.map(button)
-          )}
-        </ScrollView>
-
-        {/* Pinned, so it never scrolls away from the thumb reaching for it.
-            No background of its own: the capsule already supplies one, and a
-            second bg-foreground/10 on top of it painted a visibly lighter
-            patch behind this one button. */}
-        <View style={{ paddingHorizontal: 2 }}>
-          <IconButton
-            icon={expanded ? ChevronDown : Menu}
-            label={expanded ? 'Collapse formatting' : 'More formatting'}
-            surface="none"
-            onPress={onToggleExpanded}
-          />
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <RNText maxFontSizeMultiplier={1.3} className="text-lg font-bold text-foreground">
+            Format
+          </RNText>
+          <IconButton icon={X} label="Close format panel" onPress={onClosePanel} />
         </View>
-      </View>
-    </Animated.View>
+        <FormatPanel {...controls} gap={ROW_GAP} />
+      </Animated.View>
+    </>
   );
 }

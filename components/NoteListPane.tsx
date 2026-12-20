@@ -14,7 +14,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { HStack } from '@/components/ui/hstack';
 import { VStack } from '@/components/ui/vstack';
 import { Input, InputField, InputSlot, InputIcon } from '@/components/ui/input';
-import { Menu, MenuItem, MenuItemLabel } from '@/components/ui/menu';
+import { MenuItem, MenuItemLabel } from '@/components/ui/menu';
+import { AppMenu } from './AppMenu';
 
 // Lucide Icons
 import {
@@ -865,11 +866,10 @@ function DesktopMoveFlyout({
   walk(null, 0);
 
   return (
-    <Menu
+    <AppMenu
       isOpen
       onClose={onClose}
       placement="bottom left"
-      className="rounded-2xl p-0 overflow-hidden min-w-[240px]"
       trigger={({ ...triggerProps }) => (
         <View
           {...triggerProps}
@@ -890,7 +890,7 @@ function DesktopMoveFlyout({
                 onSelect(null);
               }
         }
-        className="px-4 py-2.5"
+        className="px-4 py-3"
       >
         <MenuItemLabel
           className={`text-base ${
@@ -915,7 +915,7 @@ function DesktopMoveFlyout({
                     onSelect(folder.id);
                   }
             }
-            className="px-4 py-2.5"
+            className="px-4 py-3"
             style={{ paddingLeft: 16 + depth * 14 }}
           >
             <MenuItemLabel
@@ -926,6 +926,6 @@ function DesktopMoveFlyout({
           </MenuItem>
         );
       })}
-    </Menu>
+    </AppMenu>
   );
 }

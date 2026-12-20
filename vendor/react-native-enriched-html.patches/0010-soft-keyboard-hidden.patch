@@ -1,0 +1,98 @@
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
+index c907e3f..c1612f3 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
+@@ -572,6 +572,19 @@ class EnrichedTextInputView :
+     parametrizedStyles?.afterTextChanged(editable, start.coerceAtMost(pasteEnd), pasteEnd)
+   }
+ 
++  // Vendored (patch 0010): the keyboard goes away, focus and selection stay.
++  // `showSoftInputOnFocus` keeps it away when the text is tapped meanwhile.
++  fun setSoftKeyboardHidden(hidden: Boolean) {
++    if (showSoftInputOnFocus == !hidden) return
++    showSoftInputOnFocus = !hidden
++    if (!isFocused) return
++    if (hidden) {
++      inputMethodManager?.hideSoftInputFromWindow(windowToken, 0)
++    } else {
++      inputMethodManager?.showSoftInput(this, 0)
++    }
++  }
++
+   fun requestFocusProgrammatically() {
+     requestFocus()
+     inputMethodManager?.showSoftInput(this, 0)
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputViewManager.kt b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputViewManager.kt
+index d2a0184..136361b 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputViewManager.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputViewManager.kt
+@@ -245,6 +245,14 @@ class EnrichedTextInputViewManager :
+     view.listSwipeNesting = value
+   }
+ 
++  @ReactProp(name = "softKeyboardHidden")
++  override fun setSoftKeyboardHidden(
++    view: EnrichedTextInputView,
++    value: Boolean,
++  ) {
++    view.setSoftKeyboardHidden(value)
++  }
++
+   @ReactProp(name = "scrollEnabled")
+   override fun setScrollEnabled(
+     view: EnrichedTextInputView,
+diff --git a/ios/EnrichedTextInputView.mm b/ios/EnrichedTextInputView.mm
+index 1ced442..ac7fd43 100644
+--- a/ios/EnrichedTextInputView.mm
++++ b/ios/EnrichedTextInputView.mm
+@@ -665,6 +665,17 @@ - (void)updateProps:(Props::Shared const &)props
+     _listSwipeLeft.enabled = newViewProps.listSwipeNesting;
+   }
+ 
++  // Vendored (patch 0010): an empty `inputView` stands in for the keyboard, so
++  // the text view stays first responder and keeps its selection.
++  if (newViewProps.softKeyboardHidden != (textView.inputView != nil)) {
++    textView.inputView = newViewProps.softKeyboardHidden
++                             ? [[UIView alloc] initWithFrame:CGRectZero]
++                             : nil;
++    if (textView.isFirstResponder) {
++      [textView reloadInputViews];
++    }
++  }
++
+   if (newViewProps.allowFontScaling != oldViewProps.allowFontScaling) {
+     [newConfig setAllowFontScaling:newViewProps.allowFontScaling];
+     stylePropChanged = YES;
+diff --git a/src/spec/EnrichedTextInputNativeComponent.ts b/src/spec/EnrichedTextInputNativeComponent.ts
+index 4c0b779..3cd8fcd 100644
+--- a/src/spec/EnrichedTextInputNativeComponent.ts
++++ b/src/spec/EnrichedTextInputNativeComponent.ts
+@@ -414,6 +414,8 @@ export interface NativeProps extends ViewProps {
+   scrollEnabled?: boolean;
+   // Vendored (patch 0008): swipe-to-indent recognised natively.
+   listSwipeNesting?: boolean;
++  // Vendored (patch 0010): focused, with the software keyboard put away.
++  softKeyboardHidden?: boolean;
+   linkRegex?: LinkNativeRegex;
+   contextMenuItems?: ReadonlyArray<Readonly<ContextMenuItemConfig>>;
+   textShortcuts: ReadonlyArray<Readonly<TextShortcut>>;
+diff --git a/src/types.ts b/src/types.ts
+index 2cde0c3..70f5fc0 100644
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -801,6 +801,15 @@ export interface EnrichedTextInputProps extends Omit<ViewProps, 'children'> {
+    */
+   listSwipeNesting?: boolean;
+ 
++  /**
++   * Puts the software keyboard away while the input KEEPS its focus and its
++   * selection, so a panel can take the keyboard's place and still format the
++   * selected text. Turning it off brings the keyboard back. Defaults to `false`.
++   *
++   * @platform ios, android
++   */
++  softKeyboardHidden?: boolean;
++
+   /**
+    * Regular expression used to auto-detect links as the user types. Set to
+    * `null` to disable automatic link detection. Defaults to a built-in URL

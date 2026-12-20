@@ -11,8 +11,9 @@ import { ScrollView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Pressable } from '@/components/ui/pressable';
-import { Icon } from '@/components/ui/icon';
-import { Menu, MenuItem, MenuItemLabel, MenuSeparator } from '@/components/ui/menu';
+import { MenuSeparator } from '@/components/ui/menu';
+import { useOverlay } from '@/lib/layout/useOverlay';
+import { AppMenu, menuRow } from './AppMenu';
 import { FolderPlus, MoreHorizontal, Scroll } from 'lucide-react-native';
 
 import { FolderRow } from './FolderRow';
@@ -124,9 +125,9 @@ export function FolderSidebar({
   const type = useTypeScale();
   const [menuTarget, setMenuTarget] = useState<FolderMenuTarget | null>(null);
   const [dialog, setDialog] = useState<PendingDialog>(null);
+  useOverlay(dialog !== null, () => setDialog(null));
   const [isEditing, setIsEditing] = useState(false);
 
-  const [isOverflowOpen, setIsOverflowOpen] = useState(false);
   /** Frozen while a folder is being dragged -- see ReorderableFolderList. */
   const [isDragging, setIsDragging] = useState(false);
   const scrollRef = useRef(null);
@@ -201,10 +202,7 @@ export function FolderSidebar({
    * living on the row would have no way back.
    */
   const overflowMenu = (
-    <Menu
-      isOpen={isOverflowOpen}
-      onOpen={() => setIsOverflowOpen(true)}
-      onClose={() => setIsOverflowOpen(false)}
+    <AppMenu
       /**
        * PHONES right-align this menu under its trigger, which sits at the far
        * right of a full-width header -- correct there, and wrong the moment the
@@ -216,8 +214,6 @@ export function FolderSidebar({
        * the sidebar is narrow.
        */
       placement={useCompactHeader ? 'bottom right' : 'bottom left'}
-      offset={8}
-      className="rounded-2xl p-0 overflow-hidden min-w-[260px]"
       trigger={({ ...triggerProps }) => (
         <HeaderCircleButton
           {...triggerProps}
@@ -226,36 +222,24 @@ export function FolderSidebar({
         />
       )}
     >
-      <MenuItem
-        key="new-folder"
-        textValue="New Folder"
-        onPress={() => {
-          setIsOverflowOpen(false);
+      {menuRow({
+        key: 'new-folder',
+        label: 'New Folder',
+        icon: FolderPlus,
+        onPress: () => {
           setDialog({ kind: 'create', parentId: null, parentLabel: 'Folders' });
-        }}
-        className="px-4 py-3 flex-row items-center gap-3"
-      >
-        <Icon as={FolderPlus} className="text-muted-foreground w-[18px] h-[18px]" />
-        <MenuItemLabel className="text-base text-foreground">New Folder</MenuItemLabel>
-      </MenuItem>
-
+        },
+      })}
       <MenuSeparator key="sep" />
-
-      <MenuItem
-        key="skills-enabled"
-        textValue="Skills Folder"
-        onPress={() => {
-          setIsOverflowOpen(false);
+      {menuRow({
+        key: 'skills-enabled',
+        label: skillsFolder?.isEnabled ? 'Disable Skills Folder' : 'Enable Skills Folder',
+        icon: Scroll,
+        onPress: () => {
           if (skillsFolder) onSetFolderEnabled(skillsFolder.id, !skillsFolder.isEnabled);
-        }}
-        className="px-4 py-3 flex-row items-center gap-3"
-      >
-        <Icon as={Scroll} className="text-muted-foreground w-[18px] h-[18px]" />
-        <MenuItemLabel className="text-base text-foreground">
-          {skillsFolder?.isEnabled ? 'Disable Skills Folder' : 'Enable Skills Folder'}
-        </MenuItemLabel>
-      </MenuItem>
-    </Menu>
+        },
+      })}
+    </AppMenu>
   );
 
   const reserveArrow = tree.some((node) => node.children.length > 0);

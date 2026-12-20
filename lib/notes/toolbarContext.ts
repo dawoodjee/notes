@@ -1,44 +1,15 @@
 /**
- * What the keyboard-docked formatting bar shows, and in what order, for where
- * the caret currently is.
- *
- * ── THE RULE THAT SHAPES ALL OF THIS ──────────────────────────────────────
- *
- * Context REORDERS the bar. It never adds or removes anything.
- *
- * That is not a simplification, it is the requirement. The bar is a horizontal
- * scroller sitting directly above the keyboard, and the caret's context changes
- * while the user is already reaching for a button -- typing `- ` turns a
- * paragraph into a list item mid-gesture. If the set changed, a thumb already
- * travelling toward "italic" would land on whatever slid into that slot. Every
- * control is always present, so the worst a context switch can do is move a
- * button the user has not started reaching for yet.
- *
- * It also means the "swap in place, no bounce, no flash" requirement is
- * achievable at all: reordering a fixed set is a layout animation, whereas a
- * changing set is an enter/exit animation, and those are what draw the eye.
- *
- * ── WHAT COMES FORWARD, AND WHY ───────────────────────────────────────────
- *
- *   on a list item      indent, outdent, strikethrough
- *   on a blank body line  heading, bulleted list
- *   anywhere else       the plain inline set
- *
- * Both fronts are Adam's, 2026-08-22, and both are about the thing you most
- * likely want next: nesting when you are in a list, structure when you are at
- * the start of an empty line.
+ * The names of every formatting action, which of them the editor can do, and
+ * the order of the phone's bar.
  */
 
 /**
  * Every formatting action the app can NAME, which is deliberately more than
  * any one surface shows.
  *
- * The phone's bar shows `RESTING_ORDER`; the desktop `Aa` panel shows a
- * different, overlapping set (it has Title/Heading/Subheading as separate rows
- * where the bar has one H1, and it names Body explicitly). Keeping one
- * vocabulary means `isSupported` and the editor's RUN map are shared rather
- * than duplicated per surface -- and a control that gains support gains it
- * everywhere at once.
+ * The phone's bar shows `BAR_ORDER`; the format panel shows a different,
+ * overlapping set. One vocabulary means `isSupported` and the editor's RUN map
+ * are shared, so a control that gains support gains it everywhere at once.
  */
 export type ToolKey =
   | 'bold'
@@ -88,58 +59,27 @@ export function isSupported(key: ToolKey): boolean {
 }
 
 /**
- * Resting order: inline marks first, then block structure, then insertions.
- * Everything THE PHONE BAR can ever show appears here exactly once.
+ * The phone's bar, after its Aa button: Apple Notes' order (Adam's recording,
+ * 2026-12-20). Fixed, so a button is always where it was last time.
  *
- * Not every `ToolKey` is here, and that is the point: `heading2`, `heading3`
- * and `body` exist for the desktop `Aa` panel, which has room for named
- * paragraph styles where a thumb-width scroller does not. `dashedList` joined
- * the bar beside Bulleted list (Adam, 2026-12-10): it is a list kind, not a
- * paragraph style, and `- ` alone was too hidden a way to reach it.
+ * Only what the editor can do today. Apple also has table, attach and link;
+ * they join when they work. `code` is ours, kept at the end.
  */
-const RESTING_ORDER: readonly ToolKey[] = [
+export const BAR_ORDER = [
+  'checklist',
   'bold',
   'italic',
   'underline',
   'strikethrough',
   'highlight',
   'textColor',
-  'heading',
+  'outdent',
+  'indent',
+  'blockquote',
   'bulletList',
   'dashedList',
   'numberedList',
-  'checklist',
-  'indent',
-  'outdent',
-  'blockquote',
   'code',
-  'link',
-  'image',
-  'table',
-] as const;
+] as const satisfies readonly ToolKey[];
 
-const LIST_FRONT: readonly ToolKey[] = ['indent', 'outdent', 'strikethrough'] as const;
-const BLANK_LINE_FRONT: readonly ToolKey[] = ['heading', 'bulletList'] as const;
-
-export interface EditorContext {
-  /** Caret is inside a bulleted, numbered or checklist item. */
-  onListItem: boolean;
-  /**
-   * Caret is on a line of body text with nothing on it. Derived by the caller:
-   * the editor's `onChangeState` reports which FORMATS are active, never
-   * whether the line has any text.
-   */
-  onBlankBodyLine: boolean;
-}
-
-/**
- * The bar's order for this context.
- *
- * `onListItem` wins when both are true, because an empty bullet is still a
- * bullet: what you want on it is to nest or unnest it, not to turn the blank
- * line it sits on into a heading.
- */
-export function toolbarOrder({ onListItem, onBlankBodyLine }: EditorContext): ToolKey[] {
-  const front = onListItem ? LIST_FRONT : onBlankBodyLine ? BLANK_LINE_FRONT : [];
-  return [...front, ...RESTING_ORDER.filter((key) => !front.includes(key))];
-}
+export type BarTool = (typeof BAR_ORDER)[number];

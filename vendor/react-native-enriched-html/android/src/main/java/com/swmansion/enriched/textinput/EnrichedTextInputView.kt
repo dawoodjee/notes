@@ -572,6 +572,19 @@ class EnrichedTextInputView :
     parametrizedStyles?.afterTextChanged(editable, start.coerceAtMost(pasteEnd), pasteEnd)
   }
 
+  // Vendored (patch 0010): the keyboard goes away, focus and selection stay.
+  // `showSoftInputOnFocus` keeps it away when the text is tapped meanwhile.
+  fun setSoftKeyboardHidden(hidden: Boolean) {
+    if (showSoftInputOnFocus == !hidden) return
+    showSoftInputOnFocus = !hidden
+    if (!isFocused) return
+    if (hidden) {
+      inputMethodManager?.hideSoftInputFromWindow(windowToken, 0)
+    } else {
+      inputMethodManager?.showSoftInput(this, 0)
+    }
+  }
+
   fun requestFocusProgrammatically() {
     requestFocus()
     inputMethodManager?.showSoftInput(this, 0)

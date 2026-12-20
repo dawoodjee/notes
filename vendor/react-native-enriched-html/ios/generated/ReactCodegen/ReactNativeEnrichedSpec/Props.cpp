@@ -34,6 +34,7 @@ EnrichedTextInputViewProps::EnrichedTextInputViewProps(
     htmlStyle(convertRawProp(context, rawProps, "htmlStyle", sourceProps.htmlStyle, {})),
     scrollEnabled(convertRawProp(context, rawProps, "scrollEnabled", sourceProps.scrollEnabled, {false})),
     listSwipeNesting(convertRawProp(context, rawProps, "listSwipeNesting", sourceProps.listSwipeNesting, {false})),
+    softKeyboardHidden(convertRawProp(context, rawProps, "softKeyboardHidden", sourceProps.softKeyboardHidden, {false})),
     linkRegex(convertRawProp(context, rawProps, "linkRegex", sourceProps.linkRegex, {})),
     contextMenuItems(convertRawProp(context, rawProps, "contextMenuItems", sourceProps.contextMenuItems, {})),
     textShortcuts(convertRawProp(context, rawProps, "textShortcuts", sourceProps.textShortcuts, {})),
@@ -123,6 +124,10 @@ folly::dynamic EnrichedTextInputViewProps::getDiffProps(
     
   if (listSwipeNesting != oldProps->listSwipeNesting) {
     result["listSwipeNesting"] = listSwipeNesting;
+  }
+    
+  if (softKeyboardHidden != oldProps->softKeyboardHidden) {
+    result["softKeyboardHidden"] = softKeyboardHidden;
   }
     
   if (linkRegex != oldProps->linkRegex) {

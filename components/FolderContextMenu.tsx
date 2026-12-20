@@ -1,10 +1,12 @@
 import React from 'react';
 import { View } from 'react-native';
 
-import { Menu, MenuItem, MenuItemLabel, MenuSeparator } from '@/components/ui/menu';
+import { MenuSeparator } from '@/components/ui/menu';
+import { AppMenu, menuRow } from './AppMenu';
 import { Icon } from '@/components/ui/icon';
 import {
   Calendar,
+  Check,
   Eye,
   EyeOff,
   FolderPlus,
@@ -73,7 +75,6 @@ export function FolderContextMenu({
   if (!target) return null;
 
   const isTrash = target.variant === 'trash';
-  const isAll = target.variant === 'all';
   const isDefault = target.variant !== 'user';
   const isRealFolder = target.folderId !== null;
 
@@ -90,11 +91,10 @@ export function FolderContextMenu({
   };
 
   return (
-    <Menu
+    <AppMenu
       isOpen
       onClose={onClose}
       placement="bottom left"
-      className="rounded-2xl p-0 overflow-hidden min-w-[240px]"
       trigger={({ ...triggerProps }) => (
         // A zero-size anchor at the gesture's coordinates. The menu positions
         // itself against this, which is how a context menu ends up under the
@@ -111,124 +111,71 @@ export function FolderContextMenu({
         />
       )}
     >
-      {/* Real folder rows only. Both virtual surfaces are excluded, for the
-          same underlying reason rather than two different ones: neither is a
-          row, so there is no include_in_notes to toggle and the item was inert
-          on both. Recently Deleted additionally makes no sense as something
-          "included in Notes"; All Notes IS the list the flag filters, so
-          asking it to exclude itself is incoherent. */}
-      {isRealFolder ? (
-        <MenuItem
-          key="include"
-          textValue="Include in Notes"
-          onPress={run(onToggleIncludeInNotes)}
-          className="px-4 py-3 flex-row items-center gap-3"
-        >
-          <Icon
-            as={target.includeInNotes ? Eye : EyeOff}
-            className="text-muted-foreground w-[18px] h-[18px]"
-          />
-          <MenuItemLabel className="text-base text-foreground">
-            {target.includeInNotes ? 'Include in Notes' : 'Excluded from Notes'}
-          </MenuItemLabel>
-        </MenuItem>
-      ) : null}
+      {/* Real folders only: the two built-in surfaces aren't rows, so there is
+          nothing to include or exclude. */}
+      {isRealFolder
+        ? menuRow({
+            key: 'include',
+            label: target.includeInNotes ? 'Include in Notes' : 'Excluded from Notes',
+            icon: target.includeInNotes ? Eye : EyeOff,
+            onPress: run(onToggleIncludeInNotes),
+          })
+        : null}
 
-      {/*
-        SKILLS ONLY, and deliberately unlike every other item in this menu: this
-        one BULK-WRITES every note underneath, subfolders included, overwriting
-        whatever each note's own "Visible to Apps" was set to.
+      {/* Skills only, and unlike every other row it writes to EVERY note
+          underneath, replacing what each was set to. So the label leads with the
+          state about to be replaced, and says "All". */}
+      {target.variant === 'skills'
+        ? menuRow({
+            key: 'api-visibility',
+            label: apiVisibilityLabel(target.apiVisibility),
+            icon: Radio,
+            iconClassName:
+              target.apiVisibility === 'all-visible' ? 'text-foreground' : 'text-muted-foreground',
+            onPress: () => {
+              onClose();
+              onSetSubtreeApiVisibility(target, target.apiVisibility !== 'all-visible');
+            },
+          })
+        : null}
 
-        The label leads with the aggregate so the state about to be replaced is
-        visible before it is replaced -- "Mixed" being the case that matters,
-        since that is where the bulk write actually destroys a decision. The
-        word "All" is in the label for the same reason: this is not the per-note
-        toggle wearing a different hat.
-      */}
-      {target.variant === 'skills' ? (
-        <MenuItem
-          key="api-visibility"
-          textValue="Visible to Apps"
-          onPress={() => {
-            onClose();
-            onSetSubtreeApiVisibility(target, target.apiVisibility !== 'all-visible');
-          }}
-          className="px-4 py-3 flex-row items-center gap-3"
-        >
-          <Icon
-            as={Radio}
-            className={`w-[18px] h-[18px] ${
-              target.apiVisibility === 'all-visible'
-                ? 'text-foreground'
-                : 'text-muted-foreground'
-            }`}
-          />
-          <MenuItemLabel className="text-base text-foreground">
-            {apiVisibilityLabel(target.apiVisibility)}
-          </MenuItemLabel>
-        </MenuItem>
-      ) : null}
+      {isDefault
+        ? null
+        : menuRow({ key: 'rename', label: 'Rename', icon: Pencil, onPress: run(onRename) })}
 
-      {!isDefault ? (
-        <MenuItem
-          key="rename"
-          textValue="Rename"
-          onPress={run(onRename)}
-          className="px-4 py-3 flex-row items-center gap-3"
-        >
-          <Icon as={Pencil} className="text-muted-foreground w-[18px] h-[18px]" />
-          <MenuItemLabel className="text-base text-foreground">Rename</MenuItemLabel>
-        </MenuItem>
-      ) : null}
+      {isRealFolder ? <MenuSeparator key="sep-1" /> : null}
 
-      <MenuSeparator key="sep-1" />
+      {menuRow({
+        key: 'new-folder',
+        label: canNest ? 'New Folder' : `New Folder (${MAX_FOLDER_DEPTH + 1} levels max)`,
+        icon: FolderPlus,
+        tone: canNest ? 'plain' : 'disabled',
+        onPress: run(onNewFolder),
+      })}
 
-      <MenuItem
-        key="new-folder"
-        textValue="New Folder"
-        disabled={!canNest}
-        onPress={canNest ? run(onNewFolder) : undefined}
-        className="px-4 py-3 flex-row items-center gap-3"
-      >
-        <Icon
-          as={FolderPlus}
-          className={`w-[18px] h-[18px] ${canNest ? 'text-muted-foreground' : 'text-muted-foreground opacity-40'}`}
-        />
-        <MenuItemLabel
-          className={`text-base ${canNest ? 'text-foreground' : 'text-muted-foreground'}`}
-        >
-          {canNest ? 'New Folder' : `New Folder (${MAX_FOLDER_DEPTH + 1} levels max)`}
-        </MenuItemLabel>
-      </MenuItem>
+      {isTrash
+        ? null
+        : menuRow({
+            key: 'group-by-date',
+            label: 'Group By Date',
+            icon: Calendar,
+            onPress: run(onToggleGroupByDate),
+            trailing: target.groupByDate ? (
+              <Icon as={Check} className="text-foreground w-4 h-4" />
+            ) : undefined,
+          })}
 
-      {!isTrash ? (
-        <MenuItem
-          key="group-by-date"
-          textValue="Group By Date"
-          onPress={run(onToggleGroupByDate)}
-          className="px-4 py-3 flex-row items-center gap-3"
-        >
-          <Icon as={Calendar} className="text-muted-foreground w-[18px] h-[18px]" />
-          <MenuItemLabel className="text-base text-foreground">
-            Group By Date{target.groupByDate ? ' ✓' : ''}
-          </MenuItemLabel>
-        </MenuItem>
-      ) : null}
-
-      {!isDefault && !isAll ? <MenuSeparator key="sep-2" /> : null}
-
-      {!isDefault && !isAll ? (
-        <MenuItem
-          key="delete"
-          textValue="Delete Folder"
-          onPress={run(onDelete)}
-          className="px-4 py-3 flex-row items-center gap-3"
-        >
-          <Icon as={Trash2} className="text-destructive w-[18px] h-[18px]" />
-          <MenuItemLabel className="text-base text-destructive">Delete Folder</MenuItemLabel>
-        </MenuItem>
-      ) : null}
-    </Menu>
+      {isDefault ? null : <MenuSeparator key="sep-2" />}
+      {isDefault
+        ? null
+        : menuRow({
+            key: 'delete',
+            label: 'Delete Folder',
+            icon: Trash2,
+            tone: 'destructive',
+            onPress: run(onDelete),
+          })}
+    </AppMenu>
   );
 }
 

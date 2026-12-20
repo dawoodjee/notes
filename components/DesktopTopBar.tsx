@@ -9,6 +9,8 @@ import {
 } from 'lucide-react-native';
 
 import { IconButton, IconButtonGroup, SURFACE } from './IconButton';
+import { FormatButton } from './FormatPanel';
+import type { Rect } from '@/lib/layout/formatPanel';
 import { EditorLeftGroup } from './EditorLeftGroup';
 import { CircleChecklist } from './icons';
 import { ChromeScrim } from './ChromeScrim';
@@ -69,7 +71,7 @@ export interface DesktopTopBarProps {
   /** Rendered as the overflow trigger so the caller keeps owning the menu. */
   menuTrigger?: React.ReactNode;
   /** Formatting controls the editor can actually perform right now. */
-  onTextStyles?: () => void;
+  onTextStyles?: (anchor: Rect) => void;
   onChecklist?: () => void;
   /**
    * False when the editor behind this bar cannot format at all -- which is
@@ -220,13 +222,7 @@ export function DesktopTopBar({
           searchField(true)
         ) : empty ? null : (
           <IconButtonGroup>
-            <IconButton
-              glyph="Aa"
-              label="Text styles"
-              onPress={onTextStyles}
-              disabled={!canFormat}
-              disabledReason="Not available in this editor yet"
-            />
+            <FormatButton onPress={onTextStyles} disabled={!canFormat} />
             <IconButton
               icon={CircleChecklist}
               label="Checklist"
@@ -261,7 +257,9 @@ export function DesktopTopBar({
       {/* RIGHT: two groups, not one -- Share/more act on the note, search acts
           on the library. The reference draws them as separate surfaces. */}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap }}>
-        {empty ? null : (
+        {empty ? (
+          menuTrigger
+        ) : (
         <IconButtonGroup>
           <IconButton icon={ShareIcon} label="Share this note" onPress={onShare} />
           {menuTrigger ?? <IconButton icon={MoreHorizontal} label="More options" />}

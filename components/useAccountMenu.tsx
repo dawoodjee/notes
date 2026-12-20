@@ -1,0 +1,67 @@
+import React, { useState } from 'react';
+import { useRouter } from 'expo-router';
+import { CloudOff, MonitorSmartphone, Settings } from 'lucide-react-native';
+
+import { useAuth } from '@/contexts/AuthContext';
+import ManageAccountDialog from './ManageAccountDialog';
+import { menuRow } from './AppMenu';
+import SettingsDialog from './SettingsDialog';
+
+/**
+ * Settings and Sync & Devices, for any menu that offers them: the phone's badge
+ * menu and the note menu on iPad and web. Render `dialogs` beside the menu, not
+ * in it, because the menu is gone by the time a dialog shows.
+ *
+ * `onOpen` runs first: the note menu uses it to put the keyboard away, which
+ * would otherwise stay up and cover half the sheet.
+ */
+export function useAccountMenu(onOpen?: () => void) {
+  const router = useRouter();
+  const { session } = useAuth();
+  const [showing, setShowing] = useState<'settings' | 'account' | null>(null);
+  const isLoggedIn = !!session;
+
+  const openAccount = () => {
+    onOpen?.();
+    if (isLoggedIn) setShowing('account');
+    else router.push('/enable-sync');
+  };
+
+  const settingsRow = menuRow({
+    key: 'settings',
+    label: 'Settings',
+    icon: Settings,
+    onPress: () => {
+      onOpen?.();
+      setShowing('settings');
+    },
+  });
+
+  // Signed out, only the crossed-out cloud is red: the state, as iCloud draws
+  // it, rather than circular arrows, which read as "syncing now".
+  const syncRow = isLoggedIn
+    ? menuRow({
+        key: 'account',
+        label: 'Sync & Devices',
+        icon: MonitorSmartphone,
+        onPress: openAccount,
+      })
+    : menuRow({
+        key: 'account',
+        label: 'Sync',
+        icon: CloudOff,
+        iconClassName: 'text-red-500',
+        onPress: openAccount,
+      });
+
+  const dialogs = (
+    <>
+      <SettingsDialog isOpen={showing === 'settings'} onClose={() => setShowing(null)} />
+      {isLoggedIn ? (
+        <ManageAccountDialog isOpen={showing === 'account'} onClose={() => setShowing(null)} />
+      ) : null}
+    </>
+  );
+
+  return { settingsRow, syncRow, openAccount, dialogs };
+}

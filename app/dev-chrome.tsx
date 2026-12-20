@@ -26,7 +26,8 @@ import React, { useState } from 'react';
 import { Pressable, ScrollView, Text as RNText, View } from 'react-native';
 
 import { BAR_HEIGHT, DesktopTopBar } from '@/components/DesktopTopBar';
-import { TextStylePanel } from '@/components/TextStylePanel';
+import { FormatPopover } from '@/components/FormatPanel';
+import type { Rect } from '@/lib/layout/formatPanel';
 import { paneChrome, restoreControlCount } from '@/lib/layout/paneChrome';
 import type { ToolKey } from '@/lib/notes/toolbarContext';
 import { BLOCK_STYLES, paragraphStyleToggles } from '@/lib/notes/paragraphStyle';
@@ -66,7 +67,7 @@ function Harness() {
    * none of the others do -- checkable by clicking.
    */
   const [active, setActive] = useState<Partial<Record<ToolKey, boolean>>>({});
-  const [styleOpen, setStyleOpen] = useState(false);
+  const [anchor, setAnchor] = useState<Rect | null>(null);
 
   const runFixture = (key: ToolKey) => {
     note(`run ${key}`);
@@ -149,19 +150,20 @@ function Harness() {
             onShare={() => note('share')}
             searchQuery={query}
             onSearchChange={setQuery}
-            onTextStyles={() => setStyleOpen((v) => !v)}
+            onTextStyles={setAnchor}
             onChecklist={() => runFixture('checklist')}
           />
 
-          <TextStylePanel
-            open={styleOpen}
-            onClose={() => setStyleOpen(false)}
-            active={active}
-            onRun={runFixture}
-            hue="purple"
-            onPickHue={(key) => note(`hue ${key}`)}
-            top={BAR_HEIGHT - 8}
-          />
+          {anchor ? (
+            <FormatPopover
+              anchor={anchor}
+              onClose={() => setAnchor(null)}
+              active={active}
+              onRun={runFixture}
+              hue="purple"
+              onPickHue={(key) => note(`hue ${key}`)}
+            />
+          ) : null}
           <ScrollView
             // The whole point of the inset: at rest the title clears the bar.
             contentContainerStyle={{ paddingTop: BAR_HEIGHT + 16, paddingHorizontal: 24, paddingBottom: 48 }}

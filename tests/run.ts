@@ -11,6 +11,8 @@ import './swipeMath.test';
 import './htmlMigrate.test';
 import './paneChrome.test';
 import './toolbarContext.test';
+import './overlay.test';
+import './formatPanel.test';
 import './swipeIndent.test';
 import './undoHistory.test';
 import './caretMap.test';

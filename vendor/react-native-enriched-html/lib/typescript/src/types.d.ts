@@ -669,6 +669,14 @@ export interface EnrichedTextInputProps extends Omit<ViewProps, 'children'> {
      */
     listSwipeNesting?: boolean;
     /**
+     * Puts the software keyboard away while the input KEEPS its focus and its
+     * selection, so a panel can take the keyboard's place and still format the
+     * selected text. Turning it off brings the keyboard back. Defaults to `false`.
+     *
+     * @platform ios, android
+     */
+    softKeyboardHidden?: boolean;
+    /**
      * Regular expression used to auto-detect links as the user types. Set to
      * `null` to disable automatic link detection. Defaults to a built-in URL
      * pattern.

@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react-native';
 
+import { useOverlay } from '@/lib/layout/useOverlay';
 import { ModalBottomSheet } from './ModalSheet';
 import { Icon } from '@/components/ui/icon';
 import { PressableScale } from './PressableScale';
@@ -95,6 +96,7 @@ export function FolderPickerSheet({
   const sheetHeight = useWindowDimensions().height * 0.8;
 
   const [naming, setNaming] = useState(false);
+  useOverlay(isOpen, onClose);
 
   // Children keyed by parent. `folders` arrives already ordered by
   // sort_order then created_at, so pushing in array order preserves the same
