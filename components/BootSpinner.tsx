@@ -53,7 +53,7 @@ const SPLASH_LOGO = {
 const LOGO_BOX = 288;
 
 export function BootSpinner() {
-  const { scheme, tint } = useTheme();
+  const { scheme, colors } = useTheme();
   const spinnerOpacity = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -94,7 +94,7 @@ export function BootSpinner() {
           opacity: spinnerOpacity,
         }}
       >
-        <ActivityIndicator color={tint.tint} />
+        <ActivityIndicator color={colors.tint} />
       </Animated.View>
     </View>
   );

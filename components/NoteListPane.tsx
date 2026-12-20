@@ -44,7 +44,6 @@ import { buildNoteSections, type NoteSection } from '@/lib/notes/grouping';
 import { useTheme } from '@/contexts/ThemeContext';
 import type { Folder, FolderSelection } from '@/types/folder';
 import { matchesSearch } from '@/lib/notes/search';
-import { PALETTE } from '@/lib/theme/palette';
 import { useTypeScale } from '@/lib/theme/useTypeScale';
 
 export interface NoteListPaneProps {
@@ -133,10 +132,12 @@ export default function NoteListPane({
   // The bottom bar is one of the few places styled with inline `style` rather
   // than classes (it predates the settings primitives), so its colours can't
   // come from a token and have to be picked here.
-  const { scheme } = useTheme();
+  const { theme, colors } = useTheme();
+  // Minimal's list is the note's own colour, with only a line between them.
+  const surface = theme === 'minimal' ? 'bg-background' : 'bg-secondary';
   const type = useTypeScale();
-  const barBackground = PALETTE[scheme].background;
-  const barBorder = PALETTE[scheme].border;
+  const barBackground = colors.background;
+  const barBorder = colors.border;
 
   // The pane runs edge to edge (NotesLayout no longer insets anything), so the
   // safe area is this pane's own responsibility: the header pads itself past
@@ -382,7 +383,7 @@ export default function NoteListPane({
           : undefined
       }
       className={`
-        border-r border-border/60 dark:border-border/50 bg-secondary shrink-0
+        border-r border-border/60 dark:border-border/50 ${surface} shrink-0
         ${selectedNoteId ? 'hidden md:flex' : 'w-full'}
         ${isSidebarTucked ? 'md:hidden' : 'md:w-80'}
       `}

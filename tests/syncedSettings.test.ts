@@ -3,9 +3,9 @@ import { isValidSettingKey, settingRowId } from '../lib/settings/settingRowId';
 import {
   ALL_SETTING_KEYS,
   APPEARANCE_KEY,
-  APP_THEME_KEY,
   LEGACY_KEY,
   LOCK_SETTINGS_KEY,
+  OLD_APP_THEME_KEY,
 } from '../lib/settings/settingKeys';
 
 const USER_A = '7f7dfe9f-78d4-47f2-bfb2-58ac6225a4d3';
@@ -71,7 +71,7 @@ describe('LEGACY_KEY — the pre-13c fallback adoption depends on', () => {
     // setting reads correctly on its own device and NEVER syncs -- silently,
     // forever, until the user happens to change it. Observed as a phone showing
     // dark next to a tablet showing light, with an empty settings table.
-    expect([APPEARANCE_KEY, APP_THEME_KEY].map((k) => LEGACY_KEY[k])).toEqual([
+    expect([APPEARANCE_KEY, OLD_APP_THEME_KEY].map((k) => LEGACY_KEY[k])).toEqual([
       'notes.appearance.v1',
       'notes.theme.v1',
     ]);

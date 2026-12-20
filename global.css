@@ -13,8 +13,8 @@
    reasons live. Change them there first; tests/palette.test.ts fails
    if this file disagrees. --on-accent does not flip with the theme:
    it labels fills, like red, that don't flip either.
-   --tint* are the accent: Moss here, from lib/theme/tints.ts;
-   ThemeContext overrides them when another theme is chosen. */
+   --tint* and --code are Moss's, from lib/theme/tints.ts. ThemeContext
+   sets every one of these to the chosen theme's as the app starts. */
 @layer theme {
   :root {
     --background: 250 250 246;
@@ -39,6 +39,7 @@
     --tint-fill: 112 140 58;
     --tint-button: 181 195 152;
     --tint-fade: 231 235 218;
+    --code: 230 234 217;
   }
 
   @media (prefers-color-scheme: dark) {
@@ -65,6 +66,7 @@
       --tint-fill: 176 202 106;
       --tint-button: 85 102 46;
       --tint-fade: 43 48 32;
+      --code: 44 48 35;
     }
   }
 
@@ -91,6 +93,7 @@
     --tint-fill: 176 202 106;
     --tint-button: 85 102 46;
     --tint-fade: 43 48 32;
+    --code: 44 48 35;
   }
 
   :root.light {
@@ -116,6 +119,7 @@
     --tint-fill: 112 140 58;
     --tint-button: 181 195 152;
     --tint-fade: 231 235 218;
+    --code: 230 234 217;
   }
 }
 

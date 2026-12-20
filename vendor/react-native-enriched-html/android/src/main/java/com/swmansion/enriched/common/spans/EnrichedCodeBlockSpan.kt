@@ -1,12 +1,15 @@
 package com.swmansion.enriched.common.spans
 
+import android.content.res.Resources
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.text.Layout
 import android.text.Spanned
 import android.text.TextPaint
+import android.text.style.LeadingMarginSpan
 import android.text.style.LineBackgroundSpan
 import android.text.style.MetricAffectingSpan
 import com.swmansion.enriched.common.EnrichedStyle
@@ -16,7 +19,26 @@ open class EnrichedCodeBlockSpan(
   private val enrichedStyle: EnrichedStyle,
 ) : MetricAffectingSpan(),
   LineBackgroundSpan,
+  LeadingMarginSpan,
   EnrichedBlockSpan {
+  // Vendored: the text's distance from the block's edge, so it doesn't touch it.
+  override fun getLeadingMargin(first: Boolean): Int = (10 * Resources.getSystem().displayMetrics.density).toInt()
+
+  override fun drawLeadingMargin(
+    canvas: Canvas,
+    paint: Paint,
+    x: Int,
+    dir: Int,
+    top: Int,
+    baseline: Int,
+    bottom: Int,
+    text: CharSequence,
+    start: Int,
+    end: Int,
+    first: Boolean,
+    layout: Layout?,
+  ) = Unit
+
   override fun updateDrawState(paint: TextPaint) {
     paint.typeface = Typeface.MONOSPACE
     paint.color = enrichedStyle.codeBlockColor

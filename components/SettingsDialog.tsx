@@ -110,7 +110,7 @@ export default function SettingsDialog({ isOpen, onClose }: SettingsDialogProps)
    */
   const { lockSettings, updateLockSettings } = useVault();
   const install = useInstallPrompt();
-  const { preference, setPreference, theme, setTheme } = useTheme();
+  const { preference, setPreference, themeChoice, setThemeChoice } = useTheme();
 
   const handleClose = () => {
     setView('root');
@@ -218,8 +218,8 @@ export default function SettingsDialog({ isOpen, onClose }: SettingsDialogProps)
             onBack={() => setView('root')}
             preference={preference}
             setPreference={setPreference}
-            theme={theme}
-            setTheme={setTheme}
+            themeChoice={themeChoice}
+            setThemeChoice={setThemeChoice}
           />
         ) : (
           <AdvancedView onBack={() => setView('root')} />

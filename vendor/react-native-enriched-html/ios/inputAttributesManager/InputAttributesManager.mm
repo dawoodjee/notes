@@ -215,6 +215,29 @@
     }
   }
 
+  // Vendored: the line's own kind (list, quote, heading, code) comes from the
+  // line. Right after a note loads, the typing attributes know nothing of the
+  // text, so a caret at the end of a checklist note looked like plain Body.
+  if (onlySelectionChanged && selectedRange.location > 0) {
+    NSRange line =
+        [textView.textStorage.string paragraphRangeForRange:selectedRange];
+    if (line.length > 0) {
+      NSParagraphStyle *lineStyle =
+          [textView.textStorage attribute:NSParagraphStyleAttributeName
+                                  atIndex:line.location
+                           effectiveRange:nil];
+      NSParagraphStyle *typingStyle = newAttrs[NSParagraphStyleAttributeName];
+      if (lineStyle.textLists.count > 0 && typingStyle.textLists.count == 0) {
+        NSMutableParagraphStyle *newPStyle =
+            [[NSMutableParagraphStyle alloc] init];
+        newPStyle.textLists = lineStyle.textLists;
+        newAttrs[NSParagraphStyleAttributeName] = newPStyle;
+        // `detect` below reads these, so they have to be in place first.
+        textView.typingAttributes = newAttrs;
+      }
+    }
+  }
+
   // Then, we add typingAttributes from present inline styles.
   // We check for the previous character to naturally extend typing attributes.
   // getEntryIfPresent properly returns nullptr for styles that we don't want to

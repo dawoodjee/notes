@@ -8,6 +8,7 @@ import {
   APP_THEME_KEY,
   LEGACY_KEY,
   LOCK_SETTINGS_KEY,
+  OLD_APP_THEME_KEY,
 } from './settingKeys';
 import { getCurrentUserId } from '@/lib/auth/currentUser';
 import { getPowerSync, isPowerSyncReady } from '@/lib/powersync/db';
@@ -19,6 +20,7 @@ export {
   APP_THEME_KEY,
   LEGACY_KEY,
   LOCK_SETTINGS_KEY,
+  OLD_APP_THEME_KEY,
 };
 
 /**

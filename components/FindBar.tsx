@@ -6,7 +6,6 @@ import { Check, ChevronDown, ChevronUp, Pencil, Search } from 'lucide-react-nati
 
 import { IconButton, IconButtonGroup, SURFACE } from './IconButton';
 import { useTheme } from '@/contexts/ThemeContext';
-import { PALETTE } from '@/lib/theme/palette';
 
 /**
  * Find, and Find & Replace, inside one note.
@@ -59,12 +58,6 @@ export interface FindBarProps {
   top?: number;
 }
 
-/** The --muted-foreground token, for the props that cannot take a class. */
-const PLACEHOLDER = {
-  light: PALETTE.light.mutedForeground,
-  dark: PALETTE.dark.mutedForeground,
-} as const;
-
 export function FindBar(props: FindBarProps) {
   const {
     visible,
@@ -85,7 +78,7 @@ export function FindBar(props: FindBarProps) {
     top = 0,
   } = props;
 
-  const { scheme } = useTheme();
+  const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const keyboard = useAnimatedKeyboard();
   const findRef = useRef<TextInput>(null);
@@ -144,7 +137,7 @@ export function FindBar(props: FindBarProps) {
         value={value}
         onChangeText={onChange}
         placeholder={placeholder}
-        placeholderTextColor={PLACEHOLDER[scheme]}
+        placeholderTextColor={colors.mutedForeground}
         className="text-sm text-foreground"
         autoCapitalize="none"
         autoCorrect={false}
@@ -192,7 +185,7 @@ export function FindBar(props: FindBarProps) {
         replacement,
         onReplacementChange,
         'Replace',
-        <Pencil size={15} color={PLACEHOLDER[scheme]} />
+        <Pencil size={15} color={colors.mutedForeground} />
       )}
 
       <Pressable
@@ -238,7 +231,7 @@ export function FindBar(props: FindBarProps) {
         query,
         onQueryChange,
         'Find',
-        <Search size={15} color={PLACEHOLDER[scheme]} />,
+        <Search size={15} color={colors.mutedForeground} />,
         findRef,
         onSubmit
       )}

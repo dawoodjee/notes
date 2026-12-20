@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { cssChannels, cssVariable, PALETTE } from '../lib/theme/palette';
+import { cssChannels, cssVariable, MINIMAL_PALETTE, PALETTE } from '../lib/theme/palette';
+import { colorsFor } from '../lib/theme/themes';
+import type { AvailableTheme } from '../lib/theme/themeChoice';
 import { TINTS } from '../lib/theme/tints';
 import { MIN_TEXT, TYPE_SCALE } from '../lib/theme/typeScale';
 import { describe, expect, it } from './harness';
@@ -45,9 +47,13 @@ describe('palette — global.css repeats it exactly', () => {
 });
 
 describe('palette — readable, and never pure', () => {
-  for (const scheme of ['light', 'dark'] as const) {
-    const p = PALETTE[scheme];
-    it(`${scheme}: text is at least 4.5:1 on every surface it sits on`, () => {
+  for (const [name, scheme, p] of [
+    ['moss', 'light', PALETTE.light],
+    ['moss', 'dark', PALETTE.dark],
+    ['minimal', 'light', MINIMAL_PALETTE.light],
+    ['minimal', 'dark', MINIMAL_PALETTE.dark],
+  ] as const) {
+    it(`${name} ${scheme}: text is at least 4.5:1 on every surface it sits on`, () => {
       const failing: string[] = [];
       for (const surface of ['background', 'secondary', 'card', 'popover'] as const) {
         for (const text of ['foreground', 'mutedForeground', 'destructive'] as const) {
@@ -57,7 +63,7 @@ describe('palette — readable, and never pure', () => {
       if (contrast(p.foreground, p.muted) < 4.5) failing.push('foreground on muted');
       expect(failing).toEqual([]);
     });
-    it(`${scheme}: no pure white or black`, () => {
+    it(`${name} ${scheme}: no pure white or black`, () => {
       const pure = Object.values(p).filter((h) => h === '#ffffff' || h === '#000000');
       expect(pure).toEqual([]);
     });
@@ -72,20 +78,34 @@ const over = (top: string, under: string, alpha: number) => {
 
 describe('tints', () => {
   for (const scheme of ['light', 'dark'] as const) {
-    const p = PALETTE[scheme];
     it(`${scheme}: text is readable on every theme's button and selected row`, () => {
-      for (const [name, theme] of Object.entries(TINTS)) {
-        const t = theme[scheme];
+      for (const name of Object.keys(TINTS) as AvailableTheme[]) {
+        const t = colorsFor(name, scheme);
+        const p = t;
         const pairs = [t.tintButton, over(t.tintFill, p.secondary, 0.2), over(t.tintFill, t.tintFade, 0.2)];
         const low = pairs.filter((bg) => contrast(p.foreground, bg) < 4.5);
         if (contrast(p.mutedForeground, t.tintFade) < 4.5) low.push('counts on the folder pane');
         expect([name, ...low]).toEqual([name]);
       }
     });
-    it(`${scheme}: Moss links and labels are readable on every surface`, () => {
-      const t = TINTS.flat[scheme].tint;
-      const low = [p.background, p.secondary, p.card].filter((bg) => contrast(t, bg) < 4.5);
-      expect(low).toEqual([]);
+    it(`${scheme}: Moss and Minimal links are readable on every surface`, () => {
+      for (const name of ['flat', 'minimal'] as const) {
+        const c = colorsFor(name, scheme);
+        const low = [c.background, c.secondary, c.card].filter((bg) => contrast(c.tint, bg) < 4.5);
+        // Minimal's selected folder: moss text and a grey count on grey.
+        if (name === 'minimal') {
+          if (contrast(c.tint, c.muted) < 4.5) low.push('selected folder');
+          if (contrast(c.mutedForeground, c.muted) < 4.5) low.push('its count');
+        }
+        expect([name, ...low]).toEqual([name]);
+      }
+    });
+    it(`${scheme}: monospace text is readable, and its block stands out from the note`, () => {
+      for (const name of Object.keys(TINTS) as AvailableTheme[]) {
+        const c = colorsFor(name, scheme);
+        expect([name, contrast(c.foreground, c.code) >= 4.5, contrast(c.code, c.background) >= 1.12]).toEqual([name, true, true]);
+        expect(lum(c.code) > lum(c.background)).toBe(scheme === 'dark');
+      }
     });
   }
 });

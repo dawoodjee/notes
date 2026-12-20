@@ -82,6 +82,50 @@ export const PALETTE: { light: Palette; dark: Palette } = {
   },
 };
 
+/** Minimal: the same steps with no tint, as Apple Notes is on iPhone and iPad. */
+export const MINIMAL_PALETTE: { light: Palette; dark: Palette } = {
+  light: {
+    background: '#fbfbf9',
+    foreground: '#2a2a28',
+    card: '#f1f1ef',
+    popover: '#fdfdfc',
+    popoverForeground: '#2a2a28',
+    secondary: '#f1f1ef',
+    secondaryForeground: '#2a2a28',
+    muted: '#e7e7e4',
+    mutedForeground: '#63635f',
+    primary: '#2a2a28',
+    primaryForeground: '#fbfbf9',
+    accent: '#ececea',
+    accentForeground: '#2a2a28',
+    border: '#dededb',
+    input: '#dededb',
+    ring: '#c6c6c2',
+    destructive: '#cc000a',
+    onAccent: '#fbfbf9',
+  },
+  dark: {
+    background: '#141414',
+    foreground: '#e6e6e4',
+    card: '#242424',
+    popover: '#282828',
+    popoverForeground: '#e6e6e4',
+    secondary: '#202020',
+    secondaryForeground: '#e6e6e4',
+    muted: '#343434',
+    mutedForeground: '#a0a09d',
+    primary: '#e6e6e4',
+    primaryForeground: '#2a2a28',
+    accent: '#343434',
+    accentForeground: '#e6e6e4',
+    border: '#363636',
+    input: '#363636',
+    ring: '#70706e',
+    destructive: '#ff6467',
+    onAccent: '#fbfbf9',
+  },
+};
+
 /** `mutedForeground` -> `--muted-foreground`. */
 export const cssVariable = (token: string) =>
   `--${token.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;

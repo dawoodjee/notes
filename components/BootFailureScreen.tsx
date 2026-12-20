@@ -10,7 +10,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AlertTriangle, ChevronDown, ChevronRight } from 'lucide-react-native';
 import { Icon } from '@/components/ui/icon';
-import { BACKGROUND, ON_ACCENT, useTheme } from '@/contexts/ThemeContext';
+import { ON_ACCENT, useTheme } from '@/contexts/ThemeContext';
 
 /**
  * What the app shows when the vault or the database refuses to open.
@@ -56,7 +56,7 @@ export function BootFailureScreen({
   onRetry: () => Promise<void>;
   onReset: () => Promise<void>;
 }) {
-  const { scheme } = useTheme();
+  const { colors } = useTheme();
   const [showDetail, setShowDetail] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [resetting, setResetting] = useState(false);
@@ -91,7 +91,7 @@ export function BootFailureScreen({
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: BACKGROUND[scheme] }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
       <ScrollView className="flex-1 px-6 pt-10">
         <View className="flex-row items-center mb-4">
           <Icon as={AlertTriangle} className="text-amber-500 w-6 h-6 mr-2" />

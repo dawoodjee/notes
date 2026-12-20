@@ -2,6 +2,7 @@ import * as SecureStore from '@/lib/crypto/secureStorage';
 import {
   APPEARANCE_KEY,
   APP_THEME_KEY,
+  OLD_APP_THEME_KEY,
   readSetting,
   writeSetting,
 } from './syncedSettings';
@@ -17,6 +18,7 @@ import { resolveSetting } from './resolveSetting';
  * question entirely.
  */
 import { LEGACY_KEY } from './settingKeys';
+import { readThemeChoice, type ThemeChoice } from '@/lib/theme/themeChoice';
 
 /**
  * Appearance and app theme, as account settings rather than device ones
@@ -46,7 +48,7 @@ import { LEGACY_KEY } from './settingKeys';
 // One source of truth, in syncedSettings.ts -- adoption needs the same map,
 // and two lists would drift silently. See the note there.
 const LEGACY_APPEARANCE = LEGACY_KEY[APPEARANCE_KEY];
-const LEGACY_APP_THEME = LEGACY_KEY[APP_THEME_KEY];
+const LEGACY_APP_THEME = LEGACY_KEY[OLD_APP_THEME_KEY];
 
 /**
  * Mirror first, then the pre-13c key, then the default.
@@ -82,18 +84,13 @@ export function setAppearance(value: Appearance): Promise<void> {
   return writeSetting(APPEARANCE_KEY, value);
 }
 
-/**
- * The theme is validated against the caller's catalogue rather than a union,
- * because "available" is a property of THIS BUILD. A device that stored a theme
- * before it shipped, or one syncing from a newer client, must not leave the app
- * pointing at something it cannot paint.
- */
-export async function getAppTheme(isKnown: (value: string) => boolean): Promise<string | null> {
-  const validate = (v: string): v is string => isKnown(v);
-  const found = await read(APP_THEME_KEY, LEGACY_APP_THEME, validate, '');
-  return found === '' ? null : found;
+/** The picked theme and where it applies, or null if none was ever picked. */
+export async function getThemeChoice(): Promise<ThemeChoice | null> {
+  const stored = await readSetting<unknown>(APP_THEME_KEY, null);
+  const old = await read(OLD_APP_THEME_KEY, LEGACY_APP_THEME, (v): v is string => v !== '', '');
+  return readThemeChoice(stored, old);
 }
 
-export function setAppTheme(value: string): Promise<void> {
+export function setThemeChoice(value: ThemeChoice): Promise<void> {
   return writeSetting(APP_THEME_KEY, value);
 }

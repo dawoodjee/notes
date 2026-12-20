@@ -31,6 +31,7 @@ import {
   findNode,
   isSameSelection,
 } from '@/types/folder';
+import { useTheme } from '@/contexts/ThemeContext';
 import { useTypeScale } from '@/lib/theme/useTypeScale';
 import { PaneHeader } from './PaneHeader';
 
@@ -96,6 +97,9 @@ export interface FolderSidebarProps {
   useCompactHeader: boolean;
 }
 
+/** Minimal's folder panel stands this far in from the pane's edges. */
+const PANEL_GAP = 6;
+
 type PendingDialog =
   | { kind: 'create'; parentId: string | null; parentLabel: string }
   | { kind: 'rename'; folderId: string; current: string }
@@ -131,6 +135,7 @@ export function FolderSidebar({
 }: FolderSidebarProps) {
   const insets = useSafeAreaInsets();
   const type = useTypeScale();
+  const plain = useTheme().theme === 'minimal';
   const [menuTarget, setMenuTarget] = useState<FolderMenuTarget | null>(null);
   const [dialog, setDialog] = useState<PendingDialog>(null);
   useOverlay(dialog !== null, () => setDialog(null));
@@ -256,6 +261,9 @@ export function FolderSidebar({
     </AppMenu>
   );
 
+  // A phone's folders fill the screen and an overlay is already a panel.
+  const panel = plain && isPersistent && !isOverlay;
+
   const reserveArrow = tree.some((node) => node.children.length > 0);
 
   const body = (
@@ -264,15 +272,28 @@ export function FolderSidebar({
         paddingTop: useCompactHeader ? insets.top : 0,
         ...(width ? { width } : {}),
       }}
-      className={`bg-secondary ${
+      className={`${plain && !isOverlay ? 'bg-background' : 'bg-secondary'} ${
         isOverlay
           ? 'flex-1 rounded-2xl overflow-hidden'
           : isPersistent
-            ? 'h-full border-r border-border/60 dark:border-border/50 shrink-0 md:w-72'
+            ? `h-full shrink-0 md:w-72 ${plain ? '' : 'border-r border-border/60 dark:border-border/50'}`
             : 'h-full w-full flex-1'
       }`}
     >
-      <PaneFade />
+      {plain ? (
+        // Minimal: a raised, rounded panel behind the pane's contents, instead
+        // of a fade. Behind, not around, so the header's icons stay level with
+        // the bars beside it.
+        panel ? (
+          <View
+            pointerEvents="none"
+            className="bg-secondary"
+            style={{ position: 'absolute', inset: PANEL_GAP, borderRadius: 22 }}
+          />
+        ) : null
+      ) : (
+        <PaneFade />
+      )}
       {/*
         ONE HEADER AT EVERY WIDTH: large left title, Edit and overflow trailing
         it on the same row. New Folder lives inside the overflow rather than
@@ -304,17 +325,20 @@ export function FolderSidebar({
           {overflowMenu}
         </View>
       ) : (
-        <PaneHeader title="Folders" topInset={isOverlay ? 0 : insets.top}>
-          <EditButton isEditing={isEditing} onPress={() => setIsEditing((v) => !v)} />
-          {overflowMenu}
-        </PaneHeader>
+        // In a panel the title moves in, level with the folder icons below it.
+        <View style={{ paddingLeft: panel ? PANEL_GAP + 2 : 0 }}>
+          <PaneHeader title="Folders" topInset={isOverlay ? 0 : insets.top}>
+            <EditButton isEditing={isEditing} onPress={() => setIsEditing((v) => !v)} />
+            {overflowMenu}
+          </PaneHeader>
+        </View>
       )}
 
       <ScrollView
         ref={scrollRef}
         scrollEnabled={!isDragging}
         contentContainerStyle={{
-          paddingHorizontal: 8,
+          paddingHorizontal: panel ? PANEL_GAP + 6 : 8,
           paddingBottom: insets.bottom + 16,
         }}
       >

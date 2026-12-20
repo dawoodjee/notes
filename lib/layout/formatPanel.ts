@@ -15,7 +15,7 @@ export const ROW_HEIGHT = 43;
 export const ROW_GAP = 14;
 
 /** The phone's bar above the keyboard. */
-export const BAR = { height: 48, side: 12, aboveKeyboard: 13, pitch: 54 } as const;
+export const BAR = { height: 48, side: 12, aboveKeyboard: 13, pitch: 54, circle: 40 } as const;
 /** The phone's panel in the keyboard's place. */
 export const DOCK = { side: 8, radius: 36 } as const;
 

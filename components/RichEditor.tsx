@@ -66,10 +66,9 @@ import {
 import { useKeyboardShown } from '@/hooks/useKeyboardShown';
 import type { ToolKey } from '@/lib/notes/toolbarContext';
 import { guard, logIssue } from '@/lib/errors/issueLog';
-import { PALETTE } from '@/lib/theme/palette';
 import { useTypeScale } from '@/lib/theme/useTypeScale';
 import { listMetrics } from '@/lib/layout/listMetrics';
-import { readingPadding } from '@/lib/layout/readingWidth';
+import { NOTE_MARGIN } from '@/lib/layout/noteMargin';
 
 /**
  * The note editor. Native, no WebView.
@@ -497,7 +496,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
   const runToolRef = useRef<(key: ToolKey) => void>(() => {});
   const beginActionRef = useRef<() => void>(() => {});
   const focusedRef = useRef(false);
-  const { scheme, tint } = useTheme();
+  const { colors } = useTheme();
 
   const migrated = useMemo(() => toEnrichedHtml(initialContent), [initialContent]);
 
@@ -1209,12 +1208,11 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
 
   const type = useTypeScale();
   const lists = listMetrics(type.bodyLineHeight, Platform.OS);
-  const [paneWidth, setPaneWidth] = useState(0);
-  const isDark = scheme === 'dark';
-  const palette = isDark ? PALETTE.dark : PALETTE.light;
-  const text = palette.foreground;
-  const muted = palette.mutedForeground;
-  const surface = palette.secondary;
+  // Not quite opaque, on purpose: the native editor thins any fully opaque
+  // block colour to 40%, which left monospace hard to see.
+  const codeFill = `${colors.code}fe`;
+  const text = colors.foreground;
+  const muted = colors.mutedForeground;
 
   return (
     <Box className="flex-1 bg-background flex flex-col">
@@ -1226,7 +1224,6 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       <View
         ref={editorWrapRef}
         style={{ flex: 1 }}
-        onLayout={(e) => setPaneWidth(e.nativeEvent.layout.width)}
       >
         <EnrichedTextInput
           ref={ref}
@@ -1254,8 +1251,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
           // had failed to load rather than like a styling bug.
           style={{
             flex: 1,
-            paddingLeft: 16,
-            paddingRight: readingPadding(paneWidth),
+            paddingHorizontal: NOTE_MARGIN,
             paddingTop: 12 + contentInsetTop,
             color: text,
             fontSize: type.body,
@@ -1269,8 +1265,8 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
           // only offers it against flicker when the input RESIZES, and this
           // editor is flex:1 -- it never resizes as you type.
           androidExperimentalSynchronousEvents={false}
-          cursorColor={tint.tint}
-          selectionColor={`${tint.tintFill}55`}
+          cursorColor={colors.tint}
+          selectionColor={`${colors.tintFill}55`}
           placeholderTextColor={muted}
           placeholder=""
           htmlStyle={{
@@ -1278,13 +1274,13 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
             h2: { fontSize: type.heading, bold: true },
             h3: { fontSize: type.subheading, bold: true },
             blockquote: { borderColor: muted, borderWidth: 3, gapWidth: 12, color: muted },
-            code: { color: text, backgroundColor: surface },
-            codeblock: { color: text, backgroundColor: surface, borderRadius: 8 },
-            a: { color: tint.tint, textDecorationLine: 'underline' },
+            code: { color: text, backgroundColor: codeFill },
+            codeblock: { color: text, backgroundColor: codeFill, borderRadius: 8 },
+            a: { color: colors.tint, textDecorationLine: 'underline' },
             // Positions: lib/layout/listMetrics.ts.
-            ul: { bulletColor: muted, ...lists.ul },
-            ol: { markerColor: muted, ...lists.ol },
-            ulCheckbox: { boxColor: tint.tint, ...lists.ulCheckbox },
+            ul: { bulletColor: text, ...lists.ul },
+            ol: { markerColor: text, ...lists.ol },
+            ulCheckbox: { boxColor: colors.tint, ...lists.ulCheckbox },
           }}
         />
       </View>

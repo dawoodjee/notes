@@ -1897,6 +1897,7 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
   }
   NSRange selection = textView.selectedRange;
   [style toggleCheckedAt:paragraph.location withDirtyRange:YES];
+  [textView.layoutManager animateTickAtLocation:paragraph.location];
   if (NSMaxRange(selection) <= textView.textStorage.length) {
     textView.selectedRange = selection;
   }
@@ -2573,6 +2574,9 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
       NSString *fullText = textView.textStorage.string;
       NSRange paragraphRange =
           [fullText paragraphRangeForRange:NSMakeRange(charIndex, 0)];
+      // Vendored: here and not in `toggleCheckedAt`, which loading a note also
+      // uses: opening a note must not replay its ticks.
+      [textView.layoutManager animateTickAtLocation:paragraphRange.location];
       NSUInteger endOfLineIndex = NSMaxRange(paragraphRange);
 
       // If the paragraph ends with a newline, step back by 1 so the cursor

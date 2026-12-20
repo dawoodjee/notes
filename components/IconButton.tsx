@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef } from 'react';
 import {
   Text as RNText,
   View,
@@ -10,8 +10,9 @@ import {
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 
 import { Icon } from '@/components/ui/icon';
+import { Breathe } from './Breathe';
 import { PressableScale } from './PressableScale';
-import { spring, SPRING_PRESS } from '@/lib/theme/motion';
+import { FLASH, spring, SPRING_PRESS, timing } from '@/lib/theme/motion';
 import { haptics } from '@/lib/theme/haptics';
 import { CAPSULE_PADDING, GROUP_GAP, SLOT, SURFACE } from '@/lib/layout/chromeMetrics';
 
@@ -57,7 +58,8 @@ import { CAPSULE_PADDING, GROUP_GAP, SLOT, SURFACE } from '@/lib/layout/chromeMe
  *   hover     a lighter CIRCLE: the whole button, or inside a capsule one that
  *             nearly fills its height
  *   press     the same circle, more prominent
- *   selected  a filled accent CIRCLE
+ *   selected  a filled accent CIRCLE, the same size as hover's, which lights up
+ *             a little brighter as it turns on and then settles
  *   disabled  dimmed glyph, no background, no press, no haptic
  *
  * Hover was a rounded square, so that it could not be mistaken for selected. In
@@ -69,9 +71,9 @@ import { CAPSULE_PADDING, GROUP_GAP, SLOT, SURFACE } from '@/lib/layout/chromeMe
 // pure layout rules can use them under test) and re-exported here, where every
 // component already imports them from.
 export { GROUP_GAP, SLOT, SURFACE };
-/** The selected circle behind a single glyph. ~51px in a 2x reference. */
+/** The circle of a small bare button, such as a folder's chevron. */
 const INSET = 28;
-/** The hover and press circle inside a capsule: 2 clear of its top and bottom. */
+/** The circle inside a capsule: 2 clear of its top and bottom. */
 const HOVER = SURFACE - 4;
 /** The one glyph size in the app. */
 export const GLYPH = 20;
@@ -104,6 +106,9 @@ export type IconButtonProps = {
   variant?: 'plain' | 'accent';
   /** Diameter of a lone button. Only for one that must match a neighbour. */
   size?: number;
+  /** Diameter of the hover and selected circle, where the default is too small
+   *  for the bar the button sits in. */
+  circle?: number;
   disabled?: boolean;
   /**
    * WHY a disabled button needs to say which KIND of disabled it is. Two
@@ -151,6 +156,7 @@ export const IconButton = React.forwardRef<View, IconButtonProps>(function IconB
   selected = false,
   variant = 'plain',
   size = SURFACE,
+  circle,
   disabled = false,
   disabledReason,
   surface = 'auto',
@@ -223,19 +229,23 @@ export const IconButton = React.forwardRef<View, IconButtonProps>(function IconB
     opacity: hovered.value * 0.1 + pressed.value * 0.16,
   }));
 
-  const inset: ViewStyle = {
-    width: INSET,
-    height: INSET,
-    borderRadius: INSET / 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  };
+  /** Brighter for a moment as it turns on, as in Apple Notes. Skipped on mount:
+   *  a bar that opens with Bold on shouldn't blink. */
+  const flash = useSharedValue(0);
+  const wasSelected = useRef(selected);
+  useEffect(() => {
+    if (selected && !wasSelected.current) {
+      flash.value = 1;
+      flash.value = timing(0, FLASH);
+    }
+    wasSelected.current = selected;
+  }, [selected, flash]);
+  const flashStyle = useAnimatedStyle(() => ({ opacity: flash.value * 0.45 }));
 
   const glyphColour = disabled ? 'text-muted-foreground opacity-60' : 'text-foreground';
 
   const glyph = (
-    <View style={inset} className={selected ? 'bg-tint-fill/20' : undefined}>
+    <View style={{ alignItems: 'center', justifyContent: 'center' }}>
       <AnimatedIconWrapper style={glyphStyle}>
         {letters ? (
           // Doesn't scale with Dynamic Type, like the icons beside it: the
@@ -247,7 +257,7 @@ export const IconButton = React.forwardRef<View, IconButtonProps>(function IconB
             style={[
               letters.length > 1
                 ? { fontSize: 16, lineHeight: GLYPH, fontWeight: '400', letterSpacing: -0.3 }
-                : { fontSize: 18, lineHeight: 24, fontWeight: '400' },
+                : { fontSize: 17, lineHeight: 22, fontWeight: '500' },
               letterStyle,
             ]}
           >
@@ -273,7 +283,15 @@ export const IconButton = React.forwardRef<View, IconButtonProps>(function IconB
   const paintsSurface = surface !== 'none' && (!inCapsule || variant !== 'plain');
 
   const width = inCapsule ? SLOT : size;
-  const hover = inCapsule ? HOVER : surface === 'none' ? INSET : size;
+  const ring = circle ?? (inCapsule ? HOVER : surface === 'none' ? INSET : size);
+  const ringStyle: ViewStyle = {
+    position: 'absolute',
+    left: (width - ring) / 2,
+    top: (size - ring) / 2,
+    width: ring,
+    height: ring,
+    borderRadius: ring / 2,
+  };
 
   return (
     <PressableScale
@@ -309,24 +327,21 @@ export const IconButton = React.forwardRef<View, IconButtonProps>(function IconB
       accessibilityHint={disabled ? disabledReason : undefined}
       {...rest}
     >
-      {/* Not rendered at all when selected or disabled: a toggled button has
-          its own solid fill and must not also brighten under a cursor, or it
-          reads as about to do something else; a disabled one must not react
-          to a pointer at all. */}
-      {!selected && !disabled ? (
+      {selected ? (
+        <>
+          <View pointerEvents="none" style={ringStyle} className="bg-tint-fill/35" />
+          <Animated.View
+            pointerEvents="none"
+            style={[ringStyle, flashStyle]}
+            className="bg-tint-fill"
+          />
+        </>
+      ) : null}
+      {/* Not on a disabled button, which must not react to a pointer at all. */}
+      {!disabled ? (
         <Animated.View
           pointerEvents="none"
-          style={[
-            {
-              position: 'absolute',
-              left: (width - hover) / 2,
-              top: (size - hover) / 2,
-              width: hover,
-              height: hover,
-              borderRadius: hover / 2,
-            },
-            overlayStyle,
-          ]}
+          style={[ringStyle, overlayStyle]}
           className="bg-foreground"
         />
       ) : null}
@@ -366,27 +381,30 @@ export function IconButtonGroup({ children }: { children: React.ReactNode }) {
   const items = React.Children.toArray(children).filter(Boolean);
   const isCapsule = items.length > 1;
 
+  const box: ViewStyle = {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: SURFACE,
+    borderRadius: SURFACE / 2,
+    // No alignSelf: in a bar, the row centres it. It was 'flex-start', which
+    // pinned every group to the TOP of its bar, about 10px above the lone
+    // circles beside it. flexGrow 0 keeps it as wide as its icons.
+    flexGrow: 0,
+    // The reference leaves ~10pt between the capsule's rounded end and the
+    // first glyph's circle, so the end caps get the difference.
+    paddingHorizontal: isCapsule ? CAPSULE_PADDING : 0,
+  };
+
   return (
     <InCapsule.Provider value={isCapsule}>
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          height: SURFACE,
-          borderRadius: SURFACE / 2,
-          // No alignSelf: in a bar, the row centres it. It was 'flex-start',
-          // which pinned every group to the TOP of its bar, about 10px above the
-          // lone circles beside it. flexGrow 0 keeps it as wide as its icons.
-          flexGrow: 0,
-          // The reference leaves ~10pt between the capsule's rounded end and
-          // the first inset. A centred 28pt inset in a 39pt slot only gives
-          // 5.5, so the end caps get the difference.
-          paddingHorizontal: isCapsule ? CAPSULE_PADDING : 0,
-        }}
-        className={isCapsule ? 'bg-foreground/10' : undefined}
-      >
-        {items}
-      </View>
+      {isCapsule ? (
+        <Breathe className="bg-foreground/10" style={box}>
+          {items}
+        </Breathe>
+      ) : (
+        // A lone button has its own press. It doesn't need to swell too.
+        <View style={box}>{items}</View>
+      )}
     </InCapsule.Provider>
   );
 }

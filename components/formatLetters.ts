@@ -10,7 +10,7 @@ export type Letter = { glyph: string; letterStyle: TextStyle };
 
 export const FORMAT_LETTERS: Partial<Record<ToolKey, Letter>> = {
   bold: { glyph: 'B', letterStyle: { fontWeight: '700' } },
-  italic: { glyph: 'I', letterStyle: { fontStyle: 'italic' } },
-  underline: { glyph: 'U', letterStyle: { textDecorationLine: 'underline' } },
-  strikethrough: { glyph: 'S', letterStyle: { textDecorationLine: 'line-through' } },
+  italic: { glyph: 'I', letterStyle: { fontWeight: '500', fontStyle: 'italic' } },
+  underline: { glyph: 'U', letterStyle: { fontWeight: '500', textDecorationLine: 'underline' } },
+  strikethrough: { glyph: 'S', letterStyle: { fontWeight: '500', textDecorationLine: 'line-through' } },
 };

@@ -129,6 +129,8 @@
   background-color: var(--et-codeblock-bg-color);
   color: var(--et-codeblock-color);
   border-radius: var(--et-codeblock-border-radius);
+  /* The text's distance from the block's edge, as on iOS and Android. */
+  padding: 0 10px;
 }
 
 .eti-editor codeblock p,

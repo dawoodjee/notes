@@ -9,13 +9,31 @@ import {
 } from '@/components/ui/settings-group';
 import { Icon } from '@/components/ui/icon';
 import { APP_THEMES } from '@/contexts/ThemeContext';
-import type { AppTheme, ThemePreference } from '@/contexts/ThemeContext';
+import type { ThemePreference } from '@/contexts/ThemeContext';
+import {
+  themeFor,
+  type AvailableTheme,
+  type ThemeChoice,
+  type ThemeScope,
+} from '@/lib/theme/themeChoice';
 
 const DARK_MODE_OPTIONS: { label: string; value: ThemePreference }[] = [
   { label: 'Device', value: 'system' },
   { label: 'Light', value: 'light' },
   { label: 'Dark', value: 'dark' },
 ];
+
+const SCOPE_OPTIONS: { label: string; value: ThemeScope }[] = [
+  { label: 'Everywhere', value: 'all' },
+  { label: 'Web', value: 'web' },
+  { label: 'Mobile', value: 'mobile' },
+];
+
+/** What the choice comes to: "Web: Moss. Mobile apps: Minimal." */
+function themeSummary(choice: ThemeChoice): string {
+  const label = (theme: AvailableTheme) => APP_THEMES.find((t) => t.value === theme)?.label;
+  return `Web: ${label(themeFor(choice, 'web'))}. Mobile apps: ${label(themeFor(choice, 'mobile'))}.`;
+}
 
 /**
  * Settings -> Appearance.
@@ -31,14 +49,14 @@ export function AppearanceView({
   onBack,
   preference,
   setPreference,
-  theme,
-  setTheme,
+  themeChoice,
+  setThemeChoice,
 }: {
   onBack: () => void;
   preference: ThemePreference;
   setPreference: (next: ThemePreference) => Promise<void>;
-  theme: AppTheme;
-  setTheme: (next: AppTheme) => Promise<void>;
+  themeChoice: ThemeChoice;
+  setThemeChoice: (next: ThemeChoice) => Promise<void>;
 }) {
   return (
     <>
@@ -62,30 +80,43 @@ export function AppearanceView({
           />
         </SettingsGroup>
 
-        {/* Rows rather than a segmented control: three of the four are not
-            built yet, and a segmented control with most of its segments dead
-            reads as broken rather than as forthcoming. Rows carry a reason. */}
-        <SettingsGroup
-          caption="Theme"
-        >
-          {APP_THEMES.map((t) => (
+        <SettingsGroup caption="Theme" footnote={themeSummary(themeChoice)}>
+          {APP_THEMES.filter((t) => t.available).map((t) => (
             <SettingsRow
               key={t.value}
               icon={t.icon}
               label={t.label}
-              sublabel={t.available ? t.blurb : `${t.blurb} · Coming soon`}
-              disabled={!t.available}
-              onPress={t.available ? () => void setTheme(t.value) : undefined}
+              sublabel={t.blurb}
+              onPress={() =>
+                void setThemeChoice({ ...themeChoice, theme: t.value as AvailableTheme })
+              }
               right={
-                theme === t.value ? (
+                themeChoice.theme === t.value ? (
                   <Icon as={Check} className="w-5 h-5 text-tint" />
-                ) : t.available ? (
+                ) : (
                   // Something, or the row draws its own ">" and looks like it
                   // opens a page. Tapping it just picks the theme.
                   <View className="w-5 h-5" />
-                ) : undefined
+                )
               }
             />
+          ))}
+          <SettingsRow
+            label="Use on"
+            right={
+              <SettingsSegmented
+                options={SCOPE_OPTIONS}
+                value={themeChoice.scope}
+                onChange={(scope) => void setThemeChoice({ ...themeChoice, scope })}
+              />
+            }
+          />
+        </SettingsGroup>
+
+        {/* Below, so they don't push "Use on" off the screen. */}
+        <SettingsGroup caption="Coming soon">
+          {APP_THEMES.filter((t) => !t.available).map((t) => (
+            <SettingsRow key={t.value} icon={t.icon} label={t.label} sublabel={t.blurb} disabled />
           ))}
         </SettingsGroup>
 

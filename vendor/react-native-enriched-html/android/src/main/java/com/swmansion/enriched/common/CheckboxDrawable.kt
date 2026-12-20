@@ -17,8 +17,15 @@ class CheckboxDrawable(
   private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
   private val path = Path()
 
-  fun update(checked: Boolean) {
+  /** Vendored: how filled the circle is, 0 to 1, while a tick grows in or out. */
+  private var fill = if (isChecked) 1f else 0f
+
+  fun update(
+    checked: Boolean,
+    fill: Float = if (checked) 1f else 0f,
+  ) {
     this.isChecked = checked
+    this.fill = fill
     invalidateSelf()
   }
 
@@ -27,6 +34,23 @@ class CheckboxDrawable(
   // in either theme. The tick sits slightly below the middle, where it looks
   // centred.
   override fun draw(canvas: Canvas) {
+    if (fill > 0f && fill < 1f) {
+      drawState(canvas, false)
+      val middle = size / 2f
+      val scale = 0.4f + 0.6f * fill
+      val layer = canvas.saveLayerAlpha(0f, 0f, size.toFloat(), size.toFloat(), (fill * 255).toInt())
+      canvas.scale(scale, scale, middle, middle)
+      drawState(canvas, true)
+      canvas.restoreToCount(layer)
+    } else {
+      drawState(canvas, isChecked)
+    }
+  }
+
+  private fun drawState(
+    canvas: Canvas,
+    isChecked: Boolean,
+  ) {
     val side = size.toFloat()
     val saveCount = canvas.saveLayer(0f, 0f, side, side, null)
 
