@@ -1,7 +1,54 @@
 # Contributing
 
-Pull requests are welcome. This is a small project, so there is no process to
-speak of — but a few things are specific enough to be worth writing down.
+open-notes is open source and built with love, and it gets better when people
+join in. You don't need to write code to help: a clear bug report is as useful
+as a fix.
+
+| You want to | Do this |
+|---|---|
+| Report something broken | [Open an issue](https://github.com/dawoodjee/open-notes/issues/new/choose) |
+| Suggest an idea | [Open an issue](https://github.com/dawoodjee/open-notes/issues/new/choose) |
+| Report a security problem | [Report it privately](SECURITY.md), never as an issue |
+| Fix or build something | [Open a pull request](#opening-a-pull-request) |
+
+Please be kind. Assume good intent, and criticise the work, not the person.
+
+# Opening an issue
+
+1. **Search first.** If [someone has already reported it](https://github.com/dawoodjee/open-notes/issues?q=is%3Aissue),
+   add what you know there.
+2. **Pick a form** and fill it in. One problem or idea per issue.
+3. **Leave out anything private.** Issues are public. Never include your notes,
+   recovery code, passwords, keys or email address, and check screenshots and
+   logs for them.
+
+A good bug report lets someone else see the same thing: the exact steps, what
+you expected, what happened instead, and where (device, app version, and whether
+you run your own server). For sync problems on your own server,
+`docker compose logs powersync` is usually the most useful thing to attach.
+
+A good idea starts with what you're trying to do, rather than the feature.
+
+**What happens next:** one person looks after this project, so replies can take
+a while. An issue may be closed if it's a duplicate, can't be reproduced, or
+doesn't fit where the project is going, with the reason given.
+
+# Opening a pull request
+
+1. **Talk first if it's big.** Small fixes can go straight to a pull request.
+   For a new feature, a new dependency, or anything that touches encryption,
+   sync, sign-in or the database, open an issue first so you don't spend a
+   weekend on something that can't be merged.
+2. **Fork the repository** and [get set up](#getting-set-up).
+3. **Make a branch** off `main` ([naming](#branches)).
+4. **Make one change**, and [run the checks](#before-opening-a-pr).
+5. **Open the pull request** against `main` and fill in the template. Link the
+   issue with `Closes #123`. If it isn't finished, open it as a draft.
+6. **Respond to the review** by adding commits to the same branch. The
+   maintainer merges it when it's ready.
+
+Contributions are released under the project's [MIT licence](LICENSE). Using AI
+tools is fine, as long as you understand the change and have tested it yourself.
 
 ## Getting set up
 
@@ -33,8 +80,14 @@ Lint:
 npm run lint
 ```
 
+Test:
+
+```bash
+npm test
+```
+
 Then run the checks that apply to what you touched. They are plain Node scripts
-that exercise the real modules, not a test framework.
+that exercise the real modules.
 
 **Safe anywhere — no server, no database:**
 
@@ -101,8 +154,3 @@ check.
 - **If you changed the schema**, say whether it needs a migration and whether it
   affects `powersync/sync-rules.yaml`. That file is the self-hosted sync config;
   `sync-streams.yaml` is the hosted one, and both need to stay in step.
-
-## Reporting bugs
-
-Include the platform and whether you are self-hosting. For sync problems,
-`docker compose logs powersync` is usually the fastest thing to attach.

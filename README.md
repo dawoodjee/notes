@@ -97,7 +97,11 @@ and web, development and distributable builds.
 
 **Where it's going** — [docs/roadmap.md](docs/roadmap.md).
 
-**Contributing** — [CONTRIBUTING.md](CONTRIBUTING.md). Pull requests welcome.
+**Contributing** — [CONTRIBUTING.md](CONTRIBUTING.md). How to report a problem,
+suggest an idea or open a pull request. All are welcome.
+
+**Found a security problem?** — [SECURITY.md](SECURITY.md). Please report it
+privately.
 
 **Why encryption shapes everything else** — [NOTES.md](NOTES.md). Which AI
 features fit inside the model and which need an explicit opt-in pipe.

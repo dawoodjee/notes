@@ -1,0 +1,61 @@
+name: Something isn't working
+description: Report a problem with the app, the website or the guides.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for taking the time. Issues are public, so **please leave out your notes, your recovery code, passwords, keys and email address**, and check screenshots for them too.
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened?
+      description: And what did you expect instead? Copy any error message exactly.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can I see it too?
+      description: The steps, from opening the app. If it only happens sometimes, say so.
+      placeholder: |
+        1. Open a note
+        2. Tap …
+        3. …
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where did it happen?
+      multiple: true
+      options:
+        - iPhone
+        - iPad
+        - Android
+        - Web app
+        - Website (notes.casa)
+        - Running my own server
+        - The guides
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Device and version
+      description: Whatever you know. For the web app, which browser.
+      placeholder: Pixel 6a, Android 16, open-notes 0.2.5
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: Screenshots or logs, with anything private removed. In the app, Settings > Advanced lists any problems it noticed.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send it
+      options:
+        - label: I searched the existing issues and didn't find this one.
+          required: true
+        - label: There are no private notes, recovery codes, passwords or keys in this report.
+          required: true
