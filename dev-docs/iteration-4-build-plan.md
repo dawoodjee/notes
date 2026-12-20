@@ -215,12 +215,81 @@ What you see and feel comes first, then what runs underneath. Each stage gets it
 
 ### UI and UX
 
-#### 7. How a note looks
-1. **Why a page of text feels off beside Apple Notes** (Adam). Measure first: the same note in both, at the same zoom. Compare the font and its letter spacing, line height, the space between paragraphs and after headings, the margins, and the distance from each marker to its text, dashes above all. Then show before and after pictures, and change only what the measurements explain.
-2. **Use the editor's full width** (Adam: text wraps too soon). Cause found: `READING_WIDTH = 720` in `lib/layout/readingWidth.ts`, a limit Claude added in Stage 4 for reading comfort.
-3. **Monospace background is too subtle** (Adam: "use monocode format?"). Show two or three options in both themes, then pick.
-4. **The whole button lights up** on hover, tap and when it's on (Adam), not a small circle inside it. Buttons that share a bar split it into equal parts with no gaps, and the end parts follow the bar's round ends. A lone button stays a circle. This replaces the circle inside a shared bar that went out in 0.3.1.
-5. **The tick animation on iPhone, iPad and Android.** Web has it. Dropped there if it slows typing.
+#### 7. How a note looks (branch `i4-note-look`, approved 2026-12-20)
+**What I measured** (Apple Notes on your Mac, your iPhone recording, and your iPad screenshots):
+
+| | Apple | Ours now | So ours is |
+|---|---|---|---|
+| Mac / web: text on line | 13 on 17 | 14 on 20 | too loose |
+| Mac / web: dash to its text | 8.5 | about 18 | twice as far |
+| Mac / web: side margin | 23 | 16 | too tight |
+| iPhone: text on line | about 17 on 26 | 17 on 24 | too tight |
+| iPhone: side margin | about 26 | 16 | too tight |
+| iPad: line height | about 25 | 22 | too tight |
+| Mac theming | tinted folder pane, grey selection | same on every device | |
+| iPad and iPhone theming | one plain background, colour only on what's selected | same on every device | |
+
+##### 1. Text and spacing
+- **Line heights:** web 14 on 18, iPad 16 on 24, phone 17 on 26. In `lib/theme/typeScale.ts`.
+- **Side margins:** web 24, iPad 24, phone 24, with the buttons above kept in line with the text.
+- **Full width:** remove the 720 limit in `lib/layout/readingWidth.ts`. I added it, and it's why text wraps early.
+- **Lists:** text moves closer to its marker, from 28 in to about 20 on web, and in proportion elsewhere. Markers keep their shared centre line, and circles stay level with plain text, as you chose before. Dashes and dots take the text's colour, as Apple's do. In `lib/layout/listMetrics.ts`.
+- **Space around headings and paragraphs:** measured the same way first, then changed only if it differs.
+- **Android** uses its own font (Roboto), so its letters will always differ a little from Apple's.
+
+##### 2. Monospace
+- A lighter block with no outline, clearly visible against the note. It takes its colour from the theme: a step lighter than the page in dark, a step darker in light, since nothing can be lighter than an almost white page.
+- Each theme brings its own shade: Moss and Lime a hint of their green, Minimal a plain soft grey. Code inside a sentence uses the same shade.
+- The editor already takes this colour, so no native change is needed.
+
+##### 3. Icons
+- **One line weight** for every icon, 1.75 instead of 2, set in one place (`components/ui/icon/`) instead of icon by icon.
+- **Checklist:** same design, a filled dot above an empty circle. I only even out the two circles' sizes and the line weight.
+- **Redrawn in `components/icons.tsx`:** dashed list, bullets, numbers, indent and outdent, all on one grid so their lines match.
+- **B I U S:** slightly smaller and firmer, with a thinner underline and strike.
+- **Why not Apple's own icons (SF Symbols)?** Their licence ties them to Apple's platforms, so web and Android would need a second set. One set of our own looks the same everywhere.
+
+##### 4. Switched-on buttons
+- **Hover and tap stay a circle,** as they are in 0.3.1.
+- **Switched on:** the same size circle as hover, in a stronger moss or lime, like the selected button in the format bar. Today it's a small, faint 28-point circle. It becomes 32 in the top bars, 36 in the format panel and 40 in the phone's format bar.
+- A switched-on button still shows a faint change on hover, so it doesn't look dead.
+- In `components/IconButton.tsx`, so every bar and panel follows.
+
+##### 5. The bar that breathes
+Copied from your recording, frame by frame:
+- **Touch:** the bar grows about 4%, in about 0.15 s.
+- **Swipe:** a glow follows your finger under the icons. It's barely there: about a third of the preview's strength, tinted with the theme instead of white, and it fades out at the edges.
+- **Let go:** it settles back in about 0.3 s, without a bounce.
+- **Tap:** the circle around a button appears slightly brighter, then settles into its normal colour. What's on keeps its circle while you swipe.
+- **Where:** the phone's format bar, and the shared button bars and format panel on iPhone, iPad and Android. Not with a mouse on web: bars that move under a passing cursor aren't calm.
+- **How:** one shared piece, `components/Breathe.tsx`, with its timings in `lib/theme/motion.ts`. It's off with Reduce Motion, leaving only the colour change.
+
+##### 6. Themes
+- **Minimal:** no fade. The note list shares the note's background, with a thin line between them. The folder pane is a slightly raised, rounded panel. The selected note is solid moss, and the selected folder is grey with moss text. It keeps our soft off-white and near-black, because pure black and white would break the calm rule.
+- **Moss and Lime** keep today's look.
+- **Settings > Appearance:** Minimal, Moss and Lime to pick from, then "Use on: Everywhere | Web | Mobile". A line underneath always says the result, for example "Web: Moss. Mobile apps: Minimal."
+- **"Mobile" means the installed iPhone, iPad and Android apps.** The web app in a phone's browser counts as web.
+- **How it's stored:** one new synced setting, `theme.v2`, holding the theme and where it applies. Settings are already stored as name and value pairs, so the server doesn't change.
+- **What you'll notice on updating:** if Lime is saved, it stays everywhere. If Moss is saved, it's treated as "no choice made", because Moss was the default. So **your iPad and phone switch to Minimal**, and web stays Moss. Devices still on 0.3.1 keep their old setting until updated.
+- **How it's built:** a small tested function in `lib/theme/` turns the saved choice and the platform into one theme. Each theme can now bring its own background colours as well as its accent. The few places that read colours directly (the editor, the fade, the list's bar) ask the theme instead.
+
+##### 7. The tick animation on iPhone, iPad and Android
+The tick fades and grows in, as on web. It's a small change to our copy of the editor (patch `0015`). **If typing in a long note gets slower, I leave it out and tell you.**
+
+##### Checking it
+- **Code:** `npm test`, `npx tsc --noEmit` and `npm run lint`. New tests:
+  - which theme shows, for every theme, every place and both platforms, including old saved settings;
+  - text contrast of at least 4.5:1 in Minimal, light and dark;
+  - marker and text positions at the new sizes;
+  - monospace text contrast of at least 4.5:1 on its block, in every theme.
+- **Text:** the same note in our app and in Apple Notes, measured again: line height, margins and marker distance within 1 point of the targets above. Long lines reach the pane's edge at 1440 and 1024.
+- **Themes:** change the theme on web and see it arrive on the iPad simulator, then each "Use on" option on both.
+- **Buttons and bar:** hover, press and on states for every bar, as screenshots. The bar's touch, swipe and release recorded and compared with your recording, then again with Reduce Motion on.
+- **Look:** web at 1440, 1024 and 390, iPad both ways up, iPhone; light and dark; all three themes.
+- **Editor patch:** a note with every kind of list, code and highlight opens, edits and syncs between two simulators with its formatting unchanged. Typing speed in a long note measured before and after the tick.
+- **Android:** one pass at the end, then the emulator is closed.
+
+The branch merges to main when all of this passes.
 
 #### 8. How writing feels
 1. **Slow typing** (was 8). First in the stage, so the items after it are judged against a known speed. Measure with a long note, with sync on and off, then fix what the numbers show.
@@ -253,6 +322,15 @@ The remaining bugs, and long-offline edits merging as Apple does.
 
 #### 12. Sign-in and upkeep (was 12)
 Hands-free sign-in testing, Google sign-in polish, custom email sending, PKCE, then the Expo 58 upgrade.
+
+#### 13. Last: rename `open-notes` to `notes`
+With its own short plan:
+- **GitHub:** rename the repo. GitHub forwards the old links, as long as no new repo takes the old name. First check that your account has no other repo called `notes`.
+- **This repo:** the README, `CONTRIBUTING.md`, `SECURITY.md`, the issue forms, `docs/self-hosting.md`, the release notes template and the shortcuts module. Old plans stay as they are, because they're history.
+- **The website:** its text and its download and source links.
+- **Supabase:** the project's name and the sign-in email wording. You do the dashboard steps, or I do them with you there.
+- **The server:** the web app's folder is called `open-notes`. Nobody sees it, so it moves only if that's free of risk.
+- **What doesn't change:** the app is already called Notes, and its app ID stays, so your installed apps and notes aren't affected.
 
 ### Needs Adam's call
 - **Sub-bullets staying put (Stage 8)** undoes a 2026-12-20 decision, "sub-bullets move with their parent, like Apple Notes", which was checked in Apple Notes (`dev-docs/editor-moves.md`). It also lets a bullet sit two levels deeper than the one above it. Today's stored format allows that only for the first item of a list, so this may change how notes are stored. Both go to Adam in the Stage 8 plan, before any code.
@@ -353,6 +431,17 @@ Hands-free sign-in testing, Google sign-in polish, custom email sending, PKCE, t
 - **The hover circle** (Adam asked for a circle, size left open): it fills a lone button, and inside a capsule it stops 2 points short of the top and bottom. Selected is tinted, so the two don't look alike.
 - **iPad shortcuts live in a small module of ours** (`modules/app-shortcuts`), not in the vendored editor as planned. iOS asks the app's outermost screen for shortcuts too, so one list covers the editor and the app.
 - **Renewal is queued** (Stage 7 then, Stage 11 since the reorder), with Sideloadly, and the guide gets its link once the steps are tested.
+
+### Stage 7 choices (2026-12-20, Adam)
+- **Monospace:** a lighter block without an outline, in each theme's own shade.
+- **Web text:** 14 on an 18 line.
+- **Icons:** redraw the formatting ones, give every icon the same slightly thinner line, and **keep the checklist icon's design**.
+- **Buttons:** hover stays a circle. A switched-on button gets the format bar's larger, stronger circle instead of the small one. This replaces your earlier note about lighting up the whole button.
+- **Format bar:** the motion as previewed, with a much fainter glow.
+- **Last in the iteration:** rename the repo from `open-notes` to `notes` (Stage 13).
+- **Themes:** a new **Minimal** theme, with Moss and Lime still selectable. One theme is selected at a time, with a switch for where it applies: **Everywhere, Web or Mobile**. Anywhere it doesn't apply gets the default: **Moss on web, Minimal on the mobile apps**.
+- **Accepted with the themes:** a saved Moss counts as "no choice made", so the iPad and phone switch to Minimal on updating. The theme moves to a new setting, `theme.v2`, and a device on an older version keeps its old theme until updated.
+- **SF Symbols stay out:** their licence ties them to Apple's platforms, and web and Android would need a second set.
 
 ### The order of what's left (2026-12-20, Adam)
 - **UI and UX come first:** how a note looks, then how writing feels, then finding and moving around. Sync, renewal and sign-in follow.
