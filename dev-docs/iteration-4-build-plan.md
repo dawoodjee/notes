@@ -24,6 +24,8 @@ I compared Apple Notes on your Mac and your Apple Notes iPad screenshots with ou
 | Blue square checkboxes | We never set a checkbox style, so the editor library's default shows. |
 | Settings and sign-in stretched across the browser | No maximum width on the sheet or the sign-in page. |
 
+**The test for every screen** (Adam, 2026-12-20): the app is meant to be therapeutic to use. When two designs both work, pick the calmer one: less on screen, less contrast between layers, less movement.
+
 ## Your choices (go in the Decisions Log)
 1. **Palette: moss grey.**
 
@@ -110,6 +112,10 @@ I compared Apple Notes on your Mac and your Apple Notes iPad screenshots with ou
 
 ## Stage 5: sign-in, Settings and Sync & Devices (branch `i4-sign-in-settings`)
 - **One sheet shape:** on web and iPad, a centred card with a maximum width of 560 for Settings and Sync & Devices, and 420 for sign-in. The phone keeps full-width sheets. Files: `ModalSheet.tsx`, `ModalSheet.web.tsx`, `ManageAccountDialog.tsx`, `app/enable-sync.tsx`.
+- **Nothing busy behind a sheet** (Adam, 2026-12-20): "settings and sign-in modals should cover the screen, or seriously blur/fade-out the bg, otherwise its visually overstimulating. The notes app is meant to be therapeutic to use". Applies to Settings, Sync & Devices and sign-in.
+  - **Proposed:** the phone's sheets cover the whole screen. On iPad and web the card sits on a plain backdrop in the app's own background colour, about 95% solid, so the notes behind all but disappear.
+  - **Why a fade and not a blur:** a blur still leaves moving patches of colour, and on iPhone and iPad it needs a new dependency.
+  - Show Adam a light and dark preview of the fade beside a full cover before building.
 - **Carried from Stage 3:** confirmations inside a sheet replace its content instead of stacking, and menus and sheets get short matching animations that respect Reduce Motion.
 - **Same parts on every screen:** one header, the `settings-group` rows, `AuthButton`, one text-field style, and the Stage 1 sizes. Covers sign-in, check your email, save code, unlock, link a device, start over, the lock screen, and every Settings page.
 - **Switches** go from green to our lime.
