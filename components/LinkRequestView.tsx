@@ -124,11 +124,13 @@ export function LinkRequestView({
         ]}
       />
 
-      <View className="items-center mb-6">
+      {/* Full width on purpose: the panel shares both edges with the title,
+          the steps and the button, so a centred square doesn't look adrift. */}
+      <View className="items-center rounded-2xl bg-secondary py-5 mb-4">
         {state === 'waiting' && request ? (
           <QrCode value={encodeLinkQr({ id: request.id, publicKey: request.keyPair.publicKey })} size={240} />
         ) : (
-          <View className="w-60 h-60 items-center justify-center rounded-2xl bg-muted">
+          <View className="w-60 h-60 items-center justify-center">
             <Text className="text-sm text-muted-foreground text-center px-6">
               {state === 'unlocking'
                 ? 'Unlocking…'
@@ -149,7 +151,7 @@ export function LinkRequestView({
       ) : null}
 
       <AuthButton
-        variant="quiet"
+        variant="secondary"
         label="Enter the recovery code instead"
         onPress={onBack}
         disabled={state === 'unlocking'}

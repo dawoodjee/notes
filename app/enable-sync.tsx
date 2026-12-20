@@ -255,7 +255,6 @@ export default function EnableSyncScreen() {
                 )}
 
                 <VStack className={`gap-1.5 ${emailOff ? 'opacity-50' : ''}`}>
-                  <RNText className="text-[13px] font-medium text-muted-foreground">Email</RNText>
                   <Input className="rounded-xl h-12 px-3" isDisabled={emailOff}>
                     <InputField
                       value={email}
@@ -263,7 +262,7 @@ export default function EnableSyncScreen() {
                         setEmail(text);
                         if (error) setError(null);
                       }}
-                      placeholder="you@example.com"
+                      placeholder="Email"
                       autoCapitalize="none"
                       autoCorrect={false}
                       autoComplete="email"
