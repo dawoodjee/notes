@@ -372,7 +372,7 @@ export default function NoteListPane({
           : undefined
       }
       className={`
-        border-r border-border bg-secondary shrink-0
+        border-r border-border/60 dark:border-border/50 bg-secondary shrink-0
         ${selectedNoteId ? 'hidden md:flex' : 'w-full'}
         ${isSidebarTucked ? 'md:hidden' : 'md:w-80'}
       `}
@@ -514,7 +514,7 @@ export default function NoteListPane({
                   LABEL's left edge, further left than the rows' text -- see
                   desktop-date-group-separator.png. On a phone the group is a
                   card instead and the header floats above it with no rule. */}
-              {useCompactHeader ? null : <View className="h-px bg-border mt-1.5" />}
+              {useCompactHeader ? null : <View className="h-px bg-border/60 dark:bg-border/50 mt-1.5" />}
             </View>
           ) : (
             <View style={{ height: 4 }} />
