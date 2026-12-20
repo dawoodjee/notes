@@ -153,14 +153,14 @@ I compared Apple Notes on your Mac and your Apple Notes iPad screenshots with ou
 - **Circle checkboxes on every device**, over a squircle: "circle on every device but the checkmark needs to look better, more centered to the bottom, use the background color, and the whole circle should be about 75% of the line height, vertically centered". Accepted: phone and iPad show it only after a new build, and the vendored editor gains patch `0010`.
 - **The username change is dropped.** Adam struck "Remove Full Name and just have username" from the request.
 
+### 2026-12-20: Stage 2 calls (Claude, within the approved plan)
+- **A 1024-wide web window floats the Folders pane** instead of pinning it. Undo and redo made the editor's bar wider, so all three columns no longer fit below 1,052px. Folders start hidden on web, so this shows only after opening them.
+- **In the narrowest web bar, Table and Attach drop out.** Neither does anything yet, and something had to give for undo and redo to fit beside an open list.
+- **"Empty" in Recently Deleted stays beside the notice on iPad and web,** not in the header: the column is too narrow for both.
+
 ---
 
 # Backlog (as written before this plan)
-
-### 2026-12-20: Stage 2 calls (Claude, within the approved plan)
-- **A 1024-wide web window floats the Folders pane** instead of pinning it. Undo and redo made the editor's bar wider, so all three columns no longer fit below about 1,030px. Folders start hidden on web, so this shows only after opening them.
-- **In the narrowest web bar, Table and Attach drop out.** Neither does anything yet, and something had to give for undo and redo to fit beside an open list.
-- **"Empty" in Recently Deleted stays beside the notice on iPad and web,** not in the header: the column is too narrow for both.
 
 ## Candidate scope (Adam, 2026-12-09)
 
