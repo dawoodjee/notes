@@ -605,49 +605,37 @@
   return _checkboxUncheckedImage;
 }
 
+// A circle: a quiet ring to do, filled with the tick cut out when done. Cutting
+// rather than painting the tick lets the note's own background show through it,
+// in either theme. The tick sits slightly below the middle, where it looks
+// centred.
 - (UIImage *)generateCheckboxImage:(BOOL)isChecked {
   CGFloat boxSize = self.checkboxListBoxSize;
   UIColor *boxColor = self.checkboxListBoxColor ?: [UIColor blackColor];
 
   UIGraphicsBeginImageContextWithOptions(CGSizeMake(boxSize, boxSize), NO, 0.0);
   CGRect localRect = CGRectMake(0, 0, boxSize, boxSize);
-  CGFloat cornerRadius = boxSize * 0.15f;
-  CGFloat strokeWidth = boxSize * 0.1f;
-  CGRect insetRect =
-      CGRectInset(localRect, strokeWidth / 2.0, strokeWidth / 2.0);
-
-  // Draw Box
-  UIBezierPath *boxPath = [UIBezierPath bezierPathWithRoundedRect:insetRect
-                                                     cornerRadius:cornerRadius];
-  [boxPath setLineWidth:strokeWidth];
 
   if (isChecked) {
-    [[boxColor colorWithAlphaComponent:1.0] setFill];
-    [boxPath fill];
-    [[boxColor colorWithAlphaComponent:1.0] setStroke];
-    [boxPath stroke];
+    [boxColor setFill];
+    [[UIBezierPath bezierPathWithOvalInRect:localRect] fill];
 
-    // Draw Checkmark
     UIBezierPath *checkPath = [UIBezierPath bezierPath];
-    CGFloat startX = insetRect.origin.x + insetRect.size.width * 0.25;
-    CGFloat startY = insetRect.origin.y + insetRect.size.height * 0.5;
-    CGFloat midX = insetRect.origin.x + insetRect.size.width * 0.45;
-    CGFloat midY = insetRect.origin.y + insetRect.size.height * 0.65;
-    CGFloat endX = insetRect.origin.x + insetRect.size.width * 0.75;
-    CGFloat endY = insetRect.origin.y + insetRect.size.height * 0.35;
-
-    [checkPath moveToPoint:CGPointMake(startX, startY)];
-    [checkPath addLineToPoint:CGPointMake(midX, midY)];
-    [checkPath addLineToPoint:CGPointMake(endX, endY)];
-
-    [checkPath setLineWidth:strokeWidth * 1.5];
-    [[UIColor whiteColor] setStroke];
+    [checkPath moveToPoint:CGPointMake(boxSize * 0.29, boxSize * 0.54)];
+    [checkPath addLineToPoint:CGPointMake(boxSize * 0.44, boxSize * 0.69)];
+    [checkPath addLineToPoint:CGPointMake(boxSize * 0.71, boxSize * 0.38)];
+    [checkPath setLineWidth:boxSize * 0.1];
     [checkPath setLineCapStyle:kCGLineCapRound];
     [checkPath setLineJoinStyle:kCGLineJoinRound];
-    [checkPath stroke];
+    [checkPath strokeWithBlendMode:kCGBlendModeClear alpha:1.0];
   } else {
-    [[boxColor colorWithAlphaComponent:1.0] setStroke];
-    [boxPath stroke];
+    CGFloat strokeWidth = boxSize * 0.08;
+    UIBezierPath *ring = [UIBezierPath
+        bezierPathWithOvalInRect:CGRectInset(localRect, strokeWidth / 2.0,
+                                             strokeWidth / 2.0)];
+    [ring setLineWidth:strokeWidth];
+    [boxColor setStroke];
+    [ring strokeWithBlendMode:kCGBlendModeNormal alpha:0.6];
   }
 
   UIImage *result = UIGraphicsGetImageFromCurrentImageContext();

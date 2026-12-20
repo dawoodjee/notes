@@ -54,6 +54,7 @@ import './oauthReturn.test';
 import './editingRules.test';
 import './colourPalette.test';
 import './brandedQr.test';
+import './readingWidth.test';
 import { report } from './harness';
 
 report();

@@ -504,6 +504,14 @@ export default function NoteListPane({
             animated: false,
           });
         }}
+        ListEmptyComponent={
+          <RNText
+            className="text-center text-muted-foreground"
+            style={{ fontSize: type.listTitle, paddingTop: 48 }}
+          >
+            {isSearching ? 'No results' : 'No notes'}
+          </RNText>
+        }
         renderSectionHeader={({ section }) =>
           section.title ? (
             <View style={{ paddingTop: 16, paddingBottom: 6 }}>
@@ -534,6 +542,7 @@ export default function NoteListPane({
               variant={useCompactHeader ? 'card' : 'flat'}
               isFirstInSection={index === 0}
               isLastInSection={isLast}
+              isAboveOpen={section.data[index + 1]?.id === selectedNoteId}
               isSelectMode={isSelectMode}
               isChecked={selectedIds.has(item.id)}
               onPress={() =>

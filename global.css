@@ -150,6 +150,20 @@
   }
 }
 
+/* ─── Scrollbars, web only ────────────────────────────────────────
+   Thin and in the theme's own grey, and only while the pointer is over
+   the thing that scrolls. The browser's default is a wide pale strip. */
+@supports selector(div > div) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+  *:hover,
+  *:focus-within {
+    scrollbar-color: rgb(var(--foreground) / 0.25) transparent;
+  }
+}
+
 @theme inline {
   --color-primary: rgb(var(--primary));
   --color-primary-foreground: rgb(var(--primary-foreground));
