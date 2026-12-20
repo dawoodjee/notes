@@ -1171,7 +1171,7 @@ export default function NotesLayout() {
         {isFolderPaneOpen && useCompactHeader && !selectedNoteId ? null : selection.kind ===
           'trash' ? (
           <View
-            className={`border-r border-border shrink-0 ${
+            className={`border-r border-border/60 dark:border-border/50 shrink-0 ${
               selectedNoteId ? 'hidden md:flex' : 'w-full'
             } ${isSidebarTucked ? 'md:hidden' : 'md:w-80'}`}
           >
