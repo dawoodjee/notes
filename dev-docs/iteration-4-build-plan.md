@@ -192,6 +192,8 @@ All use the timings already in `lib/theme/motion.ts`, stay under a third of a se
 ### Left in Stage 6 (paused 2026-12-20)
 The finished parts are merged and go out as 0.3.1, because Adam asked to update the apps before pausing. This is ahead of the plan, which merged only when every check had passed. What follows gets its own branch, `i4-apple-feel-2`.
 
+**0.3.1:** web is live (`20261220-09b2fa8`). The iPad and Android builds are made and checked, and wait for the devices to be plugged in. No GitHub release: 0.3.0 is still the public one.
+
 - **iPad shortcuts: done.** All 22 pressed on the iPad simulator by a test that sends real key events. They work with and without the cursor in a note, and stay quiet behind a dialog.
 - **The tick animation on iPhone, iPad and Android.** Web has it.
 - **The installed web app:** Adam opens it on the Mac and clicks the small arrow in its title bar if Chrome shows one. The button positions were only simulated.
