@@ -120,7 +120,14 @@ function NoteRowInner({
       // a hold that fires while the finger is already sliding turns a swipe
       // into a context menu. Longer than the swipe's own recognition, so the
       // gesture that started first wins.
-      style={{ paddingHorizontal: variant === 'card' ? 12 : 10 }}
+      // Flat rows sit as Apple Notes' do on a Mac: text 34 in from the pane's
+      // edge (10 of it the list's own padding, 1 the border), separator running
+      // on to the right. Select mode spends that space on its circles.
+      style={
+        variant === 'card'
+          ? { paddingHorizontal: 12 }
+          : { paddingLeft: isSelectMode ? 4 : 23, paddingRight: 10 }
+      }
       className={`${corners} ${openTreatment} ${isChecked ? 'bg-tint-fill/20' : ''}`}
       accessibilityRole="button"
       accessibilityLabel={title}
@@ -150,7 +157,7 @@ function NoteRowInner({
             // the row grow instead of clipping when Dynamic Type makes three
             // lines taller than the minimum.
             minHeight: 44,
-            paddingVertical: 10,
+            paddingVertical: variant === 'card' ? 10 : 11,
             borderBottomWidth: isLastInSection ? 0 : StyleSheet.hairlineWidth,
           }}
           // Transparent rather than gone, so selecting a note moves nothing.

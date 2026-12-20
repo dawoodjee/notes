@@ -7,6 +7,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import Animated from 'react-native-reanimated';
 import NoteListPane from './NoteListPane';
 import NoteEditorPane from './NoteEditorPane';
 import DesktopResizeHandle from './DesktopResizeHandle';
@@ -67,6 +68,7 @@ import { isBlankNote, noteToPlainText } from '@/types/note';
 import { BootSpinner } from '@/components/BootSpinner';
 import { BACKGROUND, useTheme } from '@/contexts/ThemeContext';
 import { paneChrome, toggleMaximised } from '@/lib/layout/paneChrome';
+import { usePaneSlide } from '@/lib/layout/usePaneSlide';
 import { FOLDER_PANE_WIDTH, PANE_BORDERS, folderPanePresentation } from '@/lib/layout/folderPane';
 import { MIN_BAR_WIDTH } from '@/lib/layout/desktopTopBar';
 // The same constant the editor's chrome decision uses. Two literals meaning
@@ -84,6 +86,15 @@ const LAUNCH_GATE_TIMEOUT_MS = 3000;
 // =============================================================================
 // MAIN COMPONENT
 // =============================================================================
+
+/**
+ * The boxes the panes slide in. On a phone, where one pane fills the screen, and
+ * around the floating folder panel, the box steps aside (`contents`).
+ */
+const CONTENTS = { display: 'contents' } as const;
+const IN_PLACE = { flexShrink: 0, height: '100%', flexDirection: 'row' } as const;
+const SLIDING = { position: 'absolute', top: 0, bottom: 0, flexDirection: 'row', zIndex: 1 } as const;
+const EDITOR = { flex: 1, minWidth: 0 } as const;
 
 export default function NotesLayout() {
   const { session, isLoading: authLoading } = useAuth();
@@ -167,6 +178,18 @@ export default function NotesLayout() {
     chrome: useEditorChrome(),
   });
   const foldersArePersistent = folderPane === 'persistent';
+  const panes = usePaneSlide(
+    { folders: foldersArePersistent && !isFolderSidebarCollapsed, list: !isSidebarTucked },
+    foldersArePersistent,
+    { folders: Platform.OS === 'web' ? FOLDER_PANE_WIDTH : 288, list: 320 }
+  );
+  // A closing pane is drawn over the note it is uncovering, so it takes no room.
+  const slot = (pane: 'folders' | 'list') =>
+    useCompactHeader || (pane === 'folders' && !foldersArePersistent)
+      ? CONTENTS
+      : panes.closing[pane]
+        ? { ...SLIDING, left: pane === 'list' && panes.closing.folders ? panes.foldersWidth() : 0 }
+        : IN_PLACE;
   /** Wide but not persistent: the floating-panel case (iPad portrait). */
   const foldersOverlay = folderPane === 'overlay';
 
@@ -1131,6 +1154,10 @@ export default function NotesLayout() {
           condition was never true and the reveal control did nothing at all.
           Gated on the compact layout now, which is what it always meant.
         */}
+        <Animated.View
+          style={[slot('folders'), panes.styles.folders]}
+          onLayout={(event) => panes.measure('folders')(event.nativeEvent.layout.width)}
+        >
         <FolderSidebar
           tree={folderTree}
           selection={selection}
@@ -1139,7 +1166,7 @@ export default function NotesLayout() {
           expandedIds={expandedIds}
           isVisible={
             foldersArePersistent
-              ? !isFolderSidebarCollapsed
+              ? panes.render.folders
               : isFolderPaneOpen && (!useCompactHeader || !selectedNoteId)
           }
           isPersistent={foldersArePersistent}
@@ -1162,18 +1189,23 @@ export default function NotesLayout() {
           onMoveFolder={handleMoveFolder}
           onMoveFolderToIndex={handleMoveFolderToIndex}
         />
+        </Animated.View>
 
         {/* ========================================================= */}
         {/* LEFT PANE: the note list, or Recently Deleted             */}
         {/* ========================================================= */}
         {/* Only a PHONE replaces the list with the folder screen. On an iPad
             the panel floats over it, so the list stays mounted underneath. */}
+        <Animated.View
+          style={[slot('list'), panes.styles.list]}
+          onLayout={(event) => panes.measure('list')(event.nativeEvent.layout.width)}
+        >
         {isFolderPaneOpen && useCompactHeader && !selectedNoteId ? null : selection.kind ===
           'trash' ? (
           <View
             className={`border-r border-border/60 dark:border-border/50 shrink-0 ${
               selectedNoteId ? 'hidden md:flex' : 'w-full'
-            } ${isSidebarTucked ? 'md:hidden' : 'md:w-80'}`}
+            } ${panes.render.list ? 'md:w-80' : 'md:hidden'}`}
           >
             <RecentlyDeletedPane
               notes={trashedNotes}
@@ -1194,7 +1226,7 @@ export default function NotesLayout() {
             notes={notes}
             selectedNoteId={selectedNoteId}
             searchQuery={searchQuery}
-            isSidebarTucked={isSidebarTucked}
+            isSidebarTucked={!panes.render.list}
             sidebarWidth={sidebarWidth}
             selection={selection}
             folderTitle={folderTitle}
@@ -1231,10 +1263,12 @@ export default function NotesLayout() {
           selectedNoteId={selectedNoteId}
           onStartResizing={startResizing}
         />
+        </Animated.View>
 
         {/* ========================================================= */}
         {/* RIGHT PANE: Editor Component                              */}
         {/* ========================================================= */}
+        <Animated.View style={[useCompactHeader ? CONTENTS : EDITOR, panes.styles.editor]}>
         <NoteEditorPane
           selectedNote={selectedNote}
           selectedNoteId={selectedNoteId}
@@ -1279,6 +1313,7 @@ export default function NotesLayout() {
             dispatch({ type: 'SET_SEARCH_QUERY', payload: { query } })
           }
         />
+        </Animated.View>
       </HStack>
     </View>
   );

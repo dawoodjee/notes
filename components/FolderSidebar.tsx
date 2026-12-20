@@ -16,7 +16,9 @@ import { useOverlay } from '@/lib/layout/useOverlay';
 import { AppMenu, menuRow } from './AppMenu';
 import { FolderPlus, MoreHorizontal, Scroll } from 'lucide-react-native';
 
+import { Collapsible } from './Collapsible';
 import { FolderRow } from './FolderRow';
+import { PaneFade } from './PaneFade';
 import { ReorderableFolderList } from './ReorderableFolderList';
 import { HeaderCircleButton } from './HeaderCircleButton';
 import { FolderContextMenu, FolderMenuTarget } from './FolderContextMenu';
@@ -258,6 +260,7 @@ export function FolderSidebar({
             : 'h-full w-full flex-1'
       }`}
     >
+      <PaneFade />
       {/*
         ONE HEADER AT EVERY WIDTH: large left title, Edit and overflow trailing
         it on the same row. New Folder lives inside the overflow rather than
@@ -606,8 +609,9 @@ function FolderSubtree({
         }
       />
 
-      {isExpanded
-        ? children.map((child) => (
+      {hasChildren ? (
+        <Collapsible open={isExpanded}>
+          {children.map((child) => (
             <FolderSubtree
               key={child.folder.id}
               node={child}
@@ -623,8 +627,9 @@ function FolderSubtree({
               onMove={onMove}
               reserveArrow={reserveArrow}
             />
-          ))
-        : null}
+          ))}
+        </Collapsible>
+      ) : null}
     </>
   );
 }
