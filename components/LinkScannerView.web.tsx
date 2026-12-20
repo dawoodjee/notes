@@ -1,5 +1,8 @@
 import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { View } from 'react-native';
+
+import { StepList, StepText } from '@/components/auth/Step';
+import { AuthButton } from '@/components/auth/AuthButton';
 
 /**
  * Web can't scan: linking a new device is done from the iPhone, iPad or
@@ -11,14 +14,15 @@ import { Pressable, Text, View } from 'react-native';
 export function LinkScannerView({ onDone }: { onDone: () => void }) {
   return (
     <View className="px-5 pt-6">
-      <Text className="text-xl font-semibold text-foreground mb-3">Link a device</Text>
-      <Text className="text-sm text-muted-foreground mb-6">
-        Scanning needs a camera, so it isn&apos;t available in the browser. Scan the new
-        device&apos;s code from the Notes app on your iPhone, iPad or Android phone instead.
-      </Text>
-      <Pressable onPress={onDone} className="rounded-2xl h-12 items-center justify-center bg-primary active:opacity-70">
-        <Text className="font-semibold text-primary-foreground">OK</Text>
-      </Pressable>
+      <StepText className="mb-4">This needs a camera. Use your phone or iPad:</StepText>
+      <StepList
+        steps={[
+          'In Notes, open Sync & Devices.',
+          'Tap “Link a device”.',
+          'Scan the code on your new device.',
+        ]}
+      />
+      <AuthButton label="OK" onPress={onDone} />
     </View>
   );
 }

@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { StepText, StepTitle } from '@/components/auth/Step';
 import { AuthButton } from '@/components/auth/AuthButton';
 import { RecoveryCodeView } from '@/components/RecoveryCodeView';
-import { confirmSignOut } from '@/components/KeyStepScreen';
 import { getPendingKeySetup, subscribePendingKeySetup } from '@/lib/crypto/keySetup';
 import { addRecoveryCode, markRecoveryConfirmed } from '@/lib/crypto/vault';
 import { logIssue } from '@/lib/errors/issueLog';
@@ -55,10 +55,7 @@ export function SecureAccountScreen() {
    */
   const onCancel = useCallback(() => {
     if (!pending) return;
-    confirmSignOut(
-      "Your notes stay on this device. They won't sync until you sign in again and save a recovery code.",
-      () => void pending.cancel().catch((err) => logIssue('app:account', "Couldn't cancel signing in", err))
-    );
+    void pending.cancel().catch((err) => logIssue('app:account', "Couldn't cancel signing in", err));
   }, [pending]);
 
   const onConfirmed = useCallback(async () => {
@@ -75,8 +72,8 @@ export function SecureAccountScreen() {
   if (error) {
     return (
       <View className="flex-1 justify-center px-8">
-        <Text className="text-xl font-semibold text-foreground mb-3">Something went wrong</Text>
-        <Text className="text-sm text-muted-foreground mb-6">{error}</Text>
+        <StepTitle>Something went wrong</StepTitle>
+        <StepText>{error}</StepText>
         <AuthButton
           variant="quiet"
           label="Sign out"
@@ -95,8 +92,9 @@ export function SecureAccountScreen() {
       code={code}
       onConfirmed={onConfirmed}
       onCancel={onCancel}
+      leaveMessage="Your notes stay on this device. They won't sync until you sign in again and save a recovery code."
       headline="Save your recovery code"
-      blurb="Your notes are encrypted so that only your devices can read them. This code is the only way to open them on a new device — write it down somewhere safe. We can’t show it again, and we can’t recover it for you."
+      blurb="You need it to open your notes on a new device. Write it down somewhere safe: we can’t show it again or recover it."
     />
   );
 }

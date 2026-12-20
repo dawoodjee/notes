@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { View } from 'react-native';
 import { Lock } from 'lucide-react-native';
+import { AuthButton } from '@/components/auth/AuthButton';
+import { StepText, StepTitle } from '@/components/auth/Step';
 import { Icon } from '@/components/ui/icon';
 import { useVault } from '@/contexts/VaultContext';
 import { getUnlockLabels } from '@/lib/auth/deviceAuth';
@@ -60,25 +62,20 @@ export function LockScreen() {
         <Icon as={Lock} className="w-7 h-7 text-muted-foreground" />
       </View>
 
-      <Text className="text-xl font-semibold text-foreground mb-2">Notes are locked</Text>
+      <StepTitle center>Notes are locked</StepTitle>
       {/* Empty until the device has been asked what it offers. Rendering a
           guess first and correcting it a frame later is worse than a beat of
           nothing, because the guess is wrong on one platform or the other. */}
-      <Text className="text-sm text-muted-foreground text-center mb-8 min-h-[20px]">
+      <StepText center className="mb-8 min-h-[21px]">
         {phrase ? `Unlock with ${phrase}.` : ''}
-      </Text>
+      </StepText>
 
-      <Pressable
+      <AuthButton
+        label={busy ? 'Waiting…' : 'Unlock'}
         onPress={() => void guard('app:unlock', "Couldn't unlock", attempt)}
         disabled={busy}
-        className={`rounded-2xl h-12 px-8 items-center justify-center ${
-          busy ? 'bg-muted' : 'bg-primary active:opacity-70'
-        }`}
-      >
-        <Text className={`font-semibold ${busy ? 'text-muted-foreground' : 'text-primary-foreground'}`}>
-          {busy ? 'Waiting…' : 'Unlock'}
-        </Text>
-      </Pressable>
+        className="w-full max-w-xs"
+      />
     </View>
   );
 }

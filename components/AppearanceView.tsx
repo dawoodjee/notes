@@ -49,7 +49,7 @@ export function AppearanceView({
             a light and a dark FACE; the group below chooses which light and
             which dark you get. They are independent, and naming them both
             "Theme" was what made that hard to see. */}
-        <SettingsGroup footnote="Device follows your phone’s own light and dark setting, including its schedule.">
+        <SettingsGroup footnote="“Device” follows your device’s own setting.">
           <SettingsRow
             label="Dark Mode"
             right={
@@ -67,7 +67,6 @@ export function AppearanceView({
             reads as broken rather than as forthcoming. Rows carry a reason. */}
         <SettingsGroup
           caption="Theme"
-          footnote="Every theme has its own light and dark version — Dark Mode above chooses which one you see."
         >
           {APP_THEMES.map((t) => (
             <SettingsRow

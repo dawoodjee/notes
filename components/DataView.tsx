@@ -48,7 +48,7 @@ export function DataView({
       <SettingsSubHeader title="Data" onBack={onBack} />
       <ScrollView className="flex-1 px-5 pt-4 bg-background">
         <DataJobStatus />
-        <SettingsGroup footnote="Your notes are decrypted on this device to do either of these. Nothing is sent anywhere to make or read the file.">
+        <SettingsGroup footnote="This happens on your device. Nothing is sent anywhere.">
           <SettingsRow
             icon={Upload}
             label="Export"
@@ -114,7 +114,7 @@ export function ExportView({ onBack }: { onBack: () => void }) {
         <SettingsGroup
           footnote={
             mode === 'everything'
-              ? 'Every note, including Recently Deleted — those go in a folder of their own inside the zip. Exporting a deleted note doesn’t restore it.'
+              ? 'Every note. Recently Deleted goes in its own folder.'
               : 'A folder exports with everything inside it. All Notes is what the All Notes list shows.'
           }
         >
@@ -174,8 +174,7 @@ export function ImportView({ onBack }: { onBack: () => void }) {
       <SettingsSubHeader title="Import" onBack={onBack} />
       <ScrollView className="flex-1 px-5 pt-4 bg-background">
         <RNText className="text-base text-muted-foreground mb-6 px-1">
-          Reads notes back in from a .zip of Markdown files — an export from this app, or from another
-          notes app. Folders in the zip become folders here.
+          Choose a .zip of Markdown files, from this app or another.
         </RNText>
 
         <DataJobStatus only="import" />
@@ -279,15 +278,11 @@ export function DeleteAccountView({
       <ScrollView className="flex-1 px-5 pt-4 bg-background" keyboardShouldPersistTaps="handled">
         <View className="gap-3 mb-6 px-1">
           <RNText className="text-base text-foreground">
-            Deleting your account erases every note, folder and setting in it — from our servers and from
-            every device you use.
+            This erases every note, folder and setting, on our servers and all your devices.
           </RNText>
           <RNText className="text-base text-muted-foreground">
-            It happens after 30 days. Until then every device stops syncing and keeps its notes, still
-            encrypted, and you can cancel from any of them to get everything back.
-          </RNText>
-          <RNText className="text-base text-muted-foreground">
-            After 30 days it can’t be undone.
+            You have 30 days to cancel. Until then, syncing stops and your notes stay encrypted on your
+            devices. After that, it can’t be undone.
           </RNText>
         </View>
 
@@ -305,7 +300,7 @@ export function DeleteAccountView({
           editable={!busy}
           placeholder="DELETE"
           accessibilityLabel="Type DELETE to confirm"
-          className="rounded-2xl bg-secondary px-4 py-3 text-base text-foreground mb-4"
+          className="h-12 rounded-2xl border border-border focus:border-tint px-4 text-base text-foreground mb-4 web:outline-none"
           style={{ outlineStyle: 'none' } as any}
           onSubmitEditing={() => void submit()}
         />

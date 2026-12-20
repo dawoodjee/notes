@@ -229,7 +229,12 @@ function VaultGate() {
         <AuthProvider>
           <Stack screenOptions={{ headerShown: false }}>
             <Stack.Screen name="index" />
-            <Stack.Screen name="enable-sync" options={{ presentation: 'modal' }} />
+            {/* Transparent, so the screen can draw its own calm backdrop on
+                iPad and web. On a phone it covers everything anyway. */}
+            <Stack.Screen
+              name="enable-sync"
+              options={{ presentation: 'transparentModal', animation: 'fade' }}
+            />
           </Stack>
           {/* Stage 15b. After the Stack so it covers the app; inside
               AuthProvider so it renders BEFORE the lock overlay below, which

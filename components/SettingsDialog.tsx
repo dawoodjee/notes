@@ -1,13 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { IconButton } from './IconButton';
-import { ScrollView, Text as RNText, View, useWindowDimensions } from 'react-native';
+import { ScrollView, Text as RNText, View } from 'react-native';
 import { useOverlay } from '@/lib/layout/useOverlay';
-import { ModalBottomSheet } from './ModalSheet';
+import { AppSheet } from './AppSheet';
 import { useInstallPrompt } from '@/lib/pwa/install';
 import { Pressable } from '@/components/ui/pressable';
 import { HStack } from '@/components/ui/hstack';
 import { Icon } from '@/components/ui/icon';
-import { AlertTriangle, Database, Download, Palette, Settings as SettingsIcon, ShieldCheck, Type, Wrench, X } from 'lucide-react-native';
+import { AlertTriangle, Database, Download, Palette, Settings as SettingsIcon, ShieldCheck, Wrench, X } from 'lucide-react-native';
 import { getPowerSync, isPowerSyncReady } from '@/lib/powersync/db';
 import {
   SettingsGroup,
@@ -112,9 +112,6 @@ export default function SettingsDialog({ isOpen, onClose }: SettingsDialogProps)
   const install = useInstallPrompt();
   const { preference, setPreference, theme, setTheme } = useTheme();
 
-  // Four fifths of the WINDOW, in points. See the detent note below.
-  const sheetHeight = useWindowDimensions().height * 0.8;
-
   const handleClose = () => {
     setView('root');
     onClose();
@@ -122,32 +119,14 @@ export default function SettingsDialog({ isOpen, onClose }: SettingsDialogProps)
   useOverlay(isOpen, handleClose);
 
   return (
-    <ModalBottomSheet
-      // See FolderPickerSheet's header for what the native sheet retires: the
-      // black-background token, the unusable ModalBody, and the provider hoist.
-      nativeOverlay
-      // The Gluestack version had `<ModalBackdrop />`; the native sheet has no
-      // scrim unless one is named, and without it the sheet is invisible
-      // against the app -- both are `bg-background`, so the only thing that
-      // separated them was the dimming. Found on the phone: the picker
-      // presented at the right height and looked like the screen had simply
-      // rearranged itself.
-      scrimColor="rgba(0,0,0,0.4)"
-      // Points, not a fraction -- see FolderPickerSheet for the sub-pixel trap.
-      // Not 'content': Settings' height changes as you push into sub-views, and
-      // a sheet that resizes under your thumb as you navigate is worse than one
-      // that does not fit its shortest screen.
-      detents={[0, sheetHeight]}
-      index={isOpen ? 1 : 0}
-      onSettle={(index) => {
-        if (index === 0 && isOpen) handleClose();
-      }}
+    <AppSheet
+      isOpen={isOpen}
+      onClose={handleClose}
       // Back steps out of a sub-view first, like the on-screen back arrow; from
       // the top level it closes Settings.
       onRequestClose={() => (view === 'root' ? handleClose() : setView('root'))}
-      surface={<View className="flex-1 bg-background rounded-t-2xl" />}
     >
-      <View className="flex-1 pb-8">
+      <View className="flex-1">
         {view === 'root' ? (
           <>
             <SettingsHeader
@@ -195,7 +174,7 @@ export default function SettingsDialog({ isOpen, onClose }: SettingsDialogProps)
               {install.canInstall ? (
                 <SettingsGroup
                   caption="This browser"
-                  footnote="Installing keeps your notes available offline and asks the browser to stop treating their storage as disposable."
+                  footnote="Keeps your notes available offline."
                 >
                   <SettingsRow
                     icon={Download}
@@ -246,6 +225,6 @@ export default function SettingsDialog({ isOpen, onClose }: SettingsDialogProps)
           <AdvancedView onBack={() => setView('root')} />
         )}
       </View>
-    </ModalBottomSheet>
+    </AppSheet>
   );
 }

@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { StepText, StepTitle } from '@/components/auth/Step';
 import { AuthButton } from '@/components/auth/AuthButton';
 import { RecoveryCodeView } from '@/components/RecoveryCodeView';
 import { replaceRecoveryWrap } from '@/lib/crypto/keyBackup';
@@ -40,14 +41,14 @@ export function NewRecoveryCodeView({ userId, onDone }: { userId: string; onDone
   if (result) {
     return (
       <View className="px-5 pt-6">
-        <Text className="text-xl font-semibold text-foreground mb-3">
+        <StepTitle>
           {result === 'saved' ? 'New recovery code saved' : "Couldn't save the new code"}
-        </Text>
-        <Text className="text-sm text-muted-foreground mb-6">
+        </StepTitle>
+        <StepText>
           {result === 'saved'
             ? 'Your old code no longer works. Your other devices are unaffected.'
             : 'Nothing changed: your old code still works. Check your connection and try again.'}
-        </Text>
+        </StepText>
         <AuthButton label="Done" onPress={onDone} />
       </View>
     );
@@ -59,7 +60,7 @@ export function NewRecoveryCodeView({ userId, onDone }: { userId: string; onDone
       onConfirmed={onConfirmed}
       onCancel={onDone}
       headline="Your new recovery code"
-      blurb="It replaces your old code as soon as you confirm it. It unlocks your notes on a new device — write it down somewhere safe. We can’t show it again."
+      blurb="It replaces your old code once you confirm it. Write it down somewhere safe: we can’t show it again."
     />
   );
 }

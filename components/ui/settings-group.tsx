@@ -56,7 +56,7 @@ export function SettingsGroup({
           the honest disclosures live, and they should read as explanation
           rather than as another row you can tap. */}
       {footnote ? (
-        <RNText className="text-xs text-muted-foreground mt-2 px-1 leading-4">{footnote}</RNText>
+        <RNText className="text-xs text-muted-foreground mt-2 px-1 leading-[17px]">{footnote}</RNText>
       ) : null}
     </View>
   );
@@ -103,7 +103,7 @@ export function SettingsRow({
           {label}
         </RNText>
         {sublabel ? (
-          <RNText className="text-xs text-muted-foreground mt-0.5 leading-4">{sublabel}</RNText>
+          <RNText className="text-xs text-muted-foreground mt-0.5 leading-[17px]">{sublabel}</RNText>
         ) : null}
       </View>
 
@@ -156,7 +156,7 @@ export function SettingsToggle({
       accessibilityState={{ checked: value, disabled }}
       hitSlop={8}
       className={`w-[51px] h-[31px] rounded-full justify-center px-[2px] ${
-        value ? 'bg-green-500' : 'bg-muted-foreground/40'
+        value ? 'bg-tint-fill' : 'bg-muted-foreground/40'
       } ${disabled ? 'opacity-40' : ''}`}
     >
       <View
@@ -224,8 +224,14 @@ export function SettingsSegmented<T extends string | number>({
  */
 export function SettingsSubHeader({ title, onBack }: { title: string; onBack: () => void }) {
   return (
-    <View className="flex-row items-center px-5 py-4 border-b border-border bg-background">
-      <Pressable onPress={onBack} className="p-1 -ml-1 mr-2 active:opacity-60">
+    <View className="flex-row items-center px-5 py-4 bg-background">
+      <Pressable
+        onPress={onBack}
+        accessibilityRole="button"
+        accessibilityLabel="Back"
+        hitSlop={10}
+        className="p-1 -ml-1 mr-2 active:opacity-60"
+      >
         {/* A left chevron, not a right one with rotate-180: since SDK 55 a
             transform class on an SVG reaches react-native-svg with a null in
             it, and transformToMatrix throws ("Cannot convert null value to

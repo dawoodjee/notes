@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
+import { StepList, StepTitle } from '@/components/auth/Step';
 import { AuthButton } from '@/components/auth/AuthButton';
 import { QrCode } from '@/components/QrCode';
 import { encodeLinkQr, openLinkedKey } from '@/lib/crypto/deviceLink';
@@ -114,11 +115,14 @@ export function LinkRequestView({
 
   return (
     <View>
-      <Text className="text-xl font-semibold text-foreground mb-3">Link from a signed-in device</Text>
-      <Text className="text-sm text-muted-foreground mb-6">
-        On a device that can already read your notes, open the menu, tap your name, then Link a device,
-        and scan this code. It only works for your account, and only for ten minutes.
-      </Text>
+      <StepTitle>Link this device</StepTitle>
+      <StepList
+        steps={[
+          'On a device that has your notes, open Sync & Devices.',
+          'Tap “Link a device”.',
+          'Scan this code.',
+        ]}
+      />
 
       <View className="items-center mb-6">
         {state === 'waiting' && request ? (

@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
 import { Fingerprint, Lock } from 'lucide-react-native';
 
+import { AuthButton } from '@/components/auth/AuthButton';
+import { StepText, StepTitle } from '@/components/auth/Step';
 import { Icon } from '@/components/ui/icon';
 import { useVault } from '@/contexts/VaultContext';
 import { PasscodePad, usePasscodeError } from '@/components/PasscodePad';
@@ -138,37 +140,31 @@ export function LockScreen() {
         <Icon as={kind === 'prf' ? Fingerprint : Lock} className="w-7 h-7 text-muted-foreground" />
       </View>
 
-      <Text className="text-xl font-semibold text-foreground mb-2">Notes are locked</Text>
+      <StepTitle center>Notes are locked</StepTitle>
 
       {wiped ? (
-        <Text className="text-base text-red-500 text-center mb-8 max-w-sm">
+        <Text className="text-[15px] text-destructive text-center mb-8 max-w-sm">
           Too many wrong codes, so the notes on this device were deleted. Sign in to restore
           them from your account, or use your 12-word recovery code.
         </Text>
       ) : kind === 'prf' ? (
         <>
-          <Text className="text-base text-muted-foreground text-center mb-8">
+          <StepText center className="mb-8">
             Unlock with your passkey.
-          </Text>
-          <Pressable
+          </StepText>
+          <AuthButton
+            label="Unlock"
             onPress={() => void guard('app:unlock', "Couldn't unlock", runPasskey)}
-            disabled={busy}
-            className="px-6 py-3 rounded-full bg-tint-fill/20"
-            accessibilityRole="button"
+            busy={busy}
             accessibilityLabel="Unlock with your passkey"
-          >
-            {busy ? (
-              <ActivityIndicator />
-            ) : (
-              <Text className="text-base font-medium text-foreground">Unlock</Text>
-            )}
-          </Pressable>
+            className="w-full max-w-xs"
+          />
         </>
       ) : (
         <>
-          <Text className="text-base text-muted-foreground text-center mb-8">
+          <StepText center className="mb-8">
             Enter your 6-digit PIN.
-          </Text>
+          </StepText>
           <PasscodePad
             value={code}
             onChange={setCode}
@@ -179,7 +175,7 @@ export function LockScreen() {
           {/* Only shown once it is real information. A permanent "10 attempts
               remaining" reads as a threat on a screen the owner sees daily. */}
           {remaining < MAX_PASSCODE_ATTEMPTS ? (
-            <Text className="text-sm text-red-500 mt-6">
+            <Text className="text-[15px] text-destructive mt-6">
               {remaining === 1
                 ? '1 attempt left before this device is erased'
                 : `${remaining} attempts left`}

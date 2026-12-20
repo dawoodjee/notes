@@ -63,11 +63,11 @@ export function SyncRecoverySection({ onReset }: { onReset: () => Promise<void> 
       caption="Storage on this device"
       footnote={
         confirming
-          ? 'This deletes every note stored on this device. Notes synced to your account come back when you sign in. Notes written before you signed in will not.'
+          ? 'This deletes every note on this device. Synced notes come back when you sign in. Notes that never synced are gone for good.'
           : isSessionOnlyDatabase
             ? 'The database is held in memory, so closing this tab clears it. Export anything you want to keep.'
             : Platform.OS === 'web'
-              ? 'Notes are stored encrypted in this browser. The key is held so that no website, including this one, can read it out — but anything running in this browser can still use it, so keep your computer locked.'
+              ? 'Your notes are encrypted in this browser. Anyone using it can open them, so keep your computer locked.'
               : 'Notes are stored encrypted on this device. Only this device holds the key.'
       }
     >

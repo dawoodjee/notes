@@ -4,6 +4,7 @@ import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { clearIssue, logIssue } from '@/lib/errors/issueLog';
 import { KeyStepScreen } from '@/components/KeyStepScreen';
+import { StepText, StepTitle } from '@/components/auth/Step';
 import { AuthButton } from '@/components/auth/AuthButton';
 import {
   CURRENT_RECOVERY_FORMAT,
@@ -31,8 +32,9 @@ export function RecoveryCodeView({
   code,
   onConfirmed,
   onCancel,
+  leaveMessage,
   headline = 'Save your recovery code',
-  blurb = 'This is the only way to read your notes on a new device. Write it down somewhere safe. We can’t show it again, and we can’t recover it for you.',
+  blurb = 'You need it to open your notes on a new device. Write it down somewhere safe: we can’t show it again or recover it.',
 }: {
   code: string;
   onConfirmed: () => void | Promise<void>;
@@ -43,6 +45,8 @@ export function RecoveryCodeView({
    * mount this component without saying how someone leaves it.
    */
   onCancel: () => void;
+  /** See KeyStepScreen. */
+  leaveMessage?: string;
   headline?: string;
   blurb?: string;
 }) {
@@ -100,9 +104,9 @@ export function RecoveryCodeView({
 
   if (step === 'save') {
     return (
-      <KeyStepScreen onCancel={onCancel}>
-        <Text className="text-xl font-semibold text-foreground mb-3">{headline}</Text>
-        <Text className="text-sm text-muted-foreground mb-5">{blurb}</Text>
+      <KeyStepScreen onCancel={onCancel} leaveMessage={leaveMessage}>
+        <StepTitle>{headline}</StepTitle>
+        <StepText className="mb-5">{blurb}</StepText>
 
         {/* Numbered, three to a row. Twelve words wrapped as one paragraph is
             how people lose their place halfway through copying them out, and
@@ -145,9 +149,8 @@ export function RecoveryCodeView({
             otherwise, so the trade is stated instead of hidden. No auto-clear
             timer: it would look like protection while another app reads the
             clipboard in milliseconds. */}
-        <Text className="text-xs text-muted-foreground text-center mb-5 leading-4">
-          Anything you paste or save it into can read it, and so can other apps
-          while it is on the clipboard. Paper is safer.
+        <Text className="text-xs text-muted-foreground text-center mb-5 leading-[17px]">
+          Other apps can read your clipboard. Paper is safer.
         </Text>
 
         <AuthButton label="I've written it down" onPress={() => setStep('verify')} />
@@ -160,11 +163,11 @@ export function RecoveryCodeView({
     // followed by the upload of this device's key as the account's. Cancelling
     // concurrently would race a local sign-out against a key upload for the
     // very account being signed out of.
-    <KeyStepScreen onCancel={onCancel} cancelDisabled={busy}>
-      <Text className="text-xl font-semibold text-foreground mb-3">Type it back</Text>
-      <Text className="text-sm text-muted-foreground mb-5">
+    <KeyStepScreen onCancel={onCancel} leaveMessage={leaveMessage} cancelDisabled={busy}>
+      <StepTitle>Type it back</StepTitle>
+      <StepText className="mb-5">
         Just to be sure you have it. Capitals don&apos;t matter.
-      </Text>
+      </StepText>
 
       <RecoveryCodeInput value={typed} onChange={setTyped} />
 
@@ -290,7 +293,7 @@ export function RecoveryCodeInput({
                   // asking for a special keyboard would only break autofill.
                   returnKeyType={i === value.length - 1 ? 'done' : 'next'}
                   blurOnSubmit={i === value.length - 1}
-                  className="flex-1 text-[15px] text-foreground p-0 ml-1"
+                  className="flex-1 min-w-0 text-[15px] text-foreground p-0 ml-1 web:outline-none"
                 />
               </View>
             </View>

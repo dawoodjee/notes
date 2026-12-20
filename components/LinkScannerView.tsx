@@ -1,5 +1,6 @@
 import React, { useCallback, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
+import { StepList, StepText, StepTitle } from '@/components/auth/Step';
 import { AuthButton } from '@/components/auth/AuthButton';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { LinkQr, decodeLinkQr } from '@/lib/crypto/deviceLink';
@@ -71,10 +72,10 @@ export function LinkScannerView({ onDone }: { onDone: () => void }) {
   if (state === 'sent') {
     return (
       <View className="px-5 pt-6">
-        <Text className="text-xl font-semibold text-foreground mb-3">Sent</Text>
-        <Text className="text-sm text-muted-foreground mb-6">
+        <StepTitle>Sent</StepTitle>
+        <StepText>
           Your other device is unlocking. Its notes will appear here once it finishes syncing.
-        </Text>
+        </StepText>
         <AuthButton label="Done" onPress={onDone} />
       </View>
     );
@@ -83,14 +84,14 @@ export function LinkScannerView({ onDone }: { onDone: () => void }) {
   if (scanned) {
     return (
       <View className="px-5 pt-6">
-        <Text className="text-xl font-semibold text-foreground mb-3">Unlock your notes on that device?</Text>
-        <Text className="text-sm text-muted-foreground mb-6">
+        <StepTitle>Unlock your notes on that device?</StepTitle>
+        <StepText>
           The device showing the code will be able to read all of this account&apos;s notes. Only
           continue if it&apos;s yours.
-        </Text>
+        </StepText>
         {error ? <Text className="text-sm text-destructive mb-4">{error}</Text> : null}
         {state === 'failed' ? (
-          <AuthButton label="Scan again" onPress={scanAgain} className="mb-2" />
+          <AuthButton label="Scan again" onPress={scanAgain} />
         ) : (
           <AuthButton label="Unlock it" onPress={() => void send()} busy={state === 'sending'} className="mb-2" />
         )}
@@ -104,28 +105,29 @@ export function LinkScannerView({ onDone }: { onDone: () => void }) {
   if (!permission.granted) {
     return (
       <View className="px-5 pt-6">
-        <Text className="text-xl font-semibold text-foreground mb-3">Link a device</Text>
-        <Text className="text-sm text-muted-foreground mb-6">
-          On the new device, choose &quot;Link from a signed-in device&quot; to show a code, then
-          scan it here. The camera is used only to read that code.
-        </Text>
+        <StepList
+          steps={[
+            'On your new device, sign in.',
+            'Tap “Link from a signed-in device”.',
+            'Scan the code it shows.',
+          ]}
+        />
         {permission.canAskAgain ? (
           <AuthButton label="Allow camera" onPress={() => void requestPermission()} className="mb-2" />
         ) : (
-          <Text className="text-sm text-foreground mb-4">
-            Camera access is off for Notes. Turn it on in the device&apos;s Settings, then come back.
-          </Text>
+          <StepText>
+            The camera is off for Notes. Turn it on in Settings.
+          </StepText>
         )}
-        <AuthButton variant="quiet" label="Cancel" onPress={onDone} />
       </View>
     );
   }
 
   return (
     <View className="flex-1 px-5 pt-4">
-      <Text className="text-sm text-muted-foreground mb-3">
-        Scan the code shown on the new device under &quot;Link from a signed-in device&quot;.
-      </Text>
+      <StepText className="mb-3">
+        Point the camera at the code on your new device.
+      </StepText>
       <View className="flex-1 rounded-2xl overflow-hidden bg-black mb-3">
         <CameraView
           style={{ flex: 1 }}
@@ -137,7 +139,6 @@ export function LinkScannerView({ onDone }: { onDone: () => void }) {
       <Text className="text-xs text-muted-foreground text-center mb-2">
         {notOurs ? "That isn't a Notes link code." : ' '}
       </Text>
-      <AuthButton variant="quiet" label="Cancel" onPress={onDone} />
     </View>
   );
 }

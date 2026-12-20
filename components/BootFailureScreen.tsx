@@ -116,7 +116,7 @@ export function BootFailureScreen({
 
         {showDetail ? (
           <View className="bg-secondary rounded-xl p-3 mb-6">
-            <RNText className="text-xs text-muted-foreground font-mono leading-4">
+            <RNText className="text-xs text-muted-foreground font-mono leading-[17px]">
               {error ?? 'No error message was captured.'}
             </RNText>
           </View>

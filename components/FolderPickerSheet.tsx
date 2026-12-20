@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { IconButton } from './IconButton';
-import { ScrollView, Text as RNText, View, useWindowDimensions } from 'react-native';
+import { ScrollView, Text as RNText, View } from 'react-native';
 import {
   ChevronDown,
   ChevronRight,
@@ -11,7 +11,7 @@ import {
 } from 'lucide-react-native';
 
 import { useOverlay } from '@/lib/layout/useOverlay';
-import { ModalBottomSheet } from './ModalSheet';
+import { AppSheet } from './AppSheet';
 import { Icon } from '@/components/ui/icon';
 import { PressableScale } from './PressableScale';
 import { FolderNameDialog } from './DeleteFolderDialog';
@@ -92,8 +92,6 @@ export function FolderPickerSheet({
   onCreateFolder,
 }: FolderPickerSheetProps) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
-  // Four fifths of the WINDOW, in points. See the detent note below.
-  const sheetHeight = useWindowDimensions().height * 0.8;
 
   const [naming, setNaming] = useState(false);
   useOverlay(isOpen, onClose);
@@ -154,36 +152,8 @@ export function FolderPickerSheet({
   pushLevel(null, 0);
 
   return (
-    <ModalBottomSheet
-      // Renders inline and reparents natively, so context survives -- see the
-      // header comment. It also means no BottomSheetProvider is needed.
-      nativeOverlay
-      // The Gluestack version had `<ModalBackdrop />`; the native sheet has no
-      // scrim unless one is named, and without it the sheet is invisible
-      // against the app -- both are `bg-background`, so the only thing that
-      // separated them was the dimming. Found on the phone: the picker
-      // presented at the right height and looked like the screen had simply
-      // rearranged itself.
-      scrimColor="rgba(0,0,0,0.4)"
-      // POINTS, NOT A FRACTION. `resolveDetent` returns a numeric detent
-      // unchanged, so `0.8` means eight tenths of ONE POINT -- the sheet opens
-      // sub-pixel tall, renders nothing, and throws no error. Found by a sheet
-      // that simply never appeared. `'content'` is deliberately not used: this
-      // sheet's height must not change with how many folders exist.
-      detents={[0, sheetHeight]}
-      index={isOpen ? 1 : 0}
-      // Fires when a drag settles, including the drag-to-dismiss the Gluestack
-      // version never had. Index 0 is the closed detent.
-      onSettle={(index) => {
-        if (index === 0 && isOpen) onClose();
-      }}
-      onRequestClose={onClose}
-      // `surface` is the sheet's own background, sized natively to the full
-      // sheet. Painting the background on a child instead leaves the corners
-      // and the area under a bounce showing through.
-      surface={<View className="flex-1 bg-background rounded-t-2xl" />}
-    >
-      <View className="flex-1 pb-8">
+    <AppSheet isOpen={isOpen} onClose={onClose}>
+      <View className="flex-1">
         <View className="flex-row items-center px-4 pt-4 pb-2">
           <IconButton icon={X} label="Cancel" onPress={onClose} />
 
@@ -276,7 +246,7 @@ export function FolderPickerSheet({
           />
         ) : null}
       </View>
-    </ModalBottomSheet>
+    </AppSheet>
   );
 }
 

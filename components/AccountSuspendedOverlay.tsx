@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { AppState, Pressable, ScrollView, Text as RNText, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AuthButton } from '@/components/auth/AuthButton';
+import { SIGN_IN_WIDTH } from '@/lib/layout/sheetShape';
 import { connectPowerSync, getPowerSync, isPowerSyncReady, readPersistedPending } from '@/lib/powersync/db';
 import {
   cancelAccountDeletion,
@@ -184,33 +186,22 @@ function Suspended({ pending }: { pending: Pending }) {
       style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}
       accessibilityViewIsModal
     >
-      <ScrollView contentContainerStyle={{ padding: 24, gap: 16, flexGrow: 1, justifyContent: 'center' }}>
-        <RNText className="text-2xl font-bold text-foreground" accessibilityRole="header">
+      <ScrollView contentContainerStyle={{ padding: 24, gap: 16, flexGrow: 1, justifyContent: 'center', width: '100%', maxWidth: SIGN_IN_WIDTH + 48, alignSelf: 'center' }}>
+        <RNText className="text-[22px] font-bold text-foreground" accessibilityRole="header">
           Your account is scheduled for deletion
         </RNText>
-        <RNText className="text-base text-foreground">
+        <RNText className="text-[15px] leading-[21px] text-foreground">
           On {date}, this account and everything in it will be erased — every note, folder and setting,
           on every device.
         </RNText>
-        <RNText className="text-base text-muted-foreground">
+        <RNText className="text-[15px] leading-[21px] text-muted-foreground">
           Until then this device has stopped syncing and kept its notes, still encrypted, in case you change
           your mind. Cancelling brings everything back, here and on your other devices.
         </RNText>
 
-        {message ? <RNText className="text-base text-red-600 dark:text-red-400">{message}</RNText> : null}
+        {message ? <RNText className="text-[15px] leading-[21px] text-red-600 dark:text-red-400">{message}</RNText> : null}
 
-        <Pressable
-          onPress={() => void cancel()}
-          disabled={busy}
-          className={`mt-2 px-6 py-3 rounded-full items-center ${busy ? 'bg-foreground/10' : 'bg-tint-fill/20'}`}
-          accessibilityRole="button"
-          accessibilityLabel="Cancel deletion"
-          accessibilityState={{ disabled: busy, busy }}
-        >
-          <RNText className={`text-base font-medium ${busy ? 'text-muted-foreground' : 'text-foreground'}`}>
-            {busy ? 'Working…' : 'Cancel deletion'}
-          </RNText>
-        </Pressable>
+        <AuthButton label="Cancel deletion" onPress={() => void cancel()} busy={busy} className="mt-2" />
 
         {/*
           A way to finish with THIS device now rather than in 30 days. It is the
@@ -241,22 +232,15 @@ function ErasedNotice() {
       style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}
       accessibilityViewIsModal
     >
-      <View style={{ padding: 24, gap: 16, flex: 1, justifyContent: 'center' }}>
-        <RNText className="text-2xl font-bold text-foreground" accessibilityRole="header">
+      <View style={{ padding: 24, gap: 16, flex: 1, justifyContent: 'center', width: '100%', maxWidth: SIGN_IN_WIDTH + 48, alignSelf: 'center' }}>
+        <RNText className="text-[22px] font-bold text-foreground" accessibilityRole="header">
           Your account has been deleted
         </RNText>
-        <RNText className="text-base text-muted-foreground">
+        <RNText className="text-[15px] leading-[21px] text-muted-foreground">
           Its 30 days ran out, so the account and everything in it are gone, and this device has been
           erased too.
         </RNText>
-        <Pressable
-          onPress={() => void acknowledgeErasedNotice()}
-          className="mt-2 px-6 py-3 rounded-full items-center bg-tint-fill/20"
-          accessibilityRole="button"
-          accessibilityLabel="OK"
-        >
-          <RNText className="text-base font-medium text-foreground">OK</RNText>
-        </Pressable>
+        <AuthButton label="OK" onPress={() => void acknowledgeErasedNotice()} className="mt-2" />
       </View>
     </View>
   );
