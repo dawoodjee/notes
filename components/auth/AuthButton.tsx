@@ -6,21 +6,19 @@ import { ON_ACCENT } from '@/contexts/ThemeContext';
 /**
  * The one button the sign-in flow and its key screens use.
  *
- * Before, each screen drew its own: the sign-in sheet's lime buttons were 44pt
+ * Before, each screen drew its own: the sign-in sheet's buttons were 44pt
  * with 14pt text, the recovery-code screens used a black `bg-primary`, and the
  * secondary actions were text of three different sizes. One component is how
  * they stay the same -- the same reason KeyStepScreen exists.
  *
- *   primary      lime, the single main action on a screen
+ *   primary      the theme's accent, the single main action on a screen
  *   secondary    outlined, an alternative of equal standing (Google, Resend)
  *   quiet        text only, a way out or a less common path
  *   destructive  red, only for an action that erases something
  *
- * Primary is lime-400 at 50% in both modes (Adam, 2026-12-11): stronger than
- * the app's 20% selection tint, which read as a dim olive on the dark sign-in
- * sheet and faint on the light one. Text stays the normal colour -- 13.3:1 in
- * light mode, 4.7:1 in dark. Sign-in screens only; elsewhere lime is the 20%
- * tint.
+ * Primary is the theme's solid `tint-button`: stronger than the 20% tint used
+ * for selection, which read as dim on these sheets. Text stays the normal
+ * colour, at least 4.5:1 on it (tests/palette.test.ts).
  *
  * 48pt tall for the filled ones: above the 44pt minimum touch target with room
  * for 17pt text, the iOS body size.
@@ -52,7 +50,7 @@ export function AuthButton({
 
   const shell =
     variant === 'primary'
-      ? 'h-12 rounded-xl bg-lime-400/50 active:bg-lime-400/60'
+      ? 'h-12 rounded-xl bg-tint-button active:opacity-80'
       : variant === 'destructive'
         ? 'h-12 rounded-xl bg-red-500 active:bg-red-700'
         : variant === 'secondary'

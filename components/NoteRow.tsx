@@ -90,7 +90,10 @@ function NoteRowInner({
       ? `${isFirstInSection ? 'rounded-t-xl' : ''} ${isLastInSection ? 'rounded-b-xl' : ''}`
       : 'rounded-xl';
 
-  // The open note: the same borderless light-lime tint as every other
+  // Grey text drops under 4.5:1 on the tint, so a tinted row uses full colour.
+  const quiet = isOpen || isChecked ? 'text-foreground' : 'text-muted-foreground';
+
+  // The open note: the same borderless light tint as every other
   // selection in the app -- the selected folder, toggled buttons (Adam,
   // 2026-12-10). It replaced an accent border on flat layouts. On a phone
   // this is nearly moot anyway -- the list is hidden while a note is open.
@@ -98,8 +101,8 @@ function NoteRowInner({
   // same size, so selecting one doesn't shift the list by a pixel.
   const openTreatment = isOpen
     ? variant === 'card'
-      ? 'bg-lime-500/20'
-      : 'border border-transparent bg-lime-500/20'
+      ? 'bg-tint-fill/20'
+      : 'border border-transparent bg-tint-fill/20'
     : variant === 'card'
       ? 'bg-card'
       : 'border border-transparent hover:bg-foreground/5';
@@ -114,7 +117,7 @@ function NoteRowInner({
       // into a context menu. Longer than the swipe's own recognition, so the
       // gesture that started first wins.
       style={{ paddingHorizontal: variant === 'card' ? 12 : 10 }}
-      className={`${corners} ${openTreatment} ${isChecked ? 'bg-lime-500/20' : ''}`}
+      className={`${corners} ${openTreatment} ${isChecked ? 'bg-tint-fill/20' : ''}`}
       accessibilityRole="button"
       accessibilityLabel={title}
       accessibilityState={isSelectMode ? { checked: isChecked } : { selected: isOpen }}
@@ -126,7 +129,7 @@ function NoteRowInner({
             <View
               className={
                 isChecked
-                  ? 'w-6 h-6 rounded-full bg-lime-500/30 items-center justify-center'
+                  ? 'w-6 h-6 rounded-full bg-tint-fill/30 items-center justify-center'
                   : 'w-6 h-6 rounded-full border-2 border-muted-foreground'
               }
             >
@@ -166,7 +169,7 @@ function NoteRowInner({
             }}
           >
             <RNText
-              className="text-muted-foreground font-medium"
+              className={`${quiet} font-medium`}
               style={{ flexShrink: 0, fontSize: type.listMeta }}
             >
               {formatNoteDate(new Date(note.updatedAt))}
@@ -174,7 +177,7 @@ function NoteRowInner({
             </RNText>
 
             <RNText
-              className="text-muted-foreground"
+              className={quiet}
               style={{ flex: 1, minWidth: 0, fontSize: type.listMeta }}
               numberOfLines={1}
               ellipsizeMode="tail"
@@ -200,7 +203,7 @@ function NoteRowInner({
             >
               <Icon as={FolderIcon} className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
               <RNText
-                className="text-muted-foreground"
+                className={quiet}
                 style={{ flex: 1, minWidth: 0, fontSize: type.listMeta }}
                 numberOfLines={1}
                 ellipsizeMode="tail"

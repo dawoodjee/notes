@@ -234,7 +234,7 @@ export function FolderPickerSheet({
               accessibilityLabel="All Notes"
               accessibilityState={{ disabled: currentFolderId === null }}
             >
-              <Icon as={Notebook} className="w-5 h-5 text-lime-600 dark:text-lime-400" />
+              <Icon as={Notebook} className="w-5 h-5 text-tint" />
               <RNText className="text-base text-foreground">All Notes</RNText>
             </PressableScale>
 
@@ -252,8 +252,8 @@ export function FolderPickerSheet({
               accessibilityRole="button"
               accessibilityLabel="New Folder"
             >
-              <Icon as={FolderPlus} className="w-5 h-5 text-lime-600 dark:text-lime-400" />
-              <RNText className="text-base text-lime-600 dark:text-lime-400">New Folder</RNText>
+              <Icon as={FolderPlus} className="w-5 h-5 text-tint" />
+              <RNText className="text-base text-tint">New Folder</RNText>
             </PressableScale>
 
             {rows.length > 0 ? <View className="h-px bg-border ml-12" /> : null}
@@ -313,7 +313,7 @@ function FolderPickerRow({
         accessibilityLabel={folder.name}
         accessibilityState={{ disabled: isDisabled }}
       >
-        <Icon as={FolderIcon} className="w-5 h-5 text-lime-600 dark:text-lime-400 shrink-0" />
+        <Icon as={FolderIcon} className="w-5 h-5 text-tint shrink-0" />
         <View style={{ flex: 1, minWidth: 0 }}>
           <RNText className="text-base text-foreground" numberOfLines={1} ellipsizeMode="tail">
             {folder.name}

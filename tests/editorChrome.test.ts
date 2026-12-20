@@ -39,6 +39,13 @@ describe('editorChrome — the other platforms', () => {
     expect(web(600)).toBe('phone');
   });
 
+  it('WEB UNDER A FINGER gets the iPad layout when wide, the phone one when not', () => {
+    const touch = (width: number) =>
+      editorChrome({ width, platform: 'web', isPad: false, touch: true });
+    expect(touch(1032)).toBe('pad'); // an iPad in Safari
+    expect(touch(390)).toBe('phone');
+  });
+
   it('AN iPHONE IN LANDSCAPE IS STILL A PHONE', () => {
     // A Pro Max in landscape is 932pt -- comfortably over the threshold, and
     // emphatically not an iPad. Width alone would get this wrong, which is why

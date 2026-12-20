@@ -42,6 +42,24 @@ export function needsTitle(html: string): boolean {
 }
 
 /**
+ * Backspace at the very start of a note just turned its Title into Body. Should
+ * it go back to being a Title? (Adam, 2026-12-20)
+ *
+ * Yes, unless the title line is EMPTY and there is text below it: then the
+ * person is deliberately removing the line. In a new note, or with words still
+ * in the title, the Backspace had nothing to delete and only lost the style.
+ *
+ * `html` is the note as it is after the Backspace. False if the first line is
+ * already a heading, since the editor's toggle would turn it off.
+ */
+export function restoresTitleAfterDelete(html: string): boolean {
+  const inner = html.replace(/\u200B/g, '').replace(/<\/?html>/gi, '').trim();
+  if (isBlankNote(inner)) return !/^<h[1-6][\s>]/i.test(inner);
+  const first = /^<p(?:\s[^>]*)?>([\s\S]*?)<\/p>/i.exec(inner);
+  return first !== null && first[1]!.replace(/<[^>]*>|&nbsp;|\s/g, '') !== '';
+}
+
+/**
  * Typed at the start of a line, these turn it into a list -- Apple Notes' set
  * (Phase 0, 2026-12-02): `* ` is a bulleted list, `1. ` a numbered list, `- ` a
  * DASHED list.

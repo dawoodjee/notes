@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Appearance, ColorSchemeName, Platform, useColorScheme } from 'react-native';
 import {
   getAppTheme,
@@ -13,9 +13,11 @@ import {
 } from '@/lib/settings/syncedSettings';
 import * as SystemUI from 'expo-system-ui';
 import * as NavigationBar from 'expo-navigation-bar';
-import { Layers, Sparkles, Square, Sunrise } from 'lucide-react-native';
+import { Citrus, Layers, Leaf, Sparkles, Sunrise } from 'lucide-react-native';
 import { guard } from '@/lib/errors/issueLog';
-import { PALETTE } from '@/lib/theme/palette';
+import { VariableContextProvider } from 'nativewind';
+import { cssChannels, cssVariable, PALETTE } from '@/lib/theme/palette';
+import { tintFor, type Tint } from '@/lib/theme/tints';
 
 /**
  * Which appearance the user picked, and what that resolves to right now.
@@ -47,12 +49,14 @@ export type ThemePreference = 'system' | 'light' | 'dark';
  * its own dark face, so choosing `horizon` does not mean choosing dark, it
  * means choosing which dark (and which light) you get.
  *
- * `flat` is what the app looks like today and is the only one that exists.
+ * `flat` is Moss, the default. It keeps the name it was stored under when it was
+ * the only theme, so nobody's saved choice breaks. `lime` is the same greys with
+ * the bright accents that came before it. Their colours: lib/theme/tints.ts.
  * The other three are listed in Settings deliberately rather than hidden: the
  * layout is then final, and it says what the app is going to be instead of
  * concealing it. Same reasoning as the greyed-out formatting controls.
  */
-export type AppTheme = 'flat' | 'glass' | 'cosmic' | 'horizon';
+export type AppTheme = 'flat' | 'lime' | 'glass' | 'cosmic' | 'horizon';
 
 export interface ThemeDescriptor {
   value: AppTheme;
@@ -74,10 +78,17 @@ export interface ThemeDescriptor {
 export const APP_THEMES: ThemeDescriptor[] = [
   {
     value: 'flat',
-    label: 'Flat',
-    blurb: 'Solid surfaces, no blur. The current look.',
+    label: 'Moss',
+    blurb: 'Muted greens, easy on the eyes. The default.',
     available: true,
-    icon: Square,
+    icon: Leaf,
+  },
+  {
+    value: 'lime',
+    label: 'Lime',
+    blurb: 'The same greys with bright lime accents.',
+    available: true,
+    icon: Citrus,
   },
   {
     value: 'glass',
@@ -143,15 +154,15 @@ export const BACKGROUND = {
 } as const;
 
 /**
- * The label colour for anything sitting on a fixed accent fill -- the lime
- * primary buttons and the red destructive ones.
+ * The label colour for anything sitting on a fixed accent fill -- the
+ * red destructive buttons.
  *
  * Same escape hatch as BACKGROUND above, for the same reason: ActivityIndicator
  * takes a `color` prop, not a className, so `text-on-accent` cannot reach it.
  *
  * Deliberately NOT scheme-keyed. The accent fills underneath it are fixed
  * colours that do not flip with the theme, so a label that flipped would end up
- * near-black on lime in dark mode.
+ * near-black on red in dark mode.
  */
 export const ON_ACCENT = PALETTE.light.onAccent;
 
@@ -184,6 +195,8 @@ interface ThemeContextValue {
   /** The visual identity. Independent of `preference` -- see AppTheme. */
   theme: AppTheme;
   setTheme: (next: AppTheme) => Promise<void>;
+  /** This theme's accent right now, for places a class can't reach. */
+  tint: Tint;
   /** Has the stored preference been read yet? Only the native splash cares:
    *  it stays up until this flips, so a dark launch never paints a light frame
    *  while SecureStore is still being read. See app/_layout.tsx. */
@@ -281,6 +294,24 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const scheme: 'light' | 'dark' =
     preference === 'system' ? (deviceScheme === 'dark' ? 'dark' : 'light') : preference;
 
+  // The accent, handed to the `*-tint` classes. Web sets it on the page itself,
+  // because some sheets are drawn outside React's root. Native has no page, so
+  // it goes down the tree from here, above the overlay that hosts the modals.
+  const tint = tintFor(theme, scheme);
+  const tintVariables = useMemo(
+    () =>
+      Object.fromEntries(
+        Object.entries(tint).map(([k, hex]) => [cssVariable(k), cssChannels(hex)])
+      ) as Record<`--${string}`, string>,
+    [tint]
+  );
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    for (const [name, value] of Object.entries(tintVariables)) {
+      document.documentElement.style.setProperty(name, value);
+    }
+  }, [tintVariables]);
+
   // The native root view behind React's tree. Without this a dark launch shows
   // a white flash before the first frame paints -- the one bit of theming no
   // amount of styling inside the app can reach.
@@ -351,9 +382,13 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <ThemeContext.Provider
-      value={{ preference, scheme, setPreference, theme, setTheme, isReady }}
+      value={{ preference, scheme, setPreference, theme, setTheme, tint, isReady }}
     >
-      {children}
+      {Platform.OS === 'web' ? (
+        children
+      ) : (
+        <VariableContextProvider value={tintVariables}>{children}</VariableContextProvider>
+      )}
     </ThemeContext.Provider>
   );
 }

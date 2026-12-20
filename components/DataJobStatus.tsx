@@ -38,7 +38,7 @@ export function DataJobStatus({ only }: { only?: JobKind }) {
         </View>
         {job.total ? (
           <View className="h-1.5 rounded-full bg-foreground/10 overflow-hidden">
-            <View className="h-full rounded-full bg-lime-500" style={{ width: `${fraction * 100}%` }} />
+            <View className="h-full rounded-full bg-tint" style={{ width: `${fraction * 100}%` }} />
           </View>
         ) : null}
         <RNText className="text-sm text-muted-foreground">
@@ -81,7 +81,7 @@ export function DataJobStatus({ only }: { only?: JobKind }) {
         accessibilityRole="button"
         accessibilityLabel={`Dismiss the ${label.toLowerCase()} result`}
       >
-        <RNText className="text-base font-medium text-lime-600 dark:text-lime-400">Done</RNText>
+        <RNText className="text-base font-medium text-tint">Done</RNText>
       </Pressable>
     </View>
   );

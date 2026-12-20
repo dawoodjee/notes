@@ -138,11 +138,8 @@ describe('folderPanePresentation — the desktop bar needs room (2026-10-13)', (
     expect(DESKTOP_PINNED_FOLDERS_MIN_WIDTH - 612).toBe(MIN_BAR_WIDTH);
   });
 
-  // Undo and redo joined the bar on 2026-12-20, so 1024 no longer fits both
-  // columns. Folders float there instead; they start hidden on web anyway.
-  it('a 1024-wide window floats the folders', () => {
-    expect(desktop(1024)).toBe('overlay');
-    expect(desktop(1100)).toBe('persistent');
+  it('a 1024-wide window keeps both columns (the bar collapses Search instead)', () => {
+    expect(desktop(1024)).toBe('persistent');
   });
 
   it('ordinary desktop sizes are untouched', () => {

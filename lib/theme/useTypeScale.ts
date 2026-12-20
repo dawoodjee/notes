@@ -1,6 +1,6 @@
-import { Platform, useWindowDimensions } from 'react-native';
+import { Platform } from 'react-native';
 
-import { editorChrome } from '../layout/editorChrome';
+import { useEditorChrome } from '../layout/useEditorChrome';
 import { scaled, TYPE_SCALE, type TypeScale } from './typeScale';
 
 /** A browser's text-size setting changes the root font size, and pixel sizes
@@ -19,12 +19,5 @@ const SCALES = {
 
 /** The type scale for this window. Follows a resize or Split View. */
 export function useTypeScale(): TypeScale {
-  const { width } = useWindowDimensions();
-  return SCALES[
-    editorChrome({
-      width,
-      platform: Platform.OS as 'ios' | 'android' | 'web',
-      isPad: Platform.OS === 'ios' && Platform.isPad,
-    })
-  ];
+  return SCALES[useEditorChrome()];
 }

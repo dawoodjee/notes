@@ -25,6 +25,8 @@ export interface ChromeInputs {
   platform: 'ios' | 'android' | 'web';
   /** True for an iPad, including one sharing the screen with another app. */
   isPad: boolean;
+  /** Web only: the main way of pointing is a finger. An iPad in Safari. */
+  touch?: boolean;
 }
 
 /**
@@ -38,9 +40,11 @@ export interface ChromeInputs {
  */
 export const WIDE_LAYOUT_MIN_WIDTH = 768;
 
-export function editorChrome({ width, platform, isPad }: ChromeInputs): EditorChromeKind {
+export function editorChrome({ width, platform, isPad, touch = false }: ChromeInputs): EditorChromeKind {
   if (width < WIDE_LAYOUT_MIN_WIDTH) return 'phone';
-  if (platform === 'web') return 'desktop';
+  // By how the person points, not by what device it is: a finger gets the iPad's
+  // bar, whose undo and redo have no keyboard shortcut to stand in for them.
+  if (platform === 'web') return touch ? 'pad' : 'desktop';
   if (platform === 'ios' && isPad) return 'pad';
   // A wide Android tablet, or an iPhone held sideways above the threshold.
   // Neither has chrome of its own yet, and the phone's is the honest fallback:

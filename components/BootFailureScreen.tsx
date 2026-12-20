@@ -127,7 +127,7 @@ export function BootFailureScreen({
         <Pressable
           onPress={handleRetry}
           disabled={retrying}
-          className="py-3.5 rounded-2xl bg-lime-500/20 items-center active:opacity-80 disabled:opacity-50 mb-3"
+          className="py-3.5 rounded-2xl bg-tint-fill/20 items-center active:opacity-80 disabled:opacity-50 mb-3"
         >
           {retrying ? (
             <ActivityIndicator />

@@ -258,6 +258,8 @@ export function FolderSidebar({
     </Menu>
   );
 
+  const reserveArrow = tree.some((node) => node.children.length > 0);
+
   const body = (
     <View
       style={{
@@ -324,6 +326,7 @@ export function FolderSidebar({
           noteCount={allNotesCount}
           isSelected={selection.kind === 'all'}
           hasChildren={false}
+          reserveArrow={reserveArrow}
           variant="all"
           onPress={() => onSelect({ kind: 'all' })}
           onRequestMenu={(anchor) =>
@@ -342,6 +345,7 @@ export function FolderSidebar({
         {/* Pinned: never reorderable, always directly under All Notes. */}
         {skillsNode ? (
           <FolderSubtree
+            reserveArrow={reserveArrow}
             key={skillsNode.folder.id}
             node={skillsNode}
             selection={selection}
@@ -385,6 +389,7 @@ export function FolderSidebar({
                   noteCount={node.noteCount}
                   isSelected={isSameSelection(selection, { kind: 'folder', id: folder.id })}
                   hasChildren={node.children.length > 0}
+                  reserveArrow={reserveArrow}
                   variant={folder.kind === 'skills' ? 'skills' : 'user'}
                   isEditing
                   dragHandle={handle}
@@ -399,6 +404,7 @@ export function FolderSidebar({
         ) : (
           reorderable.map((node, index) => (
             <FolderSubtree
+              reserveArrow={reserveArrow}
               key={node.folder.id}
               node={node}
               selection={selection}
@@ -423,6 +429,7 @@ export function FolderSidebar({
           noteCount={trashCount}
           isSelected={selection.kind === 'trash'}
           hasChildren={false}
+          reserveArrow={reserveArrow}
           variant="trash"
           onPress={() => onSelect({ kind: 'trash' })}
           onRequestMenu={(anchor) =>
@@ -563,6 +570,7 @@ function FolderSubtree({
   onToggleExpanded,
   onRequestMenu,
   onMove,
+  reserveArrow,
 }: {
   node: FolderNode;
   selection: FolderSelection;
@@ -575,6 +583,7 @@ function FolderSubtree({
   onToggleExpanded: (folderId: string) => void;
   onRequestMenu: (target: FolderMenuTarget) => void;
   onMove: (folderId: string, direction: -1 | 1) => void;
+  reserveArrow: boolean;
 }) {
   const { folder, noteCount, children } = node;
   const isExpanded = expandedIds.has(folder.id);
@@ -589,6 +598,7 @@ function FolderSubtree({
         isSelected={isSameSelection(selection, { kind: 'folder', id: folder.id })}
         isExpanded={isExpanded}
         hasChildren={hasChildren}
+        reserveArrow={reserveArrow}
         variant={folder.kind === 'skills' ? 'skills' : 'user'}
         // Reordering is top-level only this stage, so the controls only appear
         // on depth 0. A nested folder in edit mode simply behaves normally.
@@ -627,6 +637,7 @@ function FolderSubtree({
               onToggleExpanded={onToggleExpanded}
               onRequestMenu={onRequestMenu}
               onMove={onMove}
+              reserveArrow={reserveArrow}
             />
           ))
         : null}
@@ -658,7 +669,7 @@ function EditButton({ isEditing, onPress }: { isEditing: boolean; onPress: () =>
       accessibilityLabel={isEditing ? 'Done reordering folders' : 'Reorder folders'}
     >
       <RNText
-        className="text-base text-lime-600 dark:text-lime-400 font-medium"
+        className="text-base text-tint font-medium"
         numberOfLines={1}
       >
         {isEditing ? 'Done' : 'Edit'}

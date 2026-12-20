@@ -4,7 +4,7 @@
  * shapes come from.
  */
 import { describe, it, expect } from './harness';
-import { LIST_SHORTCUTS, needsTitle } from '../lib/notes/editingRules';
+import { LIST_SHORTCUTS, needsTitle, restoresTitleAfterDelete } from '../lib/notes/editingRules';
 
 describe('needsTitle', () => {
   it('Android: an empty note that lost its <h1> seed gets one', () => {
@@ -44,5 +44,26 @@ describe('LIST_SHORTCUTS', () => {
     expect(style('- ')).toBe('dashed_list');
     expect(style('* ')).toBe('unordered_list');
     expect(style('1. ')).toBe('ordered_list');
+  });
+});
+
+describe('restoresTitleAfterDelete', () => {
+  it('a new note keeps its Title', () => {
+    expect(restoresTitleAfterDelete('<html>\n<p></p>\n</html>')).toBe(true);
+    expect(restoresTitleAfterDelete('<html>\n<br>\n</html>')).toBe(true);
+    expect(restoresTitleAfterDelete('')).toBe(true);
+  });
+  it('a title with words in it keeps its style, text below or not', () => {
+    expect(restoresTitleAfterDelete('<html><p>Groceries</p></html>')).toBe(true);
+    expect(restoresTitleAfterDelete('<html><p><b>Groceries</b></p><p>Milk</p></html>')).toBe(true);
+  });
+  it('an empty title above other text can go', () => {
+    expect(restoresTitleAfterDelete('<html><p></p><p>Milk</p></html>')).toBe(false);
+    expect(restoresTitleAfterDelete('<html><p>\u200B</p><p>Milk</p></html>')).toBe(false);
+    expect(restoresTitleAfterDelete('<html>\n<br>\n<p>Milk</p>\n</html>')).toBe(false);
+  });
+  it('NEVER when the first line is still a heading: the toggle would remove it', () => {
+    expect(restoresTitleAfterDelete('<html><h1></h1></html>')).toBe(false);
+    expect(restoresTitleAfterDelete('<html><h1>Hi</h1></html>')).toBe(false);
   });
 });

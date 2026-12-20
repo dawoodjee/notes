@@ -30,8 +30,6 @@ type Step = 'email' | 'sent';
 // here. Same reason ThemeContext.BACKGROUND exists.
 const OTP_BORDER = { light: '#e5e5e5', dark: '#2e2e2e' } as const;
 const OTP_TEXT = { light: '#0a0a0a', dark: '#fafafa' } as const;
-// The lime the rest of the sign-in flow already uses for its primary action.
-const OTP_FOCUS = '#84CC16';
 
 /**
  * Seconds before "Resend" is offered again. Supabase refuses a second email to
@@ -62,7 +60,7 @@ const CAN_OPEN_MAIL = Platform.OS === 'ios';
 export default function EnableSyncScreen() {
   const router = useRouter();
   const { session } = useAuth();
-  const { scheme } = useTheme();
+  const { scheme, tint } = useTheme();
 
   const [step, setStep] = useState<Step>('email');
   const [email, setEmail] = useState('');
@@ -316,7 +314,7 @@ export default function EnableSyncScreen() {
             {step === 'sent' && (
               <>
                 <VStack className="items-center gap-3 mt-2 mb-2">
-                  <View className="w-16 h-16 rounded-full bg-lime-100 items-center justify-center">
+                  <View className="w-16 h-16 rounded-full bg-tint-fill/20 items-center justify-center">
                     <MailCheck size={30} color="#4d7c0f" />
                   </View>
                   <RNText className="text-[22px] font-bold text-foreground text-center">Check your email</RNText>
@@ -326,7 +324,7 @@ export default function EnableSyncScreen() {
                     {'\n'}Open it on this device to sign in.
                   </RNText>
                   {resent && (
-                    <RNText className="text-[13px] text-lime-700" accessibilityLiveRegion="polite">
+                    <RNText className="text-[13px] text-tint" accessibilityLiveRegion="polite">
                       Sent again. Use the newest email.
                     </RNText>
                   )}
@@ -361,7 +359,7 @@ export default function EnableSyncScreen() {
                       <OtpInput
                         numberOfDigits={6}
                         autoFocus
-                        focusColor={OTP_FOCUS}
+                        focusColor={tint.tint}
                         // What makes iOS offer the code straight from the
                         // notification banner and Android autofill it.
                         textInputProps={{
@@ -387,7 +385,7 @@ export default function EnableSyncScreen() {
                             height: 52,
                           },
                           pinCodeTextStyle: { color: OTP_TEXT[scheme], fontSize: 20, fontWeight: '600' },
-                          focusStickStyle: { backgroundColor: OTP_FOCUS },
+                          focusStickStyle: { backgroundColor: tint.tint },
                         }}
                       />
                       <AuthButton

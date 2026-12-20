@@ -8,7 +8,6 @@ import {
   // React Native, so sharing needs no new dependency.
   Share as RNShare,
   View,
-  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKeyboardShown } from '@/hooks/useKeyboardShown';
@@ -20,7 +19,7 @@ import { ChromeScrim } from './ChromeScrim';
 import { BAR_HEIGHT, DesktopTopBar } from './DesktopTopBar';
 import { PAD_BAR_HEIGHT, PadTopBar } from './PadTopBar';
 import type { PaneChrome } from '@/lib/layout/paneChrome';
-import { editorChrome } from '@/lib/layout/editorChrome';
+import { useEditorChrome } from '@/lib/layout/useEditorChrome';
 import { findMatches, replaceInHtml, stepMatch } from '@/lib/notes/findMatches';
 import { haptics } from '@/lib/theme/haptics';
 import { FindBar } from './FindBar';
@@ -147,11 +146,7 @@ export default function NoteEditorPane({
    * `useWindowDimensions` reports the WINDOW, not the screen, so this responds
    * to a Split View resize on its own.
    */
-  const chromeKind = editorChrome({
-    width: useWindowDimensions().width,
-    platform: Platform.OS === 'ios' ? 'ios' : Platform.OS === 'web' ? 'web' : 'android',
-    isPad: Platform.OS === 'ios' && Platform.isPad,
-  });
+  const chromeKind = useEditorChrome();
 
   const useCompact = chromeKind === 'phone';
   const isDesktop = Platform.OS === 'web';
@@ -546,7 +541,6 @@ export default function NoteEditorPane({
               searchQuery={searchQuery}
               onSearchChange={onSearchChange}
               menuTrigger={renderOverflowMenu(selectedNote)}
-              history={historyControls}
               canFormat={EDITOR_SUPPORTS_FORMATTING}
               onTextStyles={() => setTextStyleOpen((v) => !v)}
               onChecklist={() => editorRef.current?.run('checklist')}
