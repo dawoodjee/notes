@@ -453,6 +453,7 @@ With its own short plan:
 - **Last in the iteration:** rename the repo from `open-notes` to `notes` (Stage 13).
 - **Themes:** a new **Minimal** theme, with Moss and Lime still selectable. One theme is selected at a time, with a switch for where it applies: **Everywhere, Web or Mobile**. Anywhere it doesn't apply gets the default: **Moss on web, Minimal on the mobile apps**.
 - **Accepted with the themes:** a saved Moss counts as "no choice made", so the iPad and phone switch to Minimal on updating. The theme moves to a new setting, `theme.v2`, and a device on an older version keeps its old theme until updated.
+- **The switch is labelled "Apply"**, not "Use on" as the plan above says (Adam, after the merge).
 - **SF Symbols stay out:** their licence ties them to Apple's platforms, and web and Android would need a second set.
 
 ### The order of what's left (2026-12-20, Adam)
