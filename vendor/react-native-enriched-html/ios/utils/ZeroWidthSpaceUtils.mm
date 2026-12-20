@@ -208,6 +208,21 @@
 
     NSRange paragraphRange =
         [host.textView.textStorage.string paragraphRangeForRange:range];
+
+    // Vendored (patch 0011): an empty item below another item goes away, and
+    // the caret lands at the end of the line above, as in Apple Notes.
+    if (paragraphRange.location > 0 &&
+        [self isListLineAt:paragraphRange.location host:host] &&
+        [self isListLineAt:paragraphRange.location - 1 host:host]) {
+      [TextInsertionUtils
+                   replaceText:@""
+                            at:NSMakeRange(paragraphRange.location - 1, 2)
+          additionalAttributes:nullptr
+                          host:host
+                 withSelection:YES];
+      return YES;
+    }
+
     NSRange removalRange = paragraphRange;
     // if whole paragraph gets removed then 0 length for style removal
     NSRange styleRemovalRange = NSMakeRange(paragraphRange.location, 0);
@@ -245,6 +260,21 @@
     if (nextParaStart < host.textView.textStorage.string.length) {
       NSRange nextParagraphRange = [host.textView.textStorage.string
           paragraphRangeForRange:NSMakeRange(nextParaStart, 0)];
+
+      // Vendored (patch 0011): between two items the lines do merge, as in
+      // Apple Notes. The line takes the kind and level of the one above; the
+      // merge itself is the generic one further down the chain.
+      if ([self isListLineAt:range.location host:host] &&
+          [self isListLineAt:nextParaStart host:host]) {
+        NSTextStorage *storage = host.textView.textStorage;
+        [storage addAttribute:NSParagraphStyleAttributeName
+                        value:[storage attribute:NSParagraphStyleAttributeName
+                                         atIndex:range.location
+                                  effectiveRange:NULL]
+                        range:nextParagraphRange];
+        return NO;
+      }
+
       if ([self removeZWSStyleInRange:nextParagraphRange host:host]) {
         return YES;
       }
@@ -259,6 +289,29 @@
   for (NSNumber *type in host.stylesDict) {
     StyleBase *style = host.stylesDict[type];
     if ([style needsZWS] && [style detect:range]) {
+      return YES;
+    }
+  }
+  return NO;
+}
+
+// Whether the paragraph holding the character at `location` is a list item.
++ (BOOL)isListLineAt:(NSUInteger)location host:(id<EnrichedViewHost>)host {
+  NSTextStorage *storage = host.textView.textStorage;
+  if (location >= storage.length) {
+    return NO;
+  }
+  // Ask the list styles rather than count `textLists`: headings, quotes and
+  // code blocks keep their own marker in there too.
+  NSRange paragraph = [storage.string
+      paragraphRangeForRange:NSMakeRange(location, 0)];
+  NSArray<NSNumber *> *listTypes = @[
+    @([UnorderedListStyle getType]), @([OrderedListStyle getType]),
+    @([CheckboxListStyle getType]), @([DashedListStyle getType])
+  ];
+  for (NSNumber *type in listTypes) {
+    StyleBase *style = host.stylesDict[type];
+    if (style != nullptr && [style detect:paragraph]) {
       return YES;
     }
   }

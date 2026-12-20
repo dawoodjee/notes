@@ -1258,16 +1258,17 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
             // dot -- shrinks with them to 7.5 (Adam's pick "C", 2026-12-10).
             // The TEXT column must not move: Android and web count the dot's
             // width in the indent, so their gap grows by the 3pt the dot lost;
-            // iOS indents by margin + gap alone, so its gap stays 8.
+            // iOS indents by margin + gap alone, so its margin is 8 more. That
+            // puts the text 28 in on every device, in line with a checklist's.
             ul: {
               bulletColor: muted,
               bulletSize: 5,
-              marginLeft: 12,
+              marginLeft: Platform.OS === 'ios' ? 20 : 12,
               gapWidth: Platform.OS === 'ios' ? 8 : 11,
             },
-            ol: { markerColor: muted, marginLeft: 12, gapWidth: 8 },
+            ol: { markerColor: muted, marginLeft: Platform.OS === 'ios' ? 20 : 12, gapWidth: 8 },
             // A circle 75% of the line (Adam, 2026-12-20). The margin makes the
-            // text start in the same column as a bullet's on web and Android.
+            // text start in the same column as a bullet's.
             ulCheckbox: {
               boxColor: tint.tint,
               boxSize: checkboxSize(type.bodyLineHeight),

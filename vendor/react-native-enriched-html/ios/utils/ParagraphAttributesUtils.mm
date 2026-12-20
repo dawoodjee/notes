@@ -4,6 +4,7 @@
 #import "RangeUtils.h"
 #import "StyleUtils.h"
 #import "TextInsertionUtils.h"
+#import "TextListsUtils.h"
 #import "interfaces/StyleHeaders.h"
 
 @implementation ParagraphAttributesUtils
@@ -348,6 +349,16 @@
   for (NSNumber *type in listTypes) {
     StyleBase *style = typedInput->stylesDict[type];
     if (style != nullptr && [style detect:paragraphRange]) {
+      // Vendored (patch 0011): a nested item comes out one level at a time.
+      NSParagraphStyle *pStyle = [typedInput->textView.textStorage
+               attribute:NSParagraphStyleAttributeName
+                 atIndex:paragraphRange.location
+          effectiveRange:NULL];
+      if ([TextListsUtils listDepthInArray:pStyle.textLists] > 1) {
+        [(ListStyleBase *)style modifyListNestingInRange:paragraphRange
+                                              increasing:NO];
+        return YES;
+      }
       [style remove:paragraphRange withDirtyRange:YES];
       return YES;
     }

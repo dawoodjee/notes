@@ -65,6 +65,16 @@ Ours, in order:
   - **Web:** no effect. A phone's browser keeps its keyboard up.
   - **Verified:** iOS simulator: selection kept, bold and highlight applied, keyboard back on close. Android not run yet (iteration 4, Stage 4).
 
+- `0011`: **round checkboxes, Apple's list moves, and clicks beside the text** (app branch `i4-editor-polish`, 2026-12-20).
+  - **Round checkboxes (all three):** a circle. The tick is cut out of it, so whatever is behind shows through in both themes. iOS `generateCheckboxImage` (clear blend), Android `CheckboxDrawable.kt` (`PorterDuff.Mode.CLEAR`), web `EnrichedText.css` (a mask). On web the tap area reaches 6px past the circle.
+  - **List moves (web):** `src/web/formats/listLines.ts` handles Backspace at the start of a line, Delete at the end, and Enter on an empty line. It reads the list as lines with an indent level, changes one, and writes the tree back, because ProseMirror's own commands move whole branches and shifted the bullets below. iOS and Android already store a list as lines.
+  - **List moves (iOS, Android):** Backspace at the start of an item joins the item above in one press, and an empty item is removed; upstream turned it into plain text first. Enter on an empty nested item comes out one level. iOS `ZeroWidthSpaceUtils.mm` and `ParagraphAttributesUtils.mm`, Android `ListStyles.kt` (`joinPreviousItem`).
+    - iOS keeps headings, quotes and code blocks in `textLists` too, so "is this a list item" has to ask the list styles, not count `textLists`.
+  - **The rules** were read off Apple Notes on the Mac: the app's `dev-docs/editor-moves.md`.
+    - **Limit of the stored form:** a line can be only one level deeper than the one above. When a bullet leaves the list, its sub-bullets come up one level together, where Apple leaves them indented.
+  - **Side padding (web):** `paddingLeft` and `paddingRight` go on the typing area instead of around it. Around it they were a dead strip that took the focus away.
+  - **Tests:** the app's own `tests/listLines.test.ts` (`npm test`), including random lists.
+
 **Stored form, on every platform:** `<ul><li>a<ul><li>b</li></ul></li></ul>`. It's standard HTML, and the form both PRs write. Checklists nest as `<ul data-type="checkbox">`.
 
 ## What differs from the npm package
@@ -89,7 +99,7 @@ Ours, in order:
 
 1. Clone upstream and check out the new tag.
 2. `git fetch origin pull/836/head:pr836 && git merge pr836`. Resolve conflicts with `0000` as the guide.
-3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply` the plain diffs `0007` to `0010` (not `git am` format).
+3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply` the plain diffs `0007` to `0011` (not `git am` format).
 4. Run the tests above, then copy `src android ios cpp Package.swift *.podspec react-native.config.js package.json LICENSE README.md` over this folder. Regenerate `lib/typescript` and the codegen output, and re-apply the `package.json` edits described above.
 
 ## Going back to npm

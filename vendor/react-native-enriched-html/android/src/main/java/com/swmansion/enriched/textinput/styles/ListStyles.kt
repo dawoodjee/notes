@@ -295,14 +295,39 @@ class ListStyles(
     modifyListNesting(increasing, spannable.getParagraphBounds(offset))
   }
 
+  // Vendored (patch 0011): Backspace at the start of an item joins it to the
+  // item above, as in Apple Notes. By now the item's ZWS is gone; the newline
+  // before it goes too, and the line above keeps its kind and level.
+  private fun joinPreviousItem(
+    s: Editable,
+    start: Int,
+    end: Int,
+    clazz: Class<*>,
+  ): Boolean {
+    if (start <= 0) return false
+    val (previousStart, previousEnd) = s.getParagraphBounds(start - 1)
+    val previousSpan = s.getParagraphListSpan(previousStart, previousEnd) ?: return false
+
+    removeSpansForRange(s, start, end, clazz)
+    val flags = s.getSpanFlags(previousSpan)
+    s.delete(start - 1, start)
+    val (joinedStart, joinedEnd) = s.getParagraphBounds(start - 1)
+    s.setSpan(previousSpan, joinedStart, joinedEnd, flags)
+    updateOrderedListIndexes(s, (joinedStart - 1).coerceAtLeast(0))
+    view.selection?.validateStyles()
+    return true
+  }
+
+  // Returns true when the text itself was restructured, so the positions the
+  // other list kinds would be checked against no longer hold.
   private fun handleAfterTextChanged(
     s: Editable,
     name: String,
     startCursorPosition: Int,
     endCursorPosition: Int,
     previousTextLength: Int,
-  ) {
-    val config = EnrichedSpans.listSpans[name] ?: return
+  ): Boolean {
+    val config = EnrichedSpans.listSpans[name] ?: return false
     val cursorPosition = endCursorPosition.coerceAtMost(s.length)
     val (start, end) = s.getParagraphBounds(cursorPosition)
 
@@ -314,8 +339,10 @@ class ListStyles(
 
     // Remove spans if cursor is at the start of the paragraph and spans exist
     if (isBackspace && start == cursorPosition && spans.isNotEmpty()) {
+      val isSingleCharacter = previousTextLength == s.length + 1
+      if (isSingleCharacter && joinPreviousItem(s, start, end, config.clazz)) return true
       removeSpansForRange(s, start, end, config.clazz)
-      return
+      return false
     }
 
     val previousParagraphSpan = getPreviousParagraphSpan(s, start, config.clazz)
@@ -327,9 +354,18 @@ class ListStyles(
       val (previousStart, previousEnd) = s.getParagraphBounds(start - 1)
       if (isPureInsertion && start == end && s.substring(previousStart, previousEnd) == EnrichedConstants.ZWS_STRING) {
         s.delete(start - 1, start)
+        // Vendored (patch 0011): a nested item comes out one level at a time.
+        val emptySpan = s.getParagraphListSpan(previousStart, previousEnd)
+        if (emptySpan != null && emptySpan.ancestorListStyles.isNotEmpty()) {
+          (s as Spannable).setAncestorListStyles(emptySpan, emptySpan.ancestorListStyles.dropLast(1))
+          updateOrderedListIndexes(s, (previousStart - 1).coerceAtLeast(0))
+          view.selection?.validateStyles()
+          view.layoutManager.invalidateLayout()
+          return true
+        }
         removeSpansForRange(s, previousStart, previousEnd, config.clazz)
         view.selection?.validateStyles()
-        return
+        return false
       }
 
       // Check if the span from the previous line "leaked" into this one
@@ -351,7 +387,7 @@ class ListStyles(
       setSpan(s, name, start, end + shift, ancestorListStyles = ancestorListStyles)
       // Inform that new span has been added
       view.selection?.validateStyles()
-      return
+      return false
     }
 
     if (name === EnrichedSpans.CHECKBOX_LIST) {
@@ -367,7 +403,7 @@ class ListStyles(
         setSpan(s, EnrichedSpans.CHECKBOX_LIST, start, end, isChecked, ancestorListStyles)
       }
 
-      return
+      return false
     }
 
     if (spans.isNotEmpty()) {
@@ -378,6 +414,8 @@ class ListStyles(
 
       setSpan(s, name, start, end, ancestorListStyles = ancestorListStyles)
     }
+
+    return false
   }
 
   fun afterTextChanged(
@@ -387,13 +425,16 @@ class ListStyles(
     previousTextLength: Int,
   ) {
     view.runAsATransaction {
-      handleAfterTextChanged(s, EnrichedSpans.ORDERED_LIST, startCursorPosition, endCursorPosition, previousTextLength)
-      handleAfterTextChanged(s, EnrichedSpans.UNORDERED_LIST, startCursorPosition, endCursorPosition, previousTextLength)
-      handleAfterTextChanged(s, EnrichedSpans.DASHED_LIST, startCursorPosition, endCursorPosition, previousTextLength)
-      handleAfterTextChanged(s, EnrichedSpans.CHECKBOX_LIST, startCursorPosition, endCursorPosition, previousTextLength)
+      listOf(
+        EnrichedSpans.ORDERED_LIST,
+        EnrichedSpans.UNORDERED_LIST,
+        EnrichedSpans.DASHED_LIST,
+        EnrichedSpans.CHECKBOX_LIST,
+      ).any { handleAfterTextChanged(s, it, startCursorPosition, endCursorPosition, previousTextLength) }
     }
 
-    validateListIntegrity(s, startCursorPosition, endCursorPosition)
+    // A join takes out a newline as well, so the end can be past the text now.
+    validateListIntegrity(s, startCursorPosition.coerceAtMost(s.length), endCursorPosition.coerceAtMost(s.length))
   }
 
   fun getStyleRange(): Pair<Int, Int> = view.selection?.getParagraphSelection() ?: Pair(0, 0)
