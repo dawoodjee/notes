@@ -102,7 +102,7 @@ export function AppearanceView({
             />
           ))}
           <SettingsRow
-            label="Use on"
+            label="Apply"
             right={
               <SettingsSegmented
                 options={SCOPE_OPTIONS}
@@ -113,7 +113,7 @@ export function AppearanceView({
           />
         </SettingsGroup>
 
-        {/* Below, so they don't push "Use on" off the screen. */}
+        {/* Below, so they don't push "Apply" off the screen. */}
         <SettingsGroup caption="Coming soon">
           {APP_THEMES.filter((t) => !t.available).map((t) => (
             <SettingsRow key={t.value} icon={t.icon} label={t.label} sublabel={t.blurb} disabled />
