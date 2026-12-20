@@ -128,7 +128,7 @@ export default function AccountField({
               onPress={canCommit ? onCommit : undefined}
               disabled={!canCommit}
               className={`w-9 h-9 rounded-xl items-center justify-center ${
-                canCommit ? 'bg-lime-500/20 active:bg-lime-500/30' : 'bg-muted'
+                canCommit ? 'bg-tint-fill/20 active:bg-tint-fill/30' : 'bg-muted'
               }`}
             >
               <Icon

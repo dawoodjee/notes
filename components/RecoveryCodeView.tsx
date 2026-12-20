@@ -263,7 +263,7 @@ export function RecoveryCodeInput({
                   bad
                     ? 'border-destructive'
                     : isFocused
-                      ? 'border-lime-500'
+                      ? 'border-tint'
                       : 'border-border'
                 }`}
               >

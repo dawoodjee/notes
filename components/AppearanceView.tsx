@@ -79,7 +79,11 @@ export function AppearanceView({
               onPress={t.available ? () => void setTheme(t.value) : undefined}
               right={
                 theme === t.value ? (
-                  <Icon as={Check} className="w-5 h-5 text-lime-600 dark:text-lime-400" />
+                  <Icon as={Check} className="w-5 h-5 text-tint" />
+                ) : t.available ? (
+                  // Something, or the row draws its own ">" and looks like it
+                  // opens a page. Tapping it just picks the theme.
+                  <View className="w-5 h-5" />
                 ) : undefined
               }
             />

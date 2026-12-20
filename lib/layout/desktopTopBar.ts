@@ -3,8 +3,7 @@ import { GROUP_GAP, SURFACE, groupWidth } from './chromeMetrics';
 /**
  * Which form the web editor's top bar takes, from its own measured width.
  *
- * WHY THIS EXISTS. The bar is one row: maximise, New note, undo, redo |
- * formatting | Share, More | Search. It once assumed it had room, and in a
+ * WHY THIS EXISTS. The bar is one row: maximise, New note | formatting | Share, More | Search. It once assumed it had room, and in a
  * narrow pane the centre icons slid UNDER the right-hand group: clicking
  * "Checklist" clicked "Share this note". So the bar picks a form that fits, and
  * things give way in this order:
@@ -26,8 +25,8 @@ export const SEARCH_FULL = 200;
 /** Narrower than this a search FIELD stops being usable; it becomes a button. */
 export const SEARCH_MIN = 120;
 
-/** Maximise, New note, undo, redo. */
-const LEFT_COUNT = 4;
+/** Maximise, New note. A mouse comes with a keyboard, so undo is Cmd/Ctrl-Z. */
+const LEFT_COUNT = 2;
 /** Text styles, checklist, table, attach. */
 const FORMAT_COUNT = 4;
 const FORMAT_COUNT_COMPACT = 2;

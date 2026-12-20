@@ -9,7 +9,7 @@ import {
 } from 'lucide-react-native';
 
 import { IconButton, IconButtonGroup, SURFACE } from './IconButton';
-import { EditorLeftGroup, type HistoryControls } from './EditorLeftGroup';
+import { EditorLeftGroup } from './EditorLeftGroup';
 import { CircleChecklist } from './icons';
 import { ChromeScrim } from './ChromeScrim';
 import { useTheme } from '@/contexts/ThemeContext';
@@ -24,7 +24,8 @@ import { PALETTE } from '@/lib/theme/palette';
  *
  * ── LAYOUT ────────────────────────────────────────────────────────────────
  *
- *   left    maximise, New note, undo, redo -- the same group the iPad has
+ *   left    maximise and New note, as on the iPad. No undo or redo: a mouse comes
+ *           with a keyboard (Adam, 2026-12-20)
  *   centre  Aa / checklist / table / paperclip, one capsule
  *   right   Share / more, one capsule, then the search field as its own group
  *
@@ -54,7 +55,6 @@ export interface DesktopTopBarProps {
   onToggleMaximised: () => void;
   onNewNote: () => void;
   onShare?: () => void;
-  history?: HistoryControls;
   /** No note open: only the controls that don't need one, in the same spots. */
   empty?: boolean;
   searchQuery: string;
@@ -95,7 +95,6 @@ export function DesktopTopBar({
   onToggleMaximised,
   onNewNote,
   onShare,
-  history,
   empty = false,
   searchQuery,
   onSearchChange,
@@ -206,7 +205,6 @@ export function DesktopTopBar({
         maximised={chrome.editorShowsRestorePanes}
         onToggleMaximised={onToggleMaximised}
         onNewNote={onNewNote}
-        history={empty ? undefined : history}
       />
 
       {/* CENTRE. Flexed on both sides so it stays optically centred in the bar

@@ -34,7 +34,7 @@ import { FormatBar } from './FormatBar';
 import { TextStylePanel } from './TextStylePanel';
 import { PadStylePanel } from './PadStylePanel';
 import { BLOCK_STYLES, paragraphStyleToggles } from '@/lib/notes/paragraphStyle';
-import { LIST_SHORTCUTS, needsTitle } from '@/lib/notes/editingRules';
+import { LIST_SHORTCUTS, needsTitle, restoresTitleAfterDelete } from '@/lib/notes/editingRules';
 import {
   adoptRendition,
   canRedo,
@@ -64,7 +64,7 @@ import {
 } from '@/lib/notes/colourPalette';
 import { useKeyboardShown } from '@/hooks/useKeyboardShown';
 import type { ToolKey } from '@/lib/notes/toolbarContext';
-import { logIssue } from '@/lib/errors/issueLog';
+import { guard, logIssue } from '@/lib/errors/issueLog';
 import { PALETTE } from '@/lib/theme/palette';
 import { useTypeScale } from '@/lib/theme/useTypeScale';
 
@@ -96,6 +96,9 @@ import { useTypeScale } from '@/lib/theme/useTypeScale';
  * drifting. See lib/notes/htmlMigrate.ts for the two undocumented parser rules
  * it exists to satisfy.
  */
+
+/** How soon after Backspace a lost Title must be that Backspace's doing. */
+const TITLE_DELETE_MS = 400;
 
 export interface RichEditorProps {
   initialContent?: string;
@@ -487,7 +490,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
    * at is current.
    */
   const runToolRef = useRef<(key: ToolKey) => void>(() => {});
-  const { scheme } = useTheme();
+  const { scheme, tint } = useTheme();
 
   const migrated = useMemo(() => toEnrichedHtml(initialContent), [initialContent]);
 
@@ -899,15 +902,31 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     applySnapshot(ref.current, step.apply);
   };
 
-  const handleKeyPress = useCallback(() => {
+  /** When Backspace was last pressed with the caret at the very start of the note. */
+  const deleteAtStartRef = useRef(0);
+  const handleKeyPress = useCallback((event: { nativeEvent: { key: string } }) => {
     renditionUntilRef.current = 0;
     personActedRef.current = true;
+    const { start, end } = selectionRef.current;
+    deleteAtStartRef.current =
+      event.nativeEvent.key === 'Backspace' && start === 0 && end === 0 ? Date.now() : 0;
   }, []);
 
   const [styleState, setStyleState] = useState<OnChangeStateEvent | null>(null);
   const [barExpanded, setBarExpanded] = useState(false);
   const handleChangeState = useCallback(
-    (event: { nativeEvent: OnChangeStateEvent }) => setStyleState(event.nativeEvent),
+    (event: { nativeEvent: OnChangeStateEvent }) => {
+      const next = event.nativeEvent;
+      setStyleState(next);
+      // The Title rule for Backspace (lib/notes/editingRules.ts). Only right
+      // after that key, so choosing Body from the toolbar is left alone.
+      if (Date.now() - deleteAtStartRef.current > TITLE_DELETE_MS || isActive(next, 'h1')) return;
+      deleteAtStartRef.current = 0;
+      void guard('app:editor-title', "Couldn't check the note's title line", async () => {
+        const html = await ref.current?.getHTML();
+        if (html && restoresTitleAfterDelete(html) && ref.current) RUN.heading?.(ref.current);
+      });
+    },
     []
   );
 
@@ -1233,8 +1252,8 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
           // only offers it against flicker when the input RESIZES, and this
           // editor is flex:1 -- it never resizes as you type.
           androidExperimentalSynchronousEvents={false}
-          cursorColor="#84cc16"
-          selectionColor="#84cc1655"
+          cursorColor={tint.tint}
+          selectionColor={`${tint.tintFill}55`}
           placeholderTextColor={muted}
           placeholder=""
           htmlStyle={{
@@ -1244,7 +1263,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
             blockquote: { borderColor: muted, borderWidth: 3, gapWidth: 12, color: muted },
             code: { color: text, backgroundColor: surface },
             codeblock: { color: text, backgroundColor: surface, borderRadius: 8 },
-            a: { color: '#84cc16', textDecorationLine: 'underline' },
+            a: { color: tint.tint, textDecorationLine: 'underline' },
             // 5pt dots (were the library's 8), and the dash -- drawn 1.5x the
             // dot -- shrinks with them to 7.5 (Adam's pick "C", 2026-12-10).
             // The TEXT column must not move: Android and web count the dot's

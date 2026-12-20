@@ -88,7 +88,7 @@ const CAPSULE_HEIGHT = 44;
  * cannot participate -- it compiles down to a static style.
  */
 const ACTION_COLORS = {
-  pin: ['#65a30d', '#4d7c0f'], // lime-600 -> lime-700: white icon 3.0:1 -> 4.8:1
+  pin: ['#5c7330', '#4b5f26'],
   share: ['#3b82f6', '#2563eb'], // blue-500 -> blue-600
   move: ['#6366f1', '#4f46e5'], // indigo-500 -> indigo-600
   delete: ['#ef4444', '#dc2626'], // red-500 -> red-600

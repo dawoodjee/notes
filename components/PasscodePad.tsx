@@ -80,7 +80,7 @@ export function PasscodePad({
               shake
                 ? 'bg-red-500'
                 : i < value.length
-                  ? 'bg-lime-500'
+                  ? 'bg-tint'
                   : 'bg-foreground/20'
             }`}
           />

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { cssChannels, cssVariable, PALETTE } from '../lib/theme/palette';
+import { TINTS } from '../lib/theme/tints';
 import { MIN_TEXT, TYPE_SCALE } from '../lib/theme/typeScale';
 import { describe, expect, it } from './harness';
 
@@ -35,7 +36,7 @@ describe('palette — global.css repeats it exactly', () => {
   ] as const;
   for (const [name, scheme, body] of blocks) {
     it(name, () => {
-      const wrong = Object.entries(PALETTE[scheme])
+      const wrong = Object.entries({ ...PALETTE[scheme], ...TINTS.flat[scheme] })
         .filter(([t, hex]) => !body.includes(`${cssVariable(t)}: ${cssChannels(hex)};`))
         .map(([t]) => t);
       expect(wrong).toEqual([]);
@@ -59,6 +60,31 @@ describe('palette — readable, and never pure', () => {
     it(`${scheme}: no pure white or black`, () => {
       const pure = Object.values(p).filter((h) => h === '#ffffff' || h === '#000000');
       expect(pure).toEqual([]);
+    });
+  }
+});
+
+const over = (top: string, under: string, alpha: number) => {
+  const [a, b] = [top, under].map((h) => cssChannels(h).split(' ').map(Number));
+  const mixed = a!.map((c, i) => Math.round(c * alpha + b![i]! * (1 - alpha)));
+  return '#' + mixed.map((c) => c.toString(16).padStart(2, '0')).join('');
+};
+
+describe('tints', () => {
+  for (const scheme of ['light', 'dark'] as const) {
+    const p = PALETTE[scheme];
+    it(`${scheme}: text is readable on every theme's button and selected row`, () => {
+      for (const [name, theme] of Object.entries(TINTS)) {
+        const t = theme[scheme];
+        const pairs = [t.tintButton, over(t.tintFill, p.secondary, 0.2)];
+        const low = pairs.filter((bg) => contrast(p.foreground, bg) < 4.5);
+        expect([name, ...low]).toEqual([name]);
+      }
+    });
+    it(`${scheme}: Moss links and labels are readable on every surface`, () => {
+      const t = TINTS.flat[scheme].tint;
+      const low = [p.background, p.secondary, p.card].filter((bg) => contrast(t, bg) < 4.5);
+      expect(low).toEqual([]);
     });
   }
 });

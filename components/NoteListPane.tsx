@@ -7,7 +7,6 @@ import {
   Text as RNText,
   TextInput,
   View,
-  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -27,7 +26,7 @@ import {
   Check,
 } from 'lucide-react-native';
 import type { PaneChrome } from '@/lib/layout/paneChrome';
-import { editorChrome } from '@/lib/layout/editorChrome';
+import { useEditorChrome } from '@/lib/layout/useEditorChrome';
 
 // Custom Types & Helpers
 import { Note, parseNoteContent } from '@/types/note';
@@ -215,12 +214,7 @@ export default function NoteListPane({
    * Asked of editorChrome(), not Platform.isPad: a narrow Split View gets the
    * phone layout, where the bottom bar is still the only way to do either.
    */
-  const isPadChrome =
-    editorChrome({
-      width: useWindowDimensions().width,
-      platform: Platform.OS === 'ios' ? 'ios' : Platform.OS === 'web' ? 'web' : 'android',
-      isPad: Platform.OS === 'ios' && Platform.isPad,
-    }) === 'pad';
+  const isPadChrome = useEditorChrome() === 'pad';
   const [padSearchOpen, setPadSearchOpen] = useState(false);
 
   const searchRef = useRef<TextInput>(null);
@@ -393,7 +387,8 @@ export default function NoteListPane({
       {useCompactHeader ? null : (
         <PaneHeader
           title={headline}
-          subtitle={subtitle}
+          count={filteredNotes.length}
+          countLabel={subtitle}
           topInset={insets.top}
           leading={
             // THE LABEL IS NOT FIXED: which job it is doing right now is the

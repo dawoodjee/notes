@@ -76,7 +76,8 @@ export function RecentlyDeletedPane({
       {useCompactHeader ? null : (
         <PaneHeader
           title="Recently Deleted"
-          subtitle={count}
+          count={notes.length}
+          countLabel={count}
           topInset={insets.top}
           leading={
             // The wide layouts' way out. Without it, on an iPad held upright,
@@ -161,7 +162,7 @@ export function RecentlyDeletedPane({
                   containerStyle={{ flex: 1, minWidth: 0 }}
                   className={`p-3 rounded-xl ${
                     isSelected
-                      ? 'bg-lime-500/20 border border-transparent'
+                      ? 'bg-tint-fill/20 border border-transparent'
                       : 'bg-card border border-border'
                   }`}
                 >

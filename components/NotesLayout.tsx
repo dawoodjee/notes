@@ -71,7 +71,8 @@ import { FOLDER_PANE_WIDTH, PANE_BORDERS, folderPanePresentation } from '@/lib/l
 import { MIN_BAR_WIDTH } from '@/lib/layout/desktopTopBar';
 // The same constant the editor's chrome decision uses. Two literals meaning
 // almost the same thing would drift the first time one was tuned.
-import { WIDE_LAYOUT_MIN_WIDTH, editorChrome } from '@/lib/layout/editorChrome';
+import { WIDE_LAYOUT_MIN_WIDTH,  } from '@/lib/layout/editorChrome';
+import { useEditorChrome } from '@/lib/layout/useEditorChrome';
 import { clearIssue, logIssue } from '@/lib/errors/issueLog';
 
 // How long the launch gate below will wait before giving up and painting
@@ -163,11 +164,7 @@ export default function NotesLayout() {
     // Which top bar the editor will draw -- the same call NoteEditorPane makes.
     // The desktop bar needs a minimum width, and below it the Folders pane must
     // not be pinned (see DESKTOP_PINNED_FOLDERS_MIN_WIDTH).
-    chrome: editorChrome({
-      width: windowWidth,
-      platform: Platform.OS === 'ios' ? 'ios' : Platform.OS === 'web' ? 'web' : 'android',
-      isPad: Platform.OS === 'ios' && Platform.isPad,
-    }),
+    chrome: useEditorChrome(),
   });
   const foldersArePersistent = folderPane === 'persistent';
   /** Wide but not persistent: the floating-panel case (iPad portrait). */

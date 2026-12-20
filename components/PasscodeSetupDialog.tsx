@@ -149,7 +149,7 @@ export function PasscodeSetupDialog({
               <Pressable
                 onPress={() => void guard('app:passcode', "Couldn't set up the passkey", setUpPasskey)}
                 disabled={busy}
-                className="px-6 py-3 rounded-full bg-lime-500/20 items-center"
+                className="px-6 py-3 rounded-full bg-tint-fill/20 items-center"
                 accessibilityRole="button"
                 accessibilityLabel="Use a passkey"
               >

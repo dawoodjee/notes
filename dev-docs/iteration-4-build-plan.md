@@ -2,7 +2,7 @@
 
 **Status:** Stages 1 to 5 (standardise and beautify) approved 2026-12-20. Stages 6 to 8 are backlog, and each gets its own plan before it starts.
 
-**Progress:** Stage 1 done 2026-12-20 (checked on web, iPhone and iPad simulators, light and dark; Android waits for its Stage 4 pass). Stage 2 done 2026-12-20 (every bar control measured on one centre line: web 1440 and the iPad both ways up; looked at on web 1024, 780 and 390; undo/redo used on web and iPad. iPhone checked in dark only. The two-simulator sync check was not run: nothing stored changed). Next: Stage 3, branch `i4-menus`.
+**Progress:** Stage 1 done 2026-12-20 (checked on web, iPhone and iPad simulators, light and dark; Android waits for its Stage 4 pass). Stage 2 done 2026-12-20 (every bar control measured on one centre line: web 1440 and the iPad both ways up; looked at on web 1024, 780 and 390; undo/redo used on web and iPad. iPhone checked in dark only. The two-simulator sync check was not run: nothing stored changed). Adam's review fixes done the same day on `i4-moss-theme` (see the Decisions Log). Next: Stage 3, branch `i4-menus`.
 
 ## Context
 The app works well on the phone, but iPad and web grew screen by screen. Icons sit at different heights, colours and sizes are written out in several files, and menus open under the bars. You asked for the look and behaviour of Apple Notes, with our own lime feel.
@@ -154,9 +154,19 @@ I compared Apple Notes on your Mac and your Apple Notes iPad screenshots with ou
 - **The username change is dropped.** Adam struck "Remove Full Name and just have username" from the request.
 
 ### 2026-12-20: Stage 2 calls (Claude, within the approved plan)
-- **A 1024-wide web window floats the Folders pane** instead of pinning it. Undo and redo made the editor's bar wider, so all three columns no longer fit below 1,052px. Folders start hidden on web, so this shows only after opening them.
+- ~~A 1024-wide web window floats the Folders pane~~ Undone the same day: with undo and redo gone from the mouse layout, all three columns fit at 1024 again.
 - **In the narrowest web bar, Table and Attach drop out.** Neither does anything yet, and something had to give for undo and redo to fit beside an open list.
 - **"Empty" in Recently Deleted stays beside the notice on iPad and web,** not in the header: the column is too narrow for both.
+
+### 2026-12-20: after Adam's Stage 2 review (Adam, branch `i4-moss-theme`)
+- **Moss is the default accent; Lime is a theme** in Settings > Appearance. Moss keeps the stored name `flat`, so no saved setting changes. An older build that syncs the value `lime` ignores it and stays on its own look. The sign-in button follows the theme too.
+  - **Accepted:** Lime's light-mode text stays at 2.7:1, as it was. Its sign-in button in dark is a slightly deeper green than before, so its label reaches 4.5:1. Both themes' selected rows use full-colour text, because grey fell short on the tint.
+  - **The sign-in email still has a lime button.** The live copy is in the Supabase dashboard, so it changes in Stage 8 with custom email sending.
+- **Delete can't remove the Title style** in an empty note or in front of a title with words. It can when the title line is empty and there is text below. Choosing Body still works. Android waits for the Stage 4 pass.
+- **Web picks its layout by width and by finger or mouse.** Under 768px: phone. Wide with a finger (an iPad in Safari): the iPad's bar, with undo and redo. Wide with a mouse: the desktop bar without them.
+  - **Accepted:** with a mouse, undo is only Cmd/Ctrl-Z.
+- **Aa is regular weight. The count sits beside the pane's name. The resize line shows a small grip on hover.**
+- **The floating format bar stays on web under 768px,** where the window is a phone layout.
 
 ---
 

@@ -335,7 +335,7 @@ export function DeleteAccountView({
 // ─── Pieces ───────────────────────────────────────────────────────────────
 
 function Selected() {
-  return <Icon as={Check} className="w-5 h-5 text-lime-600 dark:text-lime-400" />;
+  return <Icon as={Check} className="w-5 h-5 text-tint" />;
 }
 
 function PrimaryButton({ label, busy, onPress }: { label: string; busy: boolean; onPress: () => void }) {
@@ -343,7 +343,7 @@ function PrimaryButton({ label, busy, onPress }: { label: string; busy: boolean;
     <Pressable
       onPress={onPress}
       disabled={busy}
-      className={`mt-2 px-6 py-3 rounded-full items-center ${busy ? 'bg-foreground/10' : 'bg-lime-500/20'}`}
+      className={`mt-2 px-6 py-3 rounded-full items-center ${busy ? 'bg-foreground/10' : 'bg-tint-fill/20'}`}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled: busy, busy }}

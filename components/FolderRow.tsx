@@ -57,6 +57,9 @@ export interface FolderRowProps {
   /** undefined = this row cannot have children (a leaf, or a virtual row). */
   isExpanded?: boolean;
   hasChildren: boolean;
+  /** Some folder has an arrow, so every row keeps room for one and the counts
+   *  stay in a column. With none, rows use the pane's full width. */
+  reserveArrow: boolean;
   variant: 'all' | 'trash' | 'skills' | 'user';
   /** Editing mode: reorder controls replace the count, on top-level rows only. */
   isEditing?: boolean;
@@ -88,6 +91,7 @@ export function FolderRow({
   isSelected,
   isExpanded,
   hasChildren,
+  reserveArrow,
   variant,
   isEditing = false,
   canMoveUp = false,
@@ -171,7 +175,7 @@ export function FolderRow({
         // Type makes the label taller, instead of clipping its descenders.
         style={{ minHeight: 44, paddingVertical: 6 }}
         className={`flex-row items-center gap-2 px-3 rounded-xl ${
-          isSelected ? 'bg-lime-500/20' : 'bg-transparent hover:bg-foreground/5'
+          isSelected ? 'bg-tint-fill/20' : 'bg-transparent hover:bg-foreground/5'
         }`}
         accessibilityRole="button"
         accessibilityLabel={`${label}, ${noteCount} ${noteCount === 1 ? 'note' : 'notes'}`}
@@ -190,7 +194,7 @@ export function FolderRow({
           <Icon
             as={GlyphFor}
             style={{ width: iconSize, height: iconSize }}
-            className="text-lime-600 dark:text-lime-400"
+            className="text-tint"
           />
         </View>
 
@@ -258,12 +262,12 @@ export function FolderRow({
           glyphStyle={chevronStyle}
           onPress={onToggleExpanded}
         />
-      ) : (
+      ) : reserveArrow ? (
         // Keeps every row's content on the same vertical line whether or not
         // it has a chevron. Without it, leaf rows' counts sit a whole control
         // width further right than their siblings'.
         <View style={{ width: SURFACE }} />
-      )}
+      ) : null}
     </View>
   );
 }

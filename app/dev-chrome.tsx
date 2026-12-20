@@ -102,7 +102,7 @@ function Harness() {
           className={
             restoreControlCount({ foldersVisible, listVisible }) ===
             (foldersVisible && listVisible ? 0 : 1)
-              ? 'text-xs text-lime-600 dark:text-lime-400'
+              ? 'text-xs text-tint'
               : 'text-xs text-destructive'
           }
         >
@@ -194,7 +194,7 @@ function PaneHeader({
 }) {
   return (
     <View className="px-3 py-3 border-b border-border" style={{ gap: 4 }}>
-      {leading ? <RNText className="text-[10px] text-lime-600 dark:text-lime-400">◀ {leading}</RNText> : null}
+      {leading ? <RNText className="text-[10px] text-tint">◀ {leading}</RNText> : null}
       <RNText className="text-base font-semibold text-foreground">{title}</RNText>
       {trailing ? <RNText className="text-[10px] text-muted-foreground">{trailing}</RNText> : null}
     </View>
@@ -205,7 +205,7 @@ function Toggle({ label, on, onPress }: { label: string; on: boolean; onPress: (
   return (
     <Pressable
       onPress={onPress}
-      className={`rounded-xl px-3 py-2 ${on ? 'bg-lime-500/20' : 'bg-foreground/10'}`}
+      className={`rounded-xl px-3 py-2 ${on ? 'bg-tint-fill/20' : 'bg-foreground/10'}`}
       accessibilityRole="button"
       accessibilityLabel={`${label} ${on ? 'shown' : 'hidden'}`}
     >

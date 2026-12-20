@@ -14,13 +14,16 @@ import { useTypeScale } from '@/lib/theme/useTypeScale';
  */
 export function PaneHeader({
   title,
-  subtitle,
+  count,
+  countLabel,
   leading,
   children,
   topInset,
 }: {
   title: string;
-  subtitle?: string;
+  count?: number;
+  /** What a screen reader says for it: "12 Notes". */
+  countLabel?: string;
   leading?: React.ReactNode;
   /** Actions, at the right. */
   children?: React.ReactNode;
@@ -39,22 +42,27 @@ export function PaneHeader({
       }}
     >
       {leading}
-      <View style={{ flex: 1, minWidth: 0 }}>
+      {/* One line, so the name shares the icons' centre line. Stacked, the count
+          pushed it 7px above them. Baseline keeps the two sizes level. */}
+      <View
+        style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'baseline', gap: 8 }}
+      >
         <RNText
           className="font-bold text-foreground"
-          style={{ fontSize: type.paneTitle }}
+          style={{ fontSize: type.paneTitle, flexShrink: 1 }}
           numberOfLines={1}
           ellipsizeMode="tail"
         >
           {title}
         </RNText>
-        {subtitle ? (
+        {count !== undefined ? (
           <RNText
             className="text-muted-foreground"
-            style={{ fontSize: type.paneCount }}
+            style={{ fontSize: type.paneCount, flexShrink: 0 }}
             numberOfLines={1}
+            accessibilityLabel={countLabel}
           >
-            {subtitle}
+            {count}
           </RNText>
         ) : null}
       </View>

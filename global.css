@@ -12,7 +12,9 @@
    A copy of lib/theme/palette.ts, which is where the values and the
    reasons live. Change them there first; tests/palette.test.ts fails
    if this file disagrees. --on-accent does not flip with the theme:
-   it labels fills, like lime, that don't flip either. */
+   it labels fills, like red, that don't flip either.
+   --tint* are the accent: Moss here, from lib/theme/tints.ts;
+   ThemeContext overrides them when another theme is chosen. */
 @layer theme {
   :root {
     --background: 250 250 246;
@@ -33,6 +35,9 @@
     --ring: 200 203 190;
     --destructive: 212 0 10;
     --on-accent: 250 250 246;
+    --tint: 92 115 48;
+    --tint-fill: 112 140 58;
+    --tint-button: 181 195 152;
   }
 
   @media (prefers-color-scheme: dark) {
@@ -55,6 +60,9 @@
       --ring: 111 115 102;
       --destructive: 255 100 103;
       --on-accent: 250 250 246;
+      --tint: 174 191 122;
+      --tint-fill: 176 202 106;
+      --tint-button: 85 102 46;
     }
   }
 
@@ -77,6 +85,9 @@
     --ring: 111 115 102;
     --destructive: 255 100 103;
     --on-accent: 250 250 246;
+    --tint: 174 191 122;
+    --tint-fill: 176 202 106;
+    --tint-button: 85 102 46;
   }
 
   :root.light {
@@ -98,6 +109,9 @@
     --ring: 200 203 190;
     --destructive: 212 0 10;
     --on-accent: 250 250 246;
+    --tint: 92 115 48;
+    --tint-fill: 112 140 58;
+    --tint-button: 181 195 152;
   }
 }
 
@@ -110,7 +124,7 @@
   [role='menuitem']:focus-visible,
   [role='menuitemradio']:focus-visible,
   button:focus-visible {
-    outline: 2px solid #84cc16;
+    outline: 2px solid rgb(var(--tint));
     outline-offset: 2px;
     border-radius: 18px;
   }
@@ -155,4 +169,7 @@
   --color-accent: rgb(var(--accent));
   --color-accent-foreground: rgb(var(--accent-foreground));
   --color-on-accent: rgb(var(--on-accent));
+  --color-tint: rgb(var(--tint));
+  --color-tint-fill: rgb(var(--tint-fill));
+  --color-tint-button: rgb(var(--tint-button));
 }

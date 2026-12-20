@@ -202,7 +202,7 @@ function Suspended({ pending }: { pending: Pending }) {
         <Pressable
           onPress={() => void cancel()}
           disabled={busy}
-          className={`mt-2 px-6 py-3 rounded-full items-center ${busy ? 'bg-foreground/10' : 'bg-lime-500/20'}`}
+          className={`mt-2 px-6 py-3 rounded-full items-center ${busy ? 'bg-foreground/10' : 'bg-tint-fill/20'}`}
           accessibilityRole="button"
           accessibilityLabel="Cancel deletion"
           accessibilityState={{ disabled: busy, busy }}
@@ -251,7 +251,7 @@ function ErasedNotice() {
         </RNText>
         <Pressable
           onPress={() => void acknowledgeErasedNotice()}
-          className="mt-2 px-6 py-3 rounded-full items-center bg-lime-500/20"
+          className="mt-2 px-6 py-3 rounded-full items-center bg-tint-fill/20"
           accessibilityRole="button"
           accessibilityLabel="OK"
         >
