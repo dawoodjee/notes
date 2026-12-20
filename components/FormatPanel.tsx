@@ -12,6 +12,7 @@ import {
   Quote,
 } from 'lucide-react-native';
 
+import { Breathe } from './Breathe';
 import { FORMAT_LETTERS } from './formatLetters';
 import { IconButton } from './IconButton';
 import { BulletedList, CircleChecklist, DashedList, Indent, NumberedList, Outdent } from './icons';
@@ -106,9 +107,10 @@ export function FormatPanel({
   const unavailable = (key: ToolKey) => !isSupported(key) || blocked?.[key] === true;
 
   const capsule = (tools: Tool[]) => (
-    <View
+    <Breathe
       className="bg-foreground/10"
-      style={{ flex: tools.length, height: ROW_HEIGHT, borderRadius: ROW_HEIGHT / 2, flexDirection: 'row' }}
+      containerStyle={{ flex: tools.length }}
+      style={{ height: ROW_HEIGHT, borderRadius: ROW_HEIGHT / 2, flexDirection: 'row' }}
     >
       {tools.map(({ key, icon, label }, i) => (
         <View
@@ -131,7 +133,7 @@ export function FormatPanel({
           />
         </View>
       ))}
-    </View>
+    </Breathe>
   );
 
   return (

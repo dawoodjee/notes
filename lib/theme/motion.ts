@@ -95,6 +95,15 @@ export const SPRING_EMPHASISED: WithSpringConfig = {
  *  Measured from Adam's recording of Apple Notes' format bar. */
 export const FLASH = { duration: 320, easing: EASE.out };
 
+/**
+ * A bar of buttons under a finger: components/Breathe.tsx. From the same
+ * recording: 364.6 to 380 wide (4%), quick to swell, slower to settle, and no
+ * bounce. `glow` is the light's strength at its middle, as a hex alpha (18%).
+ */
+export const BREATHE = { scale: 1.04, glow: '2e' } as const;
+export const BREATHE_IN = { duration: DURATION.fast, easing: EASE.out };
+export const BREATHE_OUT = { duration: DURATION.base, easing: EASE.inOut };
+
 /** The scale a pressable settles to while held. */
 export const PRESS_SCALE = 0.97;
 

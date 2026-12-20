@@ -10,6 +10,7 @@ import {
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 
 import { Icon } from '@/components/ui/icon';
+import { Breathe } from './Breathe';
 import { PressableScale } from './PressableScale';
 import { FLASH, spring, SPRING_PRESS, timing } from '@/lib/theme/motion';
 import { haptics } from '@/lib/theme/haptics';
@@ -380,27 +381,30 @@ export function IconButtonGroup({ children }: { children: React.ReactNode }) {
   const items = React.Children.toArray(children).filter(Boolean);
   const isCapsule = items.length > 1;
 
+  const box: ViewStyle = {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: SURFACE,
+    borderRadius: SURFACE / 2,
+    // No alignSelf: in a bar, the row centres it. It was 'flex-start', which
+    // pinned every group to the TOP of its bar, about 10px above the lone
+    // circles beside it. flexGrow 0 keeps it as wide as its icons.
+    flexGrow: 0,
+    // The reference leaves ~10pt between the capsule's rounded end and the
+    // first glyph's circle, so the end caps get the difference.
+    paddingHorizontal: isCapsule ? CAPSULE_PADDING : 0,
+  };
+
   return (
     <InCapsule.Provider value={isCapsule}>
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          height: SURFACE,
-          borderRadius: SURFACE / 2,
-          // No alignSelf: in a bar, the row centres it. It was 'flex-start',
-          // which pinned every group to the TOP of its bar, about 10px above the
-          // lone circles beside it. flexGrow 0 keeps it as wide as its icons.
-          flexGrow: 0,
-          // The reference leaves ~10pt between the capsule's rounded end and
-          // the first inset. A centred 28pt inset in a 39pt slot only gives
-          // 5.5, so the end caps get the difference.
-          paddingHorizontal: isCapsule ? CAPSULE_PADDING : 0,
-        }}
-        className={isCapsule ? 'bg-foreground/10' : undefined}
-      >
-        {items}
-      </View>
+      {isCapsule ? (
+        <Breathe className="bg-foreground/10" style={box}>
+          {items}
+        </Breathe>
+      ) : (
+        // A lone button has its own press. It doesn't need to swell too.
+        <View style={box}>{items}</View>
+      )}
     </InCapsule.Provider>
   );
 }

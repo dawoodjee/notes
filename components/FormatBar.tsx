@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react-native';
 
+import { Breathe } from './Breathe';
 import { FORMAT_LETTERS } from './formatLetters';
 import { FormatPanel, type FormatControls } from './FormatPanel';
 import { IconButton } from './IconButton';
@@ -119,11 +120,11 @@ export function FormatBar({
         style={[{ position: 'absolute', left: 0, right: 0, bottom: 0 }, barStyle]}
         onLayout={(e) => onBarHeight(e.nativeEvent.layout.height)}
       >
-        <View
+        <Breathe
+          scrolls
           className="bg-popover border border-border"
+          containerStyle={{ marginHorizontal: BAR.side, marginTop: 8 }}
           style={{
-            marginHorizontal: BAR.side,
-            marginTop: 8,
             height: BAR.height,
             borderRadius: BAR.height / 2,
             overflow: 'hidden',
@@ -180,7 +181,7 @@ export function FormatBar({
               </>
             )}
           </ScrollView>
-        </View>
+        </Breathe>
       </Animated.View>
 
       <Animated.View
