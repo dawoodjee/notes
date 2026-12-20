@@ -24,13 +24,13 @@ import { SheetFrame } from '@/components/AppSheet';
 import { useEscape } from '@/lib/layout/useOverlay';
 import { backdropColour, SIGN_IN_WIDTH } from '@/lib/layout/sheetShape';
 import { usePauseShortcuts } from '@/lib/keyboard/useShortcuts';
-import { BACKGROUND, useTheme } from '@/contexts/ThemeContext';
+import { useTheme } from '@/contexts/ThemeContext';
 
 type Step = 'email' | 'sent';
 
 // react-native-otp-entry styles through plain style objects rather than
 // className, so the theme tokens cannot reach it and these have to be resolved
-// here. Same reason ThemeContext.BACKGROUND exists.
+// here. Same reason useTheme().colors exists.
 const OTP_BORDER = { light: '#e5e5e5', dark: '#2e2e2e' } as const;
 const OTP_TEXT = { light: '#0a0a0a', dark: '#fafafa' } as const;
 
@@ -64,7 +64,7 @@ export default function EnableSyncScreen() {
   usePauseShortcuts();
   const router = useRouter();
   const { session } = useAuth();
-  const { scheme, tint } = useTheme();
+  const { scheme, colors } = useTheme();
 
   const [step, setStep] = useState<Step>('email');
   const [email, setEmail] = useState('');
@@ -212,7 +212,7 @@ export default function EnableSyncScreen() {
 
   return (
     // A route, not an AppSheet, so it draws the same frame and its own backdrop.
-    <View style={{ flex: 1, backgroundColor: backdropColour(BACKGROUND[scheme]) }}>
+    <View style={{ flex: 1, backgroundColor: backdropColour(colors.background) }}>
       <SheetFrame width={SIGN_IN_WIDTH} height={showCode && step === 'sent' ? 620 : 500} onClose={dismiss}>
         {/* SettingsHeader rather than a hand-rolled row, so this sheet's title
             sits at the same left edge and weight as Settings and Manage
@@ -308,7 +308,7 @@ export default function EnableSyncScreen() {
               <>
                 <VStack className="items-center gap-3 mt-2 mb-2">
                   <View className="w-16 h-16 rounded-full bg-tint-fill/20 items-center justify-center">
-                    <MailCheck size={30} color={tint.tint} />
+                    <MailCheck size={30} color={colors.tint} />
                   </View>
                   <RNText className="text-[22px] font-bold text-foreground text-center">Check your email</RNText>
                   <RNText className="text-[15px] leading-[21px] text-muted-foreground text-center">
@@ -352,7 +352,7 @@ export default function EnableSyncScreen() {
                       <OtpInput
                         numberOfDigits={6}
                         autoFocus
-                        focusColor={tint.tint}
+                        focusColor={colors.tint}
                         // What makes iOS offer the code straight from the
                         // notification banner and Android autofill it.
                         textInputProps={{
@@ -378,7 +378,7 @@ export default function EnableSyncScreen() {
                             height: 52,
                           },
                           pinCodeTextStyle: { color: OTP_TEXT[scheme], fontSize: 20, fontWeight: '600' },
-                          focusStickStyle: { backgroundColor: tint.tint },
+                          focusStickStyle: { backgroundColor: colors.tint },
                         }}
                       />
                       <AuthButton

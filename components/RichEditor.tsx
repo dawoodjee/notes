@@ -66,7 +66,6 @@ import {
 import { useKeyboardShown } from '@/hooks/useKeyboardShown';
 import type { ToolKey } from '@/lib/notes/toolbarContext';
 import { guard, logIssue } from '@/lib/errors/issueLog';
-import { PALETTE } from '@/lib/theme/palette';
 import { useTypeScale } from '@/lib/theme/useTypeScale';
 import { listMetrics } from '@/lib/layout/listMetrics';
 import { NOTE_MARGIN } from '@/lib/layout/noteMargin';
@@ -497,7 +496,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
   const runToolRef = useRef<(key: ToolKey) => void>(() => {});
   const beginActionRef = useRef<() => void>(() => {});
   const focusedRef = useRef(false);
-  const { scheme, tint } = useTheme();
+  const { colors } = useTheme();
 
   const migrated = useMemo(() => toEnrichedHtml(initialContent), [initialContent]);
 
@@ -1209,11 +1208,8 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
 
   const type = useTypeScale();
   const lists = listMetrics(type.bodyLineHeight, Platform.OS);
-  const isDark = scheme === 'dark';
-  const palette = isDark ? PALETTE.dark : PALETTE.light;
-  const text = palette.foreground;
-  const muted = palette.mutedForeground;
-  const surface = palette.secondary;
+  const text = colors.foreground;
+  const muted = colors.mutedForeground;
 
   return (
     <Box className="flex-1 bg-background flex flex-col">
@@ -1266,8 +1262,8 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
           // only offers it against flicker when the input RESIZES, and this
           // editor is flex:1 -- it never resizes as you type.
           androidExperimentalSynchronousEvents={false}
-          cursorColor={tint.tint}
-          selectionColor={`${tint.tintFill}55`}
+          cursorColor={colors.tint}
+          selectionColor={`${colors.tintFill}55`}
           placeholderTextColor={muted}
           placeholder=""
           htmlStyle={{
@@ -1275,13 +1271,13 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
             h2: { fontSize: type.heading, bold: true },
             h3: { fontSize: type.subheading, bold: true },
             blockquote: { borderColor: muted, borderWidth: 3, gapWidth: 12, color: muted },
-            code: { color: text, backgroundColor: surface },
-            codeblock: { color: text, backgroundColor: surface, borderRadius: 8 },
-            a: { color: tint.tint, textDecorationLine: 'underline' },
+            code: { color: text, backgroundColor: colors.code },
+            codeblock: { color: text, backgroundColor: colors.code, borderRadius: 8 },
+            a: { color: colors.tint, textDecorationLine: 'underline' },
             // Positions: lib/layout/listMetrics.ts.
             ul: { bulletColor: text, ...lists.ul },
             ol: { markerColor: text, ...lists.ol },
-            ulCheckbox: { boxColor: tint.tint, ...lists.ulCheckbox },
+            ulCheckbox: { boxColor: colors.tint, ...lists.ulCheckbox },
           }}
         />
       </View>

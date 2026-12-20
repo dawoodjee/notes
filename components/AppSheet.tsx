@@ -2,7 +2,7 @@ import React from 'react';
 import { Dimensions, Platform, Pressable, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { BACKGROUND, useTheme } from '@/contexts/ThemeContext';
+import { useTheme } from '@/contexts/ThemeContext';
 import { useVault } from '@/contexts/VaultContext';
 import { backdropColour, sheetShape, SHEET_WIDTH } from '@/lib/layout/sheetShape';
 import { useEditorChrome } from '@/lib/layout/useEditorChrome';
@@ -85,7 +85,7 @@ export function AppSheet({
   height?: number;
   children: React.ReactNode;
 }) {
-  const { scheme } = useTheme();
+  const { colors } = useTheme();
   const { status } = useVault();
   const window = useWindowDimensions();
 
@@ -101,7 +101,7 @@ export function AppSheet({
     <ModalBottomSheet
       nativeOverlay
       extendUnderStatusBar
-      scrimColor={backdropColour(BACKGROUND[scheme])}
+      scrimColor={backdropColour(colors.background)}
       detents={[dragToClose ? 0 : { value: 0, programmatic: true }, fullHeight]}
       index={open ? 1 : 0}
       onSettle={(index) => {

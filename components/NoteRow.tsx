@@ -5,6 +5,7 @@ import { Check, Folder as FolderIcon } from 'lucide-react-native';
 import { Icon } from '@/components/ui/icon';
 import { PressableScale } from './PressableScale';
 import { parseNoteContent, formatNoteDate, type Note } from '@/types/note';
+import { useTheme } from '@/contexts/ThemeContext';
 import { useTypeScale } from '@/lib/theme/useTypeScale';
 
 /**
@@ -65,6 +66,8 @@ function NoteRowInner({
   onLongPress,
 }: NoteRowProps) {
   const type = useTypeScale();
+  // Minimal marks the open note with solid moss, as Apple's plain apps do.
+  const openFill = useTheme().theme === 'minimal' ? 'bg-tint-button' : 'bg-tint-fill/20';
   const { title, preview } = parseNoteContent(note.body);
 
   // Right-click, web only -- RN has no context-menu event. Same split as
@@ -105,8 +108,8 @@ function NoteRowInner({
   // same size, so selecting one doesn't shift the list by a pixel.
   const openTreatment = isOpen
     ? variant === 'card'
-      ? 'bg-tint-fill/20'
-      : 'border border-transparent bg-tint-fill/20'
+      ? openFill
+      : `border border-transparent ${openFill}`
     : variant === 'card'
       ? 'bg-card'
       : 'border border-transparent hover:bg-foreground/5';

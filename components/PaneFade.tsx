@@ -2,7 +2,6 @@ import React from 'react';
 import { Platform, View, type ViewStyle } from 'react-native';
 
 import { useTheme } from '@/contexts/ThemeContext';
-import { PALETTE } from '@/lib/theme/palette';
 
 const HEIGHT = 320;
 
@@ -14,8 +13,8 @@ const HEIGHT = 320;
  * `experimental_`), so this needs no gradient library.
  */
 export function PaneFade() {
-  const { scheme, tint } = useTheme();
-  const fade = `linear-gradient(to bottom, ${tint.tintFade}, ${PALETTE[scheme].secondary})`;
+  const { colors } = useTheme();
+  const fade = `linear-gradient(to bottom, ${colors.tintFade}, ${colors.secondary})`;
   return (
     <View
       pointerEvents="none"

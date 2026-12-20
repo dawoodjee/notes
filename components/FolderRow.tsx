@@ -13,6 +13,7 @@ import { PressableScale } from './PressableScale';
 import { ChevronRight, ChevronUp, ChevronDown, Folder as FolderIcon, Trash2, Scroll } from 'lucide-react-native';
 import { DURATION, EASE, SPRING_EXPAND, spring } from '@/lib/theme/motion';
 import type { FolderSelection } from '@/types/folder';
+import { useTheme } from '@/contexts/ThemeContext';
 import { useTypeScale } from '@/lib/theme/useTypeScale';
 
 /**
@@ -103,6 +104,8 @@ export function FolderRow({
   onMove,
 }: FolderRowProps) {
   const type = useTypeScale();
+  // Minimal: a grey row with moss text, as on an iPad.
+  const plain = useTheme().theme === 'minimal';
   const rotation = useSharedValue(isExpanded ? 90 : 0);
 
   React.useEffect(() => {
@@ -175,7 +178,7 @@ export function FolderRow({
         // Type makes the label taller, instead of clipping its descenders.
         style={{ minHeight: 44, paddingVertical: 6 }}
         className={`flex-row items-center gap-2 px-3 rounded-xl ${
-          isSelected ? 'bg-tint-fill/20' : 'bg-transparent hover:bg-foreground/5'
+          isSelected ? (plain ? 'bg-muted' : 'bg-tint-fill/20') : 'bg-transparent hover:bg-foreground/5'
         }`}
         accessibilityRole="button"
         accessibilityLabel={`${label}, ${noteCount} ${noteCount === 1 ? 'note' : 'notes'}`}
@@ -208,7 +211,7 @@ export function FolderRow({
           <RNText
             // Same weight selected or not: bolder is wider, and "Recently
             // Deleted" lost its end on iPad when selected.
-            className="text-foreground"
+            className={isSelected && plain ? 'text-tint' : 'text-foreground'}
             style={{ fontSize: type.folderRow }}
             numberOfLines={1}
             ellipsizeMode="tail"

@@ -21,7 +21,6 @@ import { TOP_BAR_HEIGHT } from '@/lib/layout/chromeMetrics';
 import { BAR_PADDING, topBarLayout } from '@/lib/layout/desktopTopBar';
 import { useWindowButtons, windowBar } from '@/lib/layout/WindowPane';
 import { clearOf } from '@/lib/layout/windowStrip';
-import { PALETTE } from '@/lib/theme/palette';
 
 /**
  * The desktop editor's top bar. Transparent, FLOATING OVER the note rather
@@ -88,13 +87,6 @@ export interface DesktopTopBarProps {
   canFormat?: boolean;
 }
 
-/** The --muted-foreground token, for the one prop that cannot take a class.
- *  Same hand-kept pairing as DeleteFolderDialog's PLACEHOLDER. */
-const PLACEHOLDER = {
-  light: PALETTE.light.mutedForeground,
-  dark: PALETTE.dark.mutedForeground,
-} as const;
-
 export function DesktopTopBar({
   chrome,
   onToggleMaximised,
@@ -109,7 +101,7 @@ export function DesktopTopBar({
   canFormat = true,
   topInset = 0,
 }: DesktopTopBarProps) {
-  const { scheme } = useTheme();
+  const { colors } = useTheme();
 
   /**
    * The bar's own width, measured. Which form it takes depends on this and not
@@ -159,13 +151,13 @@ export function DesktopTopBar({
         ...(fill ? { flex: 1, alignSelf: 'stretch' as const } : { width: searchWidth }),
       }}
     >
-      <Search size={16} color={PLACEHOLDER[scheme]} />
+      <Search size={16} color={colors.mutedForeground} />
       <TextInput
         ref={searchRef}
         value={searchQuery}
         onChangeText={onSearchChange}
         placeholder="Search"
-        placeholderTextColor={PLACEHOLDER[scheme]}
+        placeholderTextColor={colors.mutedForeground}
         className="text-sm text-foreground"
         onBlur={() => {
           // An empty field with nobody in it goes back to being a button.

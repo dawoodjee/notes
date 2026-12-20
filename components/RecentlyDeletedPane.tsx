@@ -10,6 +10,7 @@ import { DialogOverlay } from './DialogOverlay';
 import { HeaderCircleButton } from './HeaderCircleButton';
 import { Note, formatNoteDate, parseNoteContent } from '@/types/note';
 import { TRASH_RETENTION_DAYS } from '@/lib/powersync/db';
+import { useTheme } from '@/contexts/ThemeContext';
 import { useTypeScale } from '@/lib/theme/useTypeScale';
 
 /**
@@ -52,6 +53,7 @@ export function RecentlyDeletedPane({
 }) {
   const insets = useSafeAreaInsets();
   const type = useTypeScale();
+  const plain = useTheme().theme === 'minimal';
   const count = `${notes.length} ${notes.length === 1 ? 'Note' : 'Notes'}`;
   const [confirmingEmpty, setConfirmingEmpty] = useState(false);
 
@@ -72,7 +74,7 @@ export function RecentlyDeletedPane({
     ) : null;
 
   return (
-    <View className="flex-1 bg-secondary">
+    <View className={`flex-1 ${plain ? 'bg-background' : 'bg-secondary'}`}>
       {useCompactHeader ? null : (
         <PaneHeader
           title="Recently Deleted"
@@ -162,7 +164,7 @@ export function RecentlyDeletedPane({
                   containerStyle={{ flex: 1, minWidth: 0 }}
                   className={`p-3 rounded-xl ${
                     isSelected
-                      ? 'bg-tint-fill/20 border border-transparent'
+                      ? `${plain ? 'bg-tint-button' : 'bg-tint-fill/20'} border border-transparent`
                       : 'bg-card border border-border'
                   }`}
                 >

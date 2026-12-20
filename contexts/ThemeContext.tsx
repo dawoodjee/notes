@@ -1,23 +1,31 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Appearance, ColorSchemeName, Platform, useColorScheme } from 'react-native';
 import {
-  getAppTheme,
   getAppearance,
-  setAppTheme as setAppThemeSetting,
+  getThemeChoice,
+  setThemeChoice as setThemeChoiceSetting,
   setAppearance as setAppearanceSetting,
 } from '@/lib/settings/appearanceSettings';
 import {
   APPEARANCE_KEY,
-  APP_THEME_KEY as APP_THEME_SETTING_KEY,
+  APP_THEME_KEY,
+  OLD_APP_THEME_KEY,
   subscribeToSettings,
 } from '@/lib/settings/syncedSettings';
 import * as SystemUI from 'expo-system-ui';
 import * as NavigationBar from 'expo-navigation-bar';
-import { Citrus, Layers, Leaf, Sparkles, Sunrise } from 'lucide-react-native';
+import { Citrus, Layers, Leaf, NotebookText, Sparkles, Sunrise } from 'lucide-react-native';
 import { guard } from '@/lib/errors/issueLog';
 import { VariableContextProvider } from 'nativewind';
 import { cssChannels, cssVariable, PALETTE } from '@/lib/theme/palette';
-import { tintFor, type Tint } from '@/lib/theme/tints';
+import {
+  placeFor,
+  shownChoice,
+  themeFor,
+  type AvailableTheme,
+  type ThemeChoice,
+} from '@/lib/theme/themeChoice';
+import { colorsFor, type ThemeColors } from '@/lib/theme/themes';
 
 /**
  * Which appearance the user picked, and what that resolves to right now.
@@ -49,14 +57,15 @@ export type ThemePreference = 'system' | 'light' | 'dark';
  * its own dark face, so choosing `horizon` does not mean choosing dark, it
  * means choosing which dark (and which light) you get.
  *
- * `flat` is Moss, the default. It keeps the name it was stored under when it was
- * the only theme, so nobody's saved choice breaks. `lime` is the same greys with
- * the bright accents that came before it. Their colours: lib/theme/tints.ts.
+ * `minimal` is plain greys, the default in the mobile apps. `flat` is Moss, the
+ * default on web, under the name it had when it was the only theme. `lime` is
+ * Moss's greys with the bright accents that came before it. Their colours:
+ * lib/theme/themes.ts. Which one shows where: lib/theme/themeChoice.ts.
  * The other three are listed in Settings deliberately rather than hidden: the
  * layout is then final, and it says what the app is going to be instead of
  * concealing it. Same reasoning as the greyed-out formatting controls.
  */
-export type AppTheme = 'flat' | 'lime' | 'glass' | 'cosmic' | 'horizon';
+export type AppTheme = AvailableTheme | 'glass' | 'cosmic' | 'horizon';
 
 export interface ThemeDescriptor {
   value: AppTheme;
@@ -77,9 +86,16 @@ export interface ThemeDescriptor {
 /** Render order in Settings -> Appearance -> Theme. */
 export const APP_THEMES: ThemeDescriptor[] = [
   {
+    value: 'minimal',
+    label: 'Minimal',
+    blurb: 'Plain greys, with moss on what you select.',
+    available: true,
+    icon: NotebookText,
+  },
+  {
     value: 'flat',
     label: 'Moss',
-    blurb: 'Muted greens, easy on the eyes. The default.',
+    blurb: 'Muted greens, easy on the eyes.',
     available: true,
     icon: Leaf,
   },
@@ -141,23 +157,10 @@ export const APP_THEMES: ThemeDescriptor[] = [
  */
 
 /**
- * The one place a literal background colour is allowed.
- *
- * Everything styleable goes through `bg-background`. These values exist for
- * the handful of places a Tailwind class cannot reach: the native root view
- * behind React's tree, and third-party components taking a `style` prop rather
- * than a className. The value itself lives in lib/theme/palette.ts.
- */
-export const BACKGROUND = {
-  light: PALETTE.light.background,
-  dark: PALETTE.dark.background,
-} as const;
-
-/**
  * The label colour for anything sitting on a fixed accent fill -- the
  * red destructive buttons.
  *
- * Same escape hatch as BACKGROUND above, for the same reason: ActivityIndicator
+ * A literal rather than a class because ActivityIndicator
  * takes a `color` prop, not a className, so `text-on-accent` cannot reach it.
  *
  * Deliberately NOT scheme-keyed. The accent fills underneath it are fixed
@@ -192,11 +195,13 @@ interface ThemeContextValue {
    *  unavoidable -- the WebView stylesheet, a status bar style. */
   scheme: 'light' | 'dark';
   setPreference: (next: ThemePreference) => Promise<void>;
-  /** The visual identity. Independent of `preference` -- see AppTheme. */
-  theme: AppTheme;
-  setTheme: (next: AppTheme) => Promise<void>;
-  /** This theme's accent right now, for places a class can't reach. */
-  tint: Tint;
+  /** The theme showing on this device. Independent of `preference`. */
+  theme: AvailableTheme;
+  /** What Settings shows as picked, which may apply somewhere else. */
+  themeChoice: ThemeChoice;
+  setThemeChoice: (next: ThemeChoice) => Promise<void>;
+  /** This theme's colours right now, for places a class can't reach. */
+  colors: ThemeColors;
   /** Has the stored preference been read yet? Only the native splash cares:
    *  it stays up until this flips, so a dark launch never paints a light frame
    *  while SecureStore is still being read. See app/_layout.tsx. */
@@ -219,9 +224,12 @@ function toColorScheme(preference: ThemePreference): ColorSchemeName {
   return preference === 'system' ? 'unspecified' : preference;
 }
 
+const PLACE = placeFor(Platform.OS);
+
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [preference, setPreferenceState] = useState<ThemePreference>('system');
-  const [theme, setThemeState] = useState<AppTheme>('flat');
+  const [choice, setChoice] = useState<ThemeChoice | null>(null);
+  const theme = themeFor(choice, PLACE);
   const [isReady, setIsReady] = useState(false);
   const deviceScheme = useColorScheme();
 
@@ -237,12 +245,9 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         // over -- 'system' is a perfectly good answer.
       }
       try {
-        const known = await getAppTheme((v) =>
-          APP_THEMES.some((t) => t.value === v && t.available)
-        );
-        if (known) setThemeState(known as AppTheme);
+        setChoice(await getThemeChoice());
       } catch {
-        // 'flat' is a perfectly good answer.
+        // This place's default is a perfectly good answer.
       }
       // Outside both catches on purpose: "ready" means the read has been
       // ATTEMPTED, not that it succeeded. A failed read still settles the
@@ -294,36 +299,36 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const scheme: 'light' | 'dark' =
     preference === 'system' ? (deviceScheme === 'dark' ? 'dark' : 'light') : preference;
 
-  // The accent, handed to the `*-tint` classes. Web sets it on the page itself,
+  // The theme's colours, handed to every colour class. Web sets it on the page itself,
   // because some sheets are drawn outside React's root. Native has no page, so
   // it goes down the tree from here, above the overlay that hosts the modals.
-  const tint = tintFor(theme, scheme);
-  const tintVariables = useMemo(
+  const colors = useMemo(() => colorsFor(theme, scheme), [theme, scheme]);
+  const themeVariables = useMemo(
     () =>
       Object.fromEntries(
-        Object.entries(tint).map(([k, hex]) => [cssVariable(k), cssChannels(hex)])
+        Object.entries(colors).map(([k, hex]) => [cssVariable(k), cssChannels(hex)])
       ) as Record<`--${string}`, string>,
-    [tint]
+    [colors]
   );
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
-    for (const [name, value] of Object.entries(tintVariables)) {
+    for (const [name, value] of Object.entries(themeVariables)) {
       document.documentElement.style.setProperty(name, value);
     }
-  }, [tintVariables]);
+  }, [themeVariables]);
 
   // The native root view behind React's tree. Without this a dark launch shows
   // a white flash before the first frame paints -- the one bit of theming no
   // amount of styling inside the app can reach.
   useEffect(() => {
-    void SystemUI.setBackgroundColorAsync(BACKGROUND[scheme]).catch(() => {});
+    void SystemUI.setBackgroundColorAsync(colors.background).catch(() => {});
     // The browser's own strip around the installed app, and its window buttons.
     if (Platform.OS === 'web') {
       document
         .querySelector('meta[name="theme-color"]')
-        ?.setAttribute('content', BACKGROUND[scheme]);
+        ?.setAttribute('content', colors.background);
     }
-  }, [scheme]);
+  }, [colors]);
 
   // Android's navigation bar buttons, which are a SEPARATE system flag from
   // everything above and were the one piece never being updated -- switching
@@ -350,11 +355,9 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     return subscribeToSettings((changed) => {
       void guard('app:appearance', "Couldn't apply a synced appearance setting", async () => {
         if (changed.includes(APPEARANCE_KEY)) setPreferenceState(await getAppearance());
-        if (changed.includes(APP_THEME_SETTING_KEY)) {
-          const known = await getAppTheme((v) =>
-            APP_THEMES.some((t) => t.value === v && t.available)
-          );
-          if (known) setThemeState(known as AppTheme);
+        // The old key too: an account that has only ever used 0.3.1 sends Lime there.
+        if (changed.includes(APP_THEME_KEY) || changed.includes(OLD_APP_THEME_KEY)) {
+          setChoice(await getThemeChoice());
         }
       });
     });
@@ -374,13 +377,10 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const setTheme = useCallback(async (next: AppTheme) => {
-    // Guard rather than trust the caller: Settings disables the unavailable
-    // rows, but this is the only place that can promise a theme is paintable.
-    if (!APP_THEMES.some((t) => t.value === next && t.available)) return;
-    setThemeState(next);
+  const setThemeChoice = useCallback(async (next: ThemeChoice) => {
+    setChoice(next);
     try {
-      await setAppThemeSetting(next);
+      await setThemeChoiceSetting(next);
     } catch {
       // The choice still applies for this launch; only persistence failed.
     }
@@ -388,12 +388,21 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <ThemeContext.Provider
-      value={{ preference, scheme, setPreference, theme, setTheme, tint, isReady }}
+      value={{
+        preference,
+        scheme,
+        setPreference,
+        theme,
+        themeChoice: shownChoice(choice, PLACE),
+        setThemeChoice,
+        colors,
+        isReady,
+      }}
     >
       {Platform.OS === 'web' ? (
         children
       ) : (
-        <VariableContextProvider value={tintVariables}>{children}</VariableContextProvider>
+        <VariableContextProvider value={themeVariables}>{children}</VariableContextProvider>
       )}
     </ThemeContext.Provider>
   );

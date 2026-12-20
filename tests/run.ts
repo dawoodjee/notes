@@ -55,6 +55,7 @@ import './editingRules.test';
 import './colourPalette.test';
 import './brandedQr.test';
 import './noteMargin.test';
+import './themeChoice.test';
 import './listMetrics.test';
 import './listMotion.test';
 import './paneSlide.test';

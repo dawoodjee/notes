@@ -66,7 +66,7 @@ import {
 } from '@/types/folder';
 import { isBlankNote, noteToPlainText } from '@/types/note';
 import { BootSpinner } from '@/components/BootSpinner';
-import { BACKGROUND, useTheme } from '@/contexts/ThemeContext';
+import { useTheme } from '@/contexts/ThemeContext';
 import { paneChrome, toggleMaximised } from '@/lib/layout/paneChrome';
 import { usePaneSlide } from '@/lib/layout/usePaneSlide';
 import { FOLDER_PANE_WIDTH, PANE_BORDERS, folderPanePresentation } from '@/lib/layout/folderPane';
@@ -101,7 +101,7 @@ const EDITOR = { flex: 1, minWidth: 0 } as const;
 
 export default function NotesLayout() {
   const { session, isLoading: authLoading } = useAuth();
-  const { scheme } = useTheme();
+  const { colors } = useTheme();
   const [state, dispatch] = useReducer(notesReducer, initialNotesState);
   const { notes, selectedNoteId, searchQuery } = state;
 
@@ -1159,7 +1159,7 @@ export default function NotesLayout() {
     // ITSELF by the inset (see NoteListPane and NoteEditorPane). Each
     // background therefore reaches the screen edge and there is nothing left to
     // mismatch -- which is also how iOS's own apps do it.
-    <View style={{ flex: 1, backgroundColor: BACKGROUND[scheme] }}>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
       <HStack
         className="flex-1 w-full bg-background select-none"
         {...(Platform.OS === 'web'
