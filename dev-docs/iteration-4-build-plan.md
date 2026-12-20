@@ -199,6 +199,8 @@ I compared Apple Notes on your Mac and your Apple Notes iPad screenshots with ou
 - **Sync & Devices can't be dragged closed**, because it can refuse to close (missing name) and a drag has already hidden it by then. Settings and the folder picker still can.
 - **Menus have no open animation.** Stage 3 moved this here; leaving it out is the calmer choice. Sheets fade on web (not with Reduce Motion) and slide on devices.
 - **New Folder still opens over the folder picker.** It is a small naming box, not a confirmation, so it stays.
+- **The link code carries the logo** (Adam chose A of three): round dots, soft square eyes, and the pencil smile in the middle. The smile covers under 5% of a code that survives losing about 15%. Accepted: a little less tolerance for glare. It stays dark on light in dark mode, because many cameras can't read an inverted code. Scanned from the rendered page with Apple's decoder; a real phone camera is still to be tried.
+- **"Type it back" and "Open Mail" both stay** (Adam, 2026-12-20).
 
 ---
 
