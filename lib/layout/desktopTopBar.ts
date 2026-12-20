@@ -11,7 +11,7 @@ import { GROUP_GAP, SURFACE, groupWidth } from './chromeMetrics';
  *   full     Search field at its designed width
  *   narrow   Search field takes what is left, down to SEARCH_MIN
  *   button   Search is a round button that opens the field in the centre
- *   compact  also drops Table and Attach (which can't do anything yet) and
+ *   compact  also drops one of the two formatting buttons beside Aa, and
  *            tightens the gaps
  *
  * Keyed on the BAR's width, not the window's: the room depends on which panes
@@ -27,8 +27,8 @@ export const SEARCH_MIN = 120;
 
 /** Maximise, New note. A mouse comes with a keyboard, so undo is Cmd/Ctrl-Z. */
 const LEFT_COUNT = 2;
-/** Text styles, checklist, table, attach. */
-const FORMAT_COUNT = 4;
+/** Aa and your two most used. */
+const FORMAT_COUNT = 3;
 const FORMAT_COUNT_COMPACT = 2;
 const GAP_COMPACT = 12;
 /** Share and More. */

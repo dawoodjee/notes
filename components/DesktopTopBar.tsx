@@ -3,17 +3,13 @@ import { Platform, TextInput, View } from 'react-native';
 import { useShortcuts } from '@/lib/keyboard/useShortcuts';
 import {
   MoreHorizontal,
-  Paperclip,
   Search,
   Share as ShareIcon,
-  Table,
 } from 'lucide-react-native';
 
 import { IconButton, IconButtonGroup, SURFACE } from './IconButton';
-import { FormatButton } from './FormatPanel';
-import type { Rect } from '@/lib/layout/formatPanel';
+import { FormatCentre, type FormatCentreProps } from './FormatCentre';
 import { EditorLeftGroup } from './EditorLeftGroup';
-import { CircleChecklist } from './icons';
 import { ChromeScrim } from './ChromeScrim';
 import { useTheme } from '@/contexts/ThemeContext';
 import type { PaneChrome } from '@/lib/layout/paneChrome';
@@ -30,7 +26,8 @@ import { clearOf } from '@/lib/layout/windowStrip';
  *
  *   left    maximise and New note, as on the iPad. No undo or redo: a mouse comes
  *           with a keyboard (Adam, 2026-12-20)
- *   centre  Aa / checklist / table / paperclip, one capsule
+ *   centre  Aa and your two most used, one capsule. Table and attach come
+ *           back when they work
  *   right   Share / more, one capsule, then the search field as its own group
  *
  * The centre hangs off `desktop-top-bar-groups.png`. The left is the iPad's
@@ -72,19 +69,8 @@ export interface DesktopTopBarProps {
   topInset?: number;
   /** Rendered as the overflow trigger so the caller keeps owning the menu. */
   menuTrigger?: React.ReactNode;
-  /** Formatting controls the editor can actually perform right now. */
-  onTextStyles?: (anchor: Rect) => void;
-  onChecklist?: () => void;
-  /**
-   * False when the editor behind this bar cannot format at all -- which is
-   * every web session until Stage 13, since the web editor is plain text.
-   *
-   * The centre group then dims WHOLE, rather than being hidden or, worse, left
-   * live and silently doing nothing. Same treatment Table and Attach already
-   * get beside it, for the same reason: the bar's layout is final now and does
-   * not shift the day the editor gains the capability.
-   */
-  canFormat?: boolean;
+  /** Aa and the two tools beside it. Omitted with no note open. */
+  format?: FormatCentreProps;
 }
 
 export function DesktopTopBar({
@@ -96,9 +82,7 @@ export function DesktopTopBar({
   searchQuery,
   onSearchChange,
   menuTrigger,
-  onTextStyles,
-  onChecklist,
-  canFormat = true,
+  format,
   topInset = 0,
 }: DesktopTopBarProps) {
   const { colors } = useTheme();
@@ -230,37 +214,8 @@ export function DesktopTopBar({
       >
         {searchTakesCentre ? (
           searchField(true)
-        ) : empty ? null : (
-          <IconButtonGroup>
-            <FormatButton onPress={onTextStyles} disabled={!canFormat} />
-            <IconButton
-              icon={CircleChecklist}
-              label="Checklist"
-              onPress={onChecklist}
-              disabled={!canFormat}
-              disabledReason="Not available in this editor yet"
-            />
-            {/* Rendered, dimmed, in their real positions. The editor cannot do
-                either yet, and hiding them would mean the bar's layout shifts
-                the day it can -- see the Decisions Log. Only the narrowest bar
-                drops them, where something has to go. */}
-            {form === 'compact' ? null : (
-            <IconButton
-              icon={Table}
-              label="Table"
-              disabled
-              disabledReason="Not available in this editor yet"
-            />
-            )}
-            {form === 'compact' ? null : (
-            <IconButton
-              icon={Paperclip}
-              label="Attach"
-              disabled
-              disabledReason="Not available in this editor yet"
-            />
-            )}
-          </IconButtonGroup>
+        ) : empty || !format ? null : (
+          <FormatCentre {...format} shown={form === 'compact' ? 1 : 2} />
         )}
       </View>
 

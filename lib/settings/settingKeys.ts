@@ -29,6 +29,8 @@ export const OLD_APP_THEME_KEY = 'theme.v1';
 /** A theme and where it applies: lib/theme/themeChoice.ts. A new key because
  *  an older app would choke on the new shape under the old one. */
 export const APP_THEME_KEY = 'theme.v2';
+/** How often each format is used, and the two on the top bar: lib/notes/formatUse.ts. */
+export const FORMAT_USE_KEY = 'formatuse.v1';
 /*
  * `bulletstyle.v1` was the fourth, until dashed lists became a per-list kind
  * in the editor. Removed rather than kept: existing rows on the server and in
@@ -42,6 +44,7 @@ export const ALL_SETTING_KEYS = [
   APPEARANCE_KEY,
   OLD_APP_THEME_KEY,
   APP_THEME_KEY,
+  FORMAT_USE_KEY,
 ];
 
 /**
