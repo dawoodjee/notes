@@ -1,8 +1,8 @@
 # Iteration 4 — build plan
 
-**Status:** Stages 1 to 5 (standardise and beautify) approved 2026-12-20. Stages 6 to 8 are backlog, and each gets its own plan before it starts.
+**Status:** Stages 1 to 5 (standardise and beautify) approved 2026-12-20. Stage 6 (shortcuts, spacing, motion) approved the same day. Stages 7 to 12 are queued, and each gets its own plan before it starts. Notes written before that use the old numbers: 6 sync, 7 undo, 8 sign-in testing.
 
-**Progress:** Stage 1 done 2026-12-20 (checked on web, iPhone and iPad simulators, light and dark; Android waits for its Stage 4 pass). Stage 2 done 2026-12-20 (every bar control measured on one centre line: web 1440 and the iPad both ways up; looked at on web 1024, 780 and 390; undo/redo used on web and iPad. iPhone checked in dark only. The two-simulator sync check was not run: nothing stored changed). Adam's review fixes done the same day on `i4-moss-theme` (see the Decisions Log). Stage 3 done 2026-12-20 on `i4-menus` (web 1440, 1024 and 390 and a 260-high window; iPad both ways up, light; iPhone dark. The new Android keyboard code is not run yet: it waits for Stage 4's Android pass). Stage 5 done 2026-12-20 on `i4-sign-in-settings`, ahead of Stage 4 at Adam's request (web 1440, 1024 and 390, the whole sign-in and unlock flow run against the dev stack; iPad both ways up; iPhone dark. Gallery: `design/iteration-4/`. Not checked: Android, iPhone light, the camera itself, deleting an account, and logging out with unsynced changes). Stage 4 done 2026-12-20 on `i4-editor-polish` (web 1440, 1280, 1024 and 390, all list kinds with real key presses; iPad both ways up, light and dark; iPhone dark; Android's one pass, dark, which also covered Stage 3's keyboard code, the Stage 5 sheets and the Title rule. Moves table: `editor-moves.md`). The design stages are finished. Fixes before the release done the same day on `i4-pre-release` (list indents, checkbox size, badge, sign-in text, solid backdrop: web, iPad light and dark, iPhone dark, Android dark; a note synced Android to iPhone and back). Next: a release on Adam's go, then Stage 6 (sync), planned on its own.
+**Progress:** Stage 1 done 2026-12-20 (checked on web, iPhone and iPad simulators, light and dark; Android waits for its Stage 4 pass). Stage 2 done 2026-12-20 (every bar control measured on one centre line: web 1440 and the iPad both ways up; looked at on web 1024, 780 and 390; undo/redo used on web and iPad. iPhone checked in dark only. The two-simulator sync check was not run: nothing stored changed). Adam's review fixes done the same day on `i4-moss-theme` (see the Decisions Log). Stage 3 done 2026-12-20 on `i4-menus` (web 1440, 1024 and 390 and a 260-high window; iPad both ways up, light; iPhone dark. The new Android keyboard code is not run yet: it waits for Stage 4's Android pass). Stage 5 done 2026-12-20 on `i4-sign-in-settings`, ahead of Stage 4 at Adam's request (web 1440, 1024 and 390, the whole sign-in and unlock flow run against the dev stack; iPad both ways up; iPhone dark. Gallery: `design/iteration-4/`. Not checked: Android, iPhone light, the camera itself, deleting an account, and logging out with unsynced changes). Stage 4 done 2026-12-20 on `i4-editor-polish` (web 1440, 1280, 1024 and 390, all list kinds with real key presses; iPad both ways up, light and dark; iPhone dark; Android's one pass, dark, which also covered Stage 3's keyboard code, the Stage 5 sheets and the Title rule. Moves table: `editor-moves.md`). The design stages are finished. Fixes before the release done the same day on `i4-pre-release` (list indents, checkbox size, badge, sign-in text, solid backdrop: web, iPad light and dark, iPhone dark, Android dark; a note synced Android to iPhone and back). **0.3.0 released 2026-12-20** (web `20261220-927e181`, iPad, phone, GitHub release with the APK; the iPad's 7-day clock restarted that day). **Stage 6 in progress on `i4-apple-feel`, paused 2026-12-20 at Adam's request.** Done: lists line up, the folder fade and icon, list spacing, the four animations (the tick on web only), shortcuts on web, the iPad shortcut module, the window strip. Left: see "Left in Stage 6".
 
 ## Context
 The app works well on the phone, but iPad and web grew screen by screen. Icons sit at different heights, colours and sizes are written out in several files, and menus open under the bars. You asked for the look and behaviour of Apple Notes, with our own lime feel.
@@ -130,10 +130,103 @@ I compared Apple Notes on your Mac and your Apple Notes iPad screenshots with ou
 - Short, matching open and close animations for menus and sheets, respecting Reduce Motion (Stage 3).
 - Simple empty states for "no note open", "no notes" and "no results" (Stage 4).
 
-## After the design stages (each planned separately)
-6. **Sync:** the remaining bugs, long-offline edits merging as Apple does, a small sync indicator, and pull down to sync.
-7. **Undo that keeps its history** across launches and other devices' edits.
-8. **Hands-free sign-in testing,** custom email sending and PKCE, then the Expo 58 upgrade.
+## Stage 6: shortcuts, spacing and motion, copied from Apple Notes (branch `i4-apple-feel`)
+**Approved 2026-12-20.** When in doubt, copy Apple Notes.
+
+### 1. Lists line up
+- **All markers share one centre line:** dots, dashes, numbers and circles. All text starts 28 in, at every level, in any mix. Today numbers sit 2px off, and dots sit further right than circles.
+- Numbers of two or more digits grow to the left, so the text never moves.
+- **How:** the margins and gaps in `components/RichEditor.tsx`. One small function in `lib/theme/` works them out from the circle's size, with tests, so the two can't drift apart. The vendored editor changes only if a device can't follow those values (patch `0014`).
+- Notes themselves don't change. Only the drawing does.
+
+### 2. Keyboard shortcuts
+One list, in a new `lib/keyboard/shortcuts.ts`, feeds both the web and the iPad. Cmd on Apple devices, Ctrl elsewhere.
+
+| Action | Shortcut |
+|---|---|
+| **Strikethrough** | **Shift+Cmd+S** (Shift+Cmd+X still works) |
+| Title, Heading, Subheading, Body | Shift+Cmd+T, H, J, B |
+| Monostyled, Block quote | Shift+Cmd+M, Cmd+' |
+| Bullets, Dashes, Numbers | Shift+Cmd+7, 8, 9 **(changed)** |
+| Checklist, tick an item | Shift+Cmd+L **(was 9)**, Shift+Cmd+U |
+| Indent, outdent | Cmd+] and Cmd+[, or Tab and Shift+Tab |
+| Move a list item up or down (web) | Ctrl+Cmd+Up, Down |
+| New note, new folder | Cmd+N, Shift+Cmd+N |
+| Search all notes, find in note | Option+Cmd+F, Cmd+F |
+| Show or hide folders | Ctrl+Cmd+S on Apple devices, Ctrl+\ elsewhere |
+
+- **Web:** `src/web/pmPlugins/ShortcutPlugin.ts` in the vendored editor for formatting. The rest sits beside the existing Cmd+F handler. Each one stops the browser's own action, such as "Save page".
+- **Browser limits:** a normal tab keeps Cmd+N, Shift+Cmd+N and Shift+Cmd+T for itself. They should work in the installed app, which I'll check. The old heading shortcuts (Option+Cmd+1 to 3) stay as the way around it.
+- **iPad:** iOS asks the focused view which shortcuts it has (`keyCommands`). The native editor gets that list and reports back to the app, which runs the same code as the buttons. They also show up when you hold Cmd, as in Apple's apps.
+- **Limit:** on the iPad they work while the cursor is in a note. New note, search and folders are also added at app level, so they work without one.
+- Moving a list item by keyboard is web only for now. On the iPad it needs far more native code.
+
+### 3. Folder pane and list
+- **Soft fade, one per theme,** at the top of the folder pane, ending in today's colour:
+
+  | | Dark | Light |
+  |---|---|---|
+  | Moss | `#2b3020` | `#e3e8d3` |
+  | Lime | `#26351a` | `#def0c2` |
+
+  The values join each theme in `lib/theme/tints.ts`, so any future theme must bring its own. React Native can draw this itself, so there is no new dependency. The contrast test covers the new colours.
+- **All Notes uses the folder icon,** in the folder pane and the "move to folder" sheet.
+- **List spacing on web and iPad, measured from Apple Notes on your Mac:** the group label 15 in, the selected row's box 10 in, the note's text 34 in (ours is 26), and 11 above and below (ours is 10). The phone keeps its cards.
+
+### 4. Four small animations
+All use the timings already in `lib/theme/motion.ts`, stay under a third of a second, and switch off with Reduce Motion.
+- **Notes** slide into place when added, moved or deleted. Not when the app opens, when you search or change folder, or when sync delivers many at once: that would be a screen full of movement.
+- **Folders** open and close smoothly.
+- **The tick** fades and grows in.
+- **Panes** slide when you maximise a note. Only the panes move. Your text re-wraps once, not on every frame.
+
+**Risk:** on phone and iPad the tick is drawn by the text engine itself. If animating it makes typing slower, I'll leave it on web only and tell you.
+
+### 5. Installed web app without the top strip
+- The app's bar moves up into the window's title area, beside the window buttons: on the left on Mac, on the right on Windows. Empty parts of the bar drag the window.
+- **How:** Chrome and Edge call this *window controls overlay*. One line in `public/manifest.webmanifest` asks for it, and the browser reports where its buttons are, so the bar keeps clear of them. Whichever pane is leftmost or rightmost makes the room.
+- The strip's colour follows light and dark. Today it is always dark.
+- A normal browser tab, Safari and Firefox don't change.
+- **Needs you, one minute at the end:** I can't install web apps in my browser. Open the installed app on your Mac, and click the small arrow in its title bar if Chrome shows one. I can simulate Windows' button position but not run Windows itself.
+
+### Left in Stage 6 (paused 2026-12-20)
+The finished parts are merged and go out as 0.3.1, because Adam asked to update the apps before pausing. This is ahead of the plan, which merged only when every check had passed. What follows gets its own branch, `i4-apple-feel-2`.
+
+- **iPad shortcuts: done.** All 22 pressed on the iPad simulator by a test that sends real key events. They work with and without the cursor in a note, and stay quiet behind a dialog.
+- **The tick animation on iPhone, iPad and Android.** Web has it.
+- **The installed web app:** Adam opens it on the Mac and clicks the small arrow in its title bar if Chrome shows one. The button positions were only simulated.
+- **Typing speed before and after, and Reduce Motion.**
+- **Android: looked at once.** A mixed list lines up as on the iPhone, and a tick made there synced to the iPhone simulator with its formatting kept. Not looked at: numbers, deeper levels, light mode.
+- **Find in a note, as Apple Notes does it** (Adam, 2026-12-20, with a screenshot). Cmd+F puts the cursor in the field. Enter goes to the next match. The arrows point left and right, in one capsule with a line between them. Then "Done", then "Replace" as a checkbox. The count and a clear button sit inside the field.
+- **Text wraps too soon,** before the editor's right edge. Find the cause first: it may be a width limit for reading comfort. Then use the panel's full width, as Apple Notes does.
+- **The main search box grows to the left when focused** (Adam: "about 100%, recommend"). Recommendation: double its width, from its own left edge, over 200 ms, and give way to the formatting icons rather than cover them. It shrinks back when left empty.
+
+### Checking Stage 6
+- `npm test`, `npx tsc --noEmit` and `npm run lint`. New tests: marker positions, the shortcut list (no duplicates, every entry has an action), fade contrast in each theme, and which pane makes room for the window buttons.
+- **Lists:** measured on web, iPhone and iPad: markers on one centre line within 1px, text at the same place, with dots, dashes, numbers and circles mixed at three levels, including a list that starts indented and a two-digit number.
+- **Shortcuts:** every one pressed on web, and on the iPad simulator with its hardware keyboard. If the simulator won't pass one through, I'll say which need a real keyboard.
+- **Look:** web at 1440, 1024 and 390, iPad both ways up, iPhone. Light and dark, Moss and Lime, next to Apple Notes.
+- **Motion:** recorded, then again with Reduce Motion on. Typing speed in a long note measured before and after.
+- **Window strip:** simulated button areas for Mac and Windows, with folders open, closed and maximised.
+- **Android:** one pass at the end, then the emulator is closed.
+- **Regression:** a note with every list kind opens, edits and syncs between two simulators with its formatting unchanged.
+
+Each part is its own commit. The branch merges to main when all checks pass.
+
+## The queue after Stage 6 (each planned separately; order set 2026-12-20)
+
+7. **iPhone and iPad renewal, and the Apple guide.**
+   - **The problem:** with a free Apple account, the app stops opening after 7 days.
+   - **The solution: [Sideloadly](https://sideloadly.io)**, the one you picked on 9 December. It's free, runs on Mac and Windows, supports iOS 27, and renews the app by itself over Wi-Fi while the computer is on.
+   - **The work:** make an app file (IPA) without your signature, since a signed one carries your name and your devices' IDs. Test on your iPad that renewing keeps your notes and sign-in. Then rewrite the guide's "The catch" section on notes.casa with a link and short steps, and update `docs/building.md`.
+   - **Your call in that plan:** whether to attach the IPA to each GitHub release. Then people could install without Xcode.
+   - **Worth knowing:** Sideloadly isn't made by Apple and asks for an Apple account password. The guide will say so and suggest a spare account. You'd type yours yourself.
+   - The link goes in once I've tested the steps, so the guide never sends people to something unproven.
+8. **Slow typing.** Measure first, with a long note and sync on and off, then fix what the numbers show.
+9. **Copy, cut and paste keep their formatting,** inside the app and to and from other apps.
+10. **Sync** (was Stage 6): the remaining bugs, long-offline edits merging as Apple does, a small sync indicator, and pull down to sync.
+11. **Undo that keeps its history** (was Stage 7) across launches and other devices' edits.
+12. **Hands-free sign-in testing,** custom email sending and PKCE, then the Expo 58 upgrade (was Stage 8).
 
 ---
 
@@ -221,6 +314,16 @@ I compared Apple Notes on your Mac and your Apple Notes iPad screenshots with ou
 - **The sheet backdrop is solid**, so nothing shows behind Settings or sign-in.
 - **The signed-out badge is a plain person** in one circle. It was a circled person inside a circle.
 - **Sign-in text:** "Sync your notes" / "End-to-end encrypted, only your devices can read them."
+
+### Stage 6 choices (2026-12-20, Adam)
+- **When in doubt, copy Apple Notes.**
+- **Folder pane: a soft fade,** its own colour in each theme. Apple's own is an almost flat tint that follows the wallpaper.
+- **Mixed lists share one marker line and one text line,** with circles level with the start of plain text.
+- **Apple's shortcuts, on the iPad too.** Accepted: Shift+Cmd+7, 8 and 9 now mean bullets, dashes and numbers, and the checklist moves to Shift+Cmd+L.
+- **Four animations:** notes in the list, folders, the tick, and the panes. All off with Reduce Motion.
+- **The hover circle** (Adam asked for a circle, size left open): it fills a lone button, and inside a capsule it stops 2 points short of the top and bottom. Selected is tinted, so the two don't look alike.
+- **iPad shortcuts live in a small module of ours** (`modules/app-shortcuts`), not in the vendored editor as planned. iOS asks the app's outermost screen for shortcuts too, so one list covers the editor and the app.
+- **Renewal is queued as Stage 7,** with Sideloadly, and the guide gets its link once the steps are tested.
 
 ---
 

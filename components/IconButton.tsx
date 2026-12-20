@@ -54,25 +54,25 @@ import { CAPSULE_PADDING, GROUP_GAP, SLOT, SURFACE } from '@/lib/layout/chromeMe
  * background half did not exist until now.
  *
  *   rest      nothing behind the glyph
- *   hover     a rounded SQUARE behind that one glyph, inset from the surface
- *   press     the same square, more prominent
+ *   hover     a lighter CIRCLE: the whole button, or inside a capsule one that
+ *             nearly fills its height
+ *   press     the same circle, more prominent
  *   selected  a filled accent CIRCLE
  *   disabled  dimmed glyph, no background, no press, no haptic
  *
- * Hover and selected are different SHAPES, not just different fills, which is
- * how the references draw them -- the hovered `Aa` in
- * `icon-buttons-groups-dark.png` is a rounded square, the active `B` in
- * `mobile-navbar-default-aa-undo-redo.png` is a circle. That difference is
- * what stops a hovered button reading as toggled on, which the plan flagged as
- * this system's most likely failure.
+ * Hover was a rounded square, so that it could not be mistaken for selected. In
+ * round buttons it looked out of place (Adam, 2026-12-20). What tells the two
+ * apart now is colour: selected is tinted, hover is only a lighter grey.
  */
 
 // SURFACE, SLOT and GROUP_GAP are defined in lib/layout/chromeMetrics.ts (so
 // pure layout rules can use them under test) and re-exported here, where every
 // component already imports them from.
 export { GROUP_GAP, SLOT, SURFACE };
-/** The hover/press/selected shape behind a single glyph. ~51px in a 2x reference. */
+/** The selected circle behind a single glyph. ~51px in a 2x reference. */
 const INSET = 28;
+/** The hover and press circle inside a capsule: 2 clear of its top and bottom. */
+const HOVER = SURFACE - 4;
 /** The one glyph size in the app. */
 export const GLYPH = 20;
 /** Painted 36, touched 44. */
@@ -223,11 +223,10 @@ export const IconButton = React.forwardRef<View, IconButtonProps>(function IconB
     opacity: hovered.value * 0.1 + pressed.value * 0.16,
   }));
 
-  /** The inset: a rounded square for hover/press, a circle when selected. */
   const inset: ViewStyle = {
     width: INSET,
     height: INSET,
-    borderRadius: selected ? INSET / 2 : 9,
+    borderRadius: INSET / 2,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
@@ -237,17 +236,6 @@ export const IconButton = React.forwardRef<View, IconButtonProps>(function IconB
 
   const glyph = (
     <View style={inset} className={selected ? 'bg-tint-fill/20' : undefined}>
-      {/* Not rendered at all when selected or disabled: a toggled button has
-          its own solid fill and must not also brighten under a cursor, or it
-          reads as about to do something else; a disabled one must not react
-          to a pointer at all. */}
-      {!selected && !disabled ? (
-        <Animated.View
-          pointerEvents="none"
-          style={[{ ...inset, position: 'absolute' }, overlayStyle]}
-          className="bg-foreground"
-        />
-      ) : null}
       <AnimatedIconWrapper style={glyphStyle}>
         {letters ? (
           // Doesn't scale with Dynamic Type, like the icons beside it: the
@@ -284,6 +272,9 @@ export const IconButton = React.forwardRef<View, IconButtonProps>(function IconB
    */
   const paintsSurface = surface !== 'none' && (!inCapsule || variant !== 'plain');
 
+  const width = inCapsule ? SLOT : size;
+  const hover = inCapsule ? HOVER : surface === 'none' ? INSET : size;
+
   return (
     <PressableScale
       ref={ref}
@@ -318,6 +309,27 @@ export const IconButton = React.forwardRef<View, IconButtonProps>(function IconB
       accessibilityHint={disabled ? disabledReason : undefined}
       {...rest}
     >
+      {/* Not rendered at all when selected or disabled: a toggled button has
+          its own solid fill and must not also brighten under a cursor, or it
+          reads as about to do something else; a disabled one must not react
+          to a pointer at all. */}
+      {!selected && !disabled ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            {
+              position: 'absolute',
+              left: (width - hover) / 2,
+              top: (size - hover) / 2,
+              width: hover,
+              height: hover,
+              borderRadius: hover / 2,
+            },
+            overlayStyle,
+          ]}
+          className="bg-foreground"
+        />
+      ) : null}
       {glyph}
     </PressableScale>
   );

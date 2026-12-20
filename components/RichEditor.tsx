@@ -68,7 +68,8 @@ import type { ToolKey } from '@/lib/notes/toolbarContext';
 import { guard, logIssue } from '@/lib/errors/issueLog';
 import { PALETTE } from '@/lib/theme/palette';
 import { useTypeScale } from '@/lib/theme/useTypeScale';
-import { checkboxSize, readingPadding } from '@/lib/layout/readingWidth';
+import { listMetrics } from '@/lib/layout/listMetrics';
+import { readingPadding } from '@/lib/layout/readingWidth';
 
 /**
  * The note editor. Native, no WebView.
@@ -306,6 +307,11 @@ export interface RichEditorHandle {
   /** Replace the whole document. Used by Replace, which rewrites text nodes in
    *  the HTML and hands the result back. */
   setHtml: (html: string) => void;
+  /** Tick or untick the checklist item at the caret. */
+  toggleChecked: () => void;
+  /** Move the caret's list item up (-1) or down (1). Web only. */
+  moveListItem: (by: 1 | -1) => void;
+  isFocused: () => boolean;
   /** Step back / forward through this session's edits. See lib/notes/undoHistory.ts. */
   undo: () => void;
   redo: () => void;
@@ -447,6 +453,16 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     () => ({
       blur: () => ref.current?.blur(),
       run: (key: ToolKey) => runToolRef.current(key),
+      toggleChecked: () => {
+        beginActionRef.current();
+        ref.current?.toggleChecked();
+      },
+      moveListItem: (by: 1 | -1) => {
+        beginActionRef.current();
+        ref.current?.moveListItem(by);
+      },
+      // The web's listener has already looked at the page's focus.
+      isFocused: () => IS_WEB || focusedRef.current,
       selectRange: (start: number, end: number) => {
         // Focus first: a selection set on an unfocused editor is not shown, so
         // Find would report "3 of 7" while the note looked untouched.
@@ -479,6 +495,8 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
    * at is current.
    */
   const runToolRef = useRef<(key: ToolKey) => void>(() => {});
+  const beginActionRef = useRef<() => void>(() => {});
+  const focusedRef = useRef(false);
   const { scheme, tint } = useTheme();
 
   const migrated = useMemo(() => toEnrichedHtml(initialContent), [initialContent]);
@@ -991,18 +1009,22 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
 
   const keyboardShown = useKeyboardShown();
 
+  const beginAction = useCallback(() => {
+    // A toolbar button or shortcut is the person acting, and the bar sits
+    // outside the editor element where the listeners cannot see the press.
+    userActedRef.current = true;
+    renditionUntilRef.current = 0;
+    // One undo step per toolbar action, not merged into the typing before it.
+    personActedRef.current = true;
+    setHistory(markBoundary(historyRef.current));
+  }, [setHistory]);
+  beginActionRef.current = beginAction;
+
   const runTool = useCallback(
     (key: ToolKey) => {
       const instance = ref.current;
       if (!instance) return;
-
-      // A toolbar button or shortcut is the person acting, and the bar sits
-      // outside the editor element where the listeners cannot see the press.
-      userActedRef.current = true;
-      renditionUntilRef.current = 0;
-      // One undo step per toolbar action, not merged into the typing before it.
-      personActedRef.current = true;
-      setHistory(markBoundary(historyRef.current));
+      beginAction();
 
       /**
        * BODY IS NOT A FORMAT, it is the absence of one, and the editor has no
@@ -1047,7 +1069,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       // place to crash an editor holding unsaved text.
       if (run) run(instance);
     },
-    [activeTools, hue, selectionHue, setHistory]
+    [activeTools, beginAction, hue, selectionHue]
   );
 
   runToolRef.current = runTool;
@@ -1087,6 +1109,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
   /** Once per opened note, on its first focus -- the moment someone is about to type. */
   const titleCheckedRef = useRef(false);
   const handleFocus = useCallback(() => {
+    focusedRef.current = true;
     if (titleCheckedRef.current) return;
     titleCheckedRef.current = true;
     void ensureTitle();
@@ -1185,6 +1208,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
   }, []);
 
   const type = useTypeScale();
+  const lists = listMetrics(type.bodyLineHeight, Platform.OS);
   const [paneWidth, setPaneWidth] = useState(0);
   const isDark = scheme === 'dark';
   const palette = isDark ? PALETTE.dark : PALETTE.light;
@@ -1210,7 +1234,10 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
           autoFocus={autoFocus}
           onFocus={handleFocus}
           // Done, or anything else that ends editing, takes the panel with it.
-          onBlur={panelOpen ? () => showPanel(false) : undefined}
+          onBlur={() => {
+            focusedRef.current = false;
+            if (panelOpen) showPanel(false);
+          }}
           textShortcuts={LIST_SHORTCUTS}
           listSwipeNesting={Platform.OS !== 'web'}
           softKeyboardHidden={panelOpen}
@@ -1254,28 +1281,10 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
             code: { color: text, backgroundColor: surface },
             codeblock: { color: text, backgroundColor: surface, borderRadius: 8 },
             a: { color: tint.tint, textDecorationLine: 'underline' },
-            // 5pt dots (were the library's 8), and the dash -- drawn 1.5x the
-            // dot -- shrinks with them to 7.5 (Adam's pick "C", 2026-12-10).
-            // The TEXT column must not move: Android and web count the dot's
-            // width in the indent, so their gap grows by the 3pt the dot lost;
-            // iOS indents by margin + gap alone, so its margin is 8 more. That
-            // puts the text 28 in on every device, in line with a checklist's.
-            ul: {
-              bulletColor: muted,
-              bulletSize: 5,
-              marginLeft: Platform.OS === 'ios' ? 20 : 12,
-              gapWidth: Platform.OS === 'ios' ? 8 : 11,
-            },
-            ol: { markerColor: muted, marginLeft: Platform.OS === 'ios' ? 20 : 12, gapWidth: 8 },
-            // A circle two thirds of the line (Adam's pick "A", 2026-12-20). No
-            // margin, so it starts exactly where the text of the line it's
-            // indented under starts; the gap keeps its own text 28 in.
-            ulCheckbox: {
-              boxColor: tint.tint,
-              boxSize: checkboxSize(type.bodyLineHeight),
-              marginLeft: 0,
-              gapWidth: 28 - checkboxSize(type.bodyLineHeight),
-            },
+            // Positions: lib/layout/listMetrics.ts.
+            ul: { bulletColor: muted, ...lists.ul },
+            ol: { markerColor: muted, ...lists.ol },
+            ulCheckbox: { boxColor: tint.tint, ...lists.ulCheckbox },
           }}
         />
       </View>

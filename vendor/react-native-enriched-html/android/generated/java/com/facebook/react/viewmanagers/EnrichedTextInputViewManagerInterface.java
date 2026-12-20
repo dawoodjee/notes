@@ -73,6 +73,7 @@ public interface EnrichedTextInputViewManagerInterface<T extends View> extends V
   void toggleCheckboxList(T view, boolean checked);
   void indentList(T view);
   void outdentList(T view);
+  void toggleChecked(T view);
   void nestListAt(T view, float x, float y, boolean increasing);
   void addLink(T view, int start, int end, String text, String url);
   void removeLink(T view, int start, int end);

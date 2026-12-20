@@ -623,9 +623,8 @@ static void const *kInputKey = &kInputKey;
   CGContextRestoreGState(context);
 }
 
-// Vendored: the dashed list's marker. A bar 1.5x the bullet's width whose
-// right end sits where the bullet's does, so text lines up with a bulleted
-// list's; same colour, same vertical centre.
+// Vendored: the dashed list's marker. A bar 1.5x the bullet's width with the
+// bullet's centre, so mixed lists share one marker line.
 - (void)drawDash:(id<EnrichedViewHost>)host
           origin:(CGPoint)origin
         usedRect:(CGRect)usedRect
@@ -634,7 +633,7 @@ static void const *kInputKey = &kInputKey;
   CGFloat bulletSize = [host.config unorderedListBulletSize];
   CGFloat width = bulletSize * 1.5;
   CGFloat height = MAX(1.5, bulletSize * 0.2);
-  CGFloat rightX = origin.x + indent - gapWidth;
+  CGFloat centerX = origin.x + indent - gapWidth;
   CGFloat centerY = CGRectGetMidY(usedRect) + origin.y;
 
   CGContextRef context = UIGraphicsGetCurrentContext();
@@ -642,7 +641,7 @@ static void const *kInputKey = &kInputKey;
   {
     [[host.config unorderedListBulletColor] setFill];
     UIBezierPath *bar = [UIBezierPath
-        bezierPathWithRoundedRect:CGRectMake(rightX - width,
+        bezierPathWithRoundedRect:CGRectMake(centerX - width / 2,
                                              centerY - height / 2, width,
                                              height)
                      cornerRadius:height / 2];
@@ -659,7 +658,13 @@ static void const *kInputKey = &kInputKey;
               indent:(CGFloat)indent {
   CGFloat gapWidth = [host.config orderedListGapWidth];
   CGSize markerSize = [marker sizeWithAttributes:markerAttributes];
-  CGFloat markerX = origin.x + indent - gapWidth - markerSize.width / 2;
+  // Vendored: one digit is centred on the line the other markers share. Longer
+  // numbers keep that right edge and grow to the left, up to 12pt past the
+  // margin, so the text never moves.
+  CGFloat center = indent - gapWidth;
+  CGFloat oneDigit = [@"0." sizeWithAttributes:markerAttributes].width;
+  CGFloat markerX =
+      origin.x + MAX(center + oneDigit / 2 - markerSize.width, -12);
   UIFont *markerFont = markerAttributes[NSFontAttributeName];
 
   // drawAtPoint draws from the top-left bounding box of the string.

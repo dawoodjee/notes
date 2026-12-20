@@ -35,6 +35,7 @@ import AvatarMenuTrigger from './AvatarMenuTrigger';
 import { PressableScale } from './PressableScale';
 import { DialogOverlay } from './DialogOverlay';
 import { HeaderCircleButton } from './HeaderCircleButton';
+import { ListMotionContext, MotionCell, useListMotion } from './ListMotion';
 import { NoteRow } from './NoteRow';
 import { SwipeableNoteRow } from './SwipeableNoteRow';
 import { NoteContextMenu, type NoteMenuTarget } from './NoteContextMenu';
@@ -198,6 +199,15 @@ export default function NoteListPane({
   const [openSwipeId, setOpenSwipeId] = useState<string | null>(null);
   const [menuTarget, setMenuTarget] = useState<NoteMenuTarget | null>(null);
   const [isSelectMode, setIsSelectMode] = useState(false);
+  const listMoves = useListMotion(
+    useMemo(
+      () => ({
+        context: `${selection.kind === 'folder' ? selection.id : selection.kind}|${searchQuery}|${isSelectMode}|${groupByDate}`,
+        ids: sections.flatMap((section) => section.data.map((note) => note.id)),
+      }),
+      [selection, searchQuery, isSelectMode, groupByDate, sections]
+    )
+  );
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
   /** Which note ids a pending Move is for. Empty = the picker is closed. */
@@ -477,13 +487,15 @@ export default function NoteListPane({
       </VStack>
 
       {/* Notes Scroll Area */}
+      <ListMotionContext.Provider value={listMoves}>
       <SectionList
+        CellRendererComponent={MotionCell}
         ref={listRef}
         sections={sections}
         keyExtractor={(item) => item.id}
         stickySectionHeadersEnabled={false}
         contentContainerStyle={{
-          paddingHorizontal: 12,
+          paddingHorizontal: useCompactHeader ? 12 : 10,
           paddingVertical: 4,
           // Room for the floating bulk pills, which sit OVER the list rather
           // than pushing it up -- without this the last row is unreachable
@@ -514,7 +526,7 @@ export default function NoteListPane({
         }
         renderSectionHeader={({ section }) =>
           section.title ? (
-            <View style={{ paddingTop: 16, paddingBottom: 6 }}>
+            <View style={{ paddingTop: 16, paddingBottom: 6, paddingLeft: useCompactHeader ? 0 : 5 }}>
               <RNText className="font-bold text-foreground" style={{ fontSize: type.groupHeader }}>
                 {section.title}
               </RNText>
@@ -582,6 +594,7 @@ export default function NoteListPane({
           );
         }}
       />
+      </ListMotionContext.Provider>
 
       {/* Floating bulk actions. Docked over the list, laid out for TWO --
           Apple's third pill is Tags, which is an iteration-3 feature, so the

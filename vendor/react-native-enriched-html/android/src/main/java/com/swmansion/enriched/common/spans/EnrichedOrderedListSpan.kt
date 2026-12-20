@@ -53,7 +53,12 @@ open class EnrichedOrderedListSpan(
       val width = paint.measureText(text)
 
       val yPosition = baseline.toFloat()
-      val xPosition = (ancestorsIndent() + enrichedStyle.olMarginLeft + x - width / 2) * dir
+      // Vendored: one digit is centred on the line the other markers share.
+      // Longer numbers keep that right edge and grow to the left, up to a
+      // gap's width past the margin, so the text never moves.
+      val center = ancestorsIndent() + enrichedStyle.olMarginLeft
+      val left = maxOf(center + paint.measureText("0.") / 2 - width, -enrichedStyle.olGapWidth * 0.6f)
+      val xPosition = (left + x) * dir
 
       val originalColor = paint.color
       val originalTypeface = paint.typeface

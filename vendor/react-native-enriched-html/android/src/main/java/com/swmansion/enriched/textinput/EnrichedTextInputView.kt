@@ -1187,6 +1187,13 @@ class EnrichedTextInputView :
     layoutManager.invalidateLayout()
   }
 
+  // Vendored (patch 0014): tick or untick the caret's checklist item.
+  fun toggleChecked() {
+    runAsATransaction {
+      listStyles?.toggleChecked()
+    }
+  }
+
   // Vendored (patch 0008): swipe-to-indent. (x, y) is in this view's own
   // coordinates, in dp as React Native sends them. getOffsetForPosition
   // accounts for padding and scroll; the line check stops a point below the

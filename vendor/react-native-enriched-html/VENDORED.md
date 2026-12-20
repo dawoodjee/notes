@@ -91,6 +91,13 @@ Ours, in order:
 
 ## What differs from the npm package
 
+- `0014`: **Apple Notes' list lines, ticking and moving** (app branch `i4-apple-feel`, 2026-12-20).
+  - **Markers:** dots, dashes, numbers and circles share one centre line, and all text starts in one column. Long numbers grow to the left.
+  - **Web, mixed sub-lists:** an item now holds several sub-lists, one per run of the same kind, as native stores them. It held one, and pulled the second out to the parent's level.
+  - **`toggleChecked`:** ticks the caret's checklist item, on every platform. New in the spec, so the codegen output was regenerated.
+  - **`moveListItem(by)`:** web only; the caret's item and its sub-items swap places with a neighbour.
+  - **The tick grows in,** web only: a CSS transition, so opening a note doesn't replay it.
+
 - **Code:** `package.json` points `main` and `exports` at `src/`, so Metro compiles the TypeScript like the app's own code, with no JS build step.
 - **Types:** they come from `lib/typescript/`, declaration files generated in the clone with `npx tsc -p tsconfig.build.json --noEmit false --declaration --emitDeclarationOnly --outDir <dir>`.
   - Why not from `src/`: the app's `tsc` would then typecheck the library's source against the app's React Native types. NativeWind widens `style.cursor` to `string` there, which fails three library files that are correct on their own terms.
@@ -111,7 +118,7 @@ Ours, in order:
 
 1. Clone upstream and check out the new tag.
 2. `git fetch origin pull/836/head:pr836 && git merge pr836`. Resolve conflicts with `0000` as the guide.
-3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply` the plain diffs `0007` to `0013` (not `git am` format).
+3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply` the plain diffs `0007` to `0014` (not `git am` format).
 4. Run the tests above, then copy `src android ios cpp Package.swift *.podspec react-native.config.js package.json LICENSE README.md` over this folder. Regenerate `lib/typescript` and the codegen output, and re-apply the `package.json` edits described above.
 
 ## Going back to npm

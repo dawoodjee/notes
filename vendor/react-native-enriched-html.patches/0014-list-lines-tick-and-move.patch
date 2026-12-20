@@ -1,0 +1,712 @@
+diff --git a/android/generated/java/com/facebook/react/viewmanagers/EnrichedTextInputViewManagerDelegate.java b/android/generated/java/com/facebook/react/viewmanagers/EnrichedTextInputViewManagerDelegate.java
+index ab91e80..b266ad6 100644
+--- a/android/generated/java/com/facebook/react/viewmanagers/EnrichedTextInputViewManagerDelegate.java
++++ b/android/generated/java/com/facebook/react/viewmanagers/EnrichedTextInputViewManagerDelegate.java
+@@ -205,6 +205,9 @@ public class EnrichedTextInputViewManagerDelegate<T extends View, U extends Base
+       case "outdentList":
+         mViewManager.outdentList(view);
+         break;
++      case "toggleChecked":
++        mViewManager.toggleChecked(view);
++        break;
+       case "nestListAt":
+         mViewManager.nestListAt(view, (float) args.getDouble(0), (float) args.getDouble(1), args.getBoolean(2));
+         break;
+diff --git a/android/generated/java/com/facebook/react/viewmanagers/EnrichedTextInputViewManagerInterface.java b/android/generated/java/com/facebook/react/viewmanagers/EnrichedTextInputViewManagerInterface.java
+index b9b6cc6..1a67f1b 100644
+--- a/android/generated/java/com/facebook/react/viewmanagers/EnrichedTextInputViewManagerInterface.java
++++ b/android/generated/java/com/facebook/react/viewmanagers/EnrichedTextInputViewManagerInterface.java
+@@ -73,6 +73,7 @@ public interface EnrichedTextInputViewManagerInterface<T extends View> extends V
+   void toggleCheckboxList(T view, boolean checked);
+   void indentList(T view);
+   void outdentList(T view);
++  void toggleChecked(T view);
+   void nestListAt(T view, float x, float y, boolean increasing);
+   void addLink(T view, int start, int end, String text, String url);
+   void removeLink(T view, int start, int end);
+diff --git a/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedDashedListSpan.kt b/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedDashedListSpan.kt
+index acf3be5..d5f9aee 100644
+--- a/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedDashedListSpan.kt
++++ b/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedDashedListSpan.kt
+@@ -19,7 +19,7 @@ import com.swmansion.enriched.textinput.spans.EnrichedSpans
+ // it line for line: the editor finds list items with getSpans(clazz), which
+ // returns subclasses too, so a subclass would also count as a bulleted item
+ // everywhere the code asks for one. Same indent and colour as the bullet; the
+-// marker is a bar 1.5x the bullet's width, ending where the bullet ends.
++// marker is a bar 1.5x the bullet's width, with the bullet's centre.
+ open class EnrichedDashedListSpan(
+   private val enrichedStyle: EnrichedStyle,
+   override var ancestorListStyles: List<String> = emptyList(),
+@@ -68,10 +68,9 @@ open class EnrichedDashedListSpan(
+       val height = maxOf(bulletSize * 0.2f, 2f)
+       val fm = paint.fontMetricsInt
+       val yCenter = baseline + (fm.ascent + fm.descent) / 2f
+-      // The bullet's right edge, measured the way EnrichedUnorderedListSpan
+-      // places its circle.
+-      val right = x + dir * bulletSize + enrichedStyle.ulMarginLeft + ancestorsIndent()
+-      val rect = RectF(right - width, yCenter - height / 2f, right, yCenter + height / 2f)
++      // The bullet's centre, as EnrichedUnorderedListSpan places its circle.
++      val xCenter = x + dir * bulletSize / 2f + enrichedStyle.ulMarginLeft + ancestorsIndent()
++      val rect = RectF(xCenter - width / 2f, yCenter - height / 2f, xCenter + width / 2f, yCenter + height / 2f)
+ 
+       canvas.drawRoundRect(rect, height / 2f, height / 2f, paint)
+ 
+diff --git a/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedOrderedListSpan.kt b/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedOrderedListSpan.kt
+index c2d2f64..2e6e3c4 100644
+--- a/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedOrderedListSpan.kt
++++ b/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedOrderedListSpan.kt
+@@ -53,7 +53,12 @@ open class EnrichedOrderedListSpan(
+       val width = paint.measureText(text)
+ 
+       val yPosition = baseline.toFloat()
+-      val xPosition = (ancestorsIndent() + enrichedStyle.olMarginLeft + x - width / 2) * dir
++      // Vendored: one digit is centred on the line the other markers share.
++      // Longer numbers keep that right edge and grow to the left, up to a
++      // gap's width past the margin, so the text never moves.
++      val center = ancestorsIndent() + enrichedStyle.olMarginLeft
++      val left = maxOf(center + paint.measureText("0.") / 2 - width, -enrichedStyle.olGapWidth * 0.6f)
++      val xPosition = (left + x) * dir
+ 
+       val originalColor = paint.color
+       val originalTypeface = paint.typeface
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
+index c1612f3..5be1403 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
+@@ -1187,6 +1187,13 @@ class EnrichedTextInputView :
+     layoutManager.invalidateLayout()
+   }
+ 
++  // Vendored (patch 0014): tick or untick the caret's checklist item.
++  fun toggleChecked() {
++    runAsATransaction {
++      listStyles?.toggleChecked()
++    }
++  }
++
+   // Vendored (patch 0008): swipe-to-indent. (x, y) is in this view's own
+   // coordinates, in dp as React Native sends them. getOffsetForPosition
+   // accounts for padding and scroll; the line check stops a point below the
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputViewManager.kt b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputViewManager.kt
+index 136361b..e02479d 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputViewManager.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputViewManager.kt
+@@ -476,6 +476,10 @@ class EnrichedTextInputViewManager :
+     view?.outdentList()
+   }
+ 
++  override fun toggleChecked(view: EnrichedTextInputView?) {
++    view?.toggleChecked()
++  }
++
+   override fun nestListAt(
+     view: EnrichedTextInputView?,
+     x: Float,
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/styles/ListStyles.kt b/android/src/main/java/com/swmansion/enriched/textinput/styles/ListStyles.kt
+index 345baa6..b53a09f 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/styles/ListStyles.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/styles/ListStyles.kt
+@@ -320,6 +320,19 @@ class ListStyles(
+     modifyListNesting(increasing = false)
+   }
+ 
++  // Vendored (patch 0014): the same change a tap on the circle makes.
++  fun toggleChecked() {
++    val spannable = view.text as? SpannableStringBuilder ?: return
++    val (start, end) = spannable.getParagraphBounds(view.selectionStart)
++    val span = spannable.getParagraphListSpan(start, end) as? EnrichedInputCheckboxListSpan ?: return
++    val spanStart = spannable.getSpanStart(span)
++    val spanEnd = spannable.getSpanEnd(span)
++    val flags = spannable.getSpanFlags(span)
++    span.isChecked = !span.isChecked
++    spannable.removeSpan(span)
++    spannable.setSpan(span, spanStart, spanEnd, EnrichedSpanFlags.forSpan(span, flags))
++  }
++
+   // Vendored (patch 0008): the paragraph at `offset`, not the selection's.
+   fun nestListAt(
+     offset: Int,
+diff --git a/ios/EnrichedTextInputView.mm b/ios/EnrichedTextInputView.mm
+index ac7fd43..e52c7b2 100644
+--- a/ios/EnrichedTextInputView.mm
++++ b/ios/EnrichedTextInputView.mm
+@@ -1456,6 +1456,8 @@ - (void)handleCommand:(const NSString *)commandName args:(const NSArray *)args {
+     [self indentList];
+   } else if ([commandName isEqualToString:@"outdentList"]) {
+     [self outdentList];
++  } else if ([commandName isEqualToString:@"toggleChecked"]) {
++    [self toggleChecked];
+   } else if ([commandName isEqualToString:@"nestListAt"]) {
+     CGFloat x = [(NSNumber *)args[0] floatValue];
+     CGFloat y = [(NSNumber *)args[1] floatValue];
+@@ -1879,6 +1881,28 @@ - (void)nestListAtPoint:(CGPoint)point increasing:(BOOL)increasing {
+   [self anyTextMayHaveBeenModified];
+ }
+ 
++// Vendored (patch 0014): tick or untick the caret's checklist item.
++- (void)toggleChecked {
++  NSUInteger length = textView.textStorage.length;
++  if (length == 0) {
++    return;
++  }
++  NSRange paragraph = [textView.textStorage.string
++      paragraphRangeForRange:NSMakeRange(textView.selectedRange.location, 0)];
++  CheckboxListStyle *style =
++      (CheckboxListStyle *)stylesDict[@([CheckboxListStyle getType])];
++  if (paragraph.location >= length ||
++      [self activeListStyleForRange:paragraph] != style) {
++    return;
++  }
++  NSRange selection = textView.selectedRange;
++  [style toggleCheckedAt:paragraph.location withDirtyRange:YES];
++  if (NSMaxRange(selection) <= textView.textStorage.length) {
++    textView.selectedRange = selection;
++  }
++  [self anyTextMayHaveBeenModified];
++}
++
+ - (void)outdentList {
+   NSRange range = [textView.textStorage.string
+       paragraphRangeForRange:textView.selectedRange];
+diff --git a/ios/extensions/LayoutManagerExtension.mm b/ios/extensions/LayoutManagerExtension.mm
+index f6ade2f..e8f5ce7 100644
+--- a/ios/extensions/LayoutManagerExtension.mm
++++ b/ios/extensions/LayoutManagerExtension.mm
+@@ -623,9 +623,8 @@ - (void)drawBullet:(id<EnrichedViewHost>)host
+   CGContextRestoreGState(context);
+ }
+ 
+-// Vendored: the dashed list's marker. A bar 1.5x the bullet's width whose
+-// right end sits where the bullet's does, so text lines up with a bulleted
+-// list's; same colour, same vertical centre.
++// Vendored: the dashed list's marker. A bar 1.5x the bullet's width with the
++// bullet's centre, so mixed lists share one marker line.
+ - (void)drawDash:(id<EnrichedViewHost>)host
+           origin:(CGPoint)origin
+         usedRect:(CGRect)usedRect
+@@ -634,7 +633,7 @@ - (void)drawDash:(id<EnrichedViewHost>)host
+   CGFloat bulletSize = [host.config unorderedListBulletSize];
+   CGFloat width = bulletSize * 1.5;
+   CGFloat height = MAX(1.5, bulletSize * 0.2);
+-  CGFloat rightX = origin.x + indent - gapWidth;
++  CGFloat centerX = origin.x + indent - gapWidth;
+   CGFloat centerY = CGRectGetMidY(usedRect) + origin.y;
+ 
+   CGContextRef context = UIGraphicsGetCurrentContext();
+@@ -642,7 +641,7 @@ - (void)drawDash:(id<EnrichedViewHost>)host
+   {
+     [[host.config unorderedListBulletColor] setFill];
+     UIBezierPath *bar = [UIBezierPath
+-        bezierPathWithRoundedRect:CGRectMake(rightX - width,
++        bezierPathWithRoundedRect:CGRectMake(centerX - width / 2,
+                                              centerY - height / 2, width,
+                                              height)
+                      cornerRadius:height / 2];
+@@ -659,7 +658,13 @@ - (void)drawDecimal:(id<EnrichedViewHost>)host
+               indent:(CGFloat)indent {
+   CGFloat gapWidth = [host.config orderedListGapWidth];
+   CGSize markerSize = [marker sizeWithAttributes:markerAttributes];
+-  CGFloat markerX = origin.x + indent - gapWidth - markerSize.width / 2;
++  // Vendored: one digit is centred on the line the other markers share. Longer
++  // numbers keep that right edge and grow to the left, up to 12pt past the
++  // margin, so the text never moves.
++  CGFloat center = indent - gapWidth;
++  CGFloat oneDigit = [@"0." sizeWithAttributes:markerAttributes].width;
++  CGFloat markerX =
++      origin.x + MAX(center + oneDigit / 2 - markerSize.width, -12);
+   UIFont *markerFont = markerAttributes[NSFontAttributeName];
+ 
+   // drawAtPoint draws from the top-left bounding box of the string.
+diff --git a/ios/generated/ReactCodegen/ReactNativeEnrichedSpec/RCTComponentViewHelpers.h b/ios/generated/ReactCodegen/ReactNativeEnrichedSpec/RCTComponentViewHelpers.h
+index a2cf404..1e23aa7 100644
+--- a/ios/generated/ReactCodegen/ReactNativeEnrichedSpec/RCTComponentViewHelpers.h
++++ b/ios/generated/ReactCodegen/ReactNativeEnrichedSpec/RCTComponentViewHelpers.h
+@@ -38,6 +38,7 @@ NS_ASSUME_NONNULL_BEGIN
+ - (void)toggleCheckboxList:(BOOL)checked;
+ - (void)indentList;
+ - (void)outdentList;
++- (void)toggleChecked;
+ - (void)nestListAt:(float)x y:(float)y increasing:(BOOL)increasing;
+ - (void)addLink:(NSInteger)start end:(NSInteger)end text:(NSString *)text url:(NSString *)url;
+ - (void)removeLink:(NSInteger)start end:(NSInteger)end;
+@@ -438,6 +439,20 @@ if ([commandName isEqualToString:@"outdentList"]) {
+   return;
+ }
+ 
++if ([commandName isEqualToString:@"toggleChecked"]) {
++#if RCT_DEBUG
++  if ([args count] != 0) {
++    RCTLogError(@"%@ command %@ received %d arguments, expected %d.", @"EnrichedTextInputView", commandName, (int)[args count], 0);
++    return;
++  }
++#endif
++
++  
++
++  [componentView toggleChecked];
++  return;
++}
++
+ if ([commandName isEqualToString:@"nestListAt"]) {
+ #if RCT_DEBUG
+   if ([args count] != 3) {
+diff --git a/lib/typescript/src/spec/EnrichedTextInputNativeComponent.d.ts b/lib/typescript/src/spec/EnrichedTextInputNativeComponent.d.ts
+index 068e493..d484c9e 100644
+--- a/lib/typescript/src/spec/EnrichedTextInputNativeComponent.d.ts
++++ b/lib/typescript/src/spec/EnrichedTextInputNativeComponent.d.ts
+@@ -441,6 +441,7 @@ interface NativeCommands {
+     toggleCheckboxList: (viewRef: React.ElementRef<ComponentType>, checked: boolean) => void;
+     indentList: (viewRef: React.ElementRef<ComponentType>) => void;
+     outdentList: (viewRef: React.ElementRef<ComponentType>) => void;
++    toggleChecked: (viewRef: React.ElementRef<ComponentType>) => void;
+     nestListAt: (viewRef: React.ElementRef<ComponentType>, x: CodegenTypes.Float, y: CodegenTypes.Float, increasing: boolean) => void;
+     addLink: (viewRef: React.ElementRef<ComponentType>, start: CodegenTypes.Int32, end: CodegenTypes.Int32, text: string, url: string) => void;
+     removeLink: (viewRef: React.ElementRef<ComponentType>, start: CodegenTypes.Int32, end: CodegenTypes.Int32) => void;
+diff --git a/lib/typescript/src/types.d.ts b/lib/typescript/src/types.d.ts
+index de1a804..b03bff5 100644
+--- a/lib/typescript/src/types.d.ts
++++ b/lib/typescript/src/types.d.ts
+@@ -498,6 +498,18 @@ export interface EnrichedTextInputInstance {
+      * @platform ios
+      */
+     outdentList: () => void;
++    /**
++     * Vendored (patch 0014). Ticks or unticks the checklist item the caret is
++     * in. Does nothing anywhere else.
++     */
++    toggleChecked: () => void;
++    /**
++     * Vendored (patch 0014). Moves the caret's list item, with its sub-items,
++     * one place up (-1) or down (1) among the items beside it.
++     *
++     * @platform web
++     */
++    moveListItem: (by: 1 | -1) => void;
+     /**
+      * Vendored (patch 0008). Nests (`increasing`) or un-nests the list item
+      * under the point (x, y), given in this input's own coordinates with (0, 0)
+diff --git a/src/native/EnrichedTextInput.tsx b/src/native/EnrichedTextInput.tsx
+index ed4698d..cb92ec9 100644
+--- a/src/native/EnrichedTextInput.tsx
++++ b/src/native/EnrichedTextInput.tsx
+@@ -293,6 +293,10 @@ export const EnrichedTextInput = ({
+     outdentList: () => {
+       Commands.outdentList(nullthrows(nativeRef.current));
+     },
++    toggleChecked: () => {
++      Commands.toggleChecked(nullthrows(nativeRef.current));
++    },
++    moveListItem: () => {},
+     nestListAt: (x: number, y: number, increasing: boolean) => {
+       Commands.nestListAt(nullthrows(nativeRef.current), x, y, increasing);
+     },
+diff --git a/src/spec/EnrichedTextInputNativeComponent.ts b/src/spec/EnrichedTextInputNativeComponent.ts
+index 3cd8fcd..015c520 100644
+--- a/src/spec/EnrichedTextInputNativeComponent.ts
++++ b/src/spec/EnrichedTextInputNativeComponent.ts
+@@ -508,6 +508,7 @@ interface NativeCommands {
+   ) => void;
+   indentList: (viewRef: React.ElementRef<ComponentType>) => void;
+   outdentList: (viewRef: React.ElementRef<ComponentType>) => void;
++  toggleChecked: (viewRef: React.ElementRef<ComponentType>) => void;
+   nestListAt: (
+     viewRef: React.ElementRef<ComponentType>,
+     x: CodegenTypes.Float,
+@@ -585,6 +586,7 @@ export const Commands: NativeCommands = codegenNativeCommands<NativeCommands>({
+     'toggleCheckboxList',
+     'indentList',
+     'outdentList',
++    'toggleChecked',
+     'nestListAt',
+     'addLink',
+     'removeLink',
+diff --git a/src/types.ts b/src/types.ts
+index 70f5fc0..efbcbcd 100644
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -597,6 +597,20 @@ export interface EnrichedTextInputInstance {
+    */
+   outdentList: () => void;
+ 
++  /**
++   * Vendored (patch 0014). Ticks or unticks the checklist item the caret is
++   * in. Does nothing anywhere else.
++   */
++  toggleChecked: () => void;
++
++  /**
++   * Vendored (patch 0014). Moves the caret's list item, with its sub-items,
++   * one place up (-1) or down (1) among the items beside it.
++   *
++   * @platform web
++   */
++  moveListItem: (by: 1 | -1) => void;
++
+   /**
+    * Vendored (patch 0008). Nests (`increasing`) or un-nests the list item
+    * under the point (x, y), given in this input's own coordinates with (0, 0)
+diff --git a/src/web/EnrichedText.css b/src/web/EnrichedText.css
+index ad05de0..22967fe 100644
+--- a/src/web/EnrichedText.css
++++ b/src/web/EnrichedText.css
+@@ -236,14 +236,15 @@
+ }
+ 
+ /* Dashed lists (`<ul data-type="dash">`): the bullet rules above, with the
+-   dot drawn as a short bar. 1.5x the dot's width, borrowed from the gap so
+-   the text column lines up with a bulleted list's. */
++   dot drawn as a short bar, 1.5x the dot's width with the dot's centre, so
++   mixed lists share one marker line. */
+ .eti-editor ul[data-type='dash'] > li::before,
+ .et-view ul[data-type='dash'] > li::before {
+   width: calc(var(--et-ul-bullet-size, 8px) * 1.5);
+   height: max(1.5px, calc(var(--et-ul-bullet-size, 8px) * 0.2));
+   border-radius: 1px;
+-  margin-right: calc(var(--et-ul-gap-width, 16px) - var(--et-ul-bullet-size, 8px) * 0.5);
++  margin-left: calc(-1 * (var(--et-ul-bullet-size, 8px) * 1.25 + var(--et-ul-gap-width, 16px)));
++  margin-right: calc(var(--et-ul-gap-width, 16px) - var(--et-ul-bullet-size, 8px) * 0.25);
+   top: -0.3em;
+ }
+ 
+@@ -251,13 +252,16 @@
+ .et-view ol {
+   margin: 0;
+   list-style: none;
+-  /* marker column grows to fit the widest counter ("N."), floored at the
+-     configured margin. */
++  /* Where a number's right edge sits. One digit ("1." is about 1.28ch wide) is
++     centred on the margin, the line the other markers share. Longer numbers
++     keep that edge and grow to the left, up to 12px past the margin, so the
++     text never moves. */
+   --et-ol-marker-col: max(
+-    var(--et-ol-margin-left, 16px),
+-    calc((var(--et-ol-digits, 1) + 1) * 1ch)
++    calc(var(--et-ol-margin-left, 16px) + 0.64ch),
++    calc((var(--et-ol-digits, 1) + 0.28) * 1ch - 12px)
+   );
+-  padding-left: calc(var(--et-ol-marker-col) + var(--et-ol-gap-width, 16px));
++  --et-ol-text-col: calc(var(--et-ol-margin-left, 16px) + var(--et-ol-gap-width, 16px));
++  padding-left: var(--et-ol-text-col);
+   counter-reset: et-ol;
+ }
+ 
+@@ -273,10 +277,12 @@
+ .et-view ol > li::before {
+   content: counter(et-ol) '.';
+   flex-shrink: 0;
+-  width: var(--et-ol-marker-col, var(--et-ol-margin-left, 16px));
+-  text-align: right;
+-  margin-right: calc(var(--et-ol-gap-width, 16px));
+-  margin-left: calc(-1 * (var(--et-ol-marker-col, var(--et-ol-margin-left, 16px)) + var(--et-ol-gap-width, 16px)));
++  /* No width of its own, so a long number spills to the left. */
++  width: 0;
++  display: flex;
++  justify-content: flex-end;
++  margin-left: calc(var(--et-ol-marker-col) - var(--et-ol-text-col));
++  margin-right: calc(var(--et-ol-text-col) - var(--et-ol-marker-col));
+ 
+   color: var(--et-ol-marker-color, currentColor);
+   font-weight: var(--et-ol-marker-font-weight, inherit);
+@@ -450,17 +456,34 @@
+   border-radius: 50%;
+   border: calc(var(--et-checkbox-box-size, 24px) * 0.08) solid
+     color-mix(in srgb, var(--et-checkbox-box-color, #0000ff) 60%, transparent);
+-  background: none;
++  /* The fill grows from the middle when it's ticked. A transition, not an
++     animation: opening a note full of ticks must not replay them all. */
++  background: radial-gradient(
++      closest-side,
++      var(--et-checkbox-box-color, #0000ff) 98%,
++      transparent
++    )
++    center / 0% 0% no-repeat border-box;
++  transition:
++    background-size 180ms cubic-bezier(0.4, 0, 0.2, 1),
++    border-color 180ms cubic-bezier(0.4, 0, 0.2, 1);
+   cursor: pointer;
+ }
+ 
++@media (prefers-reduced-motion: reduce) {
++  .eti-editor ul[data-type='checkboxList'] > li > label input[type='checkbox'],
++  .et-view ul[data-type='checkbox'] > li > input[type='checkbox'] {
++    transition: none;
++  }
++}
++
+ .eti-editor ul[data-type='checkboxList'] > li > label input[type='checkbox']:checked,
+ .et-view ul[data-type='checkbox'] > li > input[type='checkbox']:checked {
+-  border: none;
+-  background: var(--et-checkbox-box-color, #0000ff);
++  border-color: var(--et-checkbox-box-color, #0000ff);
++  background-size: 102% 102%;
+   --et-checkbox-cut: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cmask id='m'%3E%3Crect width='100' height='100' fill='%23fff'/%3E%3Cpath d='M29 54L44 69L71 38' fill='none' stroke='%23000' stroke-width='10' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/mask%3E%3Crect width='100' height='100' mask='url(%23m)'/%3E%3C/svg%3E");
+-  -webkit-mask: var(--et-checkbox-cut) center / 100% 100% no-repeat;
+-  mask: var(--et-checkbox-cut) center / 100% 100% no-repeat;
++  -webkit-mask: var(--et-checkbox-cut) center / 100% 100% no-repeat border-box;
++  mask: var(--et-checkbox-cut) center / 100% 100% no-repeat border-box;
+ }
+ 
+ /* Vendored (patch 0012): a list that starts indented. One step is a bullet's
+diff --git a/src/web/EnrichedTextInput.tsx b/src/web/EnrichedTextInput.tsx
+index 29a4cb5..3a5c1d8 100644
+--- a/src/web/EnrichedTextInput.tsx
++++ b/src/web/EnrichedTextInput.tsx
+@@ -97,7 +97,9 @@ import { handleCheckboxPress } from './htmlExtensions/handleCheckboxPress';
+ import { runFocused } from './utils/runFocused';
+ import {
+   indentList,
++  moveListItem,
+   outdentList,
++  toggleChecked,
+   nestListAtPoint,
+ } from './formats/listNesting';
+ 
+@@ -474,6 +476,9 @@ export const EnrichedTextInput = ({
+         runFocused(editor, (c) => c.toggleCheckboxList(checked)),
+       indentList: () => runSafelyInEditor(editor, (e) => indentList(e)),
+       outdentList: () => runSafelyInEditor(editor, (e) => outdentList(e)),
++      toggleChecked: () => runSafelyInEditor(editor, (e) => toggleChecked(e)),
++      moveListItem: (by: 1 | -1) =>
++        runSafelyInEditor(editor, (e) => moveListItem(e, by)),
+       nestListAt: (x: number, y: number, increasing: boolean) =>
+         runSafelyInEditor(editor, (e) => nestListAtPoint(e, x, y, increasing)),
+       setLink: (start: number, end: number, text: string, url: string) =>
+diff --git a/src/web/formats/EnrichedCheckboxItem.ts b/src/web/formats/EnrichedCheckboxItem.ts
+index d5676da..88d4f10 100644
+--- a/src/web/formats/EnrichedCheckboxItem.ts
++++ b/src/web/formats/EnrichedCheckboxItem.ts
+@@ -21,8 +21,9 @@ export const EnrichedCheckboxItem = TaskItem.extend({
+     };
+   },
+ 
+-  // A paragraph, optionally followed by one nested list (listNesting.ts).
+-  content: 'paragraph (unorderedList | dashedList | orderedList | checkboxList)?',
++  // A paragraph, then its sub-lists: one per run of the same kind
++  // (listNesting.ts).
++  content: 'paragraph (unorderedList | dashedList | orderedList | checkboxList)*',
+ 
+   addKeyboardShortcuts() {
+     return {
+diff --git a/src/web/formats/EnrichedListItem.ts b/src/web/formats/EnrichedListItem.ts
+index fddb4d0..9619a9d 100644
+--- a/src/web/formats/EnrichedListItem.ts
++++ b/src/web/formats/EnrichedListItem.ts
+@@ -6,8 +6,9 @@ import { listTabShortcuts } from './listNesting';
+ const LIST_WRAPPERS = ['unorderedList', 'dashedList', 'orderedList'] as const;
+ 
+ export const EnrichedListItem = ListItem.extend({
+-  // A paragraph, optionally followed by one nested list (listNesting.ts).
+-  content: 'paragraph (unorderedList | dashedList | orderedList | checkboxList)?',
++  // A paragraph, then its sub-lists: one per run of the same kind
++  // (listNesting.ts).
++  content: 'paragraph (unorderedList | dashedList | orderedList | checkboxList)*',
+ 
+   addKeyboardShortcuts() {
+     return {
+diff --git a/src/web/formats/listLines.ts b/src/web/formats/listLines.ts
+index f9de236..80524a9 100644
+--- a/src/web/formats/listLines.ts
++++ b/src/web/formats/listLines.ts
+@@ -147,16 +147,15 @@ function writeLines(lines: Line[]): PMNode[] {
+   const out: PMNode[] = [];
+   let i = 0;
+ 
+-  // One list, starting at line i. An item has room for a single list inside
+-  // it, so a change of kind ends every open list, and the next one starts at
+-  // the top of the document with its own indent.
+-  function readList(top: boolean): { list: PMNode; ended: boolean } {
++  // One list, starting at line i. A change of kind ends it, and the next list
++  // starts beside it: in the same item, or at the top of the document with its
++  // own indent. That is the form native stores.
++  function readList(top: boolean): PMNode {
+     const head = lines[i]!;
+     const level = head.level;
+     const items: PMNode[] = [];
+     let previous = head.list;
+-    let ended = false;
+-    while (!ended && i < lines.length && lines[i]!.level >= level) {
++    while (i < lines.length && lines[i]!.level >= level) {
+       const line = lines[i]!;
+       if (line !== head) {
+         // At the top, lists with different settings stay separate too
+@@ -164,19 +163,14 @@ function writeLines(lines: Line[]): PMNode[] {
+         const joins = top
+           ? sameList(line.list, previous)
+           : line.list.type === head.list.type;
+-        if (!joins) {
+-          ended = true;
+-          break;
+-        }
++        if (!joins) break;
+         previous = line.list;
+       }
+       i++;
+       const children: PMNode[] = [line.para];
+-      if (i < lines.length && lines[i]!.level > level) {
++      while (i < lines.length && lines[i]!.level > level) {
+         lines[i] = { ...lines[i]!, level: level + 1 };
+-        const inner = readList(false);
+-        children.push(inner.list);
+-        ended = inner.ended;
++        children.push(readList(false));
+       }
+       items.push(line.item.type.create(line.item.attrs, children));
+     }
+@@ -184,11 +178,11 @@ function writeLines(lines: Line[]): PMNode[] {
+       'indent' in head.list.attrs
+         ? { ...head.list.attrs, indent: top ? level : 0 }
+         : head.list.attrs;
+-    return { list: head.list.type.create(attrs, items), ended };
++    return head.list.type.create(attrs, items);
+   }
+ 
+   lines = [...lines];
+-  while (i < lines.length) out.push(readList(true).list);
++  while (i < lines.length) out.push(readList(true));
+   return out;
+ }
+ 
+@@ -428,6 +422,53 @@ export function shiftLines(
+   );
+ }
+ 
++/**
++ * Vendored (patch 0014): the caret's line, with its sub-items, swaps places
++ * with the line above (-1) or below (+1) at its own level. It stays inside its
++ * parent, as in Apple Notes.
++ */
++export function moveLine(state: EditorState, by: 1 | -1): Transaction | null {
++  const { $from, $to } = state.selection;
++  const at = runAtCaret($from);
++  if (!at) return null;
++  const { run, index } = at;
++  const lines = run.lines;
++  const { level } = lines[index]!;
++  const end = endOfBranch(lines, index);
++
++  let from: number;
++  let middle: number;
++  let to: number;
++  let moved: number;
++  if (by < 0) {
++    from = index - 1;
++    while (from >= 0 && lines[from]!.level > level) from--;
++    if (from < 0 || lines[from]!.level < level) return null;
++    middle = index;
++    to = end;
++    moved = from;
++  } else {
++    if (end >= lines.length || lines[end]!.level < level) return null;
++    from = index;
++    middle = end;
++    to = endOfBranch(lines, end);
++    moved = index + (to - end);
++  }
++  const nodes = writeLines([
++    ...lines.slice(0, from),
++    ...lines.slice(middle, to),
++    ...lines.slice(from, middle),
++    ...lines.slice(to),
++  ]);
++  if (!fits(state.doc.resolve(run.from), run.from, run.to, nodes)) return null;
++  const tr = state.tr.replaceWith(run.from, run.to, nodes);
++  const start = lineStart(tr.doc, run.from, moved);
++  const head = $to.sameParent($from) ? $to.parentOffset : $from.parentOffset;
++  return tr.setSelection(
++    TextSelection.create(tr.doc, start + $from.parentOffset, start + head)
++  );
++}
++
+ /**
+  * Vendored (patch 0012): the selected lines become another kind of list, or
+  * ordinary text for null. Their indent stays, and no other line changes. Null
+diff --git a/src/web/formats/listNesting.ts b/src/web/formats/listNesting.ts
+index 4c3398a..1c0cda8 100644
+--- a/src/web/formats/listNesting.ts
++++ b/src/web/formats/listNesting.ts
+@@ -2,7 +2,7 @@ import type { Editor } from '@tiptap/core';
+ import type { ResolvedPos } from '@tiptap/pm/model';
+ import type { EditorState } from '@tiptap/pm/state';
+ 
+-import { levelAt, shiftLines } from './listLines';
++import { levelAt, moveLine, shiftLines } from './listLines';
+ 
+ /*
+  * Nested lists on web -- the counterpart of iOS #814 and Android #836.
+@@ -10,9 +10,10 @@ import { levelAt, shiftLines } from './listLines';
+  * Stored form, the same as native:
+  *   <ul><li>a<ul><li>b</li></ul></li></ul>
+  *
+- * In the editor a list item is `paragraph` optionally followed by ONE nested
+- * list (EnrichedListItem / EnrichedCheckboxItem `content`), which is the
+- * standard ProseMirror nested-list schema. Indent and outdent are in
++ * In the editor a list item is `paragraph` followed by its sub-lists, one
++ * per run of the same kind (EnrichedListItem / EnrichedCheckboxItem `content`).
++ * It held a single one until patch 0014, which pulled the second sub-list of a
++ * native note out to the parent's level. Indent and outdent are in
+  * listLines.ts, which works on the list as lines.
+  */
+ 
+@@ -75,6 +76,32 @@ export const indentList = (editor: Editor): boolean => shift(editor, 1);
+  *  Backspace's job, not outdent's. */
+ export const outdentList = (editor: Editor): boolean => shift(editor, -1);
+ 
++/** Vendored (patch 0014): the caret's list item, up or down. */
++export function moveListItem(editor: Editor, by: 1 | -1): boolean {
++  const tr = moveLine(editor.state, by);
++  if (tr) editor.view.dispatch(tr.scrollIntoView());
++  return tr !== null;
++}
++
++/** Vendored (patch 0014): tick or untick the caret's checklist item. */
++export function toggleChecked(editor: Editor): boolean {
++  const { $from } = editor.state.selection;
++  for (let d = $from.depth; d > 0; d--) {
++    const node = $from.node(d);
++    if (!(ITEM_NAMES as readonly string[]).includes(node.type.name)) continue;
++    if (node.type.name !== 'checkboxItem') return false;
++    editor.view.dispatch(
++      editor.state.tr.setNodeAttribute(
++        $from.before(d),
++        'checked',
++        !node.attrs.checked
++      )
++    );
++    return true;
++  }
++  return false;
++}
++
+ /**
+  * Vendored (patch 0008): nest or un-nest the list item at document position
+  * `pos` -- the one under a finger, not the one with the caret. Used by the
+diff --git a/src/web/normalization/checkboxHtmlNormalizer.ts b/src/web/normalization/checkboxHtmlNormalizer.ts
+index a090371..781c7d3 100644
+--- a/src/web/normalization/checkboxHtmlNormalizer.ts
++++ b/src/web/normalization/checkboxHtmlNormalizer.ts
+@@ -18,10 +18,10 @@ const isList = (n: Node) =>
+   ['UL', 'OL'].includes((n as Element).tagName.toUpperCase());
+ 
+ /*
+- * Nested lists (listNesting.ts): an item may end in one nested list,
++ * Nested lists (listNesting.ts): an item may end in nested lists,
+  *   native  <li>a<ul>…</ul></li>
+  *   TipTap  <li …><label>…</label><div><p>a</p><ul>…</ul></div></li>
+- * so only the text BEFORE the nested list is the item's paragraph. Nodes are
++ * so only the text BEFORE the first nested list is the item's paragraph. Nodes are
+  * moved rather than re-serialised through innerHTML, which keeps nested lists
+  * attached so the outer loop still reaches them.
+  */
+diff --git a/src/web/normalization/tiptapHtmlNormalizer.ts b/src/web/normalization/tiptapHtmlNormalizer.ts
+index 9d9edd4..5a59494 100644
+--- a/src/web/normalization/tiptapHtmlNormalizer.ts
++++ b/src/web/normalization/tiptapHtmlNormalizer.ts
+@@ -32,7 +32,7 @@ export function normalizeHtmlFromTiptap(
+ 
+   // Strip <p> wrappers inside <li> elements.
+   // TipTap renders <li><p>text</p></li> but native expects <li>text</li>.
+-  // An item is one paragraph optionally followed by one nested list
++  // An item is one paragraph optionally followed by nested lists
+   // (listNesting.ts), so its <p> is always the li's first child. The text is
+   // matched as "anything but </p>" -- a plain lazy (.*?) can run on through
+   // `</p></li><li><p>` into the NEXT item and merge two items into one.

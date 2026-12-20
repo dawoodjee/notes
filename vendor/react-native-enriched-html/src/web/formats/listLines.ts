@@ -147,16 +147,15 @@ function writeLines(lines: Line[]): PMNode[] {
   const out: PMNode[] = [];
   let i = 0;
 
-  // One list, starting at line i. An item has room for a single list inside
-  // it, so a change of kind ends every open list, and the next one starts at
-  // the top of the document with its own indent.
-  function readList(top: boolean): { list: PMNode; ended: boolean } {
+  // One list, starting at line i. A change of kind ends it, and the next list
+  // starts beside it: in the same item, or at the top of the document with its
+  // own indent. That is the form native stores.
+  function readList(top: boolean): PMNode {
     const head = lines[i]!;
     const level = head.level;
     const items: PMNode[] = [];
     let previous = head.list;
-    let ended = false;
-    while (!ended && i < lines.length && lines[i]!.level >= level) {
+    while (i < lines.length && lines[i]!.level >= level) {
       const line = lines[i]!;
       if (line !== head) {
         // At the top, lists with different settings stay separate too
@@ -164,19 +163,14 @@ function writeLines(lines: Line[]): PMNode[] {
         const joins = top
           ? sameList(line.list, previous)
           : line.list.type === head.list.type;
-        if (!joins) {
-          ended = true;
-          break;
-        }
+        if (!joins) break;
         previous = line.list;
       }
       i++;
       const children: PMNode[] = [line.para];
-      if (i < lines.length && lines[i]!.level > level) {
+      while (i < lines.length && lines[i]!.level > level) {
         lines[i] = { ...lines[i]!, level: level + 1 };
-        const inner = readList(false);
-        children.push(inner.list);
-        ended = inner.ended;
+        children.push(readList(false));
       }
       items.push(line.item.type.create(line.item.attrs, children));
     }
@@ -184,11 +178,11 @@ function writeLines(lines: Line[]): PMNode[] {
       'indent' in head.list.attrs
         ? { ...head.list.attrs, indent: top ? level : 0 }
         : head.list.attrs;
-    return { list: head.list.type.create(attrs, items), ended };
+    return head.list.type.create(attrs, items);
   }
 
   lines = [...lines];
-  while (i < lines.length) out.push(readList(true).list);
+  while (i < lines.length) out.push(readList(true));
   return out;
 }
 
@@ -425,6 +419,53 @@ export function shiftLines(
       tr.doc.resolve(anchor(tr)),
       tr.doc.resolve(head(tr))
     )
+  );
+}
+
+/**
+ * Vendored (patch 0014): the caret's line, with its sub-items, swaps places
+ * with the line above (-1) or below (+1) at its own level. It stays inside its
+ * parent, as in Apple Notes.
+ */
+export function moveLine(state: EditorState, by: 1 | -1): Transaction | null {
+  const { $from, $to } = state.selection;
+  const at = runAtCaret($from);
+  if (!at) return null;
+  const { run, index } = at;
+  const lines = run.lines;
+  const { level } = lines[index]!;
+  const end = endOfBranch(lines, index);
+
+  let from: number;
+  let middle: number;
+  let to: number;
+  let moved: number;
+  if (by < 0) {
+    from = index - 1;
+    while (from >= 0 && lines[from]!.level > level) from--;
+    if (from < 0 || lines[from]!.level < level) return null;
+    middle = index;
+    to = end;
+    moved = from;
+  } else {
+    if (end >= lines.length || lines[end]!.level < level) return null;
+    from = index;
+    middle = end;
+    to = endOfBranch(lines, end);
+    moved = index + (to - end);
+  }
+  const nodes = writeLines([
+    ...lines.slice(0, from),
+    ...lines.slice(middle, to),
+    ...lines.slice(from, middle),
+    ...lines.slice(to),
+  ]);
+  if (!fits(state.doc.resolve(run.from), run.from, run.to, nodes)) return null;
+  const tr = state.tr.replaceWith(run.from, run.to, nodes);
+  const start = lineStart(tr.doc, run.from, moved);
+  const head = $to.sameParent($from) ? $to.parentOffset : $from.parentOffset;
+  return tr.setSelection(
+    TextSelection.create(tr.doc, start + $from.parentOffset, start + head)
   );
 }
 

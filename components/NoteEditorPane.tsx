@@ -26,6 +26,9 @@ import { AppMenu, menuRow } from './AppMenu';
 import { FindBar } from './FindBar';
 import { useAccountMenu } from './useAccountMenu';
 import { useOverlay } from '@/lib/layout/useOverlay';
+import { SHORTCUTS } from '@/lib/keyboard/shortcuts';
+import { useShortcuts } from '@/lib/keyboard/useShortcuts';
+import type { ToolKey } from '@/lib/notes/toolbarContext';
 import type { Rect } from '@/lib/layout/formatPanel';
 import { GROUP_GAP, IconButton, IconButtonGroup, SURFACE } from './IconButton';
 
@@ -60,6 +63,11 @@ import AvatarMenuTrigger from './AvatarMenuTrigger';
 import { useApiGateOpen } from '@/lib/plaintext/useApiGate';
 import { useAccountScreenShowing } from './AccountSuspendedOverlay';
 import { guard } from '@/lib/errors/issueLog';
+
+/** The shortcuts that are simply a format button. */
+const EDITOR_SHORTCUTS = SHORTCUTS.filter(
+  ({ id, scope }) => scope === 'editor' && !['tick', 'moveUp', 'moveDown'].includes(id)
+).map(({ id }) => id as ToolKey);
 
 export interface NoteEditorPaneProps {
   selectedNote: Note | undefined;
@@ -260,29 +268,34 @@ export default function NoteEditorPane({
   );
 
   /**
-   * ⌘F / Ctrl+F on the web, and Escape to leave.
-   *
-   * Not a nicety on desktop: a find bar reachable only from an overflow menu is
-   * one nobody finds, and the browser's own ⌘F would otherwise search the
-   * rendered page — which on a virtualised note list means it searches whatever
-   * happens to be mounted. `preventDefault` is the point of intercepting it.
-   *
-   * Web only. There is no hardware keyboard to speak of on a phone, and iPadOS
-   * routes hardware shortcuts through a different API that belongs with the
-   * rest of the iPad keyboard work rather than bolted on here.
+   * The shortcuts that act on the open note (lib/keyboard/shortcuts.ts). Each
+   * runs the same code as its button. Formatting needs the caret in the note.
    */
+  const canEdit = !!selectedNote && !selectedNote.isTrashed;
+  const inNote = (act: (editor: RichEditorHandle) => void) => () => {
+    const editor = editorRef.current;
+    if (!canEdit || !editor?.isFocused()) return false;
+    act(editor);
+  };
+  useShortcuts({
+    ...Object.fromEntries(
+      EDITOR_SHORTCUTS.map((tool) => [tool, inNote((editor) => editor.run(tool))])
+    ),
+    tick: inNote((editor) => editor.toggleChecked()),
+    moveUp: inNote((editor) => editor.moveListItem(-1)),
+    moveDown: inNote((editor) => editor.moveListItem(1)),
+    findInNote: () => {
+      if (!selectedNoteId) return false;
+      setFindOpen(true);
+    },
+  });
+
+  // Escape leaves Find, on the web.
   useEffect(() => {
     if (Platform.OS !== 'web' || !selectedNoteId) return;
-
     const onKey = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f') {
-        event.preventDefault();
-        setFindOpen(true);
-        return;
-      }
       if (event.key === 'Escape') closeFind();
     };
-
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [closeFind, selectedNoteId]);

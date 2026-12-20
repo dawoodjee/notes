@@ -97,7 +97,9 @@ import { handleCheckboxPress } from './htmlExtensions/handleCheckboxPress';
 import { runFocused } from './utils/runFocused';
 import {
   indentList,
+  moveListItem,
   outdentList,
+  toggleChecked,
   nestListAtPoint,
 } from './formats/listNesting';
 
@@ -474,6 +476,9 @@ export const EnrichedTextInput = ({
         runFocused(editor, (c) => c.toggleCheckboxList(checked)),
       indentList: () => runSafelyInEditor(editor, (e) => indentList(e)),
       outdentList: () => runSafelyInEditor(editor, (e) => outdentList(e)),
+      toggleChecked: () => runSafelyInEditor(editor, (e) => toggleChecked(e)),
+      moveListItem: (by: 1 | -1) =>
+        runSafelyInEditor(editor, (e) => moveListItem(e, by)),
       nestListAt: (x: number, y: number, increasing: boolean) =>
         runSafelyInEditor(editor, (e) => nestListAtPoint(e, x, y, increasing)),
       setLink: (start: number, end: number, text: string, url: string) =>

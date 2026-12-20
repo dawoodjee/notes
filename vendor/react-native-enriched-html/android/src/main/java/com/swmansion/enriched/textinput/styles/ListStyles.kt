@@ -320,6 +320,19 @@ class ListStyles(
     modifyListNesting(increasing = false)
   }
 
+  // Vendored (patch 0014): the same change a tap on the circle makes.
+  fun toggleChecked() {
+    val spannable = view.text as? SpannableStringBuilder ?: return
+    val (start, end) = spannable.getParagraphBounds(view.selectionStart)
+    val span = spannable.getParagraphListSpan(start, end) as? EnrichedInputCheckboxListSpan ?: return
+    val spanStart = spannable.getSpanStart(span)
+    val spanEnd = spannable.getSpanEnd(span)
+    val flags = spannable.getSpanFlags(span)
+    span.isChecked = !span.isChecked
+    spannable.removeSpan(span)
+    spannable.setSpan(span, spanStart, spanEnd, EnrichedSpanFlags.forSpan(span, flags))
+  }
+
   // Vendored (patch 0008): the paragraph at `offset`, not the selection's.
   fun nestListAt(
     offset: Int,

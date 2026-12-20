@@ -38,6 +38,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)toggleCheckboxList:(BOOL)checked;
 - (void)indentList;
 - (void)outdentList;
+- (void)toggleChecked;
 - (void)nestListAt:(float)x y:(float)y increasing:(BOOL)increasing;
 - (void)addLink:(NSInteger)start end:(NSInteger)end text:(NSString *)text url:(NSString *)url;
 - (void)removeLink:(NSInteger)start end:(NSInteger)end;
@@ -435,6 +436,20 @@ if ([commandName isEqualToString:@"outdentList"]) {
   
 
   [componentView outdentList];
+  return;
+}
+
+if ([commandName isEqualToString:@"toggleChecked"]) {
+#if RCT_DEBUG
+  if ([args count] != 0) {
+    RCTLogError(@"%@ command %@ received %d arguments, expected %d.", @"EnrichedTextInputView", commandName, (int)[args count], 0);
+    return;
+  }
+#endif
+
+  
+
+  [componentView toggleChecked];
   return;
 }
 

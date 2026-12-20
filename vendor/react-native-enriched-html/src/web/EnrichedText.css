@@ -236,14 +236,15 @@
 }
 
 /* Dashed lists (`<ul data-type="dash">`): the bullet rules above, with the
-   dot drawn as a short bar. 1.5x the dot's width, borrowed from the gap so
-   the text column lines up with a bulleted list's. */
+   dot drawn as a short bar, 1.5x the dot's width with the dot's centre, so
+   mixed lists share one marker line. */
 .eti-editor ul[data-type='dash'] > li::before,
 .et-view ul[data-type='dash'] > li::before {
   width: calc(var(--et-ul-bullet-size, 8px) * 1.5);
   height: max(1.5px, calc(var(--et-ul-bullet-size, 8px) * 0.2));
   border-radius: 1px;
-  margin-right: calc(var(--et-ul-gap-width, 16px) - var(--et-ul-bullet-size, 8px) * 0.5);
+  margin-left: calc(-1 * (var(--et-ul-bullet-size, 8px) * 1.25 + var(--et-ul-gap-width, 16px)));
+  margin-right: calc(var(--et-ul-gap-width, 16px) - var(--et-ul-bullet-size, 8px) * 0.25);
   top: -0.3em;
 }
 
@@ -251,13 +252,16 @@
 .et-view ol {
   margin: 0;
   list-style: none;
-  /* marker column grows to fit the widest counter ("N."), floored at the
-     configured margin. */
+  /* Where a number's right edge sits. One digit ("1." is about 1.28ch wide) is
+     centred on the margin, the line the other markers share. Longer numbers
+     keep that edge and grow to the left, up to 12px past the margin, so the
+     text never moves. */
   --et-ol-marker-col: max(
-    var(--et-ol-margin-left, 16px),
-    calc((var(--et-ol-digits, 1) + 1) * 1ch)
+    calc(var(--et-ol-margin-left, 16px) + 0.64ch),
+    calc((var(--et-ol-digits, 1) + 0.28) * 1ch - 12px)
   );
-  padding-left: calc(var(--et-ol-marker-col) + var(--et-ol-gap-width, 16px));
+  --et-ol-text-col: calc(var(--et-ol-margin-left, 16px) + var(--et-ol-gap-width, 16px));
+  padding-left: var(--et-ol-text-col);
   counter-reset: et-ol;
 }
 
@@ -273,10 +277,12 @@
 .et-view ol > li::before {
   content: counter(et-ol) '.';
   flex-shrink: 0;
-  width: var(--et-ol-marker-col, var(--et-ol-margin-left, 16px));
-  text-align: right;
-  margin-right: calc(var(--et-ol-gap-width, 16px));
-  margin-left: calc(-1 * (var(--et-ol-marker-col, var(--et-ol-margin-left, 16px)) + var(--et-ol-gap-width, 16px)));
+  /* No width of its own, so a long number spills to the left. */
+  width: 0;
+  display: flex;
+  justify-content: flex-end;
+  margin-left: calc(var(--et-ol-marker-col) - var(--et-ol-text-col));
+  margin-right: calc(var(--et-ol-text-col) - var(--et-ol-marker-col));
 
   color: var(--et-ol-marker-color, currentColor);
   font-weight: var(--et-ol-marker-font-weight, inherit);
@@ -450,17 +456,34 @@
   border-radius: 50%;
   border: calc(var(--et-checkbox-box-size, 24px) * 0.08) solid
     color-mix(in srgb, var(--et-checkbox-box-color, #0000ff) 60%, transparent);
-  background: none;
+  /* The fill grows from the middle when it's ticked. A transition, not an
+     animation: opening a note full of ticks must not replay them all. */
+  background: radial-gradient(
+      closest-side,
+      var(--et-checkbox-box-color, #0000ff) 98%,
+      transparent
+    )
+    center / 0% 0% no-repeat border-box;
+  transition:
+    background-size 180ms cubic-bezier(0.4, 0, 0.2, 1),
+    border-color 180ms cubic-bezier(0.4, 0, 0.2, 1);
   cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eti-editor ul[data-type='checkboxList'] > li > label input[type='checkbox'],
+  .et-view ul[data-type='checkbox'] > li > input[type='checkbox'] {
+    transition: none;
+  }
 }
 
 .eti-editor ul[data-type='checkboxList'] > li > label input[type='checkbox']:checked,
 .et-view ul[data-type='checkbox'] > li > input[type='checkbox']:checked {
-  border: none;
-  background: var(--et-checkbox-box-color, #0000ff);
+  border-color: var(--et-checkbox-box-color, #0000ff);
+  background-size: 102% 102%;
   --et-checkbox-cut: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cmask id='m'%3E%3Crect width='100' height='100' fill='%23fff'/%3E%3Cpath d='M29 54L44 69L71 38' fill='none' stroke='%23000' stroke-width='10' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/mask%3E%3Crect width='100' height='100' mask='url(%23m)'/%3E%3C/svg%3E");
-  -webkit-mask: var(--et-checkbox-cut) center / 100% 100% no-repeat;
-  mask: var(--et-checkbox-cut) center / 100% 100% no-repeat;
+  -webkit-mask: var(--et-checkbox-cut) center / 100% 100% no-repeat border-box;
+  mask: var(--et-checkbox-cut) center / 100% 100% no-repeat border-box;
 }
 
 /* Vendored (patch 0012): a list that starts indented. One step is a bullet's

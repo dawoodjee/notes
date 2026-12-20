@@ -32,7 +32,7 @@ export function normalizeHtmlFromTiptap(
 
   // Strip <p> wrappers inside <li> elements.
   // TipTap renders <li><p>text</p></li> but native expects <li>text</li>.
-  // An item is one paragraph optionally followed by one nested list
+  // An item is one paragraph optionally followed by nested lists
   // (listNesting.ts), so its <p> is always the li's first child. The text is
   // matched as "anything but </p>" -- a plain lazy (.*?) can run on through
   // `</p></li><li><p>` into the NEXT item and merge two items into one.

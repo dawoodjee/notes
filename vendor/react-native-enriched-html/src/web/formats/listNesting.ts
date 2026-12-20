@@ -2,7 +2,7 @@ import type { Editor } from '@tiptap/core';
 import type { ResolvedPos } from '@tiptap/pm/model';
 import type { EditorState } from '@tiptap/pm/state';
 
-import { levelAt, shiftLines } from './listLines';
+import { levelAt, moveLine, shiftLines } from './listLines';
 
 /*
  * Nested lists on web -- the counterpart of iOS #814 and Android #836.
@@ -10,9 +10,10 @@ import { levelAt, shiftLines } from './listLines';
  * Stored form, the same as native:
  *   <ul><li>a<ul><li>b</li></ul></li></ul>
  *
- * In the editor a list item is `paragraph` optionally followed by ONE nested
- * list (EnrichedListItem / EnrichedCheckboxItem `content`), which is the
- * standard ProseMirror nested-list schema. Indent and outdent are in
+ * In the editor a list item is `paragraph` followed by its sub-lists, one
+ * per run of the same kind (EnrichedListItem / EnrichedCheckboxItem `content`).
+ * It held a single one until patch 0014, which pulled the second sub-list of a
+ * native note out to the parent's level. Indent and outdent are in
  * listLines.ts, which works on the list as lines.
  */
 
@@ -74,6 +75,32 @@ export const indentList = (editor: Editor): boolean => shift(editor, 1);
 /** One level shallower, stopping at the top level: leaving the list is
  *  Backspace's job, not outdent's. */
 export const outdentList = (editor: Editor): boolean => shift(editor, -1);
+
+/** Vendored (patch 0014): the caret's list item, up or down. */
+export function moveListItem(editor: Editor, by: 1 | -1): boolean {
+  const tr = moveLine(editor.state, by);
+  if (tr) editor.view.dispatch(tr.scrollIntoView());
+  return tr !== null;
+}
+
+/** Vendored (patch 0014): tick or untick the caret's checklist item. */
+export function toggleChecked(editor: Editor): boolean {
+  const { $from } = editor.state.selection;
+  for (let d = $from.depth; d > 0; d--) {
+    const node = $from.node(d);
+    if (!(ITEM_NAMES as readonly string[]).includes(node.type.name)) continue;
+    if (node.type.name !== 'checkboxItem') return false;
+    editor.view.dispatch(
+      editor.state.tr.setNodeAttribute(
+        $from.before(d),
+        'checked',
+        !node.attrs.checked
+      )
+    );
+    return true;
+  }
+  return false;
+}
 
 /**
  * Vendored (patch 0008): nest or un-nest the list item at document position
