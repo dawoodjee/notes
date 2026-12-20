@@ -76,8 +76,9 @@ describe('tints', () => {
     it(`${scheme}: text is readable on every theme's button and selected row`, () => {
       for (const [name, theme] of Object.entries(TINTS)) {
         const t = theme[scheme];
-        const pairs = [t.tintButton, over(t.tintFill, p.secondary, 0.2)];
+        const pairs = [t.tintButton, over(t.tintFill, p.secondary, 0.2), over(t.tintFill, t.tintFade, 0.2)];
         const low = pairs.filter((bg) => contrast(p.foreground, bg) < 4.5);
+        if (contrast(p.mutedForeground, t.tintFade) < 4.5) low.push('counts on the folder pane');
         expect([name, ...low]).toEqual([name]);
       }
     });

@@ -6,7 +6,6 @@ import {
   ChevronRight,
   FolderPlus,
   Folder as FolderIcon,
-  Notebook,
   X,
 } from 'lucide-react-native';
 
@@ -206,7 +205,7 @@ export function FolderPickerSheet({
               accessibilityLabel="All Notes"
               accessibilityState={{ disabled: currentFolderId === null }}
             >
-              <Icon as={Notebook} className="w-5 h-5 text-tint" />
+              <Icon as={FolderIcon} className="w-5 h-5 text-tint" />
               <RNText className="text-base text-foreground">All Notes</RNText>
             </PressableScale>
 

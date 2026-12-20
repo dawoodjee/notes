@@ -38,6 +38,7 @@
     --tint: 92 115 48;
     --tint-fill: 112 140 58;
     --tint-button: 181 195 152;
+    --tint-fade: 231 235 218;
   }
 
   @media (prefers-color-scheme: dark) {
@@ -63,6 +64,7 @@
       --tint: 174 191 122;
       --tint-fill: 176 202 106;
       --tint-button: 85 102 46;
+      --tint-fade: 43 48 32;
     }
   }
 
@@ -88,6 +90,7 @@
     --tint: 174 191 122;
     --tint-fill: 176 202 106;
     --tint-button: 85 102 46;
+    --tint-fade: 43 48 32;
   }
 
   :root.light {
@@ -112,6 +115,7 @@
     --tint: 92 115 48;
     --tint-fill: 112 140 58;
     --tint-button: 181 195 152;
+    --tint-fade: 231 235 218;
   }
 }
 

@@ -15,6 +15,8 @@ export interface Tint {
   tintFill: string;
   /** The main button, solid, under normal-coloured text. */
   tintButton: string;
+  /** The top of the folder pane, fading down into the list grey. */
+  tintFade: string;
 }
 
 /** Moss is stored as `flat`, the name it had when it was the only theme. */
@@ -22,14 +24,14 @@ export type TintedTheme = 'flat' | 'lime';
 
 export const TINTS: Record<TintedTheme, { light: Tint; dark: Tint }> = {
   flat: {
-    light: { tint: '#5c7330', tintFill: '#708c3a', tintButton: '#b5c398' },
-    dark: { tint: '#aebf7a', tintFill: '#b0ca6a', tintButton: '#55662e' },
+    light: { tint: '#5c7330', tintFill: '#708c3a', tintButton: '#b5c398', tintFade: '#e7ebda' },
+    dark: { tint: '#aebf7a', tintFill: '#b0ca6a', tintButton: '#55662e', tintFade: '#2b3020' },
   },
   // The bright accents the app had before moss (Adam, 2026-12-20). Its light
   // text is 2.7:1, under our 4.5:1 goal: the original look, kept on request.
   lime: {
-    light: { tint: '#65a30d', tintFill: '#84cc16', tintButton: '#cef096' },
-    dark: { tint: '#a3e635', tintFill: '#84cc16', tintButton: '#4d6a1d' },
+    light: { tint: '#65a30d', tintFill: '#84cc16', tintButton: '#cef096', tintFade: '#def0c2' },
+    dark: { tint: '#a3e635', tintFill: '#84cc16', tintButton: '#4d6a1d', tintFade: '#26351a' },
   },
 };
 
