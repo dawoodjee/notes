@@ -7,6 +7,8 @@ import { GluestackUIProvider } from '@/components/ui/gluestack-ui-provider';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { VaultProvider, useVault } from '@/contexts/VaultContext';
 import { LockScreen } from '@/components/LockScreen';
+import { LucideProvider } from 'lucide-react-native';
+import { ICON_STROKE } from '@/components/icons';
 import { WindowStripProvider } from '@/lib/layout/WindowPane';
 import { PauseShortcuts, usePauseShortcuts } from '@/lib/keyboard/useShortcuts';
 import { AdoptKeyScreen, usePendingAdoption } from '@/components/AdoptKeyScreen';
@@ -126,9 +128,12 @@ export default function RootLayout() {
   // whole app collapses to zero height.
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
+      {/* Every lucide icon below, including those in portalled sheets. */}
+      <LucideProvider strokeWidth={ICON_STROKE}>
       <ThemeProvider>
         <ThemedRoot />
       </ThemeProvider>
+      </LucideProvider>
     </GestureHandlerRootView>
   );
 }

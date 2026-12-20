@@ -9,16 +9,12 @@ import {
 } from 'react-native';
 import {
   Highlighter,
-  IndentDecrease,
-  IndentIncrease,
-  List,
-  ListOrdered,
   Quote,
 } from 'lucide-react-native';
 
 import { FORMAT_LETTERS } from './formatLetters';
 import { IconButton } from './IconButton';
-import { CircleChecklist, DashedList } from './icons';
+import { BulletedList, CircleChecklist, DashedList, Indent, NumberedList, Outdent } from './icons';
 import { HUE_DOT, HueSwatches } from './HueSwatches';
 import { PagePortal } from './PagePortal';
 import { ROW_HEIGHT, placeUnder, type Rect } from '@/lib/layout/formatPanel';
@@ -71,14 +67,14 @@ const MARKS: Tool[] = [
   { key: 'textColor', icon: Highlighter, label: 'Highlight colour' },
 ];
 const LISTS: Tool[] = [
-  { key: 'bulletList', icon: List, label: 'Bulleted list' },
+  { key: 'bulletList', icon: BulletedList, label: 'Bulleted list' },
   { key: 'dashedList', icon: DashedList, label: 'Dashed list' },
-  { key: 'numberedList', icon: ListOrdered, label: 'Numbered list' },
+  { key: 'numberedList', icon: NumberedList, label: 'Numbered list' },
   { key: 'checklist', icon: CircleChecklist, label: 'Checklist' },
 ];
 const NESTING: Tool[] = [
-  { key: 'outdent', icon: IndentDecrease, label: 'Outdent' },
-  { key: 'indent', icon: IndentIncrease, label: 'Indent' },
+  { key: 'outdent', icon: Outdent, label: 'Outdent' },
+  { key: 'indent', icon: Indent, label: 'Indent' },
 ];
 const QUOTE: Tool[] = [{ key: 'blockquote', icon: Quote, label: 'Block quote' }];
 
@@ -125,6 +121,7 @@ export function FormatPanel({
             {...FORMAT_LETTERS[key]}
             label={label}
             surface="none"
+            circle={ROW_HEIGHT - 7}
             selected={key === 'textColor' ? huesOpen : active[key] === true}
             disabled={unavailable(key)}
             disabledReason={
@@ -155,7 +152,7 @@ export function FormatPanel({
               disabled={off}
               onPress={() => onRun(s.key)}
               onLayout={on ? (e) => showPill(e.nativeEvent.layout.x) : undefined}
-              className={`px-3.5 rounded-full justify-center ${on ? 'bg-tint-fill/20' : 'active:bg-foreground/10 web:hover:bg-foreground/5'}`}
+              className={`px-3.5 rounded-full justify-center ${on ? 'bg-tint-fill/35' : 'active:bg-foreground/10 web:hover:bg-foreground/5'}`}
               style={{ height: ROW_HEIGHT }}
               accessibilityState={{ checked: on, disabled: off }}
               {...MENU_RADIO}

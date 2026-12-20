@@ -10,10 +10,6 @@ import {
   ChevronLeft,
   Code,
   Highlighter,
-  IndentDecrease,
-  IndentIncrease,
-  List,
-  ListOrdered,
   Quote,
   X,
 } from 'lucide-react-native';
@@ -21,7 +17,7 @@ import {
 import { FORMAT_LETTERS } from './formatLetters';
 import { FormatPanel, type FormatControls } from './FormatPanel';
 import { IconButton } from './IconButton';
-import { CircleChecklist, DashedList } from './icons';
+import { BulletedList, CircleChecklist, DashedList, Indent, NumberedList, Outdent } from './icons';
 import { HUE_DOT, HueSwatches } from './HueSwatches';
 import { BAR, DOCK, ROW_GAP } from '@/lib/layout/formatPanel';
 import { spring, SPRING_EXPAND } from '@/lib/theme/motion';
@@ -44,12 +40,12 @@ const TOOLS: Record<BarTool, { icon?: React.ComponentType<any>; label: string }>
   strikethrough: { label: 'Strikethrough' },
   highlight: { icon: Highlighter, label: 'Highlight' },
   textColor: { icon: Highlighter, label: 'Highlight colour' },
-  outdent: { icon: IndentDecrease, label: 'Outdent' },
-  indent: { icon: IndentIncrease, label: 'Indent' },
+  outdent: { icon: Outdent, label: 'Outdent' },
+  indent: { icon: Indent, label: 'Indent' },
   blockquote: { icon: Quote, label: 'Block quote' },
-  bulletList: { icon: List, label: 'Bulleted list' },
+  bulletList: { icon: BulletedList, label: 'Bulleted list' },
   dashedList: { icon: DashedList, label: 'Dashed list' },
-  numberedList: { icon: ListOrdered, label: 'Numbered list' },
+  numberedList: { icon: NumberedList, label: 'Numbered list' },
   code: { icon: Code, label: 'Code' },
 };
 
@@ -162,7 +158,7 @@ export function FormatBar({
               <>
                 {slot(
                   'styles',
-                  <IconButton glyph="Aa" label="Text styles" surface="none" onPress={onOpenPanel} />
+                  <IconButton glyph="Aa" label="Text styles" surface="none" size={BAR.circle} circle={BAR.circle} onPress={onOpenPanel} />
                 )}
                 {BAR_ORDER.map((key) =>
                   slot(
@@ -172,6 +168,8 @@ export function FormatBar({
                       {...FORMAT_LETTERS[key]}
                       label={TOOLS[key].label}
                       surface="none"
+                      size={BAR.circle}
+                      circle={BAR.circle}
                       selected={active[key] === true}
                       disabled={blocked?.[key] === true}
                       disabledReason="Not available where the cursor is"

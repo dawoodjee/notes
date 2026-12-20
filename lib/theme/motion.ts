@@ -91,6 +91,10 @@ export const SPRING_EMPHASISED: WithSpringConfig = {
   dampingRatio: 0.7,
 };
 
+/** A button that has just turned on settles from brighter to its own colour.
+ *  Measured from Adam's recording of Apple Notes' format bar. */
+export const FLASH = { duration: 320, easing: EASE.out };
+
 /** The scale a pressable settles to while held. */
 export const PRESS_SCALE = 0.97;
 
