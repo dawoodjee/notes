@@ -27,6 +27,7 @@ import {
   findNode,
   isSameSelection,
 } from '@/types/folder';
+import { useTypeScale } from '@/lib/theme/useTypeScale';
 
 /**
  * The folder pane.
@@ -119,6 +120,7 @@ export function FolderSidebar({
   useCompactHeader,
 }: FolderSidebarProps) {
   const insets = useSafeAreaInsets();
+  const type = useTypeScale();
   const [menuTarget, setMenuTarget] = useState<FolderMenuTarget | null>(null);
   const [dialog, setDialog] = useState<PendingDialog>(null);
   const [isEditing, setIsEditing] = useState(false);
@@ -288,7 +290,8 @@ export function FolderSidebar({
             title and the Edit button were hard-clipped mid-word ("Folder",
             "E") because nothing told either one how to yield. */}
         <RNText
-          className="text-3xl font-bold text-foreground flex-1 min-w-0"
+          className="font-bold text-foreground flex-1 min-w-0"
+          style={{ fontSize: type.paneTitle }}
           numberOfLines={1}
           ellipsizeMode="tail"
         >

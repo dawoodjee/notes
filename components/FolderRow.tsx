@@ -13,6 +13,7 @@ import { PressableScale } from './PressableScale';
 import { ChevronRight, ChevronUp, ChevronDown, Folder as FolderIcon, Trash2, Notebook, Scroll } from 'lucide-react-native';
 import { DURATION, EASE, SPRING_EXPAND, spring } from '@/lib/theme/motion';
 import type { FolderSelection } from '@/types/folder';
+import { useTypeScale } from '@/lib/theme/useTypeScale';
 
 /**
  * One row in the folder sidebar -- real folder or virtual view, the same
@@ -97,6 +98,7 @@ export function FolderRow({
   onRequestMenu,
   onMove,
 }: FolderRowProps) {
+  const type = useTypeScale();
   const rotation = useSharedValue(isExpanded ? 90 : 0);
 
   React.useEffect(() => {
@@ -200,9 +202,8 @@ export function FolderRow({
             Text was not. */}
         <View style={{ flex: 1, minWidth: 0 }}>
           <RNText
-            className={`text-base ${
-              isSelected ? 'text-foreground font-medium' : 'text-foreground'
-            }`}
+            className={isSelected ? 'text-foreground font-medium' : 'text-foreground'}
+            style={{ fontSize: type.folderRow }}
             numberOfLines={1}
             ellipsizeMode="tail"
           >
@@ -212,11 +213,11 @@ export function FolderRow({
 
         {isEditing ? null : (
           <RNText
-            className={`text-sm ${'text-muted-foreground'}`}
+            className="text-muted-foreground"
             // The count is the row's one piece of data, so the NAME truncates
             // and this never does. minWidth reserves room for it before the
             // label is measured; textAlign keeps multi-digit counts aligned.
-            style={{ flexShrink: 0, minWidth: 20, textAlign: 'right' }}
+            style={{ flexShrink: 0, minWidth: 20, textAlign: 'right', fontSize: type.listMeta }}
             numberOfLines={1}
           >
             {noteCount}

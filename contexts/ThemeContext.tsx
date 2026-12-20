@@ -15,6 +15,7 @@ import * as SystemUI from 'expo-system-ui';
 import * as NavigationBar from 'expo-navigation-bar';
 import { Layers, Sparkles, Square, Sunrise } from 'lucide-react-native';
 import { guard } from '@/lib/errors/issueLog';
+import { PALETTE } from '@/lib/theme/palette';
 
 /**
  * Which appearance the user picked, and what that resolves to right now.
@@ -134,10 +135,12 @@ export const APP_THEMES: ThemeDescriptor[] = [
  * Everything styleable goes through `bg-background`. These values exist for
  * the handful of places a Tailwind class cannot reach: the native root view
  * behind React's tree, and third-party components taking a `style` prop rather
- * than a className. Kept in step with --background in global.css by hand,
- * which is exactly why the list is kept this short.
+ * than a className. The value itself lives in lib/theme/palette.ts.
  */
-export const BACKGROUND = { light: '#fbfbfd', dark: '#0a0a0c' } as const;
+export const BACKGROUND = {
+  light: PALETTE.light.background,
+  dark: PALETTE.dark.background,
+} as const;
 
 /**
  * The label colour for anything sitting on a fixed accent fill -- the lime
@@ -145,13 +148,12 @@ export const BACKGROUND = { light: '#fbfbfd', dark: '#0a0a0c' } as const;
  *
  * Same escape hatch as BACKGROUND above, for the same reason: ActivityIndicator
  * takes a `color` prop, not a className, so `text-on-accent` cannot reach it.
- * Kept in step with --on-accent in global.css by hand.
  *
  * Deliberately NOT scheme-keyed. The accent fills underneath it are fixed
  * colours that do not flip with the theme, so a label that flipped would end up
  * near-black on lime in dark mode.
  */
-export const ON_ACCENT = '#fbfbfd';
+export const ON_ACCENT = PALETTE.light.onAccent;
 
 
 /**

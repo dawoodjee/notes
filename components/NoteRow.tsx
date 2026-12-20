@@ -5,6 +5,7 @@ import { Check, Folder as FolderIcon } from 'lucide-react-native';
 import { Icon } from '@/components/ui/icon';
 import { PressableScale } from './PressableScale';
 import { parseNoteContent, formatNoteDate, type Note } from '@/types/note';
+import { useTypeScale } from '@/lib/theme/useTypeScale';
 
 /**
  * One note in the list.
@@ -59,6 +60,7 @@ function NoteRowInner({
   onPress,
   onLongPress,
 }: NoteRowProps) {
+  const type = useTypeScale();
   const { title, preview } = parseNoteContent(note.body);
 
   // Right-click, web only -- RN has no context-menu event. Same split as
@@ -146,7 +148,11 @@ function NoteRowInner({
           }}
           className="border-border justify-center"
         >
-          <RNText className="font-semibold text-base text-foreground" numberOfLines={1}>
+          <RNText
+            className="font-semibold text-foreground"
+            style={{ fontSize: type.listTitle }}
+            numberOfLines={1}
+          >
             {title}
           </RNText>
 
@@ -160,16 +166,16 @@ function NoteRowInner({
             }}
           >
             <RNText
-              className="text-xs text-muted-foreground font-medium"
-              style={{ flexShrink: 0 }}
+              className="text-muted-foreground font-medium"
+              style={{ flexShrink: 0, fontSize: type.listMeta }}
             >
               {formatNoteDate(new Date(note.updatedAt))}
               {'  '}
             </RNText>
 
             <RNText
-              className="text-xs text-muted-foreground"
-              style={{ flex: 1, minWidth: 0 }}
+              className="text-muted-foreground"
+              style={{ flex: 1, minWidth: 0, fontSize: type.listMeta }}
               numberOfLines={1}
               ellipsizeMode="tail"
             >
@@ -194,8 +200,8 @@ function NoteRowInner({
             >
               <Icon as={FolderIcon} className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
               <RNText
-                className="text-xs text-muted-foreground"
-                style={{ flex: 1, minWidth: 0 }}
+                className="text-muted-foreground"
+                style={{ flex: 1, minWidth: 0, fontSize: type.listMeta }}
                 numberOfLines={1}
                 ellipsizeMode="tail"
               >

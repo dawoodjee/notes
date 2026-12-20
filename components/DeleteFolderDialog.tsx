@@ -3,6 +3,7 @@ import { Text as RNText, TextInput, View } from 'react-native';
 import { PressableScale } from './PressableScale';
 import { useTheme } from '@/contexts/ThemeContext';
 import { DialogOverlay } from './DialogOverlay';
+import { PALETTE } from '@/lib/theme/palette';
 
 /**
  * Confirmation for deleting a folder that isn't empty.
@@ -140,7 +141,10 @@ export function FolderNameDialog({
  *  Kept in step with global.css by hand, same as BACKGROUND in ThemeContext --
  *  placeholderTextColor is a colour prop, so `text-muted-foreground` cannot
  *  reach it. Both values are the token's, not new shades. */
-const PLACEHOLDER = { light: 'rgb(115 115 115)', dark: 'rgb(161 161 166)' } as const;
+const PLACEHOLDER = {
+  light: PALETTE.light.mutedForeground,
+  dark: PALETTE.dark.mutedForeground,
+} as const;
 
 function NameField({
   value,

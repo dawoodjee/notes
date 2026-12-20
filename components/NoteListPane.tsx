@@ -43,6 +43,8 @@ import { buildNoteSections, type NoteSection } from '@/lib/notes/grouping';
 import { useTheme } from '@/contexts/ThemeContext';
 import type { Folder, FolderSelection } from '@/types/folder';
 import { matchesSearch } from '@/lib/notes/search';
+import { PALETTE } from '@/lib/theme/palette';
+import { useTypeScale } from '@/lib/theme/useTypeScale';
 
 export interface NoteListPaneProps {
   notes: Note[];
@@ -132,8 +134,9 @@ export default function NoteListPane({
   // than classes (it predates the settings primitives), so its colours can't
   // come from a token and have to be picked here.
   const { scheme } = useTheme();
-  const barBackground = scheme === 'dark' ? '#171717' : '#F9FAFB';
-  const barBorder = scheme === 'dark' ? '#2e2e2e' : '#E5E7EB';
+  const type = useTypeScale();
+  const barBackground = PALETTE[scheme].background;
+  const barBorder = PALETTE[scheme].border;
 
   // The pane runs edge to edge (NotesLayout no longer insets anything), so the
   // safe area is this pane's own responsibility: the header pads itself past
@@ -438,13 +441,17 @@ export default function NoteListPane({
 
             <VStack className="flex-1 min-w-0">
               <RNText
-                className="text-3xl font-bold text-foreground"
+                className="font-bold text-foreground"
+                style={{ fontSize: type.paneTitle }}
                 numberOfLines={1}
                 ellipsizeMode="tail"
               >
                 {headline}
               </RNText>
-              <RNText className="text-xs text-muted-foreground font-medium mt-0.5">
+              <RNText
+                className="text-muted-foreground font-medium mt-0.5"
+                style={{ fontSize: type.paneCount }}
+              >
                 {subtitle}
               </RNText>
             </VStack>
@@ -534,7 +541,9 @@ export default function NoteListPane({
         renderSectionHeader={({ section }) =>
           section.title ? (
             <View style={{ paddingTop: 16, paddingBottom: 6 }}>
-              <RNText className="text-xl font-bold text-foreground">{section.title}</RNText>
+              <RNText className="font-bold text-foreground" style={{ fontSize: type.groupHeader }}>
+                {section.title}
+              </RNText>
               {/* Desktop draws a rule under the group label that starts at the
                   LABEL's left edge, further left than the rows' text -- see
                   desktop-date-group-separator.png. On a phone the group is a

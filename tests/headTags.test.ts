@@ -1,3 +1,4 @@
+import { PALETTE } from '../lib/theme/palette';
 import { describe, it, expect } from './harness';
 import { PWA_HEAD_TAGS, THEME_COLOR, renderHeadTag } from '../lib/pwa/headTags';
 
@@ -41,6 +42,6 @@ describe('PWA head tags', () => {
   it('uses the app background as the theme colour', () => {
     // Matches BACKGROUND.dark in contexts/ThemeContext.tsx. If that changes and
     // this does not, the browser chrome no longer matches the app it frames.
-    expect(THEME_COLOR).toBe('#0a0a0c');
+    expect(THEME_COLOR).toBe(PALETTE.dark.background);
   });
 });

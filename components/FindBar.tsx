@@ -6,6 +6,7 @@ import { Check, ChevronDown, ChevronUp, Pencil, Search } from 'lucide-react-nati
 
 import { IconButton, IconButtonGroup, SURFACE } from './IconButton';
 import { useTheme } from '@/contexts/ThemeContext';
+import { PALETTE } from '@/lib/theme/palette';
 
 /**
  * Find, and Find & Replace, inside one note.
@@ -59,7 +60,10 @@ export interface FindBarProps {
 }
 
 /** The --muted-foreground token, for the props that cannot take a class. */
-const PLACEHOLDER = { light: 'rgb(115 115 115)', dark: 'rgb(161 161 166)' } as const;
+const PLACEHOLDER = {
+  light: PALETTE.light.mutedForeground,
+  dark: PALETTE.dark.mutedForeground,
+} as const;
 
 export function FindBar(props: FindBarProps) {
   const {
