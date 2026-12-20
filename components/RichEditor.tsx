@@ -65,6 +65,8 @@ import {
 import { useKeyboardShown } from '@/hooks/useKeyboardShown';
 import type { ToolKey } from '@/lib/notes/toolbarContext';
 import { logIssue } from '@/lib/errors/issueLog';
+import { PALETTE } from '@/lib/theme/palette';
+import { useTypeScale } from '@/lib/theme/useTypeScale';
 
 /**
  * The note editor. Native, no WebView.
@@ -1177,10 +1179,12 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     return Gesture.Race(fling(Directions.RIGHT, true), fling(Directions.LEFT, false));
   }, []);
 
+  const type = useTypeScale();
   const isDark = scheme === 'dark';
-  const text = isDark ? '#fafafa' : '#111111';
-  const muted = isDark ? '#8b8b8b' : '#6b6b6b';
-  const surface = isDark ? '#1c1c1c' : '#f4f4f4';
+  const palette = isDark ? PALETTE.dark : PALETTE.light;
+  const text = palette.foreground;
+  const muted = palette.mutedForeground;
+  const surface = palette.secondary;
 
   return (
     <Box className="flex-1 bg-background flex flex-col">
@@ -1213,8 +1217,8 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
             paddingHorizontal: 16,
             paddingTop: 12 + contentInsetTop,
             color: text,
-            fontSize: 17,
-            lineHeight: 24,
+            fontSize: type.body,
+            lineHeight: type.bodyLineHeight,
           }}
           // OFF (Stage 20). With synchronous events Android delivered the
           // editor's state events out of order: the library dispatched
@@ -1229,9 +1233,9 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
           placeholderTextColor={muted}
           placeholder=""
           htmlStyle={{
-            h1: { fontSize: 28, bold: true },
-            h2: { fontSize: 22, bold: true },
-            h3: { fontSize: 19, bold: true },
+            h1: { fontSize: type.title, bold: true },
+            h2: { fontSize: type.heading, bold: true },
+            h3: { fontSize: type.subheading, bold: true },
             blockquote: { borderColor: muted, borderWidth: 3, gapWidth: 12, color: muted },
             code: { color: text, backgroundColor: surface },
             codeblock: { color: text, backgroundColor: surface, borderRadius: 8 },

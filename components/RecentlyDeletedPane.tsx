@@ -9,6 +9,7 @@ import { DialogOverlay } from './DialogOverlay';
 import { HeaderCircleButton } from './HeaderCircleButton';
 import { Note, formatNoteDate, parseNoteContent } from '@/types/note';
 import { TRASH_RETENTION_DAYS } from '@/lib/powersync/db';
+import { useTypeScale } from '@/lib/theme/useTypeScale';
 
 /**
  * Recently Deleted.
@@ -49,6 +50,7 @@ export function RecentlyDeletedPane({
   useCompactHeader: boolean;
 }) {
   const insets = useSafeAreaInsets();
+  const type = useTypeScale();
   const [confirmingEmpty, setConfirmingEmpty] = useState(false);
 
   // Beside the title on a phone. The wide layouts' list column is too narrow
@@ -101,7 +103,8 @@ export function RecentlyDeletedPane({
           ) : null}
           <View className="flex-1 min-w-0">
             <RNText
-              className="text-3xl font-bold text-foreground"
+              className="font-bold text-foreground"
+              style={{ fontSize: type.paneTitle }}
               numberOfLines={1}
               adjustsFontSizeToFit
               minimumFontScale={0.8}
@@ -109,7 +112,10 @@ export function RecentlyDeletedPane({
             >
               Recently Deleted
             </RNText>
-            <RNText className="text-xs text-muted-foreground font-medium mt-0.5">
+            <RNText
+              className="text-muted-foreground font-medium mt-0.5"
+              style={{ fontSize: type.paneCount }}
+            >
               {notes.length} {notes.length === 1 ? 'Note' : 'Notes'}
             </RNText>
           </View>
@@ -119,7 +125,7 @@ export function RecentlyDeletedPane({
 
         {notes.length > 0 ? (
           <View className="flex-row items-center mt-2">
-            <RNText className="flex-1 text-xs text-muted-foreground">
+            <RNText className="flex-1 text-muted-foreground" style={{ fontSize: type.listMeta }}>
               Notes here are deleted permanently after {TRASH_RETENTION_DAYS} days.
             </RNText>
             {useCompactHeader ? null : emptyButton}
@@ -150,20 +156,21 @@ export function RecentlyDeletedPane({
                   containerStyle={{ flex: 1, minWidth: 0 }}
                   className={`p-3 rounded-xl ${
                     isSelected
-                      ? 'bg-lime-100/80 dark:bg-lime-900/40'
+                      ? 'bg-lime-500/20 border border-transparent'
                       : 'bg-card border border-border'
                   }`}
                 >
                   <RNText
-                    className="font-semibold text-base text-foreground"
+                    className="font-semibold text-foreground"
+                    style={{ fontSize: type.listTitle }}
                     numberOfLines={1}
                   >
                     {title}
                   </RNText>
                   <View className="flex-row items-center mt-1" style={{ minWidth: 0 }}>
                     <RNText
-                      className="text-xs text-muted-foreground font-medium"
-                      style={{ flexShrink: 0 }}
+                      className="text-muted-foreground font-medium"
+                      style={{ flexShrink: 0, fontSize: type.listMeta }}
                     >
                       {/* trashedAt, not updatedAt: on this screen the useful
                           date is when it was deleted, since that is what the
@@ -172,8 +179,8 @@ export function RecentlyDeletedPane({
                       {'  '}
                     </RNText>
                     <RNText
-                      className="text-xs text-muted-foreground"
-                      style={{ flex: 1, minWidth: 0 }}
+                      className="text-muted-foreground"
+                      style={{ flex: 1, minWidth: 0, fontSize: type.listMeta }}
                       numberOfLines={1}
                       ellipsizeMode="tail"
                     >

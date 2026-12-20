@@ -1,6 +1,160 @@
 # Iteration 4 — build plan
 
-**Status:** backlog only. Not planned yet. Each stage gets its own plan, made in Plan Mode, before it starts.
+**Status:** Stages 1 to 5 (standardise and beautify) approved 2026-12-20. Stages 6 to 8 are backlog, and each gets its own plan before it starts.
+
+**Progress:** Stage 1 done 2026-12-20 (checked on web, iPhone and iPad simulators, light and dark; Android waits for its Stage 4 pass). Stage 2 in progress, branch `i4-top-bar`.
+
+## Context
+The app works well on the phone, but iPad and web grew screen by screen. Icons sit at different heights, colours and sizes are written out in several files, and menus open under the bars. You asked for the look and behaviour of Apple Notes, with our own lime feel.
+
+I compared Apple Notes on your Mac and your Apple Notes iPad screenshots with our iPad, web and phone. **One pattern explains most of it: Apple has one shared top bar, one set of sizes and one menu style. We have a separate version in each screen.** So the plan builds the shared pieces first, then fixes the screens with them.
+
+**Not looked at live yet:** iPad landscape, Recently Deleted, the folder menus, the Find bar, the key screens, light mode on web, and Android. Each is captured as a "before" picture at the start of the stage that touches it. If one shows something this plan missed, I'll tell you before changing it.
+
+### What the comparison found
+
+| Yours to fix | Cause in our app |
+|---|---|
+| Top icons at different heights | Three bar implementations with different heights. On web, New note sits 10px above its neighbours. |
+| Format options hidden behind the bar | The panel is drawn inside the editor, which sits under the bar. It's also centred in the pane instead of under its button, and is cut off at the bottom. |
+| Underline on the selected note | The row separator is still drawn when the row is selected. |
+| Full white and black text | The editor has its own hard-coded colours and ignores the theme. |
+| Text too big | 17 in the note on every device. Apple Notes on your Mac uses about 14. |
+| Ugly web scrollbars | Never styled; the browser's white default shows in dark mode. |
+| Blue square checkboxes | We never set a checkbox style, so the editor library's default shows. |
+| Settings and sign-in stretched across the browser | No maximum width on the sheet or the sign-in page. |
+
+## Your choices (go in the Decisions Log)
+1. **Palette: moss grey.**
+
+   | | Note | List | Text | Secondary text |
+   |---|---|---|---|---|
+   | Dark | `#151612` | `#1e201a` | `#e4e6dd` | `#9b9e92` |
+   | Light | `#fafaf6` | `#f1f2ec` | `#2a2c26` | `#66695f` |
+
+2. **Text size, note / list title:** web 14/13, iPad 16/15, phone 17/16. It follows the device's text-size setting. Nothing is below 12.
+3. **Web panes work like the iPad.** A maximise button inside the editor hides folders and list together. The sidebar button hides folders only, so the list can never be hidden while folders show.
+4. **Checkbox: a circle on every device,** 75% of the line height and vertically centred. The tick uses the background colour and sits slightly below centre. Phone and iPad need a new app build to show it.
+
+## Calls I made (tell me if you disagree)
+- **iPad undo/redo** go in the top-left group: maximise, New note, undo, redo. Web gets them too. With the floating bar gone, the Aa panel holds all formatting, including indent and outdent.
+- **Note menu (⋯) on web and iPad:** Settings, Sync & Devices, then the note's own actions, then Delete. With no note open, or in Recently Deleted, the same button stays and shows the first two. The list's ⋯ keeps only Select Notes. The phone keeps its badge menu.
+- **Signed out,** the second row stays the red "Sync" row you chose earlier.
+- **Last highlight colour** is remembered on each device, not synced.
+
+## What needs you
+- **Nothing to start.** Stages 1 to 5 run on the simulators, emulator and web dev server, with test accounts.
+- **After Stage 5:** your go for a release, and both devices plugged in to install it.
+- **Stages 6 to 8:** each gets its own short plan, because they change how notes are stored or merged.
+
+---
+
+## Stage 1: colours and text sizes (branch `i4-design-tokens`)
+**Why first:** a *design token* is a named value, such as "list background", that every screen reads. Change it once and the whole app follows. Doing it last would mean restyling each screen twice.
+
+- **First step:** save this plan into `dev-docs/iteration-4-build-plan.md` above the existing backlog, with a Decisions Log.
+- **One source for colours:** new `lib/theme/palette.ts`. `global.css` has three copies of the values (system dark, forced dark, forced light), and a new test checks that they match the file.
+- **Remove the duplicates:** `components/RichEditor.tsx`, `contexts/ThemeContext.tsx`, `NoteListPane.tsx`, `DesktopTopBar.tsx`, `DeleteFolderDialog.tsx`, and the web manifest.
+- **One type scale per device:** new `lib/theme/typeScale.ts`, chosen by the existing `editorChrome()` (`phone`, `pad`, `desktop`).
+
+  | | Title | Heading | Subheading | Note | List title | Preview |
+  |---|---|---|---|---|---|---|
+  | Web | 22 | 18 | 16 | 14 | 13 | 12 |
+  | iPad | 24 | 20 | 18 | 16 | 15 | 13 |
+  | Phone | 26 | 22 | 19 | 17 | 16 | 13 |
+
+- **Headers:** on web and iPad, the large "All Notes" becomes a small bold name with the count beneath, as Apple does. The phone keeps its large title.
+- Highlight colours are stored inside notes, so their values don't change. `tests/colourPalette.test.ts` rechecks their contrast on the new backgrounds.
+
+## Stage 2: one top bar, aligned icons, better icons (branch `i4-top-bar`)
+- **One bar height and one centre line** across the folder, list and editor panes, from `components/chromeMetrics.ts`. All controls use `IconButton` at one size, including the list toggle, which is bare and smaller today. Fixes the New note offset in `IconButtonGroup`.
+- **iPad:** remove the floating format bar (`FormatBar` is then phone only) and add undo/redo, reusing the `history` state and `undo()`/`redo()` already in `NoteEditorPane`.
+- **Web panes:** folders collapsed on load, the maximise button in the editor, and "Hide note list" removed. Restoring brings back what was showing before, so collapsed folders stay collapsed (today it always opens both). The rules live in `lib/layout/paneChrome.ts`, which has tests.
+- **Phone:** New note loses the lime and takes the search bar's neutral style, with a bolder icon.
+- **Icons:** an "Aa" glyph in the system font replaces T, a proper dashed-list icon replaces the minus sign, the checklist icon shows round checkboxes to match the new circles, and ⋯ is horizontal everywhere.
+
+## Stage 3: menus, format panel, and one thing open at a time (branch `i4-menus`)
+- **One overlay at a time:** new `contexts/OverlayContext.tsx` records what's open, and opening something closes the previous one. Menus, the format panel, the Find bar, Settings, Sync & Devices, and the folder and move sheets all use it. A confirmation that belongs to an open sheet replaces the sheet's content instead of stacking.
+- **Format panel:** one component replaces `TextStylePanel` and `PadStylePanel`. It opens directly under the Aa button, above the bar, and scrolls only if the window is too short. Web draws it as a *portal*: attached to the page itself, so no pane can cover it. `ModalSheet.web.tsx` already does this.
+- **Phone format bar and panel, modelled on Apple Notes for iPhone** (Adam, 2026-12-20, with a 66-second recording). This replaces backlog item 3, "Polish the floating format bar". Measured from the recording, in points on a 390-wide screen:
+  - **The bar:** 48 high, fully rounded, 12 from each side, 13 above the keyboard. It's one sideways-scrolling row with about 54 from one icon's centre to the next, and icons about 20 wide. An active button fills with the accent colour. Order: Aa, checklist, table, attach, B, I, U, S, highlighter, link, outdent, indent, block quote, lists. We leave out what we can't do yet.
+  - **Aa opens the format panel in the keyboard's place.** The keyboard slides down as the panel slides up, in about half a second, and the text stays selected. ✕ brings the keyboard back.
+  - **The panel:** about 270 high, 8 from the sides and the bottom, corners about 36. It has a "Format" title and ✕, then a scrolling row of styles (Title to Monostyled) with the active one as a filled pill, then B I U S beside highlighter and colour dot, then the three lists, outdent and indent, and block quote. Rows are 43 high with 14 between them, and each group is one capsule with thin dividers.
+  - **Reused:** the panel's contents are the same component as the iPad and web panel. Only where it opens differs.
+  - **Risk to test first:** our editor must keep the selection, and keep applying formats, while its keyboard is hidden.
+- **Use less power and memory while developing** (Adam, 2026-12-20). Find out what uses the most, then:
+  - pause the OrbStack services when no task needs the dev backend, and write down how to bring them back;
+  - look at which of the Supabase containers (Studio, analytics, storage, realtime) dev really needs;
+  - stop Metro servers and shut down simulators that aren't in use.
+  - **Already in force:** iOS by default, and the Android emulator runs only for a check that needs it, then closes.
+- **Note menu** gets Settings and Sync & Devices as above, reusing the rows from `AvatarMenuTrigger`. "Account & Devices" becomes **"Sync & Devices"** in the menu, the sheet title and the instructions.
+- **One menu style:** same row height, icon size, corner radius and separators in every menu, including folder and note context menus.
+
+## Stage 4: list and editor details (branch `i4-editor-polish`)
+- **Selected note:** no separator on the selected row or the one above it.
+- **Scrollbars on web:** thin, tinted, and visible only while hovering or scrolling.
+- **Tap anywhere to edit:** tapping below the text puts the cursor at the end. My one web test, well below the text, already did this. So I test each device (beside short lines, the bottom padding, a one-line note, an empty note) and fix what fails. Swipe to indent and reading without the keyboard must keep working.
+- **Circle checkboxes:** new patch `0010` in the vendored editor:
+  - web: `EnrichedText.css`
+  - iOS: `generateCheckboxImage` in `EnrichedConfig.mm`
+  - Android: `CheckboxDrawable.kt`
+
+  The tick is cut out of the circle rather than painted, so the background shows through in both themes. The tap area stays larger than the circle.
+- **Web dev warnings:** find and fix the "Unknown event handler property" errors (12 on load).
+
+## Stage 5: sign-in, Settings and Sync & Devices (branch `i4-sign-in-settings`)
+- **One sheet shape:** on web and iPad, a centred card with a maximum width of 560 for Settings and Sync & Devices, and 420 for sign-in. The phone keeps full-width sheets. Files: `ModalSheet.tsx`, `ModalSheet.web.tsx`, `ManageAccountDialog.tsx`, `app/enable-sync.tsx`.
+- **Same parts on every screen:** one header, the `settings-group` rows, `AuthButton`, one text-field style, and the Stage 1 sizes. Covers sign-in, check your email, save code, unlock, link a device, start over, the lock screen, and every Settings page.
+- **Switches** go from green to our lime.
+- **Steps stay as they are.** "Type it back" and "Open Mail" are still your call; I'll ask with the new screens in front of you.
+- **Screen gallery** of every state, light and dark, per device, in `dev-docs/design/iteration-4/`.
+
+**Then:** your review, and on your go a release that also covers the pending device checks.
+
+## Extra polish I recommend (inside the stages above)
+- Hover and keyboard-focus states on every web button and row (Stage 2).
+- A readable line length on wide screens: note text stops at about 720px (Stage 4).
+- Short, matching open and close animations for menus and sheets, respecting Reduce Motion (Stage 3).
+- Simple empty states for "no note open", "no notes" and "no results" (Stage 4).
+
+## After the design stages (each planned separately)
+6. **Sync:** the remaining bugs, long-offline edits merging as Apple does, a small sync indicator, and pull down to sync.
+7. **Undo that keeps its history** across launches and other devices' edits.
+8. **Hands-free sign-in testing,** custom email sending and PKCE, then the Expo 58 upgrade.
+
+---
+
+## Checking it
+**After every stage:**
+- `npm test`, `npx tsc --noEmit` and `npm run lint` pass. New rules get tests: palette match, type scale, pane rules, one overlay at a time.
+- **Web** at 1440, 1024 and 390 wide; **iPad simulator** in portrait and landscape; **iPhone simulator**. Light and dark on each. **Android** gets one pass in Stage 4, where native code changes, and one before the release, to save memory (Adam, 2026-12-20).
+- Before and after pictures beside Apple Notes, sent to you.
+
+**Measured, not judged by eye:**
+- Every top-bar control shares one centre line, within 1px, from the rendered positions.
+- The format panel is fully visible and under Aa at every width, including a short window.
+- Opening any menu or sheet closes the one before it.
+- The checkbox is 75% of the line height and centred, at two text sizes.
+- Text contrast is at least 4.5:1 in both themes.
+
+**Regression checks:** a note with nested lists, checkboxes and highlights opens, edits and syncs between two simulators with its formatting unchanged. No stored data changes in Stages 1 to 5.
+
+**Merging:** each stage merges to main once its checks pass. Releases and device installs wait for your go.
+
+---
+
+## Decisions Log
+
+### 2026-12-20: look and feel (Adam)
+- **Palette: moss grey**, over "barely tinted" and "olive". Why: neutral greys with a visible hint of the lime, which is how Apple tints its own greys. Accepted: every screen shifts colour at once.
+- **Text sizes: Apple Notes on Mac sizes for web (14/13)**, over the recommended 15/14; iPad 16/15, phone 17/16. Accepted: web is denser than most web apps.
+- **Web panes behave like the iPad's:** "lets style it similar to the ipad, maximize the editor from the button within". The sidebar button hides folders only. Accepted: the list can't be hidden on its own.
+- **Circle checkboxes on every device**, over a squircle: "circle on every device but the checkmark needs to look better, more centered to the bottom, use the background color, and the whole circle should be about 75% of the line height, vertically centered". Accepted: phone and iPad show it only after a new build, and the vendored editor gains patch `0010`.
+- **The username change is dropped.** Adam struck "Remove Full Name and just have username" from the request.
+
+---
+
+# Backlog (as written before this plan)
 
 ## Candidate scope (Adam, 2026-12-09)
 
@@ -51,6 +205,8 @@ Match the app's overall theme and feel. That covers the sign-in sheet (email lin
 - **Show code entry only where a code can arrive: decided and built (2026-12-09).** Adam chose the per-stack build setting: `EXPO_PUBLIC_EMAIL_CODE`, off in `eas.json`'s live profile. Iteration-3 Decisions Log, "Sign-in polish".
 
 ### 3. Polish the floating format bar
+**Moved into Stage 3 (2026-12-20):** modelled on Apple Notes for iPhone.
+
 It looks cluttered, and expanding it looks unrefined.
 
 ### 4. Undo that keeps its history (Adam, 2026-12-10)

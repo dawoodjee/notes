@@ -17,6 +17,7 @@ import { ChromeScrim } from './ChromeScrim';
 import { useTheme } from '@/contexts/ThemeContext';
 import type { PaneChrome } from '@/lib/layout/paneChrome';
 import { BAR_PADDING, topBarLayout } from '@/lib/layout/desktopTopBar';
+import { PALETTE } from '@/lib/theme/palette';
 
 /**
  * The desktop editor's top bar. Transparent, FLOATING OVER the note rather
@@ -88,7 +89,10 @@ export interface DesktopTopBarProps {
 
 /** The --muted-foreground token, for the one prop that cannot take a class.
  *  Same hand-kept pairing as DeleteFolderDialog's PLACEHOLDER. */
-const PLACEHOLDER = { light: 'rgb(115 115 115)', dark: 'rgb(161 161 166)' } as const;
+const PLACEHOLDER = {
+  light: PALETTE.light.mutedForeground,
+  dark: PALETTE.dark.mutedForeground,
+} as const;
 
 export function DesktopTopBar({
   chrome,

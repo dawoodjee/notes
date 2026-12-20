@@ -1,3 +1,4 @@
+import { PALETTE } from '../theme/palette';
 import { BASE_PATH, withBase } from './basePath';
 /**
  * The `<head>` tags a PWA needs, defined once.
@@ -42,8 +43,7 @@ export interface HeadTag {
   replaces?: string;
 }
 
-/** Matches `BACKGROUND.dark` in contexts/ThemeContext.tsx. */
-export const THEME_COLOR = '#0a0a0c';
+export const THEME_COLOR = PALETTE.dark.background;
 
 /**
  * The tags for a web app served at `base` ('' or e.g. '/web'). A function, not

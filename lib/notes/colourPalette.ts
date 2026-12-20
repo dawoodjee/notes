@@ -14,7 +14,7 @@
  * system colours do adapt, and their light-mode values are too pale to read on
  * our light background. Each hue here is Apple's hue at the lightness where
  * text on its own tint is most readable in BOTH themes: 3.5:1 or better on
- * #fbfbfd and on #0a0a0c, which tests/colourPalette.test.ts holds.
+ * #fafaf6 and on #151612, which tests/colourPalette.test.ts holds.
  *
  * 4.5:1 on both is not reachable by any single colour -- against the light
  * background text needs luminance below ~0.18, against the dark one above it --

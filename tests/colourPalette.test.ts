@@ -3,6 +3,7 @@
  * Apple Notes' (Stage 19 Phase 0); the contrast floor is what makes one fixed
  * colour usable in both themes.
  */
+import { PALETTE } from '../lib/theme/palette';
 import { describe, it, expect } from './harness';
 import {
   HUES,
@@ -27,8 +28,8 @@ const contrast = (a: number[], b: number[]) => {
 const over = (fg: number[], bg: number[], alpha: number) =>
   fg.map((c, i) => Math.round(c * alpha + bg[i]! * (1 - alpha)));
 
-const LIGHT = rgb('#FBFBFD');
-const DARK = rgb('#0A0A0C');
+const LIGHT = rgb(PALETTE.light.background);
+const DARK = rgb(PALETTE.dark.background);
 const ALPHA = parseInt(TINT_ALPHA, 16) / 255;
 
 describe('colourPalette — the five hues', () => {

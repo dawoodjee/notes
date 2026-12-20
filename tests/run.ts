@@ -28,6 +28,7 @@ import './gateKey.test';
 import './resolveSetting.test';
 import './folderPane.test';
 import './headTags.test';
+import './palette.test';
 import './htmlToMarkdown.test';
 import './markdownToHtml.test';
 import './archiveLayout.test';
