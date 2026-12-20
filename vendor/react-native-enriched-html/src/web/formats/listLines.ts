@@ -21,10 +21,17 @@ import {
  * lines, each with an indent level. These moves do the same: read the list as
  * lines, change one line, and write the tree back.
  *
- * The one limit of the stored form: a line can be at most one level deeper
- * than the line above it. Where a move would break that, the sub-items of the
- * line that went away come up by just enough, and together.
+ * Inside a tree a line can be at most one level deeper than the line above it.
+ * Where a move would break that, the sub-items of the line that went away come
+ * up by just enough, and together.
+ *
+ * Patch 0012: a list may START indented. Its top list then carries `indent`
+ * (stored as `data-indent`), so sub-items stay put when the line above them
+ * leaves the list, and the first item of a list can be indented.
  */
+
+/** The deepest a list may start. */
+export const MAX_INDENT = 8;
 
 const LIST_NAMES = ['unorderedList', 'dashedList', 'orderedList', 'checkboxList'];
 
@@ -48,6 +55,28 @@ type Move = (state: EditorState) => Transaction | null;
 
 const isList = (node: PMNode | null | undefined): node is PMNode =>
   !!node && LIST_NAMES.includes(node.type.name);
+
+/** How far in a top-level list starts. */
+export const baseIndent = (list: PMNode): number =>
+  Number(list.attrs.indent) || 0;
+
+/** The indent level of the list line at `$pos`; -1 outside a list. */
+export function levelAt($pos: ResolvedPos): number {
+  let level = -1;
+  for (let d = $pos.depth; d > 0; d--) {
+    const node = $pos.node(d);
+    if (isList(node)) level += 1 + baseIndent(node);
+  }
+  return level;
+}
+
+/** The same kind of list with the same settings, wherever it starts. */
+const sameList = (a: PMNode, b: PMNode): boolean =>
+  a === b ||
+  (a.type === b.type &&
+    Object.keys(a.attrs).every(
+      (key) => key === 'indent' || a.attrs[key] === b.attrs[key]
+    ));
 
 function readLines(
   list: PMNode,
@@ -89,13 +118,13 @@ function runAround(doc: PMNode, pos: number): Run | null {
   let at = from;
   for (let i = first; i < last; i++) {
     const list = parent.child(i);
-    readLines(list, at, 0, lines);
+    readLines(list, at, baseIndent(list), lines);
     at += list.nodeSize;
   }
   return { from, to: at, lines };
 }
 
-/** The run the caret is in, and which of its lines holds the caret. */
+/** The run a position is in, and which of its lines holds it. */
 function runAtCaret(
   $cursor: ResolvedPos
 ): { run: Run; index: number } | null {
@@ -118,36 +147,48 @@ function writeLines(lines: Line[]): PMNode[] {
   const out: PMNode[] = [];
   let i = 0;
 
-  // One list at `level`, starting at line i. Inside an item there's room for a
-  // single list, so there every line joins it; at the top, a change of kind
-  // starts the next list.
-  function readList(level: number): PMNode {
+  // One list, starting at line i. An item has room for a single list inside
+  // it, so a change of kind ends every open list, and the next one starts at
+  // the top of the document with its own indent.
+  function readList(top: boolean): { list: PMNode; ended: boolean } {
     const head = lines[i]!;
-    const itemType = head.item.type;
+    const level = head.level;
     const items: PMNode[] = [];
-    let previousTop = head.list;
-    while (i < lines.length && lines[i]!.level >= level) {
+    let previous = head.list;
+    let ended = false;
+    while (!ended && i < lines.length && lines[i]!.level >= level) {
       const line = lines[i]!;
-      if (level === 0 && line !== head) {
-        if (line.list.type !== head.list.type) break;
-        // Two separate lists stay separate (numbering restarts between them).
-        if (line.list !== previousTop && !line.list.sameMarkup(previousTop)) {
+      if (line !== head) {
+        // At the top, lists with different settings stay separate too
+        // (numbering restarts between them).
+        const joins = top
+          ? sameList(line.list, previous)
+          : line.list.type === head.list.type;
+        if (!joins) {
+          ended = true;
           break;
         }
-        previousTop = line.list;
+        previous = line.list;
       }
       i++;
       const children: PMNode[] = [line.para];
       if (i < lines.length && lines[i]!.level > level) {
-        children.push(readList(level + 1));
+        lines[i] = { ...lines[i]!, level: level + 1 };
+        const inner = readList(false);
+        children.push(inner.list);
+        ended = inner.ended;
       }
-      const attrs = line.item.type === itemType ? line.item.attrs : null;
-      items.push(itemType.create(attrs, children));
+      items.push(line.item.type.create(line.item.attrs, children));
     }
-    return head.list.type.create(head.list.attrs, items);
+    const attrs =
+      'indent' in head.list.attrs
+        ? { ...head.list.attrs, indent: top ? level : 0 }
+        : head.list.attrs;
+    return { list: head.list.type.create(attrs, items), ended };
   }
 
-  while (i < lines.length) out.push(readList(0));
+  lines = [...lines];
+  while (i < lines.length) out.push(readList(true).list);
   return out;
 }
 
@@ -168,17 +209,6 @@ function liftBranch(lines: Line[], index: number, level: number): void {
   const end = endOfBranch(lines, index);
   for (let i = index + 1; i < end; i++) {
     lines[i] = { ...lines[i]!, level: lines[i]!.level - by };
-  }
-}
-
-/**
- * A top-level line is leaving the list. What follows starts a list of its own,
- * and a list can only start at the top level, so its sub-items come up one.
- */
-function promoteSubItems(lines: Line[], index: number): void {
-  const end = endOfBranch(lines, index);
-  for (let i = index + 1; i < end; i++) {
-    lines[i] = { ...lines[i]!, level: lines[i]!.level - 1 };
   }
 }
 
@@ -233,7 +263,18 @@ function joinIntoPrevious(
   );
 }
 
-/** Line `index` becomes ordinary text; the lists above and below stay lists. */
+/** A line as ordinary text, keeping its list's alignment. */
+function asText({ list, para }: Line): PMNode {
+  const align = list.attrs.textAlign;
+  return align && 'textAlign' in para.attrs
+    ? para.type.create({ ...para.attrs, textAlign: align }, para.content)
+    : para;
+}
+
+/**
+ * Line `index` becomes ordinary text. The lists above and below stay lists,
+ * and its sub-items keep their indent.
+ */
 function leaveList(
   state: EditorState,
   run: Run,
@@ -241,17 +282,9 @@ function leaveList(
 ): Transaction | null {
   const lines = [...run.lines];
   const line = lines[index]!;
-  promoteSubItems(lines, index);
   const before = writeLines(lines.slice(0, index));
   const after = writeLines(lines.slice(index + 1));
-  const align = line.list.attrs.textAlign;
-  const para =
-    align && 'textAlign' in line.para.attrs
-      ? line.para.type.create(
-          { ...line.para.attrs, textAlign: align },
-          line.para.content
-        )
-      : line.para;
+  const para = asText(line);
   const beforeSize = before.reduce((sum, node) => sum + node.nodeSize, 0);
   return replaceRun(
     state,
@@ -331,7 +364,6 @@ export const deleteAtLineEnd: Move = (state) => {
   if (!run) return null;
   const lines = [...run.lines];
   const first = lines[0]!;
-  promoteSubItems(lines, 0);
   const para = $cursor.parent.copy(
     $cursor.parent.content.append(first.para.content)
   );
@@ -343,3 +375,125 @@ export const deleteAtLineEnd: Move = (state) => {
     () => $cursor.pos
   );
 };
+
+/**
+ * Indent (+1) or outdent (-1) the lines from position `from` to `to`, with
+ * their sub-items. A line goes at most one level deeper than the line above
+ * it; the first line of a list has none, so only MAX_INDENT holds it back.
+ */
+export function shiftLines(
+  state: EditorState,
+  from: number,
+  to: number,
+  by: 1 | -1
+): Transaction | null {
+  const { doc, selection } = state;
+  const start = runAtCaret(doc.resolve(from));
+  const last = runAtCaret(doc.resolve(to));
+  if (!start || !last || start.run.from !== last.run.from) return null;
+  const { run, index } = start;
+  const lines = [...run.lines];
+  const first = lines[index]!;
+  const above = lines[index - 1];
+  if (by > 0 && above && above.level < first.level) return null;
+  if (by < 0 && first.level === 0) return null;
+
+  let end = index;
+  while (end <= last.index) end = endOfBranch(lines, end);
+  for (let i = index; i < end; i++) {
+    const level = Math.max(0, lines[i]!.level + by);
+    if (level > MAX_INDENT) return null;
+    lines[i] = { ...lines[i]!, level };
+  }
+
+  // The caret stays in its line, even when that isn't a line being moved.
+  const keep = (pos: number): ((tr: Transaction) => number) => {
+    if (pos <= run.from || pos >= run.to) return (tr) => tr.mapping.map(pos);
+    const $pos = doc.resolve(pos);
+    const line = run.lines.findIndex((l) => l.textStart === $pos.start());
+    if (line < 0) return (tr) => tr.mapping.map(pos);
+    return (tr) => lineStart(tr.doc, run.from, line) + $pos.parentOffset;
+  };
+  const anchor = keep(selection.anchor);
+  const head = keep(selection.head);
+
+  const nodes = writeLines(lines);
+  if (!fits(doc.resolve(run.from), run.from, run.to, nodes)) return null;
+  const tr = state.tr.replaceWith(run.from, run.to, nodes);
+  return tr.setSelection(
+    TextSelection.between(
+      tr.doc.resolve(anchor(tr)),
+      tr.doc.resolve(head(tr))
+    )
+  );
+}
+
+/**
+ * Vendored (patch 0012): the selected lines become another kind of list, or
+ * ordinary text for null. Their indent stays, and no other line changes. Null
+ * when the selection isn't inside one run of lists.
+ */
+export function setKind(
+  state: EditorState,
+  listName: string | null,
+  itemName: string | null,
+  itemAttrs: Attrs | null = null
+): Transaction | null {
+  const { doc, schema, selection } = state;
+  if (!(selection instanceof TextSelection)) return null;
+  const start = runAtCaret(selection.$from);
+  const last = runAtCaret(selection.$to);
+  if (!start || !last || start.run.from !== last.run.from) return null;
+  const { run, index } = start;
+  const end = last.index + 1;
+  const listType = listName ? schema.nodes[listName] : undefined;
+  const itemType = itemName ? schema.nodes[itemName] : undefined;
+
+  let nodes: PMNode[];
+  if (listType && itemType) {
+    const lines = run.lines.map((line, i) =>
+      i < index || i >= end
+        ? line
+        : {
+            ...line,
+            list: listType.create({
+              textAlign: line.list.attrs.textAlign ?? null,
+            }),
+            item: { type: itemType, attrs: itemAttrs ?? {} },
+          }
+    );
+    nodes = writeLines(lines);
+  } else {
+    nodes = [
+      ...writeLines(run.lines.slice(0, index)),
+      ...run.lines.slice(index, end).map(asText),
+      ...writeLines(run.lines.slice(end)),
+    ];
+  }
+  if (!fits(doc.resolve(run.from), run.from, run.to, nodes)) return null;
+
+  const tr = state.tr;
+  const { anchor, head, $anchor, $head } = selection;
+  const nth = ($pos: ResolvedPos) =>
+    run.lines.findIndex((line) => line.textStart === $pos.start());
+  const anchorLine = nth($anchor);
+  const headLine = nth($head);
+  const anchorOffset = anchor - $anchor.start();
+  const headOffset = head - $head.start();
+  tr.replaceWith(run.from, run.to, nodes);
+
+  // Every line is still there, in order, so the caret goes to the same one.
+  const starts: number[] = [];
+  const size = nodes.reduce((sum, node) => sum + node.nodeSize, 0);
+  tr.doc.nodesBetween(run.from, run.from + size, (node, pos) => {
+    if (node.isTextblock) starts.push(pos + 1);
+    return !node.isTextblock;
+  });
+  return tr.setSelection(
+    TextSelection.create(
+      tr.doc,
+      starts[anchorLine]! + anchorOffset,
+      starts[headLine]! + headOffset
+    )
+  );
+}

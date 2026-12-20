@@ -225,6 +225,9 @@ public class EnrichedParser {
     return chain;
   }
 
+  // Vendored (patch 0012): a level of an indented list that has no line, and so no tag, of its own.
+  private static final String MISSING_LEVEL = "#";
+
   // Synchronizes the open list tag stack, closing and opening relevant tags. Every list level on
   // the
   // open stack has its <li> left open, so that a nested list can be placed inside the item it
@@ -240,13 +243,20 @@ public class EnrichedParser {
     int commonPrefix = 0;
     while (commonPrefix < openListStack.size()
         && commonPrefix < targetChain.size()
-        && openListStack.get(commonPrefix).equals(targetChain.get(commonPrefix))) {
+        && (openListStack.get(commonPrefix).equals(targetChain.get(commonPrefix))
+            || (openListStack.get(commonPrefix).equals(MISSING_LEVEL)
+                && targetChain.get(commonPrefix).equals("ul")))) {
       commonPrefix++;
+    }
+    // Sharing only missing levels is sharing nothing: the line starts a list of its own.
+    if (commonPrefix <= Collections.frequency(openListStack, MISSING_LEVEL)) {
+      commonPrefix = 0;
     }
 
     // Moved levels higher in the nesting depth; close the previously opened items and lists
     while (openListStack.size() > commonPrefix) {
       String popped = openListStack.remove(openListStack.size() - 1);
+      if (popped.equals(MISSING_LEVEL)) continue;
       String closeTag = popped.startsWith("ul") ? "ul" : "ol";
       out.append("</li>\n</").append(closeTag).append(">\n");
     }
@@ -258,6 +268,24 @@ public class EnrichedParser {
 
     // Entered lists at a new nesting depth; open its tag
     String alignAttr = getAlignmentStyleAttr(text, start, end);
+    if (commonPrefix == 0 && targetChain.size() > 1) {
+      // No line above to hang under: one list that says how far in it starts
+      int indent = targetChain.size() - 1;
+      for (int k = 0; k < indent; k++) {
+        openListStack.add(MISSING_LEVEL);
+      }
+      String tag = targetChain.get(indent);
+      openListStack.add(tag);
+      out.append("<")
+          .append(tag.substring(0, 2))
+          .append(" data-indent=\"")
+          .append(indent)
+          .append("\"")
+          .append(tag.substring(2))
+          .append(alignAttr)
+          .append(">\n");
+      return;
+    }
     for (int k = commonPrefix; k < targetChain.size(); k++) {
       String tag = targetChain.get(k);
       out.append("<").append(tag).append(alignAttr).append(">\n");
@@ -733,6 +761,9 @@ class HtmlToSpannedConverter<T> implements ContentHandler {
       if (!mOpenLists.isEmpty()) {
         mOpenLists.remove(mOpenLists.size() - 1);
       }
+      while (!mOpenLists.isEmpty() && currentList().isMissingLevel) {
+        mOpenLists.remove(mOpenLists.size() - 1);
+      }
     } else if (tag.equalsIgnoreCase("li")) {
       endListItemParagraph();
     } else if (tag.equalsIgnoreCase("b")) {
@@ -817,8 +848,27 @@ class HtmlToSpannedConverter<T> implements ContentHandler {
     // so we have to end the parent list element span, even though we haven't reached
     // the closing </li>
     endListItemParagraph();
+    if (mOpenLists.isEmpty()) {
+      for (int i = parseListIndent(attributes); i > 0; i--) {
+        OpenList missing = new OpenList(EnrichedSpans.UNORDERED_LIST, null);
+        missing.isMissingLevel = true;
+        mOpenLists.add(missing);
+      }
+    }
     mOpenLists.add(new OpenList(style, parseCssAlignmentValue(attributes)));
     startBlockElement(text);
+  }
+
+  private static final int MAX_LIST_INDENT = 8;
+
+  private static int parseListIndent(Attributes attributes) {
+    String value = attributes.getValue("", "data-indent");
+    if (value == null) return 0;
+    try {
+      return Math.max(0, Math.min(Integer.parseInt(value.trim()), MAX_LIST_INDENT));
+    } catch (NumberFormatException e) {
+      return 0;
+    }
   }
 
   private void startLi(Editable text, Attributes attributes) {
@@ -1269,6 +1319,8 @@ class HtmlToSpannedConverter<T> implements ContentHandler {
     int itemIndex = 0;
     // Whether the list's current <li> paragraph is still being parsed
     boolean itemParagraphOpen = false;
+    // A level above an indented list's first item (patch 0012)
+    boolean isMissingLevel = false;
 
     OpenList(String style, String alignmentCssValue) {
       this.style = style;

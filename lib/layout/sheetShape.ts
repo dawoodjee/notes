@@ -9,8 +9,8 @@ export const SHEET_WIDTH = 560;
 /** Sign-in and the key screens: one column, one thing to do. */
 export const SIGN_IN_WIDTH = 420;
 
-/** How solid the app's own background colour is behind a card. */
-export const BACKDROP_OPACITY = 0.95;
+/** Behind a card: the app's own background colour, fully solid (Adam, 2026-12-20). */
+export const BACKDROP_OPACITY = 1;
 
 /** Clear space kept around a card. */
 const MARGIN = 24;

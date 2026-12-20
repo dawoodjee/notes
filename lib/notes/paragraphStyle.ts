@@ -67,6 +67,8 @@ export function activeTextStyle(active: Partial<Record<ToolKey, boolean>>): Tool
   return TEXT_STYLES.find((key) => active[key] === true) ?? 'body';
 }
 
+const LIST_STYLES: readonly ToolKey[] = ['bulletList', 'dashedList', 'numberedList', 'checklist'];
+
 /**
  * Applying a paragraph style, expressed as which styles to TOGGLE.
  *
@@ -78,6 +80,10 @@ export function activeTextStyle(active: Partial<Record<ToolKey, boolean>>): Tool
  * Selecting the style that is ALREADY active returns just that style, which
  * toggles it off and lands on Body — matching how the editor behaves when you
  * press an active block button, rather than inventing a no-op.
+ *
+ * One list kind to another is a single toggle: the editor swaps the kind and
+ * keeps the line's indent. Turned off first, the line would leave the list and
+ * come back at the left edge.
  */
 export function paragraphStyleToggles(
   active: Partial<Record<ToolKey, boolean>>,
@@ -87,5 +93,6 @@ export function paragraphStyleToggles(
 
   if (target === 'body') return current === 'body' ? [] : [current];
   if (target === current) return [target];
+  if (LIST_STYLES.includes(current) && LIST_STYLES.includes(target)) return [target];
   return current === 'body' ? [target] : [current, target];
 }

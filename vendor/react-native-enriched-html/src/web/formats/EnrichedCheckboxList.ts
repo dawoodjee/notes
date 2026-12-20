@@ -3,6 +3,7 @@ import { TaskList } from '@tiptap/extension-list';
 
 import { applyWrappingListToSelection } from './applyWrappingListToSelection';
 import { withPreservedAlignment } from './formatRules';
+import { setKind } from './listLines';
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -25,8 +26,13 @@ export const EnrichedCheckboxList = TaskList.extend({
   addCommands() {
     return {
       toggleCheckboxList: (checked: boolean) => {
-        return ({ editor, chain }: CommandProps): boolean => {
-          if (editor.isActive('checkboxList')) {
+        return ({ editor, chain, state }: CommandProps): boolean => {
+          const active = editor.isActive('checkboxList');
+          const changed = active
+            ? setKind(state, null, null)
+            : setKind(state, 'checkboxList', 'checkboxItem', { checked });
+          if (changed) return true;
+          if (active) {
             return withPreservedAlignment(editor, chain(), (c) =>
               c.clearNodes().setParagraph()
             );

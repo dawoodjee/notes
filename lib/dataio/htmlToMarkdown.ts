@@ -32,6 +32,8 @@ import { parseHtml, textContent, type HtmlElement, type HtmlNode } from './htmlT
  *   (Adam, 2026-09-28 -- see the Decisions Log). Loses nothing.
  * - Empty lines between blocks (the editor's top-level `<br>`) collapse:
  *   Markdown treats blank lines as separators, not content.
+ * - A list that starts indented (`data-indent`) comes out at the left edge:
+ *   Markdown reads an indented first item as code.
  * - Any tag outside the editor's set keeps its TEXT and loses its formatting,
  *   and is reported in `unmappedTags` rather than dropped silently.
  */

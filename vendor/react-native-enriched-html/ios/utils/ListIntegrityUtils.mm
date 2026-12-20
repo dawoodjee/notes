@@ -106,7 +106,9 @@
       [depthsStack removeLastObject];
       [chainsStack removeLastObject];
     }
-    NSArray<NSTextList *> *parentChain = chainsStack.lastObject ?: @[];
+    // Vendored (patch 0012): a list may start indented
+    NSArray<NSTextList *> *parentChain =
+        chainsStack.lastObject ?: [TextListsUtils missingAncestors:depth - 1];
 
     if (![self chain:chain hasParentChain:parentChain]) {
       // rebuild the list chain using the parent chain
@@ -170,7 +172,10 @@
       [input->textView.textStorage attribute:NSParagraphStyleAttributeName
                                      atIndex:paragraphRange.location
                               effectiveRange:NULL];
-  return [TextListsUtils listDepthInArray:pStyle.textLists] > 0;
+  // Headings, quotes and code blocks live in textLists too
+  return [TextListsUtils
+      isListFormat:[TextListsUtils
+                       deepestListMarkerFormatInArray:pStyle.textLists]];
 }
 
 + (void)updateTypingTextLists:(NSArray<NSTextList *> *)textLists

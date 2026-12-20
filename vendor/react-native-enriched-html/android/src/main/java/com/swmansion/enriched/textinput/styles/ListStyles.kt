@@ -13,10 +13,12 @@ import com.swmansion.enriched.textinput.spans.EnrichedInputDashedListSpan
 import com.swmansion.enriched.textinput.spans.EnrichedInputOrderedListSpan
 import com.swmansion.enriched.textinput.spans.EnrichedInputUnorderedListSpan
 import com.swmansion.enriched.textinput.spans.EnrichedSpans
+import com.swmansion.enriched.textinput.utils.MAX_LIST_INDENT
 import com.swmansion.enriched.textinput.utils.getListCompoundRanges
 import com.swmansion.enriched.textinput.utils.getParagraphBounds
 import com.swmansion.enriched.textinput.utils.getParagraphListSpan
 import com.swmansion.enriched.textinput.utils.getSafeSpanBoundaries
+import com.swmansion.enriched.textinput.utils.missingAncestors
 import com.swmansion.enriched.textinput.utils.repairListChains
 import com.swmansion.enriched.textinput.utils.safelyInsertZWS
 import com.swmansion.enriched.textinput.utils.safelyRemoveZWS
@@ -238,37 +240,70 @@ class ListStyles(
     toggleStyle(EnrichedSpans.CHECKBOX_LIST, checked, ancestorListStyles)
   }
 
+  // The end of the list lines right below a paragraph that are deeper than it.
+  private fun endOfSubItems(
+    spannable: Spannable,
+    paragraphEnd: Int,
+  ): Int {
+    val (ownStart, ownEnd) = spannable.getParagraphBounds(paragraphEnd)
+    val depth = spannable.getParagraphListSpan(ownStart, ownEnd)?.depth ?: return paragraphEnd
+    var end = paragraphEnd
+    while (end < spannable.length) {
+      val (nextStart, nextEnd) = spannable.getParagraphBounds(end + 1)
+      val next = spannable.getParagraphListSpan(nextStart, nextEnd) ?: break
+      if (next.depth <= depth) break
+      end = nextEnd
+    }
+    return end
+  }
+
   private fun modifyListNesting(
     increasing: Boolean,
     range: Pair<Int, Int>? = null,
   ) {
     val spannable = view.text as? SpannableStringBuilder ?: return
-    val (start, end) = range ?: view.selection?.getParagraphSelection() ?: return
+    val (start, ownEnd) = range ?: view.selection?.getParagraphSelection() ?: return
+    val end = endOfSubItems(spannable, ownEnd)
 
+    var moved = false
     var nextParagraphStart = start
     for (paragraph in spannable.substring(start, end).split("\n")) {
       val paragraphStart = nextParagraphStart
       val paragraphEnd = paragraphStart + paragraph.length
       nextParagraphStart = paragraphEnd + 1
 
+      // Vendored (patch 0012): sub-items move with their parent, or not at all
+      if (paragraphStart > ownEnd && !moved) break
+      moved = false
+
       val span = spannable.getParagraphListSpan(paragraphStart, paragraphEnd) ?: continue
       val newAncestorListStyles =
         if (increasing) {
-          if (paragraphStart == 0) continue
-
           // We look at the line before, to inherit the parent list's chain
-          val (prevStart, prevEnd) = spannable.getParagraphBounds(paragraphStart - 1)
-          val prevChain = spannable.getParagraphListSpan(prevStart, prevEnd)?.listChain ?: continue
+          val prevChain =
+            if (paragraphStart == 0) {
+              null
+            } else {
+              val (prevStart, prevEnd) = spannable.getParagraphBounds(paragraphStart - 1)
+              spannable.getParagraphListSpan(prevStart, prevEnd)?.listChain
+            }
           val chainSize = span.depth + 1
-          if (prevChain.size < chainSize) continue
+          if (chainSize > MAX_LIST_INDENT) continue
 
-          prevChain.take(chainSize)
+          if (prevChain == null) {
+            // Vendored (patch 0012): the first item of a list
+            missingAncestors(chainSize)
+          } else {
+            if (prevChain.size < chainSize) continue
+            prevChain.take(chainSize)
+          }
         } else {
           if (span.ancestorListStyles.isEmpty()) continue
           span.ancestorListStyles.dropLast(1)
         }
 
       spannable.setAncestorListStyles(span, newAncestorListStyles)
+      moved = true
     }
 
     updateOrderedListIndexes(spannable, (start - 1).coerceAtLeast(0))

@@ -8,6 +8,7 @@ import {
   tiptapPosToNativePos,
 } from '../nativeMappers/positionMapping';
 import { withPreservedAlignment } from './formatRules';
+import { levelAt } from './listLines';
 
 /**
  * Clears block styling with `clearNodes`, then wraps the selection’s blocks in a flat
@@ -35,6 +36,9 @@ export function applyWrappingListToSelection(
   const nativeAnchor = tiptapPosToNativePos(docBefore, selBefore.anchor);
   const nativeHead = tiptapPosToNativePos(docBefore, selBefore.head);
 
+  // Vendored (patch 0012): changing a line's kind keeps its indent.
+  const indent = Math.max(0, levelAt(selBefore.$from));
+
   return withPreservedAlignment(editor, chain(), (c) =>
     c.clearNodes().command(({ tr, state }) => {
       const listType = state.schema.nodes[listTypeName];
@@ -61,7 +65,7 @@ export function applyWrappingListToSelection(
         return false;
       }
 
-      const list = listType.create(null, Fragment.from(listItems));
+      const list = listType.create({ indent }, Fragment.from(listItems));
       tr.replaceWith(range.start, range.end, list);
 
       const docAfter = tr.doc;

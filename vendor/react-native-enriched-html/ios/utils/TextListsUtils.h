@@ -77,6 +77,14 @@
                                   toArray:(NSArray<NSTextList *> *_Nullable)
                                               existing;
 
+// Whether the format is one of the four list kinds. Headings, quotes and code
+// blocks are kept in textLists as well.
++ (BOOL)isListFormat:(NSString *_Nullable)format;
+
+// The levels above an indented list's first item, which have no line of their
+// own. Always plain bullets.
++ (NSArray<NSTextList *> *_Nonnull)missingAncestors:(NSUInteger)count;
+
 // Captures textLists of every paragraph overlapping range, so they can be put
 // back with restoreTextListsSnapshot:inTextStorage:.
 + (NSArray *_Nonnull)snapshotTextListsInRange:(NSRange)range

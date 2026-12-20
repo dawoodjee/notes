@@ -3,6 +3,8 @@
  * Mirrors the native GumboNormalizer (cpp/parser/GumboNormalizer.c)
  */
 
+import { listIndentOf } from '../formats/EnrichedListIndent';
+
 type CssStyles = {
   bold: boolean;
   italic: boolean;
@@ -303,6 +305,12 @@ function emitOneAttr(el: Element, attr: string): string {
   return ` ${attr}="${escaped}"`;
 }
 
+// Vendored (patch 0012): a list that starts indented.
+function emitListIndent(el: Element): string {
+  const indent = listIndentOf(el);
+  return indent > 0 ? ` data-indent="${indent}"` : '';
+}
+
 function emitAttributes(el: Element, name: string): string {
   switch (name) {
     case 'a':
@@ -314,8 +322,11 @@ function emitAttributes(el: Element, name: string): string {
         emitOneAttr(el, 'width') +
         emitOneAttr(el, 'height')
       );
+    case 'ol':
+      return emitListIndent(el) + emitAlignment(el, name);
     case 'ul':
       return (
+        emitListIndent(el) +
         (isCheckboxList(el)
           ? ' data-type="checkbox"'
           : el.getAttribute('data-type') === 'dash'

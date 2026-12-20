@@ -5,6 +5,8 @@ import {
   backspaceAtLineStart,
   deleteAtLineEnd,
   enterOnEmptyLine,
+  setKind,
+  shiftLines,
 } from '../vendor/react-native-enriched-html/src/web/formats/listLines';
 import { describe, it, expect } from './harness';
 
@@ -22,9 +24,9 @@ const schema = new Schema({
   nodes: {
     doc: { content: 'block+' },
     paragraph: { group: 'block', content: 'text*' },
-    unorderedList: { group: 'block', content: 'listItem+' },
-    orderedList: { group: 'block', content: 'listItem+' },
-    checkboxList: { group: 'block', content: 'checkboxItem+' },
+    unorderedList: { group: 'block', content: 'listItem+', attrs: { indent: { default: 0 } } },
+    orderedList: { group: 'block', content: 'listItem+', attrs: { indent: { default: 0 } } },
+    checkboxList: { group: 'block', content: 'checkboxItem+', attrs: { indent: { default: 0 } } },
     listItem: { content: inner },
     checkboxItem: { content: inner, attrs: { checked: { default: false } } },
     text: {},
@@ -44,7 +46,7 @@ function parse(source: string): Row[] {
 
 function build(rows: Row[]): PMNode {
   let i = 0;
-  const list = (level: number): PMNode => {
+  const list = (level: number, top = false): PMNode => {
     const kind = KINDS[rows[i].marker!];
     const items: PMNode[] = [];
     while (i < rows.length && rows[i].marker && rows[i].level >= level && KINDS[rows[i].marker!] === kind) {
@@ -57,11 +59,11 @@ function build(rows: Row[]): PMNode {
           : schema.nodes.listItem.create(null, children)
       );
     }
-    return schema.nodes[kind].create(null, items);
+    return schema.nodes[kind].create({ indent: top ? level : 0 }, items);
   };
   const para = (text: string) => schema.nodes.paragraph.create(null, text ? schema.text(text) : null);
   const blocks: PMNode[] = [];
-  while (i < rows.length) blocks.push(rows[i].marker ? list(0) : para(rows[i++].text));
+  while (i < rows.length) blocks.push(rows[i].marker ? list(rows[i].level, true) : para(rows[i++].text));
   const doc = schema.nodes.doc.create(null, blocks);
   doc.check();
   return doc;
@@ -78,10 +80,11 @@ function print(doc: PMNode): string {
             child.type.name === 'checkboxList'
               ? item.attrs.checked ? '[x]' : '[ ]'
               : child.type.name === 'orderedList' ? '#' : '-';
-          out.push(`${'  '.repeat(level)}${marker} ${item.child(0).textContent}`);
+          const at0 = level + child.attrs.indent;
+          out.push(`${'  '.repeat(at0)}${marker} ${item.child(0).textContent}`);
           if (item.childCount > 1) {
             const at = out.length;
-            walk(schema.nodes.doc.create(null, item.child(1)), level + 1);
+            walk(schema.nodes.doc.create(null, item.child(1)), at0 + 1);
             if (out.length === at) throw new Error('empty list');
           }
         });
@@ -187,13 +190,76 @@ describe('Enter on an empty bullet', () => {
   });
   it('leaves the list even when the empty bullet has sub-bullets', () => {
     expect(after(lines('- one', '- |', '  - a', '  - b', '- two'), enterOnEmptyLine)).toBe(
-      lines('- one', '|', '- a', '- b', '- two')
+      lines('- one', '|', '  - a', '  - b', '- two')
     );
   });
   it('comes out one level from a sub-bullet; those below keep their indent', () => {
     expect(after(lines('- one', '  - a', '  - |', '  - b', '- two'), enterOnEmptyLine)).toBe(
       lines('- one', '  - a', '- |', '  - b', '- two')
     );
+  });
+});
+
+const shift = (by: 1 | -1): Move => (state) => shiftLines(state, state.selection.from, state.selection.to, by);
+
+describe('a list that starts indented', () => {
+  it('keeps sub-bullets where they are when their parent becomes text', () => {
+    expect(after(lines('- |one', '  - a', '    - x', '- two'), backspaceAtLineStart)).toBe(
+      lines('|one', '  - a', '    - x', '- two')
+    );
+  });
+  it('keeps sub-bullets indented below a blank line, and lets them join again', () => {
+    const blank = lines('- one', '|', '  - a', '  - b');
+    expect(after(lines('- one', '- |', '  - a', '  - b'), enterOnEmptyLine)).toBe(blank);
+  });
+  it('indents the first bullet, with its sub-bullets', () => {
+    expect(after(lines('Title', '- |one', '  - a', '- two'), shift(1))).toBe(
+      lines('Title', '  - |one', '    - a', '- two')
+    );
+  });
+  it('brings it back out, and the list is one list again', () => {
+    expect(after(lines('  - |one', '- two'), shift(-1))).toBe(lines('- |one', '- two'));
+    const state = stateFrom(lines('  - |one', '- two'));
+    expect(shift(-1)(state)!.doc.childCount).toBe(1);
+  });
+  it('goes one deeper than the line above, no further', () => {
+    expect(after(lines('- one', '- |two'), shift(1))).toBe(lines('- one', '  - |two'));
+    expect(after(lines('- one', '  - |two'), shift(1))).toBe('left to the editor');
+  });
+  it('stops at the top level and at the deepest start', () => {
+    expect(after('- |one', shift(-1))).toBe('left to the editor');
+    expect(after(`${'  '.repeat(8)}- |one`, shift(1))).toBe('left to the editor');
+  });
+  it('outdents a bullet, and the ones below it stay', () => {
+    expect(after(lines('- one', '  - a', '  - |b', '  - c'), shift(-1))).toBe(
+      lines('- one', '  - a', '- |b', '  - c')
+    );
+  });
+  it('keeps each kind when bullets and checkboxes share a level', () => {
+    expect(after(lines('- one', '  - a', '[x] |b', '[ ] c'), shift(1))).toBe(
+      lines('- one', '  - a', '  [x] |b', '[ ] c')
+    );
+  });
+  it('leaves the list from an indented first bullet', () => {
+    expect(after(lines('  - |one', '  - two'), backspaceAtLineStart)).toBe(lines('|one', '  - two'));
+  });
+});
+
+describe('changing the kind of a line', () => {
+  const kind = (list: string | null, item: string | null = 'listItem'): Move => (state) => setKind(state, list, item);
+  it('changes a parent and leaves its sub-bullets', () => {
+    expect(after(lines('- o|ne', '  - a', '- two'), kind('orderedList'))).toBe(lines('# o|ne', '  - a', '- two'));
+  });
+  it('changes a sub-bullet in the middle; every indent stays', () => {
+    expect(after(lines('- one', '  - a', '  - b|', '  - c'), kind('checkboxList', 'checkboxItem'))).toBe(
+      lines('- one', '  - a', '  [ ] b|', '  - c')
+    );
+  });
+  it('turns a parent into text and leaves its sub-bullets', () => {
+    expect(after(lines('- o|ne', '  - a', '- two'), kind(null, null))).toBe(lines('o|ne', '  - a', '- two'));
+  });
+  it('leaves ordinary text to the editor', () => {
+    expect(after(lines('te|xt', '- one'), kind('orderedList'))).toBe('left to the editor');
   });
 });
 
@@ -210,7 +276,7 @@ describe('every move, on random lists', () => {
       const rows: Row[] = [];
       let level = 0;
       for (let i = 0; i < 3 + rand(6); i++) {
-        level = i === 0 ? 0 : rand(level + 2);
+        level = i === 0 ? rand(3) : rand(level + 2);
         rows.push({ level, marker: '-', text: rand(4) === 0 ? '' : `t${i}` });
       }
       const at = rand(rows.length);

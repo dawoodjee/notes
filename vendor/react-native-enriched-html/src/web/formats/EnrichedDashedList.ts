@@ -3,6 +3,7 @@ import { BulletList } from '@tiptap/extension-list';
 
 import { applyWrappingListToSelection } from './applyWrappingListToSelection';
 import { withPreservedAlignment } from './formatRules';
+import { setKind } from './listLines';
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -50,8 +51,13 @@ export const EnrichedDashedList = BulletList.extend({
     return {
       toggleDashedList:
         () =>
-        ({ editor, chain }: CommandProps) => {
-          if (editor.isActive('dashedList')) {
+        ({ editor, chain, state }: CommandProps) => {
+          const active = editor.isActive('dashedList');
+          const changed = active
+            ? setKind(state, null, null)
+            : setKind(state, 'dashedList', 'listItem');
+          if (changed) return true;
+          if (active) {
             return withPreservedAlignment(editor, chain(), (c) =>
               c.clearNodes().setParagraph()
             );

@@ -34,7 +34,13 @@ export const MergeAdjacentSameKindBlocksPlugin = Extension.create({
             const boundaryPos = pos + node.nodeSize;
             const $pos = newState.doc.resolve(boundaryPos);
             const after = $pos.nodeAfter;
-            if (after && after.type === node.type) {
+            // Vendored (patch 0012): lists that start at different indents stay
+            // apart, or the second would take the first one's.
+            if (
+              after &&
+              after.type === node.type &&
+              after.attrs.indent === node.attrs.indent
+            ) {
               joinPositions.push(boundaryPos);
             }
             return true;
