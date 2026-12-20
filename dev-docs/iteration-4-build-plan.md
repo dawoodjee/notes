@@ -300,6 +300,58 @@ Pictures: `design/iteration-4/note-look-before-after.jpg` and `themes-web.jpg`.
 - **Fixed on the way:** the monospace block was almost invisible on the devices (the editor thinned its colour to 40%); numbered lists sat 8 points right on Android; the format bar was wrong at the end of a note that had just opened on iOS.
 - **Not checked:** a theme change arriving from the web app (the test copy is signed out; Android to iPhone was used instead), the tick with Reduce Motion on (written, not run), and anything on a physical device.
 
+#### 7b. Formatting within reach (branch `i4-format-reach`, approved 2026-12-20)
+##### What changes
+
+###### 1. The centre of the top bar (iPad and web)
+- **Aa, then your top two,** in one capsule, centred. It starts as bold and highlight. Each button lights up when it's on.
+- **Table and paperclip** go too, since neither works yet. They come back when they're built. The checklist stays in the Aa menu and on Shift+Cmd+L.
+- **What's counted:** bold, italic, underline, strikethrough, highlight, the bullet, dashed and numbered lists, and block quote, whether you use a button, a menu or a shortcut. **The checklist is never picked,** because you asked for it off the bar. Tell me if you'd rather it could earn a place.
+- **So the buttons don't jump around:** the pair only changes when you open a note, and only when another button is clearly ahead. Older use slowly counts for less, so it follows your habits.
+- **Stored** as one new synced setting, `formatuse.v1`. The server doesn't change. If both devices save at the same moment, a few counts are lost, which doesn't matter here. Only counts are stored, never text.
+- **Files:** a small tested function in `lib/notes/formatUse.ts`; `lib/settings/settingKeys.ts`; `components/DesktopTopBar.tsx` and `components/PadTopBar.tsx` share one new centre group; counting happens in `runTool` in `components/RichEditor.tsx`, which every route already passes through.
+
+###### 2. Aa on web: a list
+- With a mouse, Aa opens a compact list like a Mac menu: styles, then lists, then quote, then a row with B I U S and highlight. The current style has a tick, and shortcuts are on the right.
+- Arrow keys, Enter and Escape work.
+- **Touch keeps today's panel:** iPad, phones, and the web app on a touch screen.
+- **The cursor goes back to the note when the menu closes.** Today it doesn't on web, which I found in Stage 7.
+- **Files:** new `components/FormatMenu.tsx`. It reuses `placeUnder` (`lib/layout/formatPanel.ts`), the names and keys in `lib/keyboard/shortcuts.ts`, and the same active and dimmed rules as the panel.
+
+###### 3. Sync & Devices first, then Settings
+In the note's ⋯ menu and the menu with no note open (`components/NoteEditorPane.tsx`). The phone's badge menu already has this order.
+
+###### 4. Optional name, and Anonymous
+- **Full name is optional.** The sheet closes without it. Username and email are still needed.
+- **An "Anonymous" checkbox** under Full name. Ticking it:
+  - clears the name, deletes it from your profile, and hides the field;
+  - fills in a random name such as `quiet_comet` or `velvet_otter`, with a shuffle button. You save it with the tick, as today.
+- **If you already have a username,** it stays until you shuffle and save. The server allows one change every 30 days, so shuffle first, then save. The sheet will say when you can't change it yet.
+- **No database change:** "anonymous" simply means no name is saved. Unticking shows the field again.
+- **Your badge** shows the first letters of your username when there's no name. Today it would use your email, which isn't very anonymous.
+- **What it doesn't hide:** your email, which sign-in needs. If you signed in with Google, the sign-in record on the server still holds the name Google sent. The app won't show it or copy it, and the sheet won't claim otherwise.
+- **Files:** `components/ManageAccountDialog.tsx`, `lib/auth/initials.ts`, and a tested word list in `lib/auth/randomName.ts` that keeps to the username rules (20 characters at most, no double underscores). Names are checked for being free with the existing `suggestAvailableUsername`.
+
+###### 5. Softer strikethrough
+- **Web:** plain CSS.
+- **iPhone, iPad and Android:** a small change to our copy of the editor, patch `0016`. The grey is only how it's drawn. **It must never be saved into the note as a text colour,** so I test that a struck line saves exactly as it does now.
+- Highlighted text keeps its highlight colour when struck.
+- **The S button** gets the thinner, fainter line too (`components/formatLetters.ts`).
+- The letters stay readable: at least 4.5:1 contrast in every theme, with a test.
+
+###### 6. The deformed cursor on web
+- Nothing in our code sets the cursor's shape on web; the browser draws it. So this is something about the line it's in, or about an edit arriving.
+- **I look first:** the cursor on every kind of line, empty and full (headings, lists, checklists, monospace, quote), then while another device edits the same note, in 0.3.1 and in the new version.
+- Your screenshot will point me to the right one. **Paste it whenever you can;** I'll start without it. If I can't reproduce it, I'll say so rather than guess at a fix.
+
+##### Checking it
+- **Code:** `npm test`, `npx tsc --noEmit`, `npm run lint`. New tests: which two buttons are chosen, including ties, old habits fading and never the checklist; 1,000 random names against the username rules; initials without a name; strikethrough contrast.
+- **Web:** the bar and list at 1440, 1024 and 390, light and dark; every row of the list used with the mouse and the keyboard; the cursor back in the note after it closes; the panel still opens on a touch screen.
+- **iPad simulator:** the new bar both ways up. Use italic often on the iPad and see it arrive on web's bar after the next note opens, with both signed in to the same dev account.
+- **Account, on the dev server:** a new account closes the sheet without a name; Anonymous deletes the saved name, checked in the database; shuffle, save, and the 30-day message.
+- **Strikethrough:** a struck and highlighted line on web, iPhone, iPad and Android. The saved note is identical before and after.
+- **Android:** one pass at the end, then the emulator is closed.
+
 #### 8. How writing feels
 1. **Slow typing** (was 8). First in the stage, so the items after it are judged against a known speed. Measure with a long note, with sync on and off, then fix what the numbers show.
    - **Lead from Stage 7:** on iOS, nearly all of the time goes into turning the whole note into HTML on every key (1,683 of 1,763 samples in an 82-line checklist; 40 to 85 ms a key in a debug build).
@@ -319,23 +371,12 @@ Pictures: `design/iteration-4/note-look-before-after.jpg` and `themes-web.jpg`.
 4. **A quiet sync indicator, and pull down to sync** (from the sync stage, as they are things you see).
 5. **Checks carried from Stage 6:** Reduce Motion; numbers, deeper levels and light mode on Android; the installed web app's title bar on Adam's Mac.
 
-### Underneath
+### Finishing the iteration
 
-#### 10. Sync you can trust (was 10)
-The remaining bugs, and long-offline edits merging as Apple does.
+#### 10. Better website screenshots (Adam, 2026-12-20)
+The pictures on notes.casa "can look better". After 7b, 8 and 9, so they show the finished app.
 
-#### 11. iPhone and iPad renewal, and the Apple guide (was 7)
-   - **The problem:** with a free Apple account, the app stops opening after 7 days. Until this is done, `npm run ios:live` with the iPad plugged in renews it.
-   - **The solution: [Sideloadly](https://sideloadly.io)**, the one you picked on 9 December. It's free, runs on Mac and Windows, supports iOS 27, and renews the app by itself over Wi-Fi while the computer is on.
-   - **The work:** make an app file (IPA) without your signature, since a signed one carries your name and your devices' IDs. Test on your iPad that renewing keeps your notes and sign-in. Then rewrite the guide's "The catch" section on notes.casa with a link and short steps, and update `docs/building.md`.
-   - **Your call in that plan:** whether to attach the IPA to each GitHub release. Then people could install without Xcode.
-   - **Worth knowing:** Sideloadly isn't made by Apple and asks for an Apple account password. The guide will say so and suggest a spare account. You'd type yours yourself.
-   - The link goes in once I've tested the steps, so the guide never sends people to something unproven.
-
-#### 12. Sign-in and upkeep (was 12)
-Hands-free sign-in testing, Google sign-in polish, custom email sending, PKCE, then the Expo 58 upgrade.
-
-#### 13. Last: rename `open-notes` to `notes`
+#### 11. Rename `open-notes` to `notes`
 With its own short plan:
 - **GitHub:** rename the repo. GitHub forwards the old links, as long as no new repo takes the old name. First check that your account has no other repo called `notes`.
 - **This repo:** the README, `CONTRIBUTING.md`, `SECURITY.md`, the issue forms, `docs/self-hosting.md`, the release notes template and the shortcuts module. Old plans stay as they are, because they're history.
@@ -343,6 +384,14 @@ With its own short plan:
 - **Supabase:** the project's name and the sign-in email wording. You do the dashboard steps, or I do them with you there.
 - **The server:** the web app's folder is called `open-notes`. Nobody sees it, so it moves only if that's free of risk.
 - **What doesn't change:** the app is already called Notes, and its app ID stays, so your installed apps and notes aren't affected.
+
+#### 12. Last: iPhone and iPad renewal, and the Apple guide
+   - **The problem:** with a free Apple account, the app stops opening after 7 days. Until this is done, `npm run ios:live` with the iPad plugged in renews it.
+   - **The solution: [Sideloadly](https://sideloadly.io)**, the one you picked on 9 December. It's free, runs on Mac and Windows, supports iOS 27, and renews the app by itself over Wi-Fi while the computer is on.
+   - **The work:** make an app file (IPA) without your signature, since a signed one carries your name and your devices' IDs. Test on your iPad that renewing keeps your notes and sign-in. Then rewrite the guide's "The catch" section on notes.casa with a link and short steps, and update `docs/building.md`.
+   - **Your call in that plan:** whether to attach the IPA to each GitHub release. Then people could install without Xcode.
+   - **Worth knowing:** Sideloadly isn't made by Apple and asks for an Apple account password. The guide will say so and suggest a spare account. You'd type yours yourself.
+   - The link goes in once I've tested the steps, so the guide never sends people to something unproven.
 
 ### Needs Adam's call
 - **Sub-bullets staying put (Stage 8)** undoes a 2026-12-20 decision, "sub-bullets move with their parent, like Apple Notes", which was checked in Apple Notes (`dev-docs/editor-moves.md`). It also lets a bullet sit two levels deeper than the one above it. Today's stored format allows that only for the first item of a list, so this may change how notes are stored. Both go to Adam in the Stage 8 plan, before any code.
@@ -455,6 +504,15 @@ With its own short plan:
 - **Accepted with the themes:** a saved Moss counts as "no choice made", so the iPad and phone switch to Minimal on updating. The theme moves to a new setting, `theme.v2`, and a device on an older version keeps its old theme until updated.
 - **The switch is labelled "Apply"**, not "Use on" as the plan above says (Adam, after the merge).
 - **SF Symbols stay out:** their licence ties them to Apple's platforms, and web and Android would need a second set.
+
+### Stage 7b choices and the new order (2026-12-20, Adam)
+- **Top bar:** Aa and your own two most used formatting buttons, the same on iPad and web. Checklist, table and paperclip leave the bar. The checklist is counted out even if it's used most, because it was asked off the bar.
+- **Accepted with it:** counts are one synced setting (`formatuse.v1`), so two devices saving at the same moment lose a few. Only counts are stored.
+- **Anonymous** gives a random username. It means "no name saved", so nothing changes in the database. The email stays, and a Google sign-in record on the server still holds Google's name.
+- **Strikethrough:** a thin grey line and softer grey letters, drawn only, never saved in the note.
+- **Web gets a list menu for Aa; touch keeps the panel.**
+- **The order now:** 7b, 8, 9, then website screenshots (10), the rename (11), and the renewal setup last (12). Sync hardening and the sign-in and upkeep work moved to iteration 5 (`iteration-5-plan.md`). The stage numbers in older entries are the old ones.
+- **What it costs:** the known sync bugs, and the iPad scrolling when the web edits, wait until iteration 5. The iPad needs a manual renewal every 7 days until Stage 12; the next is due by 27 December.
 
 ### The order of what's left (2026-12-20, Adam)
 - **UI and UX come first:** how a note looks, then how writing feels, then finding and moving around. Sync, renewal and sign-in follow.
