@@ -31,8 +31,10 @@ import {
 } from '@/lib/notes/editGate';
 import { wasWrittenHere } from '@/lib/notes/writtenHere';
 import { FormatBar } from './FormatBar';
-import { TextStylePanel } from './TextStylePanel';
-import { PadStylePanel } from './PadStylePanel';
+import { FormatPopover } from './FormatPanel';
+import type { Rect } from '@/lib/layout/formatPanel';
+import { useOverlay } from '@/lib/layout/useOverlay';
+import { lastHue, rememberHue } from '@/lib/notes/lastHue';
 import { BLOCK_STYLES, paragraphStyleToggles } from '@/lib/notes/paragraphStyle';
 import { LIST_SHORTCUTS, needsTitle, restoresTitleAfterDelete } from '@/lib/notes/editingRules';
 import {
@@ -56,7 +58,6 @@ import { Directions, Gesture, GestureDetector } from 'react-native-gesture-handl
 import { EDGE_RESERVED, hasCoarsePointer, swipeIndentEnabled } from '@/lib/notes/swipeIndent';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  DEFAULT_HUE,
   highlightStyle,
   highlighterAction,
   hueOf,
@@ -134,19 +135,14 @@ export interface RichEditorProps {
    *  open it wins -- see NoteEditorPane. */
   suppressFormatBar?: boolean;
   /**
-   * Desktop only: whether the top bar's `Aa` popover is open.
-   *
-   * The BAR owns this boolean because the bar owns the button; the editor owns
-   * everything the panel actually renders. See TextStylePanel for why the split
-   * falls there.
+   * iPad and web: where the bar's Aa button is while its panel is open, else
+   * null. The bar owns the button, so its owner holds this; the editor owns
+   * everything the panel shows.
    */
-  textStyleOpen?: boolean;
-  onCloseTextStyle?: () => void;
-  /** Distance from the top of this pane to the underside of a floating bar,
-   *  so the panel hangs from it rather than from the window edge. */
-  textStyleTop?: number;
-  /** Which shape of `Aa` panel this platform's chrome wants. */
-  stylePanel?: 'desktop' | 'pad';
+  formatAnchor?: Rect | null;
+  onCloseFormat?: () => void;
+  /** Phone: the format panel took the keyboard's place, or gave it back. */
+  onPanelChange?: (open: boolean) => void;
   /** Draw the keyboard-docked format bar. Phones only. */
   formatBar?: boolean;
   /** Whether Undo and Redo have anything to do, whenever that changes. */
@@ -247,13 +243,6 @@ const RUN: Partial<Record<ToolKey, (r: EnrichedTextInputInstance) => void>> = {
   outdent: (r) => r.outdentList(),
 };
 
-/**
- * The current highlight hue, remembered across notes for as long as the app
- * runs -- Apple's highlighter keeps the last hue you picked. Not persisted:
- * that would be a new setting, and a fresh launch on purple is harmless.
- */
-let rememberedHue: HueKey = DEFAULT_HUE;
-
 /** ToolKey -> the editor's own state key, for the selected/blocked flags. */
 const STATE_KEY: Partial<Record<ToolKey, StyleKey>> = {
   bold: 'bold',
@@ -328,10 +317,9 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     onChange,
     autoFocus = false,
     contentInsetTop = 0,
-    textStyleOpen = false,
-    onCloseTextStyle,
-    textStyleTop = 0,
-    stylePanel = 'desktop',
+    formatAnchor = null,
+    onCloseFormat,
+    onPanelChange,
     formatBar = true,
     onPlainTextChange,
     suppressFormatBar = false,
@@ -913,7 +901,6 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
   }, []);
 
   const [styleState, setStyleState] = useState<OnChangeStateEvent | null>(null);
-  const [barExpanded, setBarExpanded] = useState(false);
   const handleChangeState = useCallback(
     (event: { nativeEvent: OnChangeStateEvent }) => {
       const next = event.nativeEvent;
@@ -930,36 +917,15 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     []
   );
 
-  /**
-   * What the bar needs, derived from the editor's own report.
-   *
-   * `onBlankBodyLine` is the one signal `onChangeState` does NOT provide -- it
-   * says which FORMATS are active, never whether the line has any text. So it
-   * is approximated as "no block format is active", which is true for an empty
-   * paragraph and also true for a paragraph with text in it. That is a
-   * deliberate over-reach rather than a bug: the consequence is that Heading
-   * and Bulleted list come forward on ordinary body text too, which is exactly
-   * where someone is most likely to want them. The alternative -- reading the
-   * caret's line contents on every keystroke -- costs a round trip per
-   * character to sharpen a rule that is already useful.
-   */
   const onListItem =
     isActive(styleState, 'unorderedList') ||
     isActive(styleState, 'dashedList') ||
     isActive(styleState, 'orderedList') ||
     isActive(styleState, 'checkboxList');
 
-  const onBlankBodyLine =
-    !onListItem &&
-    !isActive(styleState, 'h1') &&
-    !isActive(styleState, 'h2') &&
-    !isActive(styleState, 'h3') &&
-    !isActive(styleState, 'blockQuote') &&
-    !isActive(styleState, 'codeBlock');
-
   /** Which palette hue the selection is highlighted in, from the editor's own report. */
   const selectionHue = hueOf(styleState?.customStyle?.foregroundColor);
-  const [hue, setHue] = useState<HueKey>(rememberedHue);
+  const [hue, setHue] = useState<HueKey>(lastHue);
 
   const activeTools = useMemo(() => {
     const out: Partial<Record<ToolKey, boolean>> = {};
@@ -1087,7 +1053,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
 
   /** Picking a hue applies it straight away and makes it current, as Apple does. */
   const pickHue = useCallback((key: HueKey) => {
-    rememberedHue = key;
+    rememberHue(key);
     setHue(key);
     const instance = ref.current;
     if (!instance) return;
@@ -1172,14 +1138,28 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
    * a height of 0, and keying off the height left the editor running under
    * the bar there.
    */
-  const barVisible = formatBar && !suppressFormatBar && styleState !== null && (keyboardShown || hasSelection);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const showPanel = useCallback(
+    (open: boolean) => {
+      setPanelOpen(open);
+      onPanelChange?.(open);
+    },
+    [onPanelChange]
+  );
+  useOverlay(panelOpen, () => showPanel(false));
+  const barVisible =
+    formatBar && !suppressFormatBar && styleState !== null && (keyboardShown || hasSelection);
   const [barHeight, setBarHeight] = useState(0);
+  const [panelHeight, setPanelHeight] = useState(0);
   const keyboard = useAnimatedKeyboard();
   const insets = useSafeAreaInsets();
   const barSpacer = useAnimatedStyle(() => {
     const kb = keyboard.height.value;
     // No bar (iPad): the editor still has to end above the keyboard.
     if (!formatBar) return { height: keyboardShown ? kb : 0 };
+    // The panel stands where the keyboard was; whichever is taller while they
+    // change places is the edge, so the note doesn't jump.
+    if (panelOpen) return { height: Math.max(kb, panelHeight) };
     if (!barVisible) return { height: 0 };
     return { height: Math.max(0, kb + barHeight - (keyboardShown ? 0 : insets.bottom)) };
   });
@@ -1223,8 +1203,11 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
           defaultValue={seedRef.current}
           autoFocus={autoFocus}
           onFocus={handleFocus}
+          // Done, or anything else that ends editing, takes the panel with it.
+          onBlur={panelOpen ? () => showPanel(false) : undefined}
           textShortcuts={LIST_SHORTCUTS}
           listSwipeNesting={Platform.OS !== 'web'}
+          softKeyboardHidden={panelOpen}
           onChangeHtml={handleChangeHtml}
           // A key press is a person: it ends the remote-rendition window at
           // once, so the first keystroke after a remote apply still saves.
@@ -1295,43 +1278,31 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
           `styleState !== null` is still required: before the editor has reported
           any state the bar would render every control in its resting, unselected
           look, which is a lie about a document it has not read yet. */}
-      {stylePanel === 'pad' ? (
-        <PadStylePanel
-          open={textStyleOpen}
-          onClose={() => onCloseTextStyle?.()}
+      {formatAnchor ? (
+        <FormatPopover
+          anchor={formatAnchor}
+          onClose={() => onCloseFormat?.()}
           active={activeTools}
           blocked={blockedTools}
           onRun={runTool}
           hue={hue}
           onPickHue={pickHue}
-          top={textStyleTop}
         />
-      ) : (
-        <TextStylePanel
-          open={textStyleOpen}
-          onClose={() => onCloseTextStyle?.()}
-          active={activeTools}
-          blocked={blockedTools}
-          onRun={runTool}
-          hue={hue}
-          onPickHue={pickHue}
-          top={textStyleTop}
-        />
-      )}
+      ) : null}
 
       {formatBar ? (
         <FormatBar
           active={activeTools}
           blocked={blockedTools}
-          onListItem={onListItem}
-          onBlankBodyLine={onBlankBodyLine}
           onRun={runTool}
           hue={hue}
           onPickHue={pickHue}
-          expanded={barExpanded}
-          onToggleExpanded={() => setBarExpanded((v) => !v)}
           visible={barVisible}
-          onHeightChange={setBarHeight}
+          panelOpen={panelOpen}
+          onOpenPanel={() => showPanel(true)}
+          onClosePanel={() => showPanel(false)}
+          onBarHeight={setBarHeight}
+          onPanelHeight={setPanelHeight}
         />
       ) : null}
     </Box>

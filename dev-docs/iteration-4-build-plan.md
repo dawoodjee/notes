@@ -2,7 +2,7 @@
 
 **Status:** Stages 1 to 5 (standardise and beautify) approved 2026-12-20. Stages 6 to 8 are backlog, and each gets its own plan before it starts.
 
-**Progress:** Stage 1 done 2026-12-20 (checked on web, iPhone and iPad simulators, light and dark; Android waits for its Stage 4 pass). Stage 2 done 2026-12-20 (every bar control measured on one centre line: web 1440 and the iPad both ways up; looked at on web 1024, 780 and 390; undo/redo used on web and iPad. iPhone checked in dark only. The two-simulator sync check was not run: nothing stored changed). Adam's review fixes done the same day on `i4-moss-theme` (see the Decisions Log). Next: Stage 3, branch `i4-menus`.
+**Progress:** Stage 1 done 2026-12-20 (checked on web, iPhone and iPad simulators, light and dark; Android waits for its Stage 4 pass). Stage 2 done 2026-12-20 (every bar control measured on one centre line: web 1440 and the iPad both ways up; looked at on web 1024, 780 and 390; undo/redo used on web and iPad. iPhone checked in dark only. The two-simulator sync check was not run: nothing stored changed). Adam's review fixes done the same day on `i4-moss-theme` (see the Decisions Log). Stage 3 done 2026-12-20 on `i4-menus` (web 1440, 1024 and 390 and a 260-high window; iPad both ways up, light; iPhone dark. The new Android keyboard code is not run yet: it waits for Stage 4's Android pass). Next: Stage 4, branch `i4-editor-polish`.
 
 ## Context
 The app works well on the phone, but iPad and web grew screen by screen. Icons sit at different heights, colours and sizes are written out in several files, and menus open under the bars. You asked for the look and behaviour of Apple Notes, with our own lime feel.
@@ -94,17 +94,23 @@ I compared Apple Notes on your Mac and your Apple Notes iPad screenshots with ou
 - **Selected note:** no separator on the selected row or the one above it.
 - **Scrollbars on web:** thin, tinted, and visible only while hovering or scrolling.
 - **Tap anywhere to edit:** tapping below the text puts the cursor at the end. My one web test, well below the text, already did this. So I test each device (beside short lines, the bottom padding, a one-line note, an empty note) and fix what fails. Swipe to indent and reading without the keyboard must keep working.
-- **Circle checkboxes:** new patch `0010` in the vendored editor:
+- **Every editing move, compared with Apple Notes** (Adam, 2026-12-20). Do each move in Apple Notes and in our app, on iPhone, iPad and web, and write both results in a table. Fix what differs, or ask Adam where copying Apple isn't clearly better.
+  - **Bullets and sub-bullets first:** Enter at the start, middle and end of an item; Enter on an empty item, top level and nested; Backspace at the start of an item, and on an empty one; deleting across several items; joining two items; splitting an item that has sub-bullets.
+  - **The rule to hold:** Enter between two bullets must not change the ones below it: not their level, kind, ticks or text.
+  - The same moves on dashed, numbered and checklist items, then the rest: title, headings, block quote, monostyled, paste, undo.
+  - Each fix gets a test where the rule lives in our code. Native fixes go in the same new app build as the circle checkboxes.
+- **Circle checkboxes:** new patch `0011` in the vendored editor:
   - web: `EnrichedText.css`
   - iOS: `generateCheckboxImage` in `EnrichedConfig.mm`
   - Android: `CheckboxDrawable.kt`
 
   The tick is cut out of the circle rather than painted, so the background shows through in both themes. The tap area stays larger than the circle.
-- **Web dev warnings:** find and fix the "Unknown event handler property" errors (12 on load).
+- **Web dev warnings:** done early, in Stage 3, when Adam hit the pop-up: the "Unknown event handler property" errors came from the phone's swipe handler being given to a web `<div>`.
 - **Folder names on iPad:** "Recently Deleted" loses its end when selected, because the bold text is wider than the column allows. Found in Stage 2.
 
 ## Stage 5: sign-in, Settings and Sync & Devices (branch `i4-sign-in-settings`)
 - **One sheet shape:** on web and iPad, a centred card with a maximum width of 560 for Settings and Sync & Devices, and 420 for sign-in. The phone keeps full-width sheets. Files: `ModalSheet.tsx`, `ModalSheet.web.tsx`, `ManageAccountDialog.tsx`, `app/enable-sync.tsx`.
+- **Carried from Stage 3:** confirmations inside a sheet replace its content instead of stacking, and menus and sheets get short matching animations that respect Reduce Motion.
 - **Same parts on every screen:** one header, the `settings-group` rows, `AuthButton`, one text-field style, and the Stage 1 sizes. Covers sign-in, check your email, save code, unlock, link a device, start over, the lock screen, and every Settings page.
 - **Switches** go from green to our lime.
 - **Steps stay as they are.** "Type it back" and "Open Mail" are still your call; I'll ask with the new screens in front of you.
@@ -150,7 +156,7 @@ I compared Apple Notes on your Mac and your Apple Notes iPad screenshots with ou
 - **Palette: moss grey**, over "barely tinted" and "olive". Why: neutral greys with a visible hint of the lime, which is how Apple tints its own greys. Accepted: every screen shifts colour at once.
 - **Text sizes: Apple Notes on Mac sizes for web (14/13)**, over the recommended 15/14; iPad 16/15, phone 17/16. Accepted: web is denser than most web apps.
 - **Web panes behave like the iPad's:** "lets style it similar to the ipad, maximize the editor from the button within". The sidebar button hides folders only. Accepted: the list can't be hidden on its own.
-- **Circle checkboxes on every device**, over a squircle: "circle on every device but the checkmark needs to look better, more centered to the bottom, use the background color, and the whole circle should be about 75% of the line height, vertically centered". Accepted: phone and iPad show it only after a new build, and the vendored editor gains patch `0010`.
+- **Circle checkboxes on every device**, over a squircle: "circle on every device but the checkmark needs to look better, more centered to the bottom, use the background color, and the whole circle should be about 75% of the line height, vertically centered". Accepted: phone and iPad show it only after a new build, and the vendored editor gains a patch (`0011`; Stage 3 took `0010`).
 - **The username change is dropped.** Adam struck "Remove Full Name and just have username" from the request.
 
 ### 2026-12-20: Stage 2 calls (Claude, within the approved plan)
@@ -167,6 +173,17 @@ I compared Apple Notes on your Mac and your Apple Notes iPad screenshots with ou
   - **Accepted:** with a mouse, undo is only Cmd/Ctrl-Z.
 - **Aa is regular weight. The count sits beside the pane's name. The resize line shows a small grip on hover.**
 - **The floating format bar stays on web under 768px,** where the window is a phone layout.
+
+### 2026-12-20: Stage 3 calls (Claude, within the approved plan)
+- **The phone bar no longer reorders itself** around the cursor, matching the recording. Consequence: indent and outdent are a short scroll away on a list line; swiping the line still works.
+- **Inline code stays on the phone bar**, at the end, though Apple has no such button. Table, attach and link are left off until they work.
+- **The editor gained a native setting** (patch `0010`) to hide the keyboard without losing the selection. Consequence: the phone panel needs a new app build, which Stage 4 needs anyway.
+- **One thing open at a time is a small module** (`lib/layout/overlay.ts`), not the React context the plan named: the things that open live in separate layers, and nothing has to redraw when one takes over.
+- **A tap outside an open menu or panel only closes it.** It doesn't also press what's underneath, as on a Mac.
+- **A dialog opened from inside a sheet still sits on top of it** (new folder in the folder picker, passcode, and the system's own confirm alerts). The plan said a confirmation replaces the sheet's content; that moves to Stage 5, which rebuilds those sheets.
+- **Open and close animations** for menus and sheets also move to Stage 5, with the sheets. The phone bar and panel are animated.
+- **Dev backend:** `scripts/dev-backend.sh` starts only what the app uses (about 500 MB, was 2.1 GB) and pauses it when idle. OrbStack itself stays on, because other projects use it.
+- **Known gap:** in a phone's browser, the panel can't put the browser's keyboard away. The apps are fine. Check on a real phone before the release.
 
 ---
 

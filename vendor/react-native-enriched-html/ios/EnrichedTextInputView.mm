@@ -665,6 +665,17 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
     _listSwipeLeft.enabled = newViewProps.listSwipeNesting;
   }
 
+  // Vendored (patch 0010): an empty `inputView` stands in for the keyboard, so
+  // the text view stays first responder and keeps its selection.
+  if (newViewProps.softKeyboardHidden != (textView.inputView != nil)) {
+    textView.inputView = newViewProps.softKeyboardHidden
+                             ? [[UIView alloc] initWithFrame:CGRectZero]
+                             : nil;
+    if (textView.isFirstResponder) {
+      [textView reloadInputViews];
+    }
+  }
+
   if (newViewProps.allowFontScaling != oldViewProps.allowFontScaling) {
     [newConfig setAllowFontScaling:newViewProps.allowFontScaling];
     stylePropChanged = YES;

@@ -414,6 +414,8 @@ export interface NativeProps extends ViewProps {
   scrollEnabled?: boolean;
   // Vendored (patch 0008): swipe-to-indent recognised natively.
   listSwipeNesting?: boolean;
+  // Vendored (patch 0010): focused, with the software keyboard put away.
+  softKeyboardHidden?: boolean;
   linkRegex?: LinkNativeRegex;
   contextMenuItems?: ReadonlyArray<Readonly<ContextMenuItemConfig>>;
   textShortcuts: ReadonlyArray<Readonly<TextShortcut>>;

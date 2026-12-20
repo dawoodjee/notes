@@ -68,6 +68,9 @@ public class EnrichedTextInputViewManagerDelegate<T extends View, U extends Base
       case "listSwipeNesting":
         mViewManager.setListSwipeNesting(view, value == null ? false : (boolean) value);
         break;
+      case "softKeyboardHidden":
+        mViewManager.setSoftKeyboardHidden(view, value == null ? false : (boolean) value);
+        break;
       case "linkRegex":
         mViewManager.setLinkRegex(view, (ReadableMap) value);
         break;

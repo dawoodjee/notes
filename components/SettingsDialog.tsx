@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { IconButton } from './IconButton';
 import { ScrollView, Text as RNText, View, useWindowDimensions } from 'react-native';
+import { useOverlay } from '@/lib/layout/useOverlay';
 import { ModalBottomSheet } from './ModalSheet';
 import { useInstallPrompt } from '@/lib/pwa/install';
 import { Pressable } from '@/components/ui/pressable';
@@ -118,6 +119,7 @@ export default function SettingsDialog({ isOpen, onClose }: SettingsDialogProps)
     setView('root');
     onClose();
   };
+  useOverlay(isOpen, handleClose);
 
   return (
     <ModalBottomSheet

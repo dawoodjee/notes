@@ -877,6 +877,7 @@ class EnrichedTextInputViewProps final : public ViewProps {
   EnrichedTextInputViewHtmlStyleStruct htmlStyle{};
   bool scrollEnabled{false};
   bool listSwipeNesting{false};
+  bool softKeyboardHidden{false};
   EnrichedTextInputViewLinkRegexStruct linkRegex{};
   std::vector<EnrichedTextInputViewContextMenuItemsStruct> contextMenuItems{};
   std::vector<EnrichedTextInputViewTextShortcutsStruct> textShortcuts{};

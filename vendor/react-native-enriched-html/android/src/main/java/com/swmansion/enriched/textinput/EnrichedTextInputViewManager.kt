@@ -245,6 +245,14 @@ class EnrichedTextInputViewManager :
     view.listSwipeNesting = value
   }
 
+  @ReactProp(name = "softKeyboardHidden")
+  override fun setSoftKeyboardHidden(
+    view: EnrichedTextInputView,
+    value: Boolean,
+  ) {
+    view.setSoftKeyboardHidden(value)
+  }
+
   @ReactProp(name = "scrollEnabled")
   override fun setScrollEnabled(
     view: EnrichedTextInputView,

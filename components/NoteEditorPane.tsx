@@ -22,21 +22,19 @@ import type { PaneChrome } from '@/lib/layout/paneChrome';
 import { useEditorChrome } from '@/lib/layout/useEditorChrome';
 import { findMatches, replaceInHtml, stepMatch } from '@/lib/notes/findMatches';
 import { haptics } from '@/lib/theme/haptics';
+import { AppMenu, menuRow } from './AppMenu';
 import { FindBar } from './FindBar';
+import { useAccountMenu } from './useAccountMenu';
+import { useOverlay } from '@/lib/layout/useOverlay';
+import type { Rect } from '@/lib/layout/formatPanel';
 import { GROUP_GAP, IconButton, IconButtonGroup, SURFACE } from './IconButton';
 
 // Gluestack UI Primitives
 import { HStack } from '@/components/ui/hstack';
 import { VStack } from '@/components/ui/vstack';
-import { Icon } from '@/components/ui/icon';
 import { Box } from '@/components/ui/box';
 
-import {
-  Menu as UIComponentsMenu,
-  MenuItem,
-  MenuItemLabel,
-  MenuSeparator,
-} from '@/components/ui/menu';
+import { MenuSeparator } from '@/components/ui/menu';
 
 // Lucide Icons
 import {
@@ -153,7 +151,16 @@ export default function NoteEditorPane({
   const useDesktopBar = chromeKind === 'desktop';
   const usePadBar = chromeKind === 'pad';
 
-  const [textStyleOpen, setTextStyleOpen] = useState(false);
+  // Where the Aa button is while its panel is open.
+  const [formatAnchor, setFormatAnchor] = useState<Rect | null>(null);
+  const closeFormat = useCallback(() => setFormatAnchor(null), []);
+  useOverlay(formatAnchor !== null, closeFormat);
+  const toggleFormat = (anchor: Rect) => setFormatAnchor((open) => (open ? null : anchor));
+  /** Phone: the format panel is in the keyboard's place. */
+  const [panelOpen, setPanelOpen] = useState(false);
+  const editorRef = useRef<RichEditorHandle>(null);
+  const stopEditing = useCallback(() => editorRef.current?.blur(), []);
+  const account = useAccountMenu(stopEditing);
   const [movingNote, setMovingNote] = useState(false);
 
   /**
@@ -283,9 +290,13 @@ export default function NoteEditorPane({
 
   // Closing when the note changes is not tidiness: the panel reports the
   // caret's styles, and the caret moved to a different document.
-  useEffect(() => setTextStyleOpen(false), [selectedNoteId]);
+  useEffect(() => {
+    setFormatAnchor(null);
+    setPanelOpen(false);
+  }, [selectedNoteId]);
+  useOverlay(findOpen, closeFind);
   const navBarHeight = insets.top + 8 + SURFACE + 12;
-  const editorBottomInset = keyboardShown ? 0 : insets.bottom;
+  const editorBottomInset = keyboardShown || panelOpen ? 0 : insets.bottom;
 
   // Named here rather than inlined twice, because `textValue` (what a screen
   // reader and react-aria's typeahead use) and the visible label must not be
@@ -334,7 +345,6 @@ export default function NoteEditorPane({
   // is confirmed (onMoveShouldSetPanResponderCapture), not on touch-start --
   // otherwise every edge tap would be captured before it could reach
   // anything underneath, including this pane's own back button.
-  const editorRef = useRef<RichEditorHandle>(null);
   // Per open note: RichEditor is keyed by note id, so a new note starts empty.
   const [history, setHistory] = useState({ canUndo: false, canRedo: false });
   const historyControls = {
@@ -381,116 +391,73 @@ export default function NoteEditorPane({
    * state-not-action label, and Delete. Two copies of that would drift, and
    * the copy that drifted would be the one nobody was looking at.
    */
+  const menuButton = ({ ...triggerProps }: any) => (
+    <IconButton {...triggerProps} icon={MoreHorizontal} label="More options" />
+  );
+  // iPad and web keep these two here, as Apple's Mac app does; the phone has
+  // them on its badge menu.
+  const accountRows = useCompact ? null : [account.settingsRow, account.syncRow];
+
+  /** With no note open, or a deleted one, the same button stays with only what
+   *  doesn't act on a note. */
+  const emptyMenu = (
+    <AppMenu placement="bottom right" trigger={menuButton}>
+      {account.settingsRow}
+      {account.syncRow}
+    </AppMenu>
+  );
+
   const renderOverflowMenu = (note: Note) => (
-    <UIComponentsMenu
+    <AppMenu
       placement="bottom right"
-      offset={8}
-      // Shaped like a settings group rather than a generic dropdown:
-      // one rounded card, rows running its full width, hairlines
-      // between them and nothing after the last. `p-0` matters --
-      // the default padding insets the rows so their press
-      // highlight stops short of the card edge, which is the tell of
-      // a menu that is not native. See components/ui/settings-group.
-      className="rounded-2xl p-0 overflow-hidden min-w-55"
-      // Disabling lives on the Menu, not the item: this is a
-      // react-aria collection, so `disabledKeys` is what actually
-      // makes a row non-interactive, and the item style already
-      // carries data-[disabled=true]:opacity-40 to match.
+      // A menu's rows can only be disabled from the menu itself.
       disabledKeys={apiGateOpen ? [] : ['api-visibility']}
-      trigger={({ ...triggerProps }) => (
-        // IconButton forwards the ref the Menu needs to position
-        // its popover.
-        <IconButton {...triggerProps} icon={MoreHorizontal} label="More options" />
-      )}
+      trigger={menuButton}
     >
-      {/* The label states what the note IS, not what tapping will
-          do, and flips with the note: "Visible to Apps" when it is,
-          "Invisible to Apps" when it is not. The Eye/EyeOff icon
-          already worked that way, so a fixed label was the odd one
-          out -- it left the icon as the only thing carrying the
-          state, on a row people read rather than decode.
+      {accountRows}
+      {accountRows ? <MenuSeparator key="sep-account" /> : null}
 
-          It deliberately does NOT flip on the gate being shut. That
-          is a different fact -- "nothing can read any note right
-          now" -- and it already has its own treatment: the row is
-          greyed and inert. Restating it in the label would reflow
-          the menu on a change that is not about this note.
-
-          Kept above Delete because it is the reversible one. */}
-      <MenuItem
-        key="api-visibility"
-        textValue={visibilityLabel}
-        onPress={() => {
-          if (!apiGateOpen) return;
-          onSetHiddenFromApi(note.id, !note.isHiddenFromApi);
-        }}
-        className="px-4 py-3 flex-row items-center gap-3"
-      >
-        <Icon
-          as={note.isHiddenFromApi ? EyeOff : Eye}
-          className={`w-4.5 h-4.5 ${
-            apiGateOpen ? 'text-muted-foreground' : 'text-muted-foreground/50'
-          }`}
-        />
-        <MenuItemLabel
-          className={`text-base ${
-            apiGateOpen ? 'text-foreground' : 'text-muted-foreground'
-          }`}
-        >
-          {visibilityLabel}
-        </MenuItemLabel>
-      </MenuItem>
-
-      {/*
-        MOVE NOTE, wired to Stage 11's folder picker rather than a second one.
-        The list pane raises exactly this sheet from its own context menu, so a
-        note filed from the editor and a note filed from the list go through the
-        same screen, the same folder ordering and the same inline "New Folder" --
-        which is the reason to reuse it, not that it saves work.
-
-        Desktop is excluded for the same reason NoteListPane excludes it: there
-        the picker is a flyout anchored to the click, and this menu has no anchor
-        to give it. Desktop files notes from the list, where that anchor exists.
-      */}
-      <MenuItem
-        key="find"
-        textValue="Find in Note"
-        onPress={() => {
+      {/* The label says what the note IS, not what a tap does. With the gate
+          shut nothing can be read by apps, so the row is greyed but its label
+          stays: that is a different fact about a different thing. */}
+      {menuRow({
+        key: 'api-visibility',
+        label: visibilityLabel,
+        icon: note.isHiddenFromApi ? EyeOff : Eye,
+        tone: apiGateOpen ? 'plain' : 'disabled',
+        onPress: () => onSetHiddenFromApi(note.id, !note.isHiddenFromApi),
+      })}
+      {menuRow({
+        key: 'find',
+        label: 'Find in Note',
+        icon: Search,
+        onPress: () => {
           setFindOpen(true);
           setReplaceOpen(false);
-        }}
-        className="px-4 py-3 flex-row items-center gap-3"
-      >
-        <Icon as={Search} className="text-muted-foreground w-4.5 h-4.5" />
-        <MenuItemLabel className="text-base text-foreground">Find in Note</MenuItemLabel>
-      </MenuItem>
-
-      {!isDesktop ? (
-        <MenuItem
-          key="move"
-          textValue="Move Note"
-          onPress={() => setMovingNote(true)}
-          className="px-4 py-3 flex-row items-center gap-3"
-        >
-          <Icon as={FolderInput} className="text-muted-foreground w-4.5 h-4.5" />
-          <MenuItemLabel className="text-base text-foreground">Move Note</MenuItemLabel>
-        </MenuItem>
-      ) : null}
-
-      <MenuSeparator />
-
-      <MenuItem
-        key="trash"
-        textValue="Delete"
-        onPress={() => onTrashNote(note.id)}
-        className="px-4 py-3 flex-row items-center gap-3"
-      >
-        <Icon as={Trash2} className="text-destructive w-4.5 h-4.5" />
-        <MenuItemLabel className="text-base text-destructive">
-          Delete
-        </MenuItemLabel>
-      </MenuItem>
-    </UIComponentsMenu>
+        },
+      })}
+      {/* Not on web: there, notes are filed from the list's right-click menu,
+          whose picker opens beside the click. */}
+      {isDesktop
+        ? null
+        : menuRow({
+            key: 'move',
+            label: 'Move Note',
+            icon: FolderInput,
+            onPress: () => {
+              stopEditing();
+              setMovingNote(true);
+            },
+          })}
+      <MenuSeparator key="sep-delete" />
+      {menuRow({
+        key: 'trash',
+        label: 'Delete',
+        icon: Trash2,
+        tone: 'destructive',
+        onPress: () => onTrashNote(note.id),
+      })}
+    </AppMenu>
   );
 
   return (
@@ -515,8 +482,8 @@ export default function NoteEditorPane({
               onShare={handleShare}
               onSearch={onFocusSearch}
               canFormat={EDITOR_SUPPORTS_FORMATTING}
-              onTextStyles={() => setTextStyleOpen((v) => !v)}
-              menuTrigger={renderOverflowMenu(selectedNote)}
+              onTextStyles={toggleFormat}
+              menuTrigger={selectedNote.isTrashed ? emptyMenu : renderOverflowMenu(selectedNote)}
               history={historyControls}
               topInset={insets.top}
             />
@@ -540,9 +507,9 @@ export default function NoteEditorPane({
               onShare={handleShare}
               searchQuery={searchQuery}
               onSearchChange={onSearchChange}
-              menuTrigger={renderOverflowMenu(selectedNote)}
+              menuTrigger={selectedNote.isTrashed ? emptyMenu : renderOverflowMenu(selectedNote)}
               canFormat={EDITOR_SUPPORTS_FORMATTING}
-              onTextStyles={() => setTextStyleOpen((v) => !v)}
+              onTextStyles={toggleFormat}
               onChecklist={() => editorRef.current?.run('checklist')}
               topInset={insets.top}
             />
@@ -650,7 +617,7 @@ export default function NoteEditorPane({
                 nothing, which is the dead-button case the spec rules out for
                 Redo and applies just as well here.
               */}
-              {useCompact && keyboardShown ? (
+              {useCompact && (keyboardShown || panelOpen) ? (
                 <IconButton
                   icon={Check}
                   label="Done editing"
@@ -676,7 +643,9 @@ export default function NoteEditorPane({
           <Box
             className="flex-1"
             style={{ paddingBottom: editorBottomInset }}
-            {...panResponder.panHandlers}
+            // Native only: on web, Box is a plain <div>, which can't take React
+            // Native's touch handlers and warned about all 12 of them on load.
+            {...(Platform.OS === 'web' ? null : panResponder.panHandlers)}
           >
             <RichEditor
               ref={editorRef}
@@ -710,14 +679,9 @@ export default function NoteEditorPane({
                       ? PAD_BAR_HEIGHT + insets.top
                       : 0
               }
-              textStyleOpen={textStyleOpen}
-              onCloseTextStyle={() => setTextStyleOpen(false)}
-              // Hangs from the underside of the bar, not from the window edge.
-              textStyleTop={(usePadBar ? PAD_BAR_HEIGHT : BAR_HEIGHT) + insets.top - 8}
-              // The two panels are different shapes -- a vertical list under a
-              // pointer, a grid under a thumb -- so the editor is told which to
-              // render rather than guessing from its own width.
-              stylePanel={usePadBar ? 'pad' : 'desktop'}
+              formatAnchor={formatAnchor}
+              onCloseFormat={closeFormat}
+              onPanelChange={setPanelOpen}
             />
           </Box>
 
@@ -768,6 +732,7 @@ export default function NoteEditorPane({
           {usePadBar ? (
             <PadTopBar
               empty
+              menuTrigger={emptyMenu}
               chrome={chrome}
               onToggleMaximised={() => onToggleMaximised?.()}
               onNewNote={onNewNote}
@@ -777,6 +742,7 @@ export default function NoteEditorPane({
           ) : useDesktopBar ? (
             <DesktopTopBar
               empty
+              menuTrigger={emptyMenu}
               chrome={chrome}
               onToggleMaximised={() => onToggleMaximised?.()}
               onNewNote={onNewNote}
@@ -790,6 +756,7 @@ export default function NoteEditorPane({
           </RNText>
         </VStack>
       )}
+      {account.dialogs}
     </VStack>
   );
 }

@@ -18,6 +18,20 @@ changes it), HTTPS enforcement disabled on both platforms to allow cleartext,
 and no Google sign-in, because Google will not accept a private IP as an OAuth
 redirect URI.
 
+## Starting and pausing dev
+
+```bash
+scripts/dev-backend.sh up       # only what the app talks to
+scripts/dev-backend.sh down     # pause it; every row is kept
+scripts/dev-backend.sh status   # what is running, and its memory
+```
+
+Pause it whenever nothing needs it. The app keeps working on its local copy and
+shows "Could not connect" until the backend is back. `up` leaves out Studio,
+analytics, realtime and file storage, which the app never calls: about 500 MB
+with PowerSync, against 2.1 GB for everything. `up all` brings them back, for
+Studio's table browser.
+
 ## Building for each
 
 **Dev** is the default and nothing about it changed:

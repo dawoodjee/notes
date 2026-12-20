@@ -2,7 +2,9 @@ import React, { useState } from 'react';
 import { Pressable, Text as RNText, useWindowDimensions, View } from 'react-native';
 import { ChevronRight, Copy, Folder as FolderIcon, Pin, PinOff, Share, Trash2 } from 'lucide-react-native';
 
-import { Menu, MenuItem, MenuItemLabel, MenuSeparator } from '@/components/ui/menu';
+import { MenuSeparator } from '@/components/ui/menu';
+import { useOverlay } from '@/lib/layout/useOverlay';
+import { AppMenu, menuRow } from './AppMenu';
 import { Icon } from '@/components/ui/icon';
 import { PressableScale } from './PressableScale';
 
@@ -63,6 +65,9 @@ export function NoteContextMenu({
   const { width, height } = useWindowDimensions();
   const [cardHeight, setCardHeight] = useState(ESTIMATED_CARD_HEIGHT);
 
+  // The touch card isn't an AppMenu, so it takes the open slot itself.
+  useOverlay(target !== null && variant === 'touch', onClose);
+
   if (!target) return null;
 
   // Close FIRST, then act. Acting first leaves the menu floating above the
@@ -75,11 +80,10 @@ export function NoteContextMenu({
 
   if (variant === 'desktop') {
     return (
-      <Menu
+      <AppMenu
         isOpen
         onClose={onClose}
         placement="bottom left"
-        className="rounded-2xl p-0 overflow-hidden min-w-[240px]"
         trigger={({ ...triggerProps }) => (
           <View
             {...triggerProps}
@@ -93,70 +97,33 @@ export function NoteContextMenu({
           />
         )}
       >
-        <MenuItem
-          key="pin"
-          textValue="Pin Note"
-          onPress={run(onTogglePin)}
-          className="px-4 py-3 flex-row items-center gap-3"
-        >
-          <Icon
-            as={target.isPinned ? PinOff : Pin}
-            className="text-muted-foreground w-[18px] h-[18px]"
-          />
-          <MenuItemLabel className="text-base text-foreground">
-            {target.isPinned ? 'Unpin Note' : 'Pin Note'}
-          </MenuItemLabel>
-        </MenuItem>
-
-        <MenuItem
-          key="duplicate"
-          textValue="Duplicate Note"
-          onPress={run(onDuplicate)}
-          className="px-4 py-3 flex-row items-center gap-3"
-        >
-          <Icon as={Copy} className="text-muted-foreground w-[18px] h-[18px]" />
-          <MenuItemLabel className="text-base text-foreground">Duplicate Note</MenuItemLabel>
-        </MenuItem>
-
+        {menuRow({
+          key: 'pin',
+          label: target.isPinned ? 'Unpin Note' : 'Pin Note',
+          icon: target.isPinned ? PinOff : Pin,
+          onPress: run(onTogglePin),
+        })}
+        {menuRow({ key: 'duplicate', label: 'Duplicate Note', icon: Copy, onPress: run(onDuplicate) })}
         <MenuSeparator key="sep-1" />
-
-        <MenuItem
-          key="share"
-          textValue="Share Note"
-          onPress={run(onShare)}
-          className="px-4 py-3 flex-row items-center gap-3"
-        >
-          <Icon as={Share} className="text-muted-foreground w-[18px] h-[18px]" />
-          <MenuItemLabel className="text-base text-foreground">Share Note</MenuItemLabel>
-        </MenuItem>
-
-        {/* The folder picker this opens is a NESTED FLYOUT on desktop, not the
-            modal sheet touch gets -- see desktop-move-folder-selection.png. The
-            chevron is the promise that it opens rather than acts, so it stays
-            even though the flyout is the caller's to render. */}
-        <MenuItem
-          key="move"
-          textValue="Move to"
-          onPress={run(onMove)}
-          className="px-4 py-3 flex-row items-center gap-3"
-        >
-          <Icon as={FolderIcon} className="text-muted-foreground w-[18px] h-[18px]" />
-          <MenuItemLabel className="text-base text-foreground flex-1">Move to</MenuItemLabel>
-          <Icon as={ChevronRight} className="text-muted-foreground w-4 h-4" />
-        </MenuItem>
-
+        {menuRow({ key: 'share', label: 'Share Note', icon: Share, onPress: run(onShare) })}
+        {/* The chevron promises that this opens the folder list rather than
+            acting. The list itself is the caller's to draw. */}
+        {menuRow({
+          key: 'move',
+          label: 'Move to',
+          icon: FolderIcon,
+          onPress: run(onMove),
+          trailing: <Icon as={ChevronRight} className="text-muted-foreground w-4 h-4" />,
+        })}
         <MenuSeparator key="sep-2" />
-
-        <MenuItem
-          key="delete"
-          textValue="Delete"
-          onPress={run(onDelete)}
-          className="px-4 py-3 flex-row items-center gap-3"
-        >
-          <Icon as={Trash2} className="text-destructive w-[18px] h-[18px]" />
-          <MenuItemLabel className="text-base text-destructive">Delete</MenuItemLabel>
-        </MenuItem>
-      </Menu>
+        {menuRow({
+          key: 'delete',
+          label: 'Delete',
+          icon: Trash2,
+          tone: 'destructive',
+          onPress: run(onDelete),
+        })}
+      </AppMenu>
     );
   }
 
@@ -273,7 +240,7 @@ function ListAction({
       accessibilityRole="button"
       accessibilityLabel={label}
     >
-      <Icon as={icon} className="w-[18px] h-[18px] text-foreground" />
+      <Icon as={icon} className="w-[18px] h-[18px] text-muted-foreground" />
       <RNText className="text-base text-foreground">{label}</RNText>
     </PressableScale>
   );

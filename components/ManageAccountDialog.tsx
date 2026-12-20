@@ -33,6 +33,7 @@ import {
   listIdentities,
   unlinkIdentity,
 } from '@/lib/auth/identities';
+import { useOverlay } from '@/lib/layout/useOverlay';
 import { clearIssue, guard, logIssue } from '@/lib/errors/issueLog';
 
 
@@ -525,6 +526,8 @@ export default function ManageAccountDialog({ isOpen, onClose }: ManageAccountDi
     );
   }
 
+  useOverlay(isOpen, () => void handleAttemptClose());
+
   if (!session) return null;
 
   return (
@@ -546,7 +549,7 @@ export default function ManageAccountDialog({ isOpen, onClose }: ManageAccountDi
             is what made this title sit at a different inset and size from the
             one next door. */}
         <SettingsHeader
-          title="Account & Devices"
+          title="Sync & Devices"
           icon={UserRound}
           right={
             // A plain Pressable, not ModalCloseButton: that one closes through

@@ -7,6 +7,8 @@ import {
 } from 'lucide-react-native';
 
 import { GROUP_GAP, IconButton } from './IconButton';
+import { FormatButton } from './FormatPanel';
+import type { Rect } from '@/lib/layout/formatPanel';
 import { EditorLeftGroup, type HistoryControls } from './EditorLeftGroup';
 import { ChromeScrim } from './ChromeScrim';
 import { TOP_BAR_HEIGHT } from '@/lib/layout/chromeMetrics';
@@ -58,7 +60,7 @@ export interface PadTopBarProps {
   onSearch?: () => void;
   /** No note open: only the controls that don't need one -- in the same spots. */
   empty?: boolean;
-  onTextStyles?: () => void;
+  onTextStyles?: (anchor: Rect) => void;
   history?: HistoryControls;
   /** False when the editor behind this bar cannot format — see DesktopTopBar. */
   canFormat?: boolean;
@@ -126,15 +128,11 @@ export function PadTopBar({
           clear gaps, and they are four unrelated things — a formatting menu, an
           export, an overflow and a search — so nothing here shares a surface. */}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: GROUP_GAP }}>
-        {empty ? null : (
+        {empty ? (
+          menuTrigger
+        ) : (
           <>
-            <IconButton
-              glyph="Aa"
-              label="Text styles"
-              onPress={onTextStyles}
-              disabled={!canFormat}
-              disabledReason="Not available in this editor yet"
-            />
+            <FormatButton onPress={onTextStyles} disabled={!canFormat} />
             <IconButton icon={ShareIcon} label="Share this note" onPress={onShare} />
             {menuTrigger ?? <IconButton icon={MoreHorizontal} label="More options" />}
           </>

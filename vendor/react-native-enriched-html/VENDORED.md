@@ -58,6 +58,13 @@ Ours, in order:
   - **The fix:** `blockEmitting` is held for the duration of the replace, the same flag the library's own style reload uses, and the finished document is emitted once at the end.
   - **Verified:** on the iOS simulator, a nested version arriving from Android now produces a single formatted `onChangeHtml`, where it used to produce a plain one followed by the formatted one.
 
+- `0010`: **`softKeyboardHidden`, a prop that puts the keyboard away but keeps the note focused** (app branch `i4-menus`, 2026-12-20).
+  - **Why:** the phone's format panel takes the keyboard's place. Blurring would drop the selection the panel is there to format.
+  - **iOS:** an empty `inputView`, which iOS shows instead of the keyboard, then `reloadInputViews`.
+  - **Android:** `showSoftInputOnFocus` off, and the keyboard hidden or shown by hand.
+  - **Web:** no effect. A phone's browser keeps its keyboard up.
+  - **Verified:** iOS simulator: selection kept, bold and highlight applied, keyboard back on close. Android not run yet (iteration 4, Stage 4).
+
 **Stored form, on every platform:** `<ul><li>a<ul><li>b</li></ul></li></ul>`. It's standard HTML, and the form both PRs write. Checklists nest as `<ul data-type="checkbox">`.
 
 ## What differs from the npm package
@@ -82,7 +89,7 @@ Ours, in order:
 
 1. Clone upstream and check out the new tag.
 2. `git fetch origin pull/836/head:pr836 && git merge pr836`. Resolve conflicts with `0000` as the guide.
-3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply` the plain diffs `0007`, `0008` and `0009` (not `git am` format).
+3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply` the plain diffs `0007` to `0010` (not `git am` format).
 4. Run the tests above, then copy `src android ios cpp Package.swift *.podspec react-native.config.js package.json LICENSE README.md` over this folder. Regenerate `lib/typescript` and the codegen output, and re-apply the `package.json` edits described above.
 
 ## Going back to npm

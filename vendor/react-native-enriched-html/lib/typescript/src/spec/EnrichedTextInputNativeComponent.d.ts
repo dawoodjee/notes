@@ -379,6 +379,7 @@ export interface NativeProps extends ViewProps {
     htmlStyle?: HtmlStyleInternal;
     scrollEnabled?: boolean;
     listSwipeNesting?: boolean;
+    softKeyboardHidden?: boolean;
     linkRegex?: LinkNativeRegex;
     contextMenuItems?: ReadonlyArray<Readonly<ContextMenuItemConfig>>;
     textShortcuts: ReadonlyArray<Readonly<TextShortcut>>;
