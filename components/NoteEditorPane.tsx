@@ -409,14 +409,14 @@ export default function NoteEditorPane({
   );
   // iPad and web keep these two here, as Apple's Mac app does; the phone has
   // them on its badge menu.
-  const accountRows = useCompact ? null : [account.settingsRow, account.syncRow];
+  const accountRows = useCompact ? null : [account.syncRow, account.settingsRow];
 
   /** With no note open, or a deleted one, the same button stays with only what
    *  doesn't act on a note. */
   const emptyMenu = (
     <AppMenu placement="bottom right" trigger={menuButton}>
-      {account.settingsRow}
       {account.syncRow}
+      {account.settingsRow}
     </AppMenu>
   );
 

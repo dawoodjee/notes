@@ -7,7 +7,7 @@ import { Pressable } from '@/components/ui/pressable';
 import { VStack } from '@/components/ui/vstack';
 import { HStack } from '@/components/ui/hstack';
 import { Icon } from '@/components/ui/icon';
-import { X, LogOut, UserRound, QrCode as QrCodeIcon, KeyRound } from 'lucide-react-native';
+import { Check, X, LogOut, UserRound, QrCode as QrCodeIcon, KeyRound } from 'lucide-react-native';
 
 import AccountField, { FieldTone } from '@/components/AccountField';
 import { SettingsGroup, SettingsHeader, SettingsSubHeader, SettingsRow } from '@/components/ui/settings-group';
@@ -26,6 +26,7 @@ import {
   sanitizeUsername,
   suggestAvailableUsername,
 } from '@/lib/auth/username';
+import { randomName } from '@/lib/auth/randomName';
 import { getPendingWriteCount, getPendingWrites, logout } from '@/lib/auth/logout';
 import {
   IdentitySummary,
@@ -219,6 +220,30 @@ export default function ManageAccountDialog({ isOpen, onClose }: ManageAccountDi
     setUsername(sanitizeUsername(text.replace(/\s+/g, '_')));
   }
 
+  // --- Anonymous -----------------------------------------------------------
+  // Not stored anywhere: an account with a username and no name IS anonymous,
+  // so the box starts ticked for one. `null` means not touched since opening.
+  const [anonymousPick, setAnonymousPick] = useState<boolean | null>(null);
+  const anonymous = anonymousPick ?? (!!profile?.username && !profile.full_name);
+  useEffect(() => {
+    if (!isOpen) setAnonymousPick(null);
+  }, [isOpen]);
+
+  function handleAnonymousChange(on: boolean) {
+    setAnonymousPick(on);
+    if (!on) return;
+    // The autosave below then deletes the stored name.
+    setFullName('');
+    // Someone who has a username keeps it until they ask for another: it can
+    // only change once every 30 days.
+    if (!profile?.username) void shuffleUsername();
+  }
+
+  async function shuffleUsername() {
+    setUsernameEdited(true);
+    setUsername(await suggestAvailableUsername(randomName(), session?.user.id));
+  }
+
   function handleUsernameChange(text: string) {
     setUsernameEdited(true);
     setUsername(sanitizeUsername(text));
@@ -330,7 +355,8 @@ export default function ManageAccountDialog({ isOpen, onClose }: ManageAccountDi
     }
     if (identitySeededRef.current) return;
     if (!identities || identities.length === 0 || !profile) return;
-    if (!isUnsetUpAccount) return;
+    // They may have ticked Anonymous before the identities arrived.
+    if (!isUnsetUpAccount || anonymous) return;
 
     const source = identities.find((i) => i.fullName || i.email);
     if (!source) return;
@@ -368,10 +394,10 @@ export default function ManageAccountDialog({ isOpen, onClose }: ManageAccountDi
     if (!session?.user.email && source.email) {
       setEmail(source.email);
     }
-  }, [isOpen, identities, profile, isUnsetUpAccount, session?.user.email]);
+  }, [isOpen, identities, profile, isUnsetUpAccount, anonymous, session?.user.email]);
 
   // --- Required fields -----------------------------------------------------
-  // All three must have a value before the sheet will close. The rejection is
+  // Username and email must have a value before the sheet will close. The rejection is
   // shown by pulsing the offending field's border pink rather than adding a
   // message: the fields already reserve one status line each, and an error
   // string there would push the "Available"/rate-limit text out of the way.
@@ -380,7 +406,6 @@ export default function ManageAccountDialog({ isOpen, onClose }: ManageAccountDi
   const [flash, setFlash] = useState(0);
   /** Set when logging out would lose changes; asks first, in place of the list. */
   const [unsynced, setUnsynced] = useState<string | null>(null);
-  const missingFullName = fullName.trim().length === 0;
   const missingEmail = email.trim().length === 0;
 
   // Deliberately not just "the box is empty".
@@ -397,7 +422,7 @@ export default function ManageAccountDialog({ isOpen, onClose }: ManageAccountDi
   // doesn't block closing -- it's just discarded, and they still have the
   // username they arrived with.
   const missingUsername = !profile?.username || username.trim().length === 0;
-  const hasEmptyField = missingFullName || missingUsername || missingEmail;
+  const hasEmptyField = missingUsername || missingEmail;
 
   function handleAttemptClose() {
     // Signing out is the deliberate exception -- see handleSignOut, which
@@ -571,13 +596,37 @@ export default function ManageAccountDialog({ isOpen, onClose }: ManageAccountDi
           <VStack className="gap-3">
             {/* No status line: full name autosaves, has no validation and
                 nothing to be unavailable, so a "Saved" flag would be noise. */}
-            <AccountField
-              label="Full name"
-              value={fullName}
-              onChangeText={handleFullNameChange}
-              placeholder="Jane Doe"
-              flash={missingFullName ? flash : 0}
-            />
+            {anonymous ? null : (
+              <AccountField
+                label="Full name (optional)"
+                value={fullName}
+                onChangeText={handleFullNameChange}
+                placeholder="Jane Doe"
+              />
+            )}
+
+            <Pressable
+              onPress={() => handleAnonymousChange(!anonymous)}
+              accessibilityRole="checkbox"
+              accessibilityLabel="Anonymous"
+              accessibilityState={{ checked: anonymous }}
+              aria-checked={anonymous}
+              className={`flex-row items-center gap-3 px-1 min-h-11 ${anonymous ? '' : '-mt-5'}`}
+            >
+              <View
+                className={`w-[22px] h-[22px] rounded-full items-center justify-center ${
+                  anonymous ? 'bg-tint' : 'border-[1.5px] border-muted-foreground'
+                }`}
+              >
+                {anonymous ? <Icon as={Check} className="w-3.5 h-3.5 text-background" /> : null}
+              </View>
+              <View className="flex-1">
+                <RNText className="text-base text-foreground">Anonymous</RNText>
+                <RNText className="text-[13px] text-muted-foreground">
+                  No name saved, and a random username.
+                </RNText>
+              </View>
+            </Pressable>
 
             <AccountField
               label="Username"
@@ -588,6 +637,7 @@ export default function ManageAccountDialog({ isOpen, onClose }: ManageAccountDi
               showAction={usernameDirty}
               canCommit={usernameStatus === 'available' || usernameStatus === 'saved'}
               onCommit={saveUsername}
+              onShuffle={anonymous && !rateLimitMessage ? () => void shuffleUsername() : undefined}
               status={usernameStatusText}
               statusTone={usernameStatusTone}
               flash={missingUsername ? flash : 0}

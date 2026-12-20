@@ -19,14 +19,20 @@ import { View } from 'react-native';
  * apart -- they are the same idea at two widths.
  */
 
-/** How far past the bar the scrim keeps fading. */
-const FADE = 24;
+/**
+ * How far past the bar it reaches. No further than the gap between the bar and
+ * a note's first line (12, `paddingTop` in RichEditor): it used to reach 24,
+ * which drew over the top of the title and its cursor (Adam, 2026-12-20).
+ */
+const BELOW = 12;
+/** The fade's own length. It starts inside the bar, under its buttons' edge. */
+const FADE = 20;
 /** Strips in the fade. Enough that the banding is invisible, few enough that
  *  it costs nothing -- 12 views is less than one icon button. */
 const STEPS = 12;
 
 export function ChromeScrim({ height }: { height: number }) {
-  const total = height + FADE;
+  const total = height + BELOW;
   const step = total / STEPS;
   return (
     <View
@@ -36,10 +42,8 @@ export function ChromeScrim({ height }: { height: number }) {
       {Array.from({ length: STEPS }, (_, i) => {
         // Solid across the bar itself, then easing out through the fade, so the
         // controls always sit on a full-strength ground.
-        const progress = i / (STEPS - 1);
-        const solidUntil = height / total;
-        const opacity =
-          progress <= solidUntil ? 1 : 1 - (progress - solidUntil) / (1 - solidUntil);
+        const fadeStart = total - FADE;
+        const opacity = Math.min(1, Math.max(0, 1 - (i * step - fadeStart) / FADE));
         return (
           <View
             key={i}
@@ -50,8 +54,9 @@ export function ChromeScrim({ height }: { height: number }) {
               left: 0,
               right: 0,
               // +1 so neighbouring strips overlap rather than leaving hairlines
-              // between them at fractional pixel positions.
-              height: step + 1,
+              // between them at fractional pixel positions. Not the last one,
+              // which would reach past the fade.
+              height: i === STEPS - 1 ? step : step + 1,
               opacity,
             }}
           />

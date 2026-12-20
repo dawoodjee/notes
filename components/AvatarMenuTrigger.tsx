@@ -37,9 +37,9 @@ export default function AvatarMenuTrigger({
   const account = useAccountMenu();
 
   const isLoggedIn = !!session;
-  const initials = isLoggedIn ? getInitials(session, profile?.full_name) : '';
+  const initials = isLoggedIn ? getInitials(profile?.full_name, profile?.username, session.user.email) : '';
   // The same fallback order as the initials, so the badge and the name agree.
-  const displayName = profile?.full_name?.trim() || session?.user.email || '';
+  const displayName = profile?.full_name?.trim() || profile?.username || session?.user.email || '';
 
   const selectRow = onSelectNotes
     ? menuRow({

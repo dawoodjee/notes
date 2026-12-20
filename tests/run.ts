@@ -58,6 +58,7 @@ import './noteMargin.test';
 import './themeChoice.test';
 import './listMetrics.test';
 import './listMotion.test';
+import './accountName.test';
 import './paneSlide.test';
 import './shortcuts.test';
 import './windowStrip.test';
