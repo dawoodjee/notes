@@ -254,7 +254,7 @@ export function FolderSidebar({
         isOverlay
           ? 'flex-1 rounded-2xl overflow-hidden'
           : isPersistent
-            ? 'h-full border-r border-border shrink-0 md:w-72'
+            ? 'h-full border-r border-border/60 dark:border-border/50 shrink-0 md:w-72'
             : 'h-full w-full flex-1'
       }`}
     >

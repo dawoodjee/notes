@@ -149,7 +149,7 @@ function NoteRowInner({
             paddingVertical: 10,
             borderBottomWidth: isLastInSection ? 0 : StyleSheet.hairlineWidth,
           }}
-          className="border-border justify-center"
+          className="border-border/60 dark:border-border/50 justify-center"
         >
           <RNText
             className="font-semibold text-foreground"
