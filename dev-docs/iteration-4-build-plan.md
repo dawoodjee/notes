@@ -362,7 +362,7 @@ In the note's ⋯ menu and the menu with no note open (`components/NoteEditorPan
    - **Lead from Stage 7:** on iOS, nearly all of the time goes into turning the whole note into HTML on every key (1,683 of 1,763 samples in an 82-line checklist; 40 to 85 ms a key in a debug build).
    - **Check on a real device:** letters went missing twice on the simulator while two test tools were typing at once. 950 letters typed afterwards all arrived.
    - **Web, two small ones:** closing the format panel doesn't give the cursor back to the note. Typing in the same instant as the first click into a note put the text at the top; with a normal pause it was right.
-2. **Indenting a bullet moves only that bullet** (Adam: its sub-bullets stay where they are). See "Needs Adam's call" below.
+2. **Indenting a bullet moves only that bullet** (Adam, 2026-12-21: "sub-items dont move with it unless selected"). Only the selected lines move, by every route: Tab, the buttons, the shortcuts and the swipe, on web, iOS and Android. Whether outdenting needs a change to how notes are stored is still open (see "Needs Adam's call").
 3. **Swipe to indent works along the whole line,** including the space before the marker (Adam). The outer 24 points stay with the iPhone's and Android's own back swipe.
 4. **Tapping anywhere on a line puts the cursor in it** (Adam), including the space before the marker. A tap on the circle itself still ticks it.
 5. **Smart spacing** (Adam): if the two headings before it are each followed by an empty line, a new heading gets one too. If they aren't, it doesn't. Undo takes it away again.
@@ -406,8 +406,7 @@ With its own short plan:
    - The link goes in once I've tested the steps, so the guide never sends people to something unproven.
 
 ### Needs Adam's call
-- **Sub-bullets staying put (Stage 8)** undoes a 2026-12-20 decision, "sub-bullets move with their parent, like Apple Notes", which was checked in Apple Notes (`dev-docs/editor-moves.md`). It also lets a bullet sit two levels deeper than the one above it. Today's stored format allows that only for the first item of a list, so this may change how notes are stored. Both go to Adam in the Stage 8 plan, before any code.
-
+- **Outdenting a line that has sub-items (Stage 8).** Indenting is settled: the sub-items stay put and become its siblings, and stored notes can already hold that. Outdenting is the hard case: if the sub-items stay put, they end up two levels deeper than the line above them. Today a note can only store that for the first line of a list, so keeping them put would mean changing how notes are stored, on all three editors. The other option is for them to come up just enough to stay attached, as they already do when a line is deleted. This goes to Adam in the 7c plan.
 ---
 
 ## Checking it
@@ -533,6 +532,9 @@ With its own short plan:
 - **Struck letters are drawn at 68% strength.** Much fainter would be under 4.5:1 on the light themes. On Android the line can't be fainter than the letters.
 - **Anonymous keeps an existing username** until the dice is used and saved, because of the 30-day limit.
 - **Noticed, not fixed:** the buttons inside the account fields (save, dice) don't show up in the iPad's accessibility tree, so VoiceOver may not reach them. The save button was already like this. Goes with the sign-in and upkeep work in iteration 5.
+
+### Indenting moves only what is selected (2026-12-21, Adam)
+- **Indent or outdent moves only the selected lines;** sub-items stay where they are unless they are selected too. Why: Adam's call, over the 2026-12-20 rule "sub-items move with their parent, like Apple Notes" (`editor-moves.md`), which it replaces. Accepted: this differs from Apple Notes, and all three editors (web, iOS, Android) and every route to indent change with it.
 
 ### The order of what's left (2026-12-20, Adam)
 - **UI and UX come first:** how a note looks, then how writing feels, then finding and moving around. Sync, renewal and sign-in follow.
