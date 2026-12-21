@@ -19,6 +19,13 @@
  * `known.base` is in the EDITOR's own serialisation (its rendition of the
  * version), so base -> mine contains only the person's typing, not the
  * formatting differences between platforms. Pure; tests pin it.
+ *
+ * `lastWritten` is the second guard, and it does not depend on `known`. The
+ * row being exactly what this editor last wrote means no other device has
+ * touched it since: there is nothing to merge, whatever `known` says. Without
+ * it, a `known` that went back in time merged the editor's own save into
+ * itself -- every word typed since that older version went in twice (iOS sim,
+ * 2026-12-21: "Spacing testSpacing test", reported as a clean 'merged').
  */
 import { mergeBody } from '../powersync/mergeBody';
 
@@ -49,9 +56,18 @@ export function resolveEditorWrite(input: {
   html: string;
   /** What the editor's text was built on. Missing for non-editor writers. */
   known?: KnownVersion;
+  /** The body this editor last wrote for the note, if any. */
+  lastWritten?: string;
 }): EditorWrite {
-  const { row, html, known } = input;
-  if (!known || row === null || row === html || row === known.raw || row === known.base) {
+  const { row, html, known, lastWritten } = input;
+  if (
+    !known ||
+    row === null ||
+    row === html ||
+    row === lastWritten ||
+    row === known.raw ||
+    row === known.base
+  ) {
     return { body: html, outcome: 'plain' };
   }
   const result = mergeBody(known.base, html, row);
