@@ -1,3 +1,4 @@
+import { clearFindPaint, paintFindMatch } from './findPaint';
 import {
   useCallback,
   useEffect,
@@ -459,6 +460,17 @@ export const EnrichedTextInput = ({
           })
         );
       },
+      // Find on the web: paint the match and select it WITHOUT focusing the
+      // note, so typing stays in the Find field (patch 0024). An unfocused
+      // ProseMirror selection is invisible, hence the painted highlight.
+      showFindMatch: (start, end) => {
+        const doc = editor.state.doc;
+        const from = nativePosToTiptapPos(doc, start);
+        const to = nativePosToTiptapPos(doc, end);
+        runSafelyInEditor(editor, (e) => e.commands.setTextSelection({ from, to }));
+        paintFindMatch(editor.view, from, to);
+      },
+      clearFindMatch: () => clearFindPaint(),
       getHTML: () =>
         Promise.resolve(
           normalizeHtmlFromTiptap(
