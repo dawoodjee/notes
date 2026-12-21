@@ -37,6 +37,7 @@ import { DialogOverlay } from './DialogOverlay';
 import { HeaderCircleButton } from './HeaderCircleButton';
 import { ListMotionContext, MotionCell, useListMotion } from './ListMotion';
 import { NoteRow } from './NoteRow';
+import { isSecondTap, type LastTap } from '@/lib/notes/doubleTap';
 import { SwipeableNoteRow } from './SwipeableNoteRow';
 import { NoteContextMenu, type NoteMenuTarget } from './NoteContextMenu';
 import { FolderPickerSheet } from './FolderPickerSheet';
@@ -69,6 +70,8 @@ export interface NoteListPaneProps {
   /** The current surface's Group By Date setting, resolved upstream. */
   groupByDate: boolean;
   onSelectNote: (id: string) => void;
+  /** iPad and web: a second tap on a row opens its note maximised. */
+  onMaximiseNote?: () => void;
   onCreateNote: () => void;
   onSearchChange: (query: string) => void;
   onTogglePin: (id: string, pinned: boolean) => void;
@@ -115,6 +118,7 @@ export default function NoteListPane({
   folders,
   groupByDate,
   onSelectNote,
+  onMaximiseNote,
   onCreateNote,
   onSearchChange,
   onTogglePin,
@@ -301,6 +305,7 @@ export default function NoteListPane({
   // --- Scroll restore ------------------------------------------------------
 
   const listRef = useRef<SectionList<Note, NoteSection>>(null);
+  const lastTapRef = useRef<LastTap>(null);
   const hasRestoredScroll = useRef<boolean>(false);
 
   // Scroll the restored note into view once, on first load only. Moved from
@@ -561,9 +566,17 @@ export default function NoteListPane({
               isAboveOpen={section.data[index + 1]?.id === selectedNoteId}
               isSelectMode={isSelectMode}
               isChecked={selectedIds.has(item.id)}
-              onPress={() =>
-                isSelectMode ? toggleChecked(item.id) : onSelectNote(item.id)
-              }
+              onPress={() => {
+                if (isSelectMode) return toggleChecked(item.id);
+                onSelectNote(item.id);
+                const now = Date.now();
+                if (onMaximiseNote && isSecondTap(lastTapRef.current, item.id, now)) {
+                  lastTapRef.current = null;
+                  onMaximiseNote();
+                } else {
+                  lastTapRef.current = { id: item.id, at: now };
+                }
+              }}
               onLongPress={
                 isSelectMode
                   ? undefined

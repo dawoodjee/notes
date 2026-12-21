@@ -139,6 +139,17 @@ export default function NotesLayout() {
   // both the folder pane and the list are on screen together.
   const isWideLayout = windowWidth >= WIDE_LAYOUT_MIN_WIDTH;
 
+  // The editor's maximise button, and a double tap on a note in the list.
+  const toggleMaximisedPanes = () => {
+    const { next, foldersBefore } = toggleMaximised(
+      { foldersVisible: !isFolderSidebarCollapsed, listVisible: !isSidebarTucked },
+      foldersBeforeMaximise.current
+    );
+    foldersBeforeMaximise.current = foldersBefore;
+    setIsSidebarTucked(!next.listVisible);
+    setIsFolderSidebarCollapsed(!next.foldersVisible);
+  };
+
   /**
    * TWO QUESTIONS, NOT ONE. These used to be a single flag, and that was the
    * bug: it forced the header shape and the folder pane's presentation to
@@ -1305,6 +1316,10 @@ export default function NotesLayout() {
         ) : (
           <NoteListPane
             notes={notes}
+            // iPad and web: a second tap opens the note maximised. A phone's
+            // note already fills the screen. Only from the panes view: the
+            // list is hidden once maximised, so this never un-maximises.
+            onMaximiseNote={isWideLayout ? () => { if (!isSidebarTucked) toggleMaximisedPanes(); } : undefined}
             selectedNoteId={selectedNoteId}
             searchQuery={searchQuery}
             isSidebarTucked={!panes.render.list}
@@ -1369,15 +1384,7 @@ export default function NotesLayout() {
           onCreateFolder={handleCreateFolder}
           chrome={chrome}
           onNewNote={handleCreateNotePressed}
-          onToggleMaximised={() => {
-            const { next, foldersBefore } = toggleMaximised(
-              { foldersVisible: !isFolderSidebarCollapsed, listVisible: !isSidebarTucked },
-              foldersBeforeMaximise.current
-            );
-            foldersBeforeMaximise.current = foldersBefore;
-            setIsSidebarTucked(!next.listVisible);
-            setIsFolderSidebarCollapsed(!next.foldersVisible);
-          }}
+          onToggleMaximised={toggleMaximisedPanes}
           // Recently Deleted has no search field, so no button that would do
           // nothing.
           onFocusSearch={

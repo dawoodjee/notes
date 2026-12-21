@@ -65,6 +65,7 @@ import './listMotion.test';
 import './accountName.test';
 import './formatUse.test';
 import './padTopBar.test';
+import './doubleTap.test';
 import './paneSlide.test';
 import './shortcuts.test';
 import './windowStrip.test';
