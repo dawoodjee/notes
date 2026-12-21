@@ -23,7 +23,18 @@ export const ABOUT = {
 export function versionFrom(config: unknown): string {
   if (!config || typeof config !== 'object') return '';
   const { version } = config as { version?: unknown };
-  return typeof version === 'string' ? version.trim() : '';
+  if (typeof version !== 'string' || !version.trim()) return '';
+  return withTestBuild(version.trim(), process.env.EXPO_PUBLIC_TEST_BUILD);
+}
+
+/**
+ * Test builds installed over a release keep its version, so they install
+ * with notes and sign-in kept; a number set at build time tells them apart:
+ * "0.3.2-4" is the fourth test build on top of 0.3.2.
+ */
+export function withTestBuild(version: string, testBuild: string | undefined): string {
+  const n = testBuild?.trim();
+  return n ? `${version}-${n}` : version;
 }
 
 /** "open-notes 0.3.2", or just the name without a version. */

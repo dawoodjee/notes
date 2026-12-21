@@ -6,9 +6,12 @@ import android.text.style.MetricAffectingSpan
 import android.text.style.ParagraphStyle
 import com.facebook.react.bridge.ReactContext
 import com.facebook.react.uimanager.UIManagerHelper
+import com.swmansion.enriched.common.ForceRedrawSpan
 import com.swmansion.enriched.common.parser.EnrichedParser
+import com.swmansion.enriched.common.spans.EnrichedBlockQuoteSpan
 import com.swmansion.enriched.common.spans.interfaces.EnrichedHeadingSpan
 import com.swmansion.enriched.common.spans.interfaces.EnrichedInlineSpan
+import com.swmansion.enriched.common.spans.interfaces.EnrichedListSpan
 import com.swmansion.enriched.textinput.EnrichedTextInputView
 import com.swmansion.enriched.textinput.events.OnChangeHtmlEvent
 import com.swmansion.enriched.textinput.spans.EnrichedInputOrderedListSpan
@@ -27,6 +30,7 @@ class EnrichedSpanWatcher(
     end: Int,
   ) {
     updateNextLineLayout(what, text, end)
+    relayoutParagraphSpan(what, text, start, end)
     updateUnorderedListSpans(what, text, end)
     emitEvent(text, what)
   }
@@ -38,6 +42,7 @@ class EnrichedSpanWatcher(
     end: Int,
   ) {
     updateNextLineLayout(what, text, end)
+    relayoutParagraphSpan(what, text, start, end)
     updateUnorderedListSpans(what, text, end)
     emitEvent(text, what)
   }
@@ -51,6 +56,25 @@ class EnrichedSpanWatcher(
     nend: Int,
   ) {
     // Do nothing for now
+  }
+
+  // Vendored (0017): list and quote spans no longer extend MetricAffectingSpan,
+  // because Android re-lays out every such span after the cursor on each key
+  // (two passes each), which made typing in a long list take ~0.5 s a key.
+  // Without it, adding or removing one doesn't re-lay out its lines, so a
+  // throwaway MetricAffectingSpan over the same range does that, once.
+  private fun relayoutParagraphSpan(
+    what: Any,
+    text: Spannable,
+    start: Int,
+    end: Int,
+  ) {
+    if (what !is EnrichedListSpan && what !is EnrichedBlockQuoteSpan) return
+    val safeStart = start.coerceIn(0, text.length)
+    val safeEnd = end.coerceIn(safeStart, text.length)
+    val redraw = ForceRedrawSpan()
+    text.setSpan(redraw, safeStart, safeEnd, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+    text.removeSpan(redraw)
   }
 
   private fun updateUnorderedListSpans(
@@ -90,10 +114,7 @@ class EnrichedSpanWatcher(
     // Emit event only if we change one of ours spans
     if (what != null && what !is EnrichedInputSpan) return
 
-    val keyTimeStart = System.nanoTime()
     val html = EnrichedParser.toHtml(s)
-    // Vendored (Stage 8 measuring): how long one whole-note HTML build takes.
-    android.util.Log.d("KEYTIME", "native html ${(System.nanoTime() - keyTimeStart) / 100_000 / 10.0} ms, ${s.length} chars")
     if (html == previousHtml) return
 
     previousHtml = html

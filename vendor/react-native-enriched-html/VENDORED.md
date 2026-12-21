@@ -111,6 +111,11 @@ Ours, in order:
   - **Drawn only, never saved.** Text with a colour of its own (a highlight, a quote, a link) keeps it.
   - 68% is the floor: below about 65% the light themes fall under 4.5:1. `tests/palette.test.ts` in the app checks it.
 
+- `0017`: **Typing keeps up in long lists (Android)** (app branch `i4-writing-feel`, 2026-12-21).
+  - **Why:** the list, checkbox and quote spans, and the whole-note line-height span, extended `MetricAffectingSpan` with empty measure hooks, only so Android re-lays out their lines when they're added. Android re-lays out *every* such span after the cursor on each key, twice. On a Galaxy that was about 130 re-layouts and 0.5 s a key in a long checklist; now a key's frame is about 50 ms.
+  - **Now:** they're plain paragraph spans (the quote a `CharacterStyle`, for its text colour). Adding or removing one sets and removes a `ForceRedrawSpan` over its range, the trick upstream already uses for images: one re-layout, only then. `EnrichedSpanWatcher.relayoutParagraphSpan` and `applyLineSpacing` do it.
+  - Upstream `main` still has the old spans, so any Android app with long lists is affected. Worth sending upstream.
+
 - **Code:** `package.json` points `main` and `exports` at `src/`, so Metro compiles the TypeScript like the app's own code, with no JS build step.
 - **Types:** they come from `lib/typescript/`, declaration files generated in the clone with `npx tsc -p tsconfig.build.json --noEmit false --declaration --emitDeclarationOnly --outDir <dir>`.
   - Why not from `src/`: the app's `tsc` would then typecheck the library's source against the app's React Native types. NativeWind widens `style.cursor` to `string` there, which fails three library files that are correct on their own terms.
@@ -131,7 +136,7 @@ Ours, in order:
 
 1. Clone upstream and check out the new tag.
 2. `git fetch origin pull/836/head:pr836 && git merge pr836`. Resolve conflicts with `0000` as the guide.
-3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply` the plain diffs `0007` to `0016` (not `git am` format).
+3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply` the plain diffs `0007` to `0017` (not `git am` format).
 4. Run the tests above, then copy `src android ios cpp Package.swift *.podspec react-native.config.js package.json LICENSE README.md` over this folder. Regenerate `lib/typescript` and the codegen output, and re-apply the `package.json` edits described above.
 
 ## Going back to npm

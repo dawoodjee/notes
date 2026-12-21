@@ -8,7 +8,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { Platform, View } from 'react-native';
+import { AppState, Platform, View } from 'react-native';
 import {
   EnrichedTextInput,
   type EnrichedTextInputInstance,
@@ -178,8 +178,16 @@ const REMOTE_APPLY_IDLE_MS = 1500;
 /** How many of this editor's own document versions to remember. */
 const MAX_ECHO_HISTORY = 50;
 
-/** Debounce before a keystroke becomes a save. */
-const CHANGE_DEBOUNCE_MS = 200;
+/**
+ * Debounce before a keystroke becomes a save: a pause, not every key.
+ *
+ * Each save reaches well past this editor: the database write, the notes-list
+ * query that re-reads every note, the upload, and a redraw of the whole
+ * screen when each of those lands. At 200 ms a phone saved on nearly every
+ * key, and each save held the next key back (Stage 8, measured on a Galaxy).
+ * Leaving the note, or the app going to the background, saves at once.
+ */
+const CHANGE_DEBOUNCE_MS = 1000;
 
 /** How long after an undo the editor's change events are its rendering of the
  *  restored version, not new typing. Generous: a person cannot type that fast
@@ -812,6 +820,20 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
 
   /** Typing still inside the save debounce, saved at once if the editor goes. */
   const unsavedHtmlRef = useRef<string | null>(null);
+  // Switching apps saves straight away: timers may not run in the background,
+  // and the system can end the app there without warning.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next !== 'background' && next !== 'inactive') return;
+      const unsaved = unsavedHtmlRef.current;
+      if (unsaved === null) return;
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = null;
+      unsavedHtmlRef.current = null;
+      onChangeRef.current?.(unsaved);
+    });
+    return () => sub.remove();
+  }, []);
   useEffect(() => {
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current);

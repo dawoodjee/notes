@@ -2,24 +2,17 @@ package com.swmansion.enriched.textinput.spans
 
 import android.graphics.Paint
 import android.text.Spannable
-import android.text.TextPaint
 import android.text.style.LineHeightSpan
-import android.text.style.MetricAffectingSpan
 import com.swmansion.enriched.common.pixelFromSpOrDp
 import com.swmansion.enriched.common.spans.interfaces.EnrichedHeadingSpan
 
 class EnrichedLineHeightSpan(
   val lineHeight: Float,
   val allowFontScaling: Boolean,
-) : MetricAffectingSpan(),
-  LineHeightSpan {
-  override fun updateDrawState(p0: TextPaint?) {
-    // Do nothing but inform TextView that line height should be recalculated
-  }
-
-  override fun updateMeasureState(p0: TextPaint) {
-    // Do nothing but inform TextView that line height should be recalculated
-  }
+) : LineHeightSpan {
+  // Vendored (0017): not a MetricAffectingSpan. It covers the whole note, so
+  // as one, every key re-laid out the whole note twice. applyLineSpacing
+  // forces the one re-layout it needs when it's set.
 
   override fun chooseHeight(
     text: CharSequence,

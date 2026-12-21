@@ -376,6 +376,21 @@ In the note's ⋯ menu and the menu with no note open (`components/NoteEditorPan
 6. **Copy, cut and paste keep their formatting** (was 9), inside the app and to and from other apps.
 7. **Undo that keeps its history** (was 11) across launches and other devices' edits.
 
+**Item 1, how it went (2026-12-21, measured on Adam's Galaxy over cable with test builds 0.3.2-1 to -5):**
+
+| Step | A key, start to finish | What it fixed |
+|---|---|---|
+| 0.3.2 | ~1 key a second, letters arriving late | — |
+| Pane stops redrawing on every key (`100e16e`) | no change felt | iOS: pane redraws 24 → 4 per 40 keys |
+| Save after a 1 s pause, not 200 ms; unchanged notes keep their object | "small improvement" | fewer saves, each ~58 ms, no longer one per key |
+| Patch 0017 (list spans) | 435–990 ms → ~50 ms, "much faster" | the real cause |
+
+- **The cause:** a system trace showed each key's `commitText` taking ~600 ms, almost all of it ~130 Android text re-layouts. The editor's list, checkbox and quote spans (and the whole-note line-height span) told Android they change text size, so Android re-laid out every one after the cursor, twice, on every key. They don't change size; patch 0017 drops that and re-lays out once when one is added or removed. Details in `vendor/react-native-enriched-html/VENDORED.md`.
+- **Not the cause:** building the note's HTML (1–2 ms on the phone), the app's per-key style work (~12 ms), JavaScript.
+- **Still there, harmless to typing:** JavaScript pauses ~250 ms once a second while it saves. Typing no longer waits on it.
+- **Measuring stays,** switched off: `lib/perf/keyTiming.ts`, on only in a build with `EXPO_PUBLIC_KEY_TIMING=1`. Test builds show their number in About ("0.3.2-5") via `EXPO_PUBLIC_TEST_BUILD`.
+- **Saving now:** after a 1 s pause, and straight away on leaving the note or the app going to the background (the last 200 ms of typing used to be lost on leaving a note).
+
 #### 8b. Feel and small fixes (Adam, 2026-12-21)
 After Stage 8, before 9. Each gets a short plan, with previews where the look changes.
 
@@ -413,6 +428,9 @@ After Stage 8, before 9. Each gets a short plan, with previews where the look ch
 - **App icons** (Adam's new set, kept in `dev-docs/icons/`, with `favicon/` for the web): Default, Dark, Clear light and dark, Tinted light and dark, plus "notes smile".
   - **Found:** the icon doesn't change in dark mode, because the app only has one icon. iOS can use the Dark, Clear and Tinted versions.
   - **Found:** the browser tab icon looks rough at the corners in light mode. Replace it with the new favicon set.
+- **The version on the splash screen, while in beta** (Adam, 2026-12-21): small and well placed, fading in, in the light or dark colours to match the splash.
+  - **Found:** the phone's own splash is a fixed picture, so it can't fade or show the version. The app takes over with an exact copy of the splash, and the version fades in on that copy.
+  - **Adam's call:** show the version only while loading takes anyway; never hold the splash longer for it.
 
 **Sync (to plan, not to build yet)**
 - **Sync when the app is in the background,** so a device is already up to date when it's opened.

@@ -1,4 +1,4 @@
-import { logRender } from '@/lib/perf/keyTiming';
+import { logRender, logSpan } from '@/lib/perf/keyTiming';
 import React, { useReducer, useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import {
   Platform,
@@ -65,7 +65,7 @@ import {
   collectSubtreeIds,
   findNode,
 } from '@/types/folder';
-import { isBlankNote, noteToPlainText } from '@/types/note';
+import { isBlankNote, noteToPlainText, type Note } from '@/types/note';
 import { BootSpinner } from '@/components/BootSpinner';
 import { useTheme } from '@/contexts/ThemeContext';
 import { paneChrome, toggleMaximised } from '@/lib/layout/paneChrome';
@@ -99,6 +99,14 @@ const CONTENTS = { display: 'contents' } as const;
 const IN_PLACE = { flexShrink: 0, height: '100%', flexDirection: 'row' } as const;
 const SLIDING = { position: 'absolute', top: 0, bottom: 0, flexDirection: 'row', zIndex: 1 } as const;
 const EDITOR = { flex: 1, minWidth: 0 } as const;
+
+/** Everything a notes row holds, as one string: equal keys, equal Note. */
+function rowKey(row: Record<string, unknown>): string {
+  return Object.keys(row)
+    .sort()
+    .map((k) => `${k}=${String(row[k])}`)
+    .join('\u0000');
+}
 
 export default function NotesLayout() {
   logRender('NotesLayout');
@@ -231,6 +239,8 @@ export default function NotesLayout() {
 
   // Whether the empty-database fallback has already fired this launch.
   const hasAutoCreatedRef = useRef<boolean>(false);
+  /** Last watch result's notes, by id, with the row they were made from. */
+  const noteRowCacheRef = useRef(new Map<string, { key: string; note: Note }>());
 
   // The auth state, mirrored where a callback can read it. The watch callback
   // is registered once and would otherwise capture the first render's values
@@ -460,7 +470,21 @@ export default function NotesLayout() {
           [],
           {
             onResult: (result) => {
-              const notes = result.array.map(mapRowToNote);
+              // Every save re-reads the whole list. Rows that did not change
+              // keep their Note object, so only the edited note's row redraws.
+              const watchStart = performance.now();
+              const previous = noteRowCacheRef.current;
+              const next = new Map<string, { key: string; note: Note }>();
+              const notes = result.array.map((row) => {
+                const key = rowKey(row);
+                const id = String(row.id);
+                const seen = previous.get(id);
+                const note = seen && seen.key === key ? seen.note : mapRowToNote(row);
+                next.set(id, { key, note });
+                return note;
+              });
+              noteRowCacheRef.current = next;
+              logSpan('watch', watchStart, `${notes.length} notes`);
               dispatch({ type: 'SET_NOTES', payload: { notes } });
 
               // Landing on an empty database means landing on a blank list
@@ -561,7 +585,9 @@ export default function NotesLayout() {
     const stillCurrent = knownVersionRef.current.get(pending.id) === pending.known;
     if (stillCurrent) knownVersionRef.current.set(pending.id, advanced);
     try {
+      const saveStart = performance.now();
       await updateNoteInDB(pending.id, pending.html, pending.known);
+      logSpan('save', saveStart, `${pending.html.length} chars`);
       clearIssue('app:save-note');
     } catch (err) {
       // Nothing was written, so the editor's text is still built on the old base.
@@ -1085,10 +1111,13 @@ export default function NotesLayout() {
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (next) => {
       if (next !== 'background' && next !== 'inactive') return;
+      // The editor hands over its unsaved typing as the app leaves; write it
+      // now rather than after the usual pause, which may never come.
+      void flushPendingWrite();
       if (selectedNoteId) void discardIfEmpty(selectedNoteId);
     });
     return () => subscription.remove();
-  }, [selectedNoteId, discardIfEmpty]);
+  }, [selectedNoteId, discardIfEmpty, flushPendingWrite]);
 
   const scrollSaveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 

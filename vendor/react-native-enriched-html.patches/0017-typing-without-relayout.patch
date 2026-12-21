@@ -1,0 +1,301 @@
+diff --git a/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedBlockQuoteSpan.kt b/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedBlockQuoteSpan.kt
+index 5021c90..9c2dee2 100644
+--- a/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedBlockQuoteSpan.kt
++++ b/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedBlockQuoteSpan.kt
+@@ -5,20 +5,19 @@ import android.graphics.Paint
+ import android.text.Layout
+ import android.text.TextPaint
+ import android.text.style.LeadingMarginSpan
+-import android.text.style.MetricAffectingSpan
++import android.text.style.CharacterStyle
+ import com.swmansion.enriched.common.EnrichedStyle
+ import com.swmansion.enriched.common.spans.interfaces.EnrichedBlockSpan
+ 
+ // https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/java/android/text/style/QuoteSpan.java
+ open class EnrichedBlockQuoteSpan(
+   private val enrichedStyle: EnrichedStyle,
+-) : MetricAffectingSpan(),
++) : CharacterStyle(),
+   LeadingMarginSpan,
+   EnrichedBlockSpan {
+-  override fun updateMeasureState(p0: TextPaint) {
+-    // Do nothing, but inform layout that this span affects text metrics
+-  }
+-
++  // Vendored (0017): not a MetricAffectingSpan. Android re-lays out every
++  // such span after the cursor on each key; the span watcher forces the
++  // one re-layout this needs when the span is added or removed.
+   override fun getLeadingMargin(p0: Boolean): Int = enrichedStyle.blockquoteStripeWidth + enrichedStyle.blockquoteGapWidth
+ 
+   override fun drawLeadingMargin(
+diff --git a/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedCheckboxListSpan.kt b/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedCheckboxListSpan.kt
+index e42381c..3c4717c 100644
+--- a/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedCheckboxListSpan.kt
++++ b/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedCheckboxListSpan.kt
+@@ -4,10 +4,8 @@ import android.graphics.Canvas
+ import android.graphics.Paint
+ import android.text.Layout
+ import android.text.Spanned
+-import android.text.TextPaint
+ import android.text.style.LeadingMarginSpan
+ import android.text.style.LineHeightSpan
+-import android.text.style.MetricAffectingSpan
+ import androidx.core.graphics.withTranslation
+ import com.swmansion.enriched.common.CheckboxDrawable
+ import com.swmansion.enriched.common.EnrichedStyle
+@@ -20,8 +18,7 @@ open class EnrichedCheckboxListSpan(
+   open var isChecked: Boolean,
+   private val enrichedStyle: EnrichedStyle,
+   override var ancestorListStyles: List<String> = emptyList(),
+-) : MetricAffectingSpan(),
+-  LineHeightSpan,
++) : LineHeightSpan,
+   LeadingMarginSpan,
+   EnrichedListSpan {
+   override val listStyle: String = EnrichedSpans.CHECKBOX_LIST
+@@ -34,13 +31,9 @@ open class EnrichedCheckboxListSpan(
+       setBounds(0, 0, enrichedStyle.ulCheckboxBoxSize, enrichedStyle.ulCheckboxBoxSize)
+     }
+ 
+-  override fun updateMeasureState(tp: TextPaint) {
+-    // Do nothing, but inform layout that this span affects text metrics
+-  }
+-
+-  override fun updateDrawState(tp: TextPaint) {
+-    // Do nothing, but inform layout that this span affects text metrics
+-  }
++  // Vendored (0017): not a MetricAffectingSpan. Android re-lays out every
++  // such span after the cursor on each key; the span watcher forces the
++  // one re-layout this needs when the span is added or removed.
+ 
+   // Include checkbox size in text measurements to avoid clipping
+   override fun chooseHeight(
+diff --git a/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedDashedListSpan.kt b/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedDashedListSpan.kt
+index d5f9aee..561cc47 100644
+--- a/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedDashedListSpan.kt
++++ b/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedDashedListSpan.kt
+@@ -5,9 +5,7 @@ import android.graphics.Paint
+ import android.graphics.RectF
+ import android.text.Layout
+ import android.text.Spanned
+-import android.text.TextPaint
+ import android.text.style.LeadingMarginSpan
+-import android.text.style.MetricAffectingSpan
+ import com.swmansion.enriched.common.EnrichedStyle
+ import com.swmansion.enriched.common.ListIndentUtils
+ import com.swmansion.enriched.common.spans.interfaces.EnrichedListSpan
+@@ -23,18 +21,13 @@ import com.swmansion.enriched.textinput.spans.EnrichedSpans
+ open class EnrichedDashedListSpan(
+   private val enrichedStyle: EnrichedStyle,
+   override var ancestorListStyles: List<String> = emptyList(),
+-) : MetricAffectingSpan(),
+-  LeadingMarginSpan,
++) : LeadingMarginSpan,
+   EnrichedListSpan {
+   override val listStyle: String = EnrichedSpans.DASHED_LIST
+ 
+-  override fun updateMeasureState(p0: TextPaint) {
+-    // Do nothing, but inform layout that this span affects text metrics
+-  }
+-
+-  override fun updateDrawState(p0: TextPaint?) {
+-    // Do nothing, but inform layout that this span affects text metrics
+-  }
++  // Vendored (0017): not a MetricAffectingSpan. Android re-lays out every
++  // such span after the cursor on each key; the span watcher forces the
++  // one re-layout this needs when the span is added or removed.
+ 
+   private fun ancestorsIndent(): Int = ListIndentUtils.ancestorsIndent(ancestorListStyles, enrichedStyle)
+ 
+diff --git a/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedOrderedListSpan.kt b/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedOrderedListSpan.kt
+index 2e6e3c4..ac7437c 100644
+--- a/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedOrderedListSpan.kt
++++ b/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedOrderedListSpan.kt
+@@ -5,9 +5,7 @@ import android.graphics.Paint
+ import android.graphics.Typeface
+ import android.os.Build
+ import android.text.Layout
+-import android.text.TextPaint
+ import android.text.style.LeadingMarginSpan
+-import android.text.style.MetricAffectingSpan
+ import com.swmansion.enriched.common.EnrichedStyle
+ import com.swmansion.enriched.common.ListIndentUtils
+ import com.swmansion.enriched.common.spans.interfaces.EnrichedListSpan
+@@ -17,18 +15,13 @@ open class EnrichedOrderedListSpan(
+   var index: Int,
+   private val enrichedStyle: EnrichedStyle,
+   override var ancestorListStyles: List<String> = emptyList(),
+-) : MetricAffectingSpan(),
+-  LeadingMarginSpan,
++) : LeadingMarginSpan,
+   EnrichedListSpan {
+   override val listStyle: String = EnrichedSpans.ORDERED_LIST
+ 
+-  override fun updateMeasureState(p0: TextPaint) {
+-    // Do nothing, but inform layout that this span affects text metrics
+-  }
+-
+-  override fun updateDrawState(p0: TextPaint?) {
+-    // Do nothing, but inform layout that this span affects text metrics
+-  }
++  // Vendored (0017): not a MetricAffectingSpan. Android re-lays out every
++  // such span after the cursor on each key; the span watcher forces the
++  // one re-layout this needs when the span is added or removed.
+ 
+   private fun ancestorsIndent(): Int = ListIndentUtils.ancestorsIndent(ancestorListStyles, enrichedStyle)
+ 
+diff --git a/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedUnorderedListSpan.kt b/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedUnorderedListSpan.kt
+index af4aca7..84c0e56 100644
+--- a/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedUnorderedListSpan.kt
++++ b/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedUnorderedListSpan.kt
+@@ -4,9 +4,7 @@ import android.graphics.Canvas
+ import android.graphics.Paint
+ import android.text.Layout
+ import android.text.Spanned
+-import android.text.TextPaint
+ import android.text.style.LeadingMarginSpan
+-import android.text.style.MetricAffectingSpan
+ import com.swmansion.enriched.common.EnrichedStyle
+ import com.swmansion.enriched.common.ListIndentUtils
+ import com.swmansion.enriched.common.spans.interfaces.EnrichedListSpan
+@@ -16,18 +14,13 @@ import com.swmansion.enriched.textinput.spans.EnrichedSpans
+ open class EnrichedUnorderedListSpan(
+   private val enrichedStyle: EnrichedStyle,
+   override var ancestorListStyles: List<String> = emptyList(),
+-) : MetricAffectingSpan(),
+-  LeadingMarginSpan,
++) : LeadingMarginSpan,
+   EnrichedListSpan {
+   override val listStyle: String = EnrichedSpans.UNORDERED_LIST
+ 
+-  override fun updateMeasureState(p0: TextPaint) {
+-    // Do nothing, but inform layout that this span affects text metrics
+-  }
+-
+-  override fun updateDrawState(p0: TextPaint?) {
+-    // Do nothing, but inform layout that this span affects text metrics
+-  }
++  // Vendored (0017): not a MetricAffectingSpan. Android re-lays out every
++  // such span after the cursor on each key; the span watcher forces the
++  // one re-layout this needs when the span is added or removed.
+ 
+   private fun ancestorsIndent(): Int = ListIndentUtils.ancestorsIndent(ancestorListStyles, enrichedStyle)
+ 
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
+index 5be1403..4f603d2 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
+@@ -766,6 +766,10 @@ class EnrichedTextInputView :
+       spannable.length,
+       Spannable.SPAN_INCLUSIVE_INCLUSIVE,
+     )
++    // Vendored (0017): the span no longer forces a re-layout by itself.
++    val redraw = com.swmansion.enriched.common.ForceRedrawSpan()
++    spannable.setSpan(redraw, 0, spannable.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
++    spannable.removeSpan(redraw)
+   }
+ 
+   fun setFontFamily(family: String?) {
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/spans/EnrichedLineHeightSpan.kt b/android/src/main/java/com/swmansion/enriched/textinput/spans/EnrichedLineHeightSpan.kt
+index dea8250..687cfce 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/spans/EnrichedLineHeightSpan.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/spans/EnrichedLineHeightSpan.kt
+@@ -2,24 +2,17 @@ package com.swmansion.enriched.textinput.spans
+ 
+ import android.graphics.Paint
+ import android.text.Spannable
+-import android.text.TextPaint
+ import android.text.style.LineHeightSpan
+-import android.text.style.MetricAffectingSpan
+ import com.swmansion.enriched.common.pixelFromSpOrDp
+ import com.swmansion.enriched.common.spans.interfaces.EnrichedHeadingSpan
+ 
+ class EnrichedLineHeightSpan(
+   val lineHeight: Float,
+   val allowFontScaling: Boolean,
+-) : MetricAffectingSpan(),
+-  LineHeightSpan {
+-  override fun updateDrawState(p0: TextPaint?) {
+-    // Do nothing but inform TextView that line height should be recalculated
+-  }
+-
+-  override fun updateMeasureState(p0: TextPaint) {
+-    // Do nothing but inform TextView that line height should be recalculated
+-  }
++) : LineHeightSpan {
++  // Vendored (0017): not a MetricAffectingSpan. It covers the whole note, so
++  // as one, every key re-laid out the whole note twice. applyLineSpacing
++  // forces the one re-layout it needs when it's set.
+ 
+   override fun chooseHeight(
+     text: CharSequence,
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/watchers/EnrichedSpanWatcher.kt b/android/src/main/java/com/swmansion/enriched/textinput/watchers/EnrichedSpanWatcher.kt
+index 5af023a..c388aa6 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/watchers/EnrichedSpanWatcher.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/watchers/EnrichedSpanWatcher.kt
+@@ -6,9 +6,12 @@ import android.text.style.MetricAffectingSpan
+ import android.text.style.ParagraphStyle
+ import com.facebook.react.bridge.ReactContext
+ import com.facebook.react.uimanager.UIManagerHelper
++import com.swmansion.enriched.common.ForceRedrawSpan
+ import com.swmansion.enriched.common.parser.EnrichedParser
++import com.swmansion.enriched.common.spans.EnrichedBlockQuoteSpan
+ import com.swmansion.enriched.common.spans.interfaces.EnrichedHeadingSpan
+ import com.swmansion.enriched.common.spans.interfaces.EnrichedInlineSpan
++import com.swmansion.enriched.common.spans.interfaces.EnrichedListSpan
+ import com.swmansion.enriched.textinput.EnrichedTextInputView
+ import com.swmansion.enriched.textinput.events.OnChangeHtmlEvent
+ import com.swmansion.enriched.textinput.spans.EnrichedInputOrderedListSpan
+@@ -27,6 +30,7 @@ class EnrichedSpanWatcher(
+     end: Int,
+   ) {
+     updateNextLineLayout(what, text, end)
++    relayoutParagraphSpan(what, text, start, end)
+     updateUnorderedListSpans(what, text, end)
+     emitEvent(text, what)
+   }
+@@ -38,6 +42,7 @@ class EnrichedSpanWatcher(
+     end: Int,
+   ) {
+     updateNextLineLayout(what, text, end)
++    relayoutParagraphSpan(what, text, start, end)
+     updateUnorderedListSpans(what, text, end)
+     emitEvent(text, what)
+   }
+@@ -53,6 +58,25 @@ class EnrichedSpanWatcher(
+     // Do nothing for now
+   }
+ 
++  // Vendored (0017): list and quote spans no longer extend MetricAffectingSpan,
++  // because Android re-lays out every such span after the cursor on each key
++  // (two passes each), which made typing in a long list take ~0.5 s a key.
++  // Without it, adding or removing one doesn't re-lay out its lines, so a
++  // throwaway MetricAffectingSpan over the same range does that, once.
++  private fun relayoutParagraphSpan(
++    what: Any,
++    text: Spannable,
++    start: Int,
++    end: Int,
++  ) {
++    if (what !is EnrichedListSpan && what !is EnrichedBlockQuoteSpan) return
++    val safeStart = start.coerceIn(0, text.length)
++    val safeEnd = end.coerceIn(safeStart, text.length)
++    val redraw = ForceRedrawSpan()
++    text.setSpan(redraw, safeStart, safeEnd, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
++    text.removeSpan(redraw)
++  }
++
+   private fun updateUnorderedListSpans(
+     what: Any,
+     text: Spannable,
+@@ -90,10 +114,7 @@ class EnrichedSpanWatcher(
+     // Emit event only if we change one of ours spans
+     if (what != null && what !is EnrichedInputSpan) return
+ 
+-    val keyTimeStart = System.nanoTime()
+     val html = EnrichedParser.toHtml(s)
+-    // Vendored (Stage 8 measuring): how long one whole-note HTML build takes.
+-    android.util.Log.d("KEYTIME", "native html ${(System.nanoTime() - keyTimeStart) / 100_000 / 10.0} ms, ${s.length} chars")
+     if (html == previousHtml) return
+ 
+     previousHtml = html

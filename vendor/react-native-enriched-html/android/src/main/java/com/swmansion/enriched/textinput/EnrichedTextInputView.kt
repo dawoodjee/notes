@@ -766,6 +766,10 @@ class EnrichedTextInputView :
       spannable.length,
       Spannable.SPAN_INCLUSIVE_INCLUSIVE,
     )
+    // Vendored (0017): the span no longer forces a re-layout by itself.
+    val redraw = com.swmansion.enriched.common.ForceRedrawSpan()
+    spannable.setSpan(redraw, 0, spannable.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+    spannable.removeSpan(redraw)
   }
 
   fun setFontFamily(family: String?) {
