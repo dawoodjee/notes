@@ -390,6 +390,7 @@ In the note's ⋯ menu and the menu with no note open (`components/NoteEditorPan
 - **Still there, harmless to typing:** JavaScript pauses ~250 ms once a second while it saves. Typing no longer waits on it.
 - **Measuring stays,** switched off: `lib/perf/keyTiming.ts`, on only in a build with `EXPO_PUBLIC_KEY_TIMING=1`. Test builds show their number in About ("0.3.2-5") via `EXPO_PUBLIC_TEST_BUILD`.
 - **Saving now:** after a 1 s pause, and straight away on leaving the note or the app going to the background (the last 200 ms of typing used to be lost on leaving a note).
+- **The two web ones:** closing the format panel already gave the cursor back (`1692130`, Stage 7); checked by Escape, a click outside, Aa again and picking a style. Typing in the same instant as a click was only wrong for a click in the blank space below the text: the key went to the top. Patch 0018 puts the caret at the end on that click, at once. Checked in the browser: click below the text and type at once, the letter lands at the end; a click on a line still lands on that line. The list-gap patch is now 0019.
 
 #### 8b. Feel and small fixes (Adam, 2026-12-21)
 After Stage 8, before 9. Each gets a short plan, with previews where the look changes.
