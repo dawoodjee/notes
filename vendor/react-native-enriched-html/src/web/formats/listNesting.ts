@@ -139,8 +139,15 @@ export function nestListAtPoint(
   const top = box.top + y;
   const hit = editor.view.posAtCoords({ left, top });
   if (!hit) return false;
-  const line = editor.view.coordsAtPos(hit.pos);
-  if (top < line.top - 4 || top > line.bottom + 4) return false;
+  // Only a point on the line itself, not above, below or between lines. Both
+  // sides of the position (patch 0020): where a line wraps, the same position
+  // ends one visual line and starts the next, and the default side is the
+  // next -- so a swipe right of a wrapped first line did nothing.
+  const onLine = (side: number) => {
+    const line = editor.view.coordsAtPos(hit.pos, side);
+    return top >= line.top - 4 && top <= line.bottom + 4;
+  };
+  if (!onLine(-1) && !onLine(1)) return false;
   return nestListAtPos(editor, hit.pos, increasing);
 }
 

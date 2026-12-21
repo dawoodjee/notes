@@ -66,6 +66,7 @@ import AvatarMenuTrigger from './AvatarMenuTrigger';
 import { useApiGateOpen } from '@/lib/plaintext/useApiGate';
 import { useAccountScreenShowing } from './AccountSuspendedOverlay';
 import { guard } from '@/lib/errors/issueLog';
+import { EDGE_RESERVED } from '@/lib/notes/swipeIndent';
 
 /** The shortcuts that are simply a format button. */
 const EDITOR_SHORTCUTS = SHORTCUTS.filter(
@@ -388,6 +389,10 @@ export default function NoteEditorPane({
   // is confirmed (onMoveShouldSetPanResponderCapture), not on touch-start --
   // otherwise every edge tap would be captured before it could reach
   // anything underneath, including this pane's own back button.
+  // Its edge is EDGE_RESERVED, the same strip swipe-to-indent leaves alone:
+  // with 32 here and 24 there, a swipe starting between the two was claimed by
+  // both, and the same swipe indented a line one time and left the note the
+  // next (Stage 8 item 3).
   // Per open note: RichEditor is keyed by note id, so a new note starts empty.
   const [history, setHistory] = useState({ canUndo: false, canRedo: false });
   const historyControls = {
@@ -414,7 +419,7 @@ export default function NoteEditorPane({
     PanResponder.create({
       onMoveShouldSetPanResponderCapture: (evt, gestureState) => {
         const startX = evt.nativeEvent.pageX - gestureState.dx;
-        return startX < 32 && gestureState.dx > 12 && Math.abs(gestureState.dy) < 24;
+        return startX < EDGE_RESERVED && gestureState.dx > 12 && Math.abs(gestureState.dy) < 24;
       },
       onPanResponderRelease: (_evt, gestureState) => {
         if (gestureState.dx > 80) {

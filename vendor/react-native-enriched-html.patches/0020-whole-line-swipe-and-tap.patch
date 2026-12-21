@@ -1,0 +1,253 @@
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
+index 4f603d2..f395eca 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
+@@ -351,6 +351,7 @@ class EnrichedTextInputView :
+   private var listSwipeTracking = false
+   private var listSwipeDownX = 0f
+   private var listSwipeDownY = 0f
++  private var listSwipeDownScreenX = 0f
+   private var listSwipeDownTime = 0L
+   private var listSwipeSelection = Pair(0, 0)
+ 
+@@ -361,7 +362,9 @@ class EnrichedTextInputView :
+     return up.eventTime - listSwipeDownTime <= 500 &&
+       abs(dx) >= 48 * density &&
+       abs(dx) >= 2 * abs(dy) &&
+-      listSwipeDownX >= 24 * density // the system back gesture's edge
++      // The system back gesture's edge: measured from the screen (patch 0020),
++      // so a field that doesn't start at the edge swipes along its whole width.
++      listSwipeDownScreenX >= 24 * density
+   }
+ 
+   // https://github.com/facebook/react-native/blob/36df97f500aa0aa8031098caf7526db358b6ddc1/packages/react-native/ReactAndroid/src/main/java/com/facebook/react/views/textinput/ReactEditText.kt#L295C1-L296C1
+@@ -372,6 +375,7 @@ class EnrichedTextInputView :
+           listSwipeTracking = true
+           listSwipeDownX = ev.x
+           listSwipeDownY = ev.y
++          listSwipeDownScreenX = ev.rawX
+           listSwipeDownTime = ev.eventTime
+           listSwipeSelection = Pair(selectionStart, selectionEnd)
+         }
+diff --git a/ios/EnrichedTextInputView.mm b/ios/EnrichedTextInputView.mm
+index f3baada..1900780 100644
+--- a/ios/EnrichedTextInputView.mm
++++ b/ios/EnrichedTextInputView.mm
+@@ -56,6 +56,10 @@ @implementation EnrichedTextInputView {
+   // Vendored (patch 0008): swipe-to-indent, enabled by `listSwipeNesting`.
+   UISwipeGestureRecognizer *_listSwipeRight;
+   UISwipeGestureRecognizer *_listSwipeLeft;
++  // Vendored (patch 0020): a tap or swipe in the margin beside a line.
++  UITapGestureRecognizer *_marginTap;
++  UISwipeGestureRecognizer *_marginSwipeRight;
++  UISwipeGestureRecognizer *_marginSwipeLeft;
+   int _componentViewHeightUpdateCounter;
+   NSMutableSet<NSNumber *> *_activeStyles;
+   NSMutableSet<NSNumber *> *_blockedStyles;
+@@ -205,6 +209,121 @@ - (void)setupTextView {
+     gr.enabled = NO;
+     [textView addGestureRecognizer:gr];
+   }
++
++  // Patch 0020: React Native lays the text view out inside this view's
++  // padding (the note's margin), so touches there land on this view and the
++  // text view never sees them. A second pair of swipes, and a tap, on this
++  // view cover that margin. They stay off the text view's own touches, which
++  // the pair above already handles.
++  _marginSwipeRight = [[UISwipeGestureRecognizer alloc]
++      initWithTarget:self
++              action:@selector(onListSwipe:)];
++  _marginSwipeRight.direction = UISwipeGestureRecognizerDirectionRight;
++  _marginSwipeLeft = [[UISwipeGestureRecognizer alloc]
++      initWithTarget:self
++              action:@selector(onListSwipe:)];
++  _marginSwipeLeft.direction = UISwipeGestureRecognizerDirectionLeft;
++  for (UISwipeGestureRecognizer *gr in @[ _marginSwipeRight, _marginSwipeLeft ]) {
++    gr.delegate = self;
++    gr.enabled = NO;
++    [self addGestureRecognizer:gr];
++  }
++
++  // A tap in the margin puts the caret on the line beside it.
++  _marginTap = [[UITapGestureRecognizer alloc]
++      initWithTarget:self
++              action:@selector(onMarginTap:)];
++  _marginTap.delegate = self;
++  // React Native still sees the tap, as it did before this recognizer.
++  _marginTap.cancelsTouchesInView = NO;
++  [self addGestureRecognizer:_marginTap];
++}
++
++// Only touches in the margin: inside the text view, the text view's own tap
++// handling places the caret.
++- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer
++       shouldReceiveTouch:(UITouch *)touch {
++  BOOL marginSwipe = gestureRecognizer == _marginSwipeRight ||
++                     gestureRecognizer == _marginSwipeLeft;
++  BOOL lineSwipe = gestureRecognizer == _listSwipeRight ||
++                   gestureRecognizer == _listSwipeLeft;
++  if (gestureRecognizer != _marginTap && !marginSwipe && !lineSwipe) {
++    return YES;
++  }
++  BOOL inText =
++      CGRectContainsPoint(textView.bounds, [touch locationInView:textView]);
++  if (gestureRecognizer == _marginTap) {
++    return !inText;
++  }
++  if (marginSwipe && inText) {
++    return NO;
++  }
++  // A swipe only looks at a touch on a list line, away from the screen's
++  // outer 24 points (EDGE_RESERVED in the app), which belong to going back.
++  return [touch locationInView:nil].x >= 24 &&
++         [self isListLineAtPoint:[touch locationInView:self]];
++}
++
++// Vendored (patch 0020): whether a point (this view's coordinates) is on a
++// list item's line, margins included.
++- (BOOL)isListLineAtPoint:(CGPoint)point {
++  NSUInteger offset = [self characterIndexOnLineAtPoint:point];
++  if (offset == NSNotFound) {
++    return NO;
++  }
++  NSRange range = [textView.textStorage.string
++      paragraphRangeForRange:NSMakeRange(offset, 0)];
++  return [self activeListStyleForRange:range] != nullptr;
++}
++
++// Vendored (patch 0020): the character on the line under a point in this
++// view's coordinates, the point moved sideways into the text if it is in the
++// margin. NSNotFound when the point is above, below or between lines.
++- (NSUInteger)characterIndexOnLineAtPoint:(CGPoint)point {
++  CGPoint p = [self convertPoint:point toView:textView];
++  CGFloat width = textView.bounds.size.width;
++  p.x = MAX(0, MIN(p.x, width - 1));
++  UIEdgeInsets inset = textView.textContainerInset;
++  CGPoint inContainer = CGPointMake(p.x - inset.left, p.y - inset.top);
++  NSLayoutManager *layoutManager = textView.layoutManager;
++  if (textView.textStorage.length == 0) {
++    return NSNotFound;
++  }
++  NSUInteger glyph =
++      [layoutManager glyphIndexForPoint:inContainer
++                        inTextContainer:textView.textContainer
++         fractionOfDistanceThroughGlyph:nil];
++  // The line's own band, not the caret's: at the end of a wrapped line the
++  // caret is drawn on the NEXT line, which made a swipe there do nothing.
++  CGRect line = [layoutManager lineFragmentRectForGlyphAtIndex:glyph
++                                                effectiveRange:nil];
++  if (inContainer.y < CGRectGetMinY(line) - 4 ||
++      inContainer.y > CGRectGetMaxY(line) + 4) {
++    return NSNotFound;
++  }
++  return [layoutManager characterIndexForGlyphAtIndex:glyph];
++}
++
++- (void)onMarginTap:(UITapGestureRecognizer *)gr {
++  if (gr.state != UIGestureRecognizerStateEnded) {
++    return;
++  }
++  CGPoint point = [gr locationInView:self];
++  CGPoint p = [self convertPoint:point toView:textView];
++  if ([self characterIndexOnLineAtPoint:point] == NSNotFound) {
++    return;
++  }
++  // The nearest place in the text, as a tap just inside the margin would give.
++  p.x = MAX(0, MIN(p.x, textView.bounds.size.width - 1));
++  UITextPosition *position = [textView closestPositionToPoint:p];
++  if (position == nil) {
++    return;
++  }
++  if (![textView isFirstResponder]) {
++    [textView becomeFirstResponder];
++  }
++  textView.selectedTextRange = [textView textRangeFromPosition:position
++                                                    toPosition:position];
+ }
+ 
+ // Alongside the text view's own recognizers (scrolling, selection), never
+@@ -213,7 +332,10 @@ - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer
+     shouldRecognizeSimultaneouslyWithGestureRecognizer:
+         (UIGestureRecognizer *)otherGestureRecognizer {
+   return gestureRecognizer == _listSwipeRight ||
+-         gestureRecognizer == _listSwipeLeft;
++         gestureRecognizer == _listSwipeLeft ||
++         gestureRecognizer == _marginSwipeRight ||
++         gestureRecognizer == _marginSwipeLeft ||
++         gestureRecognizer == _marginTap;
+ }
+ 
+ - (void)onListSwipe:(UISwipeGestureRecognizer *)gr {
+@@ -222,10 +344,13 @@ - (void)onListSwipe:(UISwipeGestureRecognizer *)gr {
+   }
+   // For a swipe, locationInView: is where the finger came DOWN -- the line
+   // the user meant -- not where it lifted.
+-  CGPoint start = [textView convertPoint:[gr locationInView:textView]
+-                                  toView:self];
+-  if (start.x < 24) {
+-    return; // the system's back gesture
++  CGPoint start = [gr locationInView:self];
++  // Patch 0020: the first 24 points of the SCREEN are the system's back
++  // gesture. Measured from the window, so on an iPad with the list beside the
++  // note, the margin beside the note's lines still swipes.
++  // (locationInView:nil reads {0,0} once a swipe has ended, so convert.)
++  if ([self convertPoint:start toView:nil].x < 24) {
++    return;
+   }
+   [self nestListAtPoint:start
+              increasing:gr.direction == UISwipeGestureRecognizerDirectionRight];
+@@ -663,6 +788,8 @@ - (void)updateProps:(Props::Shared const &)props
+   if (newViewProps.listSwipeNesting != _listSwipeRight.enabled) {
+     _listSwipeRight.enabled = newViewProps.listSwipeNesting;
+     _listSwipeLeft.enabled = newViewProps.listSwipeNesting;
++    _marginSwipeRight.enabled = newViewProps.listSwipeNesting;
++    _marginSwipeLeft.enabled = newViewProps.listSwipeNesting;
+   }
+ 
+   // Vendored (patch 0010): an empty `inputView` stands in for the keyboard, so
+@@ -1852,19 +1979,12 @@ - (void)indentList {
+ // attributes, never characters, so the old selection is put back unchanged and
+ // the keyboard is not raised.
+ - (void)nestListAtPoint:(CGPoint)point increasing:(BOOL)increasing {
+-  CGPoint p = [self convertPoint:point toView:textView];
+-  UITextPosition *position = [textView closestPositionToPoint:p];
+-  if (position == nil) {
+-    return;
+-  }
+-  // closestPositionToPoint: snaps a point below the last line, or in a
+-  // margin, to the nearest character; only act when the point is on its line.
+-  CGRect caret = [textView caretRectForPosition:position];
+-  if (p.y < CGRectGetMinY(caret) - 4 || p.y > CGRectGetMaxY(caret) + 4) {
++  // Patch 0020: anywhere along the line, margins included; nothing above,
++  // below or between lines.
++  NSUInteger offset = [self characterIndexOnLineAtPoint:point];
++  if (offset == NSNotFound) {
+     return;
+   }
+-  NSInteger offset = [textView offsetFromPosition:textView.beginningOfDocument
+-                                       toPosition:position];
+   NSRange range = [textView.textStorage.string
+       paragraphRangeForRange:NSMakeRange(offset, 0)];
+   StyleBase *activeListStyle = [self activeListStyleForRange:range];
+diff --git a/src/web/formats/listNesting.ts b/src/web/formats/listNesting.ts
+index 1c0cda8..bf7efa7 100644
+--- a/src/web/formats/listNesting.ts
++++ b/src/web/formats/listNesting.ts
+@@ -139,8 +139,15 @@ export function nestListAtPoint(
+   const top = box.top + y;
+   const hit = editor.view.posAtCoords({ left, top });
+   if (!hit) return false;
+-  const line = editor.view.coordsAtPos(hit.pos);
+-  if (top < line.top - 4 || top > line.bottom + 4) return false;
++  // Only a point on the line itself, not above, below or between lines. Both
++  // sides of the position (patch 0020): where a line wraps, the same position
++  // ends one visual line and starts the next, and the default side is the
++  // next -- so a swipe right of a wrapped first line did nothing.
++  const onLine = (side: number) => {
++    const line = editor.view.coordsAtPos(hit.pos, side);
++    return top >= line.top - 4 && top <= line.bottom + 4;
++  };
++  if (!onLine(-1) && !onLine(1)) return false;
+   return nestListAtPos(editor, hit.pos, increasing);
+ }
+ 

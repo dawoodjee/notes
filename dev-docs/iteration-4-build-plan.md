@@ -402,6 +402,28 @@ In the note's ⋯ menu and the menu with no note open (`components/NoteEditorPan
   - Android emulator: it read the iPhone's gap, closed and re-made it with swipes, and the iPhone picked up the result.
 - **Not checked:** the iPad, at the stage's final test.
 
+**Item 3, how it went** (patch 0020, 2026-12-21)
+- **Found by measuring on the iPhone simulator:** swipes already worked from the space before a marker. Two things didn't:
+  - A swipe that started right of a wrapped item's first line did nothing (web had the same bug).
+  - A tap in the note's outer 24-point margin did nothing, because that margin is the editor's padding and the text view never saw the touch.
+- **A race, found while testing:** the note pane's own back swipe (`NoteEditorPane`) claimed swipes starting within 32 points of the edge, and swipe-to-indent claimed them from 24. So a swipe between the two indented a line one time and left the note the next. The back swipe now uses the same 24 (`EDGE_RESERVED`).
+- **Fixed:** iOS taps and swipes in the margin, the wrapped-line check on iOS and web, and the edge measured from the screen rather than the editor. Android already handled both.
+- **Checked:**
+  - iPhone simulator:
+    - Margin taps at about 17 points (left) and in the right margin put the caret at the start and the end of the line beside them.
+    - Swipes right of a wrapped first line, from 27 points, and from the right margin, all indented or outdented the right line.
+    - Three swipes in a row from 27 points: one indent, no back navigation.
+    - A swipe from 11 points still went back to the list.
+  - Android emulator:
+    - A swipe from 36 dp indented; one starting right of a wrapped first line outdented.
+    - A margin tap at 15 dp put the caret at the line's start.
+  - Web: a click left of a bullet or circle puts the caret at the line's start (already did). The new wrapped-line check was confirmed against the live editor's layout at phone width.
+- **Android's own back gesture** covers 30 dp from each edge on the emulator, wider than our 24, so on Android a swipe starting in that strip goes back. That's the system's rule, and the app can't claim it.
+- **Not checked:**
+  - A checkbox tap after this change: its code is untouched, and the new margin tap only takes touches outside the text view.
+  - The final small iOS change (letting React Native still see a margin tap) was built but not run.
+  - Swiping beside the note on the iPad (the reason the edge is now measured from the screen), at the stage's final test.
+
 #### 8b. Feel and small fixes (Adam, 2026-12-21)
 After Stage 8, before 9. Each gets a short plan, with previews where the look changes.
 
@@ -627,6 +649,7 @@ With its own short plan:
 
 ### Stage 8 calls (2026-12-21, Claude, within the approved plan)
 - **A list line only moves when you act on it.** Deleting a line or turning it into plain text leaves its sub-items where they are, as Apple Notes does. Indenting still goes at most one level deeper than the line above, so gaps only come from outdenting or deleting.
+- **The back swipe's edge strip is 24 points, not 32** (item 3). It's the same strip swipe-to-indent leaves alone, as the plan says. Before, a swipe starting 24 to 32 points in was claimed by both. Going back from the note now needs a swipe that starts a little closer to the edge.
 - **Pasting keeps what the app can show** (bold, italic, underline, strikethrough, highlight, headings, lists, quote, monospace, links) and drops other fonts, sizes and colours.
 
 ### The order of what's left (2026-12-20, Adam)
