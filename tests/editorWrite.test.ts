@@ -90,6 +90,23 @@ describe('editorWrite — a save is never merged into itself (2026-12-21, iOS si
     expect(r).toEqual({ body: B2, outcome: 'plain' });
   });
 
+  it('second repro (live, no quit): known stuck at an early version, the same splice, the same guard', () => {
+    // Metro, 2026-12-21 ~19:04: after a heading Return the editor showed the
+    // tail after the title twice without a key being pressed -- the save's
+    // merge result coming back through the watch as a "remote" version.
+    const W = (b: string[]) => `<html>\n${b.join('\n')}\n</html>`;
+    const s1 = ['<h1></h1>', '<br>', '<p>a</p>', '<h2>Two</h2>', '<br>', '<p>b</p>', '<h2>Three</h2>'];
+    const s2 = [...s1, '<br>'];
+    const known = { raw: '', base: W(['<h1></h1>', '<br>']) };
+    expect(resolveEditorWrite({ row: W(s1), html: W(s2), known }).body).toBe(
+      W([...s2, '<p>a</p>', '<h2>Two</h2>', '<br>', '<p>b</p>', '<h2>Three</h2>'])
+    );
+    expect(resolveEditorWrite({ row: W(s1), html: W(s2), known, lastWritten: W(s1) })).toEqual({
+      body: W(s2),
+      outcome: 'plain',
+    });
+  });
+
   it("an older write of the editor's does not hide another device's edit", () => {
     // The row moved on from what the editor last wrote: that is a real
     // remote change, and it is still merged.
