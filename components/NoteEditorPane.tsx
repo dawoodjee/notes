@@ -601,10 +601,10 @@ export default function NoteEditorPane({
                   the reference's circle and the spec's contextual Redo.
 
                   Phones: our own history of whole-document versions, per note,
-                  kept until the app closes (lib/notes/undoHistory.ts,
-                  undoStore.ts). Web: Tiptap's history through the editor
-                  handle. Either way a remote edit can never be undone away
-                  (Decisions Log, 2026-12-04). Undo is dimmed, not hidden, when
+                  kept on the device across launches (lib/notes/undoHistory.ts,
+                  undoStore.ts); another device's edit is a step that Undo can
+                  go past and Redo brings back (Decisions Log, Stage 8). Web:
+                  Tiptap's history through the editor handle. Undo is dimmed, not hidden, when
                   there is nothing to undo: it is a permanent fixture of the
                   bar, and a control that comes and goes would move Back's
                   neighbour.

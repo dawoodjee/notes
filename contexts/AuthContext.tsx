@@ -32,6 +32,7 @@ import {
   hasRecoveryCode,
   markKeyBackedUp,
 } from '@/lib/crypto/vault';
+import { clearUndoStore } from '@/lib/notes/undoStore';
 
 interface AuthContextValue {
   session: Session | null;
@@ -317,6 +318,7 @@ async function becomeAuthenticatedLocally(
       // account switched by an email link mid-setup).
       setPendingKeySetup(null);
       setPendingAdoption(null);
+      clearUndoStore();
       await getPowerSync().disconnectAndClear();
     }
 

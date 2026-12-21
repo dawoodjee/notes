@@ -28,6 +28,7 @@ import { withTimeout } from '@/lib/auth/withTimeout';
 import { wipeLocalDatabase } from '@/lib/powersync/migrateToEncrypted';
 import { closePowerSync, initPowerSync } from '@/lib/powersync/db';
 import { logIssue } from '@/lib/errors/issueLog';
+import { clearUndoStore } from '@/lib/notes/undoStore';
 
 /**
  * Owns the lock state of the app.
@@ -363,6 +364,7 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
       // Close before deleting: wipeLocalDatabase removes the files, and any
       // handle this process still holds would otherwise keep writing to a
       // deleted inode -- the reset would appear to work and then undo itself.
+      clearUndoStore();
       await closePowerSync();
       await clearLegacyVault();
       await wipeLocalDatabase();

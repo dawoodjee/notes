@@ -46,21 +46,48 @@ export function resetTo(h: UndoHistory, html: string): UndoHistory {
 }
 
 /**
- * Reopening a note: keep its history only if the note is still the version
- * that history ends on. Anything else means another device changed it while
- * you were away -- a remote edit, which clears history (Decisions Log,
- * 2026-12-04). `bodies` lists every form the opening body can take (stored and
- * migrated), since either may be what the history last recorded.
+ * The editor now shows a version nobody typed on this device: another
+ * device's edit, or the note as it was opened. Stage 8 (Adam: "we can undo
+ * past their edit if we can redo back their edit"): a version with different
+ * words becomes a step of its own, so Undo goes back past it and Redo brings
+ * it back. The same words in another spelling (the editor re-serialising what
+ * it was handed) replace the current version without a step.
+ *
+ * `sameWords` is the caller's: whether `html` reads the same as the current
+ * version (RichEditor's sameWords; tests pass a stub).
+ */
+export function takeVersion(h: UndoHistory, html: string, sameWords: boolean): UndoHistory {
+  if (h.current === null) return { ...h, current: { html, start: 0, end: 0 } };
+  if (html === h.current.html || sameWords) return adoptRendition(h, html);
+  return {
+    past: [...h.past, h.current].slice(-UNDO_LIMIT),
+    // What was undone came before their edit: it can't be redone on top of it.
+    future: [],
+    current: { html, start: 0, end: 0 },
+    lastEditAt: 0,
+    boundaryPending: true,
+  };
+}
+
+/**
+ * Reopening a note -- in this session or after a relaunch. Its history is
+ * picked back up; if another device changed the note while you were away,
+ * that version becomes the newest step (takeVersion). `bodies` lists every
+ * form the opening body can take (stored and migrated), since either may be
+ * what the history last recorded; `bodies[0]` is the one the editor is handed.
  */
 export function resumeOrReset(
   stored: UndoHistory | undefined,
-  bodies: string[]
+  bodies: string[],
+  sameWords: (a: string, b: string) => boolean = () => false
 ): UndoHistory {
-  if (stored?.current && bodies.includes(stored.current.html)) {
-    // A fresh visit starts a fresh step, whatever the clock says.
-    return { ...stored, lastEditAt: 0, boundaryPending: true };
-  }
-  return resetTo(createHistory(), bodies[0] ?? '');
+  const opening = bodies[0] ?? '';
+  if (!stored?.current) return resetTo(createHistory(), opening);
+  // A fresh visit starts a fresh step, whatever the clock says.
+  const fresh: UndoHistory = { ...stored, lastEditAt: 0, boundaryPending: true };
+  if (bodies.includes(stored.current.html)) return fresh;
+  const last = stored.current.html;
+  return takeVersion(fresh, opening, bodies.some((b) => sameWords(b, last)));
 }
 
 /** Mark that the next edit is a separate step (a toolbar button was pressed). */

@@ -11,6 +11,7 @@ import {
   undo,
   createHistory,
   resumeOrReset,
+  takeVersion,
   UNDO_IDLE_MS,
 } from '../lib/notes/undoHistory';
 import {
@@ -108,12 +109,23 @@ describe('undoHistory — reopening a note (kept until the app closes)', () => {
     expect(undo(reopened)!.apply.html).toBe('<p>a</p>');
   });
 
-  it('starts clean when the note changed while away (a remote edit)', () => {
+  it('keeps the history when the note changed while away: their edit is the newest step', () => {
     let h = base();
     h = recordEdit(h, '<p>ab</p>', T);
     const reopened = resumeOrReset(h, ['<p>ab and theirs</p>']);
-    expect(canUndo(reopened)).toBe(false);
     expect(reopened.current!.html).toBe('<p>ab and theirs</p>');
+    const back = undo(reopened)!;
+    expect(back.apply.html).toBe('<p>ab</p>');
+    expect(undo(back.history)!.apply.html).toBe('<p>a</p>');
+    expect(redo(back.history)!.apply.html).toBe('<p>ab and theirs</p>');
+  });
+
+  it('the same words in another spelling are not a step', () => {
+    let h = base();
+    h = recordEdit(h, '<p>ab</p>', T);
+    const reopened = resumeOrReset(h, ['<html><p>ab</p>\n</html>'], () => true);
+    expect(reopened.past.length).toBe(1);
+    expect(reopened.current!.html).toBe('<html><p>ab</p>\n</html>');
   });
 
   it('matches either form of the opening body (stored or migrated)', () => {
@@ -158,5 +170,34 @@ describe('undoStore — per note, most recent kept', () => {
     storeHistory('extra', createHistory());
     expect(getStoredHistory('n0') !== undefined).toBe(true);
     expect(getStoredHistory('n1')).toBe(undefined);
+  });
+});
+
+describe('undoHistory — another device edits while the note is open', () => {
+  it("their version is a step: Undo goes past it, Redo brings it back", () => {
+    let h = base();
+    h = recordEdit(h, '<p>ab</p>', T);
+    h = takeVersion(h, '<p>ab theirs</p>', false);
+    const u1 = undo(h)!;
+    expect(u1.apply.html).toBe('<p>ab</p>');
+    const u2 = undo(u1.history)!;
+    expect(u2.apply.html).toBe('<p>a</p>');
+    expect(redo(redo(u2.history)!.history)!.apply.html).toBe('<p>ab theirs</p>');
+  });
+
+  it('clears what was undone before their edit arrived', () => {
+    let h = base();
+    h = recordEdit(h, '<p>ab</p>', T);
+    h = undo(h)!.history;
+    expect(canRedo(h)).toBe(true);
+    h = takeVersion(h, '<p>a theirs</p>', false);
+    expect(canRedo(h)).toBe(false);
+  });
+
+  it('a redraw of the same words only changes the spelling', () => {
+    let h = recordEdit(base(), '<p>ab</p>', T);
+    h = takeVersion(h, '<p>ab</p>\n', true);
+    expect(h.past.length).toBe(1);
+    expect(h.current!.html).toBe('<p>ab</p>\n');
   });
 });

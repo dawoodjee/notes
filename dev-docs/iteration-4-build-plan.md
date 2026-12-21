@@ -458,6 +458,16 @@ In the note's ⋯ menu and the menu with no note open (`components/NoteEditorPan
   - The C cleaner's paste rule passes the same seven cases as the web one.
 - **Not checked yet:** copying from the real apps (Safari, Notes, Mail, Chrome) on a device, at the stage's final test. The keyboard's own clipboard suggestion on Android (Gboard's chip) may paste plain text; that is the keyboard's choice.
 
+**Item 6, how it went** (2026-12-21)
+- **Kept on the device:** a new local-only table, `undo_history`, one row per note, in the encrypted database. It never syncs and nothing on the server changed. Phones and the iPad only; web keeps its editor's own history.
+- **Small rows:** each step is stored as only what changed from the next one, so 100 steps of a 20 KB note take about 25 KB, not 2 MB. A history that would still pass 400 KB loses its oldest steps.
+- **When it's written:** 1.5 seconds after the last change, and at once when the app goes to the background. Opening a note just to read it writes nothing, so reading doesn't push real histories out of the 50.
+- **Another device's edit is a step:** it used to wipe the history (`resetTo`). The same words redrawn in another spelling still don't count. A note changed elsewhere while closed gets that version as its newest step on reopening.
+- **Cleared** on sign-out, on switching account, and by Reset local data (memory first, then the table goes with the rest of the device's data).
+- **The test runner waited for nothing:** it exited before async tests reached their checks, so those (the issue log's too) always passed. It now runs every test in turn and waits. All 709 pass.
+- **Checked on the iPhone simulator with the Android emulator, dev stack:** typed two words, force-quit, relaunched: Undo was available and took off one word. Android typed a word into the open note; on the iPhone, Undo went back past it and on past the iPhone's own word, and Redo twice brought Android's word back. Both devices ended on the same text.
+- **Not checked:** sign-out clearing the table on a device (it relies on PowerSync clearing local-only tables, its default); the iPad, at the final test.
+
 #### 8b. Feel and small fixes (Adam, 2026-12-21)
 After Stage 8, before 9. Each gets a short plan, with previews where the look changes.
 

@@ -4,6 +4,7 @@ import { LAST_USER_KEY } from '@/lib/account/suspension';
 import { supabase } from '@/lib/supabase/client';
 import { clearNoteCryptoCache, tryDecryptField } from '@/lib/crypto/noteCrypto';
 import { clearRecoveryState } from '@/lib/crypto/vault';
+import { clearUndoStore } from '@/lib/notes/undoStore';
 
 export interface PendingWrite {
   noteId: string;
@@ -86,6 +87,9 @@ export async function logout(): Promise<void> {
   } catch {
     // Nothing remembered, or storage unavailable: nothing to forget.
   }
+  // Undo histories hold note text: forget the ones in memory and any write
+  // still waiting, before the table goes with the rest of the device's data.
+  clearUndoStore();
   await getPowerSync().disconnectAndClear();
 
   // The decrypted-plaintext cache outlives the rows it came from, so it has

@@ -18,6 +18,7 @@ import './swipeIndent.test';
 import './headingSpacing.test';
 import './about.test';
 import './undoHistory.test';
+import './undoPersist.test';
 import './caretMap.test';
 import './editorWrite.test';
 import './mergeBody.test';
