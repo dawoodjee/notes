@@ -41,3 +41,9 @@ Adam's list (2026-12-20), with what is already known. Each item gets its own sho
 - **Decide the contingency for each, then write the catch.** Retry, fall back to what's on the device, undo the step, or say plainly what happened and what to do. A catch that only hides the error is worse than none, because the note looks saved when it isn't.
 - **A screen that fails to draw** needs a boundary of its own, so one broken part doesn't take the whole app down.
 - **Prove each one** by making it fail on purpose: server stopped, disk full, database locked, bad data in a note.
+
+## 5. A clearer issue log (Adam, 2026-12-21)
+Settings > Advanced > Issues lists one row per problem today, with no count and no order.
+- **A count you can expand:** the group shows how many issues there are ("3 issues"), and tapping it opens the list.
+- **Grouped by kind:** for example sync (one row per note that won't upload), sign-in and account, security, the editor, and everything else. Each group shows its own count and expands.
+- Keys already say the kind (`app:sync`, `app:account`, a note id for a note), so the grouping needs no change to what is stored (`lib/errors/issueLog.ts`, `components/SettingsDialog.tsx`).
