@@ -722,6 +722,12 @@ Tests: `tests/editorWrite.test.ts`, "a save is never merged into itself", has th
 - **Accepted:** a heading made some other way (turning an existing line into one, or pasting) gets no automatic line.
 - **Android, at the end of a note: no automatic line** (Adam, 2026-12-21: "Skip it on Android"). Android's editor drops every empty line at the end of a note when its content is set, so writing the line back there would delete the Return itself. The rule still works in the middle of a note on Android. Accepted: on Android, writing at the end of a note, the usual place, gets no automatic line. Fixing it means changing how Android loads every note.
 
+### Stage 8b choices (2026-12-21, Adam)
+- **Sticky scrolling is the Android phone's.** Fixed and measured there; iOS and web unchanged unless the cause is shared.
+- **The iPad/web island after Aa shows what you last used,** not the two you use most (replaces 2026-12-20): one button for the last heading picked, then the last list type, then the last other tool. Stored beside the counts in the synced `format_use` setting. Accepted: an older app version that writes the setting drops the "last used" part, and the island falls back to Heading, Bulleted list, Bold.
+- **The phone bar keeps its capsule;** only what's drawn behind and around it goes, so the note shows either side.
+- **"notes smile" is not used.**
+
 ### The order of what's left (2026-12-20, Adam)
 - **UI and UX come first:** how a note looks, then how writing feels, then finding and moving around. Sync, renewal and sign-in follow.
 - **What this order costs (Claude, pointed out to Adam):** the known sync bugs wait for three stages, and the iPad needs a manual renewal every 7 days until Stage 11.
