@@ -351,6 +351,7 @@ class EnrichedTextInputView :
   private var listSwipeTracking = false
   private var listSwipeDownX = 0f
   private var listSwipeDownY = 0f
+  private var listSwipeDownScreenX = 0f
   private var listSwipeDownTime = 0L
   private var listSwipeSelection = Pair(0, 0)
 
@@ -361,7 +362,9 @@ class EnrichedTextInputView :
     return up.eventTime - listSwipeDownTime <= 500 &&
       abs(dx) >= 48 * density &&
       abs(dx) >= 2 * abs(dy) &&
-      listSwipeDownX >= 24 * density // the system back gesture's edge
+      // The system back gesture's edge: measured from the screen (patch 0020),
+      // so a field that doesn't start at the edge swipes along its whole width.
+      listSwipeDownScreenX >= 24 * density
   }
 
   // https://github.com/facebook/react-native/blob/36df97f500aa0aa8031098caf7526db358b6ddc1/packages/react-native/ReactAndroid/src/main/java/com/facebook/react/views/textinput/ReactEditText.kt#L295C1-L296C1
@@ -372,6 +375,7 @@ class EnrichedTextInputView :
           listSwipeTracking = true
           listSwipeDownX = ev.x
           listSwipeDownY = ev.y
+          listSwipeDownScreenX = ev.rawX
           listSwipeDownTime = ev.eventTime
           listSwipeSelection = Pair(selectionStart, selectionEnd)
         }

@@ -12,8 +12,11 @@
  * fling: a pan would also claim the slow drag that extends a selection.
  */
 
-/** Room at the left edge left to the system: the iOS back swipe and Android's
- *  back gesture both start there. Used as a negative left hitSlop. */
+/** Room at the left edge, measured from the screen, left to going back: the
+ *  note pane's own back swipe (NoteEditorPane), the iOS back swipe and
+ *  Android's back gesture all start there. Everything right of it swipes to
+ *  indent, the margin beside the note's lines included (patch 0020). Used as
+ *  a negative left hitSlop on web. */
 export const EDGE_RESERVED = 24;
 
 /**

@@ -127,6 +127,13 @@ Ours, in order:
   - **iOS (`HtmlParser.mm`, `ListIntegrityUtils.mm`, `ListStyleBase.mm`) and Android (`EnrichedParser.java`, `ListIntegrityUtils.kt`, `ListStyles.kt`):** the reader turns a skip on any list into placeholder levels; the writer writes one list with `data-indent` wherever a line sits more than one level under the open item; the integrity pass pads a line's parent chain with placeholders instead of pulling the line up; indent and outdent no longer take sub-items along.
   - **The C normalizer** already kept `data-indent` on any list; only its comment changed.
 
+- `0020`: **Swipe and tap along the whole line** (app branch `i4-writing-feel`, 2026-12-21).
+  - **Swipe on a wrapped line:** a swipe that started right of a wrapped item's first line did nothing, on iOS and web. At the wrap, one position both ends that line and starts the next, and the check used the next line's box. iOS now checks the line the finger is on (`characterIndexOnLineAtPoint:`, from the layout manager's line fragment). Web checks both sides of the position (`listNesting.ts`).
+  - **The margin (iOS):** React Native lays the text view out inside the component's padding, the note's 24-point margin, so touches there never reached it. A tap there now puts the caret on the line beside it (`onMarginTap:`). A second pair of swipe recognizers, on the component itself, covers swipes that start there. The text view's own pair stays on the text view: moved up to the component, they lost to the app's back swipe.
+  - **Which touches a swipe looks at (iOS):** only touches on a list line, and not in the screen's outer 24 points. Before, every horizontal swipe on the text view went through the recognizer.
+  - **The edge is measured from the screen:** the iOS window and Android's `rawX`, not the editor's own left edge, so an editor that doesn't start at the screen edge (iPad, beside the list) swipes along its whole width.
+  - **Android** needed no tap change: its padding belongs to the text field, which already places the caret from it. Android's own back gesture covers 30 dp from each edge on the test emulator, and it takes any swipe that starts there.
+
 - **Code:** `package.json` points `main` and `exports` at `src/`, so Metro compiles the TypeScript like the app's own code, with no JS build step.
 - **Types:** they come from `lib/typescript/`, declaration files generated in the clone with `npx tsc -p tsconfig.build.json --noEmit false --declaration --emitDeclarationOnly --outDir <dir>`.
   - Why not from `src/`: the app's `tsc` would then typecheck the library's source against the app's React Native types. NativeWind widens `style.cursor` to `string` there, which fails three library files that are correct on their own terms.
@@ -147,7 +154,7 @@ Ours, in order:
 
 1. Clone upstream and check out the new tag.
 2. `git fetch origin pull/836/head:pr836 && git merge pr836`. Resolve conflicts with `0000` as the guide.
-3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply` the plain diffs `0007` to `0019` (not `git am` format).
+3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply` the plain diffs `0007` to `0020` (not `git am` format).
 4. Run the tests above, then copy `src android ios cpp Package.swift *.podspec react-native.config.js package.json LICENSE README.md` over this folder. Regenerate `lib/typescript` and the codegen output, and re-apply the `package.json` edits described above.
 
 ## Going back to npm
