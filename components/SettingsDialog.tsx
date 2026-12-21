@@ -18,6 +18,8 @@ import {
 import { SecurityView } from '@/components/SecurityView';
 import { EndpointsView } from '@/components/EndpointsView';
 import { AppearanceView } from '@/components/AppearanceView';
+import { AboutView, appVersion } from '@/components/AboutView';
+import { nameAndVersion } from '@/lib/about';
 import { DataView, DeleteAccountView, ExportView, ImportView } from '@/components/DataView';
 import { useVault } from '@/contexts/VaultContext';
 import { useTheme } from '@/contexts/ThemeContext';
@@ -95,7 +97,7 @@ function AdvancedView({ onBack }: { onBack: () => void }) {
 
 export default function SettingsDialog({ isOpen, onClose }: SettingsDialogProps) {
   const [view, setView] = useState<
-    'root' | 'advanced' | 'security' | 'endpoints' | 'appearance' | 'data' | 'export' | 'import' | 'deleteAccount'
+    'root' | 'about' | 'advanced' | 'security' | 'endpoints' | 'appearance' | 'data' | 'export' | 'import' | 'deleteAccount'
   >('root');
   /**
    * Read here and handed down as props.
@@ -184,9 +186,23 @@ export default function SettingsDialog({ isOpen, onClose }: SettingsDialogProps)
                 </SettingsGroup>
               ) : null}
 
+              {/* The name and version, quiet, as the last thing in Settings.
+                  It opens About. */}
+              <Pressable
+                onPress={() => setView('about')}
+                accessibilityRole="link"
+                accessibilityLabel={`About ${nameAndVersion(appVersion())}`}
+                hitSlop={8}
+                className="self-center mt-2 px-3 py-2 rounded-lg active:opacity-60"
+              >
+                <RNText className="text-xs text-muted-foreground">{nameAndVersion(appVersion())}</RNText>
+              </Pressable>
+
               <View className="h-8" />
             </ScrollView>
           </>
+        ) : view === 'about' ? (
+          <AboutView onBack={() => setView('root')} />
         ) : view === 'security' ? (
           <SecurityView
             onBack={() => setView('root')}
