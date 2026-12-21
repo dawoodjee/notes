@@ -526,6 +526,8 @@ With its own short plan:
 
 Tests: `tests/editorWrite.test.ts`, "a save is never merged into itself", has the exact bodies. One case pins the splice that the stale `known` produces. The other two show the guard writing plainly, and a real remote edit still merging.
 
+**Second repro, live, no quit (same day, ~19:04):** after a heading Return the editor showed the text after the title twice, with no key pressed. It's the same splice. `known` was stuck at an early version (`<h1></h1>` + a blank line), and the save's merge came back into the editor through the database watch as if it were a remote edit. The same guard catches it (test: "second repro"). Why `known` stuck there isn't pinned yet. RichEditor was being edited with Fast Refresh at the time, and a remount is the likely route.
+
 **Not changed, and worth knowing:** the upload has a similar window. If the app dies after the server accepted a write but before `note_sync_base` is updated, the ancestor stays one version behind. Usually the next upload finds server = local and heals. But if the person typed more meanwhile and the server already has the previous upload, the merge can duplicate text the same way. That didn't happen here. Fixing it means recording the in-flight body before the network write (a local-only column). It changes sync code, so it's Adam's call and is not scheduled.
 ---
 
