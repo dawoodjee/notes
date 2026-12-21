@@ -8,7 +8,10 @@ Adam's list (2026-12-20), with what is already known. Each item gets its own sho
 
 ## 2. Planned but not built
 - Tables and attachments. Their buttons left the top bar in iteration 4 and come back when they work.
-- Fonts, and the Glass, Cosmic and Horizon themes (Settings > Appearance, "Coming soon").
+- The Glass, Cosmic and Horizon themes (Settings > Appearance, "Coming soon").
+- **Fonts (Adam, 2026-12-21):** today the greyed-out "Fonts" row under Text, marked coming soon. When built:
+  - a four-way switch: **Default / Optimal / Book / Script**;
+  - a **preview** of a few lines of a note in the chosen font, above or beside the switch, so you see it before leaving Settings.
 - **Sign-in and upkeep** (was iteration 4, Stage 12): hands-free sign-in testing, Google sign-in polish, custom email sending, PKCE, then the Expo 58 upgrade. Also check that VoiceOver can reach the save and dice buttons inside the account fields. Moving this group here was Claude's reading of the list; Adam can pull it back.
 
 ## 3. Storage with almost nothing on the server
