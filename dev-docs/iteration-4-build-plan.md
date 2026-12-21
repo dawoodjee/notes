@@ -545,6 +545,15 @@ With its own short plan:
 - **Outdenting leaves sub-items exactly where they were,** even when that puts them two levels deeper than the line above. Why: Adam chose it over letting them come up just enough to stay attached. Accepted: notes must be able to store that gap, which today only the first line of a list can, so how lists are stored changes on all three editors. A note with such a gap may look wrong in 0.3.2 and older until every device is updated. Several days of Stage 8.
 - **Moving a line up or down keeps its sub-items** (Adam: "whatever's more stable when the last two are done"). Claude's call: carrying the sub-items is the stable one, because a moved line never leaves its children under the wrong parent and a move never creates a gap. Checked again once indent and outdent are built.
 
+### Stage 8 choices (2026-12-21, Adam)
+- **Undo lasts across launches,** stored on the device only in a local-only table, never synced. Why: phones close apps in the background, so memory-only history was usually gone. Accepted: one new local table; the last 100 steps for the 50 most recently edited notes.
+- **Undo can go back past another device's edit, and Redo brings it back** (Adam: "we can undo past their edit if we can redo back their edit"). Accepted: while undone, the other device's edit is gone everywhere, because the undone version syncs like any edit.
+- **Typing is measured on the phone mid-stage** (Adam: "the issue is mostly on the phone"), with one test build installed over 0.3.2; the iPad gets the final test at the end.
+
+### Stage 8 calls (2026-12-21, Claude, within the approved plan)
+- **A list line only moves when you act on it.** Deleting a line or turning it into plain text leaves its sub-items where they are, as Apple Notes does. Indenting still goes at most one level deeper than the line above, so gaps only come from outdenting or deleting.
+- **Pasting keeps what the app can show** (bold, italic, underline, strikethrough, highlight, headings, lists, quote, monospace, links) and drops other fonts, sizes and colours.
+
 ### The order of what's left (2026-12-20, Adam)
 - **UI and UX come first:** how a note looks, then how writing feels, then finding and moving around. Sync, renewal and sign-in follow.
 - **What this order costs (Claude, pointed out to Adam):** the known sync bugs wait for three stages, and the iPad needs a manual renewal every 7 days until Stage 11.
