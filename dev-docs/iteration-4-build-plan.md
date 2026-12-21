@@ -468,6 +468,8 @@ In the note's ⋯ menu and the menu with no note open (`components/NoteEditorPan
 - **Checked on the iPhone simulator with the Android emulator, dev stack:** typed two words, force-quit, relaunched: Undo was available and took off one word. Android typed a word into the open note; on the iPhone, Undo went back past it and on past the iPhone's own word, and Redo twice brought Android's word back. Both devices ended on the same text.
 - **Not checked:** sign-out clearing the table on a device (it relies on PowerSync clearing local-only tables, its default); the iPad, at the final test.
 
+**Stage 8 final test passed** (Adam, 2026-12-21, on his iPad with test build 0.3.2-6, live stack): typing, lists, heading spacing, paste from Safari, Notes and Mail, undo after closing the app and past another device's edit. "Looks good." Not released yet.
+
 #### 8b. Feel and small fixes (Adam, 2026-12-21)
 After Stage 8, before 9. Each gets a short plan, with previews where the look changes.
 
