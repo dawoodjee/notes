@@ -376,6 +376,49 @@ In the note's ⋯ menu and the menu with no note open (`components/NoteEditorPan
 6. **Copy, cut and paste keep their formatting** (was 9), inside the app and to and from other apps.
 7. **Undo that keeps its history** (was 11) across launches and other devices' edits.
 
+#### 8b. Feel and small fixes (Adam, 2026-12-21)
+After Stage 8, before 9. Each gets a short plan, with previews where the look changes.
+
+**Scrolling**
+- **Scrolling a note feels sticky.** It needs to follow the finger and keep its momentum after a flick, as Apple Notes does.
+
+**Format bar (phone)**
+- **On a list line:** indent and outdent sit right after Aa. Anywhere else, that slot shows the list type you last used.
+- **Truly floating:** remove the background the bar sits on, so it floats over the text.
+- **The right-most expand button** from before: remove it if it's still in the code.
+
+**Top format island (iPad and web, larger screens)**
+- After Aa, show what you last used:
+  - the heading you last picked (the other headings show only their icon);
+  - the list type you last picked;
+  - the last format tool you used, besides those already shown and besides indent, outdent and body.
+- **Press and hold Highlight** opens the colour picker.
+
+**Search**
+- **The search text is too small on a phone,** and can't be read in the dark when the screen is dimmed.
+  - Recommendation: 17 pt text (the size of body text), with the typed text in full-contrast colour and the placeholder one step brighter than now. Preview first.
+
+**Keys**
+- **Shift+Return** makes a normal new line, the same as Return.
+- **Tab with text selected** indents the selected lines; **Shift+Tab** outdents them (the Stage 8 rule: only what is selected moves).
+
+**Smart editing**
+- **With text selected,** typing a quote mark, bracket or brace wraps the selection in it: `"`, `'`, `(`, `[`, `{`, and their closing partners.
+
+**Looks**
+- **Installed web app icon:** use the app's own icon in the window header, not the browser's icon with its thick border, if the browser allows it. Do this along with the header change.
+- **The Minimal theme:**
+  - On iPad, the selected note in the list has a deep green background. It should be light, close to (or the same as) the folder highlight.
+  - Menu items stay plain, the same in every theme.
+- **App icons** (Adam's new set, kept in `dev-docs/icons/`, with `favicon/` for the web): Default, Dark, Clear light and dark, Tinted light and dark, plus "notes smile".
+  - **Found:** the icon doesn't change in dark mode, because the app only has one icon. iOS can use the Dark, Clear and Tinted versions.
+  - **Found:** the browser tab icon looks rough at the corners in light mode. Replace it with the new favicon set.
+
+**Sync (to plan, not to build yet)**
+- **Sync when the app is in the background,** so a device is already up to date when it's opened.
+  - iOS only gives apps short background turns at times it chooses, so this can be "often up to date" but not instant. Android can do more.
+- **Sync over the local network without a server:** answer whether it's worth it. My early read: it's a lot. It would be a second sync system, with devices finding each other, pairing them securely, and merging without the server. That's weeks of work, and every sync bug would have two places to live. To assess properly before deciding.
+
 #### 9. Finding and moving around
 1. **Find in a note, as Apple Notes does it** (Adam, with a screenshot). Cmd+F puts the cursor in the field. Enter goes to the next match. The arrows point left and right, in one capsule with a line between them. Then "Done", then "Replace" as a checkbox. The count and a clear button sit inside the field.
 2. **The main search box grows to the left when focused** (Adam: "about 100%, recommend"). Recommendation: double its width over 200 ms, and give way to the formatting icons rather than cover them. It shrinks back when left empty.
@@ -394,6 +437,9 @@ Picture: `design/iteration-4/format-reach.jpg`.
 
 #### 10. Better website screenshots (Adam, 2026-12-20)
 The pictures on notes.casa "can look better". After 7b, 8 and 9, so they show the finished app.
+- **(Adam, 2026-12-21)** A **Beta** pill replaces the apologetic sentence about the app being early.
+- **(Adam, 2026-12-21)** In the desktop screenshot, the note needs empty lines between its parts so it looks cleaner.
+- **About in the app (Adam, 2026-12-21):** remove the "Made by" line, and add "Beta". Done with this item, so the site and the app say the same thing.
 
 #### 11. Rename `open-notes` to `notes`
 With its own short plan:
