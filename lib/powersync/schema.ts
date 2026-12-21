@@ -203,6 +203,30 @@ export const noteSyncBaseTable = new Table(
 );
 
 /**
+ * Each note's undo history, so Undo still works after the app was closed
+ * (Stage 8 item 6). One row per note, `id` = the note's id.
+ *
+ * localOnly, and never synced (Decisions Log, Stage 8): it is what THIS
+ * device did, and a phone's history on the iPad would undo things the iPad
+ * never showed. No Postgres counterpart.
+ *
+ * PLAINTEXT, like note_sync_base and for the same reason it is safe: the
+ * whole file is encrypted by SQLCipher. Phones and the iPad only -- web keeps
+ * its editor's own history in memory and never writes here.
+ *
+ * `history` is lib/notes/undoPersist.ts's packed form. Kept to the 50 most
+ * recently used notes (`used_at`); sign-out and Reset local data clear it
+ * with everything else on the device.
+ */
+export const undoHistoryTable = new Table(
+  {
+    history: column.text,
+    used_at: column.text, // ISO-8601
+  },
+  { localOnly: true }
+);
+
+/**
  * Settings that follow the user rather than the device (Stage 13b).
  *
  * KEY-VALUE, and the reason is how this app uploads. PowerSync's connector
@@ -252,6 +276,7 @@ export const AppSchema = new Schema({
   note_sync_base: noteSyncBaseTable,
   api_endpoints: apiEndpointsTable,
   plaintext_disclosures: plaintextDisclosuresTable,
+  undo_history: undoHistoryTable,
 });
 
 export type Database = (typeof AppSchema)['types'];

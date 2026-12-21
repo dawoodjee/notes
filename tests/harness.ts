@@ -29,17 +29,24 @@ export function describe(name: string, body: () => void) {
   currentSuite = previous;
 }
 
-export function it(name: string, body: () => void) {
-  try {
-    body();
-    passed += 1;
-  } catch (err) {
-    failures.push({
-      suite: currentSuite,
-      name,
-      message: err instanceof Error ? err.message : String(err),
-    });
-  }
+/**
+ * Every test is queued and run strictly one after another, and report() waits
+ * for the queue. Before this, report() exited while async tests were still at
+ * their first await, so their expectations never ran and a broken one still
+ * "passed". One at a time because tests share module state (stores, fakes).
+ */
+let queue: Promise<void> = Promise.resolve();
+
+export function it(name: string, body: () => void | Promise<void>) {
+  const suite = currentSuite;
+  queue = queue.then(async () => {
+    try {
+      await body();
+      passed += 1;
+    } catch (err) {
+      failures.push({ suite, name, message: err instanceof Error ? err.message : String(err) });
+    }
+  });
 }
 
 function show(value: unknown): string {
@@ -78,7 +85,8 @@ export function expect<T>(actual: T) {
   };
 }
 
-export function report(): never {
+export async function report(): Promise<never> {
+  await queue;
   const total = passed + failures.length;
   if (failures.length === 0) {
     console.log(`\n✓ ${passed}/${total} passed`);

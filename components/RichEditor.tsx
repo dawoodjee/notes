@@ -45,13 +45,14 @@ import {
   recordEdit,
   recordSelection,
   redo as redoStep,
-  resetTo,
   resumeOrReset,
+  takeVersion,
   undo as undoStep,
   type Snapshot,
   type UndoHistory,
 } from '@/lib/notes/undoHistory';
-import { getStoredHistory, storeHistory } from '@/lib/notes/undoStore';
+import { getStoredHistory, loadSavedHistory, storeHistory } from '@/lib/notes/undoStore';
+import { installUndoTable } from '@/lib/notes/undoTable';
 import { mapCaretThroughEdit } from '@/lib/notes/caretMap';
 import { lineAt, lineStart, spaceAfterReturn } from '@/lib/notes/headingSpacing';
 import Animated, { useAnimatedKeyboard, useAnimatedStyle } from 'react-native-reanimated';
@@ -161,8 +162,8 @@ export interface RichEditorProps {
    * held back -- see lib/notes/editorWrite.ts.
    */
   onVersionAdopted?: (version: { raw: string; rendition: string }) => void;
-  /** Which note this is: its undo history is kept per note until the app
-   *  closes (lib/notes/undoStore.ts). */
+  /** Which note this is: its undo history is kept per note, on the device,
+   *  across launches (lib/notes/undoStore.ts). */
   noteId?: string;
 }
 
@@ -200,6 +201,15 @@ const RESTORE_ADOPT_MS = 400;
 const OPENING_ADOPT_MS = 1000;
 
 const IS_WEB = Platform.OS === 'web';
+// Phones and the iPad keep undo history in the device's database; web keeps
+// its editor's own (Decisions Log, 2026-12-04 and Stage 8).
+if (!IS_WEB) installUndoTable();
+
+/** The editor shows a version nobody typed here: a redraw of the same words
+ *  replaces the current version, different words become a step. */
+function takeShown(h: UndoHistory, html: string): UndoHistory {
+  return takeVersion(h, html, h.current !== null && sameWords(html, h.current.html));
+}
 
 /** How soon after a Return in a heading its new line must show up to count. */
 const HEADING_RETURN_MS = 500;
@@ -385,13 +395,16 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
    * own serialisation, so it is adopted as current rather than recorded as a
    * new step -- recording it would wipe the redo stack on every undo.
    */
-  // Reopening a note picks its history back up -- unless the note changed
-  // while you were away, which counts as a remote edit and starts clean.
+  // Reopening a note picks its history back up. If another device changed
+  // it while you were away, their version is the newest step (takeVersion).
+  // Read before anything below stores this visit's history in memory.
+  const [openedFromMemory] = useState(() => !!noteId && !!getStoredHistory(noteId));
   const [openingHistory] = useState(() =>
-    resumeOrReset(noteId ? getStoredHistory(noteId) : undefined, [
-      initialContent,
-      toEnrichedHtml(initialContent),
-    ])
+    resumeOrReset(
+      noteId ? getStoredHistory(noteId) : undefined,
+      [initialContent, toEnrichedHtml(initialContent)],
+      sameWords
+    )
   );
   const historyRef = useRef<UndoHistory>(openingHistory);
   const restoringUntilRef = useRef(0);
@@ -438,6 +451,28 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
   useEffect(() => {
     setHistory(historyRef.current);
   }, [setHistory]);
+  // First visit since launch: the history kept on the device, if any. It
+  // arrives a moment after the note opens; if the person has already done
+  // something by then, what they did wins and the kept history is skipped
+  // (stitching the two together could undo to a version that never existed).
+  useEffect(() => {
+    if (IS_WEB || !noteId || openedFromMemory) return;
+    let cancelled = false;
+    void loadSavedHistory(noteId).then((saved) => {
+      if (cancelled || !saved || personActedRef.current) return;
+      const shown = historyRef.current.current?.html;
+      const bodies = [initialContent, toEnrichedHtml(initialContent)];
+      let next = resumeOrReset(saved, shown ? [shown, ...bodies] : bodies, sameWords);
+      // Whatever matched, the current version is what the editor shows.
+      if (shown) next = adoptRendition(next, shown);
+      setHistory(next);
+    });
+    return () => {
+      cancelled = true;
+    };
+    // Once per note: the editor is keyed by note id.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   /**
    * Has a PERSON done anything since content was last set? See
@@ -734,6 +769,10 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     // its own change event (capture-phase listener).
     userActedRef.current = false;
     renditionUntilRef.current = Date.now() + RENDITION_WINDOW_MS;
+    // Their version is a step: Undo goes back past it, Redo brings it back
+    // (Decisions Log, Stage 8). Compared exactly, so a change of formatting
+    // alone is a step too.
+    setHistory(takeVersion(historyRef.current, next, false));
     replace?.();
     // Report the version shown NOW, not when its rendition arrives: a
     // keystroke before the rendition turns it into an edit and the report
@@ -870,7 +909,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       // opening it -- see lib/notes/editGate.ts.
       // For undo, what the editor was handed is the floor: nothing before it.
       if (!isEdit({ armed: gateArmedRef.current, userActed: userActedRef.current })) {
-        setHistory(resetTo(historyRef.current, html));
+        setHistory(takeShown(historyRef.current, html));
         onVersionAdoptedRef.current?.({ raw: handedRawRef.current, rendition: html });
         lastHandledRef.current = html;
         return;
@@ -887,7 +926,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
           sameText: inRemoteWindow && sameWords(html, handedRawRef.current),
         })
       ) {
-        setHistory(resetTo(historyRef.current, html));
+        setHistory(takeShown(historyRef.current, html));
         onVersionAdoptedRef.current?.({ raw: handedRawRef.current, rendition: html });
         lastHandledRef.current = html;
         return;
@@ -903,7 +942,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
           sameText: eventsSoFar === 0 && sameWords(html, handedRawRef.current),
         })
       ) {
-        setHistory(resetTo(historyRef.current, html));
+        setHistory(takeShown(historyRef.current, html));
         onVersionAdoptedRef.current?.({ raw: handedRawRef.current, rendition: html });
         lastHandledRef.current = html;
         return;
