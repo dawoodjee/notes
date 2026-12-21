@@ -1,53 +1,105 @@
-import React from 'react';
+import React, { useRef } from 'react';
+import type { View } from 'react-native';
 
 import { IconButton, IconButtonGroup } from './IconButton';
 import { FormatButton } from './FormatPanel';
 import { FORMAT_LETTERS } from './formatLetters';
-import { TOOLS } from './formatTools';
+import { STYLES, TOOLS } from './formatTools';
 import type { Rect } from '@/lib/layout/formatPanel';
-import type { FormatPair } from '@/lib/notes/formatUse';
+import { besideAa, type LastUsed } from '@/lib/notes/formatUse';
 import type { ToolKey } from '@/lib/notes/toolbarContext';
 
 export interface FormatCentreProps {
   /** False when the editor behind the bar can't format at all. */
   canFormat: boolean;
   onTextStyles: (anchor: Rect) => void;
-  /** The two tools beside Aa: lib/notes/formatUse.ts. */
-  pair: FormatPair;
+  /** What you last used, shown beside Aa: lib/notes/formatUse.ts. */
+  last: LastUsed;
   active: Partial<Record<ToolKey, boolean>>;
   blocked: Partial<Record<ToolKey, boolean>>;
   onRun: (key: ToolKey) => void;
+  /** Highlight was held: open the colours, under that button. */
+  onHues?: (anchor: Rect) => void;
 }
 
+/** Headings as short letters, in the system font like B, I, U and S. */
+const HEADING_GLYPHS: Partial<Record<ToolKey, string>> = {
+  heading: 'H1',
+  heading2: 'H2',
+  heading3: 'H3',
+};
+const styleLabel = (key: ToolKey) => STYLES.find((s) => s.key === key)?.label;
+
 /**
- * The centre of the top bar on iPad and web: Aa and the two tools you use most.
- * One component, so the two bars can't drift apart. `shown` is how many of the
- * two fit.
+ * The centre of the top bar on iPad and web: Aa, then the heading, list type
+ * and tool you last used (Stage 8b). One component, so the two bars can't
+ * drift apart. `shown` is how many of the three fit; the rightmost go first,
+ * and each is still in the Aa panel.
  */
 export function FormatCentre({
   canFormat,
   onTextStyles,
-  pair,
+  last,
   active,
   blocked,
   onRun,
-  shown = 2,
+  onHues,
+  shown = 3,
 }: FormatCentreProps & { shown?: number }) {
   return (
     <IconButtonGroup>
       <FormatButton onPress={onTextStyles} disabled={!canFormat} />
-      {pair.slice(0, shown).map((key) => (
-        <IconButton
-          key={key}
-          icon={TOOLS[key]?.icon}
-          {...FORMAT_LETTERS[key]}
-          label={TOOLS[key]?.label ?? key}
-          selected={active[key] === true}
-          disabled={!canFormat || blocked[key] === true}
-          disabledReason="Not available where the cursor is"
-          onPress={() => onRun(key)}
-        />
-      ))}
+      {besideAa(last)
+        .slice(0, shown)
+        .map((key) => (
+          <BesideAa
+            key={key}
+            tool={key}
+            selected={active[key] === true}
+            disabled={!canFormat || blocked[key] === true}
+            onRun={onRun}
+            onHues={key === 'highlight' ? onHues : undefined}
+          />
+        ))}
     </IconButtonGroup>
+  );
+}
+
+function BesideAa({
+  tool,
+  selected,
+  disabled,
+  onRun,
+  onHues,
+}: {
+  tool: ToolKey;
+  selected: boolean;
+  disabled: boolean;
+  onRun: (key: ToolKey) => void;
+  onHues?: (anchor: Rect) => void;
+}) {
+  const ref = useRef<View>(null);
+  return (
+    <IconButton
+      ref={ref}
+      icon={TOOLS[tool]?.icon}
+      {...(HEADING_GLYPHS[tool]
+        ? { glyph: HEADING_GLYPHS[tool], letterStyle: { fontWeight: '700' as const } }
+        : FORMAT_LETTERS[tool])}
+      label={TOOLS[tool]?.label ?? styleLabel(tool) ?? tool}
+      selected={selected}
+      disabled={disabled}
+      disabledReason="Not available where the cursor is"
+      onPress={() => onRun(tool)}
+      onLongPress={
+        onHues
+          ? () =>
+              ref.current?.measureInWindow((x, y, width, height) =>
+                onHues({ x, y, width, height })
+              )
+          : undefined
+      }
+      delayLongPress={400}
+    />
   );
 }

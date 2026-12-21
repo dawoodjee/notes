@@ -825,6 +825,16 @@ export interface EnrichedTextInputProps extends Omit<ViewProps, 'children'> {
   softKeyboardHidden?: boolean;
 
   /**
+   * Room left below the text for something floating over the input's bottom
+   * edge (a format bar). The caret is always kept above it. On iOS the text
+   * scrolls on underneath it; Android shows text there only at the end of the
+   * note. Defaults to `0`.
+   *
+   * @platform ios, android
+   */
+  scrollInsetBottom?: number;
+
+  /**
    * Regular expression used to auto-detect links as the user types. Set to
    * `null` to disable automatic link detection. Defaults to a built-in URL
    * pattern.

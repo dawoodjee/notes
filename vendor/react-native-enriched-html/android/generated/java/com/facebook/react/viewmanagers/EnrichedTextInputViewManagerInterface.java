@@ -31,6 +31,7 @@ public interface EnrichedTextInputViewManagerInterface<T extends View> extends V
   void setScrollEnabled(T view, boolean value);
   void setListSwipeNesting(T view, boolean value);
   void setSoftKeyboardHidden(T view, boolean value);
+  void setScrollInsetBottom(T view, float value);
   void setLinkRegex(T view, @Nullable ReadableMap value);
   void setContextMenuItems(T view, @Nullable ReadableArray value);
   void setTextShortcuts(T view, @Nullable ReadableArray value);

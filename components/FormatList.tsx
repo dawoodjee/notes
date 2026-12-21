@@ -42,12 +42,13 @@ export function FormatList({
   onRun,
   hue,
   onPickHue,
+  huesFirst = false,
   onClose,
 }: FormatControls & { onClose: () => void }) {
   const current = activeParagraphStyle(active);
   const off = (key: ToolKey) => !isSupported(key) || blocked?.[key] === true;
   const [at, setAt] = useState<ToolKey | null>(null);
-  const [huesOpen, setHuesOpen] = useState(false);
+  const [huesOpen, setHuesOpen] = useState(huesFirst);
 
   const choose = (key: ToolKey) => {
     onRun(key);

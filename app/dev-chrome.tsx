@@ -31,6 +31,7 @@ import type { Rect } from '@/lib/layout/formatPanel';
 import { paneChrome, restoreControlCount } from '@/lib/layout/paneChrome';
 import type { ToolKey } from '@/lib/notes/toolbarContext';
 import { BLOCK_STYLES, paragraphStyleToggles } from '@/lib/notes/paragraphStyle';
+import { FIRST_LAST } from '@/lib/notes/formatUse';
 
 export default function DevChrome() {
   if (!__DEV__) return null;
@@ -153,7 +154,7 @@ function Harness() {
             format={{
               canFormat: true,
               onTextStyles: setAnchor,
-              pair: ['bold', 'highlight'],
+              last: FIRST_LAST,
               active,
               blocked: {},
               onRun: runFixture,

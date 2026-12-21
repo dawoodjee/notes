@@ -27,8 +27,8 @@ export const SEARCH_MIN = 120;
 
 /** Maximise, New note. A mouse comes with a keyboard, so undo is Cmd/Ctrl-Z. */
 const LEFT_COUNT = 2;
-/** Aa and your two most used. */
-const FORMAT_COUNT = 3;
+/** Aa and what you last used: a heading, a list type, a tool. */
+const FORMAT_COUNT = 4;
 const FORMAT_COUNT_COMPACT = 2;
 const GAP_COMPACT = 12;
 /** Share and More. */

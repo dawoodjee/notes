@@ -24,10 +24,13 @@ import android.view.KeyEvent
 import android.view.Menu
 import android.view.MenuItem
 import android.view.MotionEvent
+import android.view.VelocityTracker
+import android.view.ViewConfiguration
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
+import android.widget.OverScroller
 import android.widget.TextView
 import androidx.appcompat.widget.AppCompatEditText
 import androidx.core.view.ViewCompat
@@ -368,6 +371,79 @@ class EnrichedTextInputView :
       listSwipeDownScreenX >= 24 * density
   }
 
+  // Vendored (patch 0023): momentum. Android's text field scrolls only while
+  // the finger is down and stops dead on the lift -- it has no fling of its own
+  // (measured on the emulator: a 900 px flick moved the note ~830 px). That is
+  // the "sticky" scrolling. This measures the finger's speed and carries the
+  // scroll on, as every other Android list does. A drag that starts after the
+  // long-press delay is a selection drag, not a scroll, and gets no fling.
+  private val flingScroller = OverScroller(context)
+  private var flingTracker: VelocityTracker? = null
+  private var flingDownY = 0f
+  private var flingDownTime = 0L
+  private var flingDragging = false
+  private var flingSelection = Pair(0, 0)
+
+  private fun trackFling(ev: MotionEvent) {
+    val config = ViewConfiguration.get(context)
+    when (ev.actionMasked) {
+      MotionEvent.ACTION_DOWN -> {
+        // A touch stops a fling, as it does in any list.
+        if (!flingScroller.isFinished) flingScroller.forceFinished(true)
+        flingTracker?.recycle()
+        flingTracker = VelocityTracker.obtain().also { it.addMovement(ev) }
+        flingDownY = ev.y
+        flingDownTime = ev.eventTime
+        flingDragging = false
+        flingSelection = Pair(selectionStart, selectionEnd)
+      }
+
+      MotionEvent.ACTION_MOVE -> {
+        flingTracker?.addMovement(ev)
+        if (!flingDragging &&
+          abs(ev.y - flingDownY) > config.scaledTouchSlop &&
+          ev.eventTime - flingDownTime < ViewConfiguration.getLongPressTimeout()
+        ) {
+          flingDragging = true
+        }
+      }
+
+      MotionEvent.ACTION_UP -> {
+        val tracker = flingTracker
+        if (tracker != null && flingDragging && scrollEnabled) {
+          tracker.addMovement(ev)
+          tracker.computeCurrentVelocity(1000, config.scaledMaximumFlingVelocity.toFloat())
+          val velocityY = tracker.yVelocity
+          if (abs(velocityY) > config.scaledMinimumFlingVelocity) startFling(-velocityY.toInt())
+        }
+        flingTracker?.recycle()
+        flingTracker = null
+      }
+
+      MotionEvent.ACTION_CANCEL -> {
+        flingTracker?.recycle()
+        flingTracker = null
+      }
+    }
+  }
+
+  private fun startFling(velocityY: Int) {
+    val textHeight = layout?.height ?: return
+    val maxY = (textHeight + totalPaddingTop + totalPaddingBottom - height).coerceAtLeast(0)
+    if (maxY == 0) return
+    flingScroller.fling(scrollX, scrollY, 0, velocityY, scrollX, scrollX, 0, maxY)
+    postInvalidateOnAnimation()
+  }
+
+  override fun computeScroll() {
+    if (flingScroller.computeScrollOffset()) {
+      scrollTo(scrollX, flingScroller.currY)
+      postInvalidateOnAnimation()
+      return
+    }
+    super.computeScroll()
+  }
+
   // https://github.com/facebook/react-native/blob/36df97f500aa0aa8031098caf7526db358b6ddc1/packages/react-native/ReactAndroid/src/main/java/com/facebook/react/views/textinput/ReactEditText.kt#L295C1-L296C1
   override fun onTouchEvent(ev: MotionEvent): Boolean {
     if (listSwipeNesting) {
@@ -407,6 +483,28 @@ class EnrichedTextInputView :
           }
         }
       }
+    }
+
+    trackFling(ev)
+
+    // A lift that ends a scroll is not a tap. TextView only knows that when the
+    // text actually moved: a drag at the top or end of the note, which can't
+    // move it, landed as a tap -- keyboard up, caret where the finger lifted.
+    // So the field gets a CANCEL instead, as for a list swipe above.
+    if (ev.actionMasked == MotionEvent.ACTION_UP && flingDragging) {
+      flingDragging = false
+      val cancel = MotionEvent.obtain(ev)
+      cancel.action = MotionEvent.ACTION_CANCEL
+      super.onTouchEvent(cancel)
+      cancel.recycle()
+      val (selStart, selEnd) = flingSelection
+      val length = text?.length ?: 0
+      if (isFocused && selStart in 0..length && selEnd in 0..length &&
+        (selectionStart != selStart || selectionEnd != selEnd)
+      ) {
+        setSelection(selStart, selEnd)
+      }
+      return true
     }
 
     when (ev.action) {
@@ -594,6 +692,57 @@ class EnrichedTextInputView :
 
   // Vendored (patch 0010): the keyboard goes away, focus and selection stay.
   // `showSoftInputOnFocus` keeps it away when the text is tapped meanwhile.
+  // Vendored (patch 0023): room under the text for a bar floating over the
+  // input. Kept apart from React's own bottom padding and added to it, so a
+  // style update can't wipe it. Bottom padding is what TextView keeps the
+  // cursor above when it scrolls. Unlike iOS, TextView always hides text in its
+  // bottom padding until it is scrolled to the end, so on Android the text
+  // shows around the bar only at the end of the note.
+  private var layoutPaddingBottom = 0
+  private var scrollInsetBottomPx = 0
+
+  override fun setPadding(left: Int, top: Int, right: Int, bottom: Int) {
+    layoutPaddingBottom = bottom
+    super.setPadding(left, top, right, bottom + scrollInsetBottomPx)
+  }
+
+  fun setScrollInsetBottom(dip: Float) {
+    val px = PixelUtil.toPixelFromDIP(dip).toInt()
+    if (px == scrollInsetBottomPx) return
+    scrollInsetBottomPx = px
+    super.setPadding(paddingLeft, paddingTop, paddingRight, layoutPaddingBottom + px)
+  }
+
+  /**
+   * Vendored (patch 0023): typing an opening or closing quote or bracket over a
+   * selection within one line wraps it in the pair and keeps it selected, as
+   * Apple Notes does. The same rule as the web editor's wrapPairs.ts. Reached
+   * from the soft keyboard (the input connection's commitText) and from a
+   * hardware keyboard (onKeyDown).
+   */
+  fun wrapSelectionWith(typed: CharSequence): Boolean {
+    val editable = text ?: return false
+    val start = selectionStart
+    val end = selectionEnd
+    if (start < 0 || end <= start || typed.length != 1) return false
+    val pair = WRAP_PAIRS[typed.toString()] ?: return false
+    if (editable.subSequence(start, end).contains('\n')) return false
+    // The closing half first, so the opening half doesn't move where it goes.
+    editable.insert(end, pair.second)
+    editable.insert(start, pair.first)
+    setSelection(start + pair.first.length, end + pair.first.length)
+    return true
+  }
+
+  override fun onKeyDown(
+    keyCode: Int,
+    event: KeyEvent,
+  ): Boolean {
+    val typed = event.unicodeChar
+    if (typed != 0 && wrapSelectionWith(String(Character.toChars(typed)))) return true
+    return super.onKeyDown(keyCode, event)
+  }
+
   fun setSoftKeyboardHidden(hidden: Boolean) {
     if (showSoftInputOnFocus == !hidden) return
     showSoftInputOnFocus = !hidden
@@ -1502,3 +1651,15 @@ class EnrichedTextInputView :
     const val DEFAULT_IME_ACTION_LABEL = "DONE"
   }
 }
+
+/** Either half of a pair, mapped to the pair (patch 0023). */
+private val WRAP_PAIRS: Map<String, Pair<String, String>> =
+  listOf(
+    "\"" to "\"",
+    "'" to "'",
+    "(" to ")",
+    "[" to "]",
+    "{" to "}",
+    "\u201C" to "\u201D",
+    "\u2018" to "\u2019",
+  ).flatMap { listOf(it.first to it, it.second to it) }.toMap()

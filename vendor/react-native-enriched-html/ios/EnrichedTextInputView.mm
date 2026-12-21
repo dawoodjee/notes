@@ -792,6 +792,18 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
     _marginSwipeLeft.enabled = newViewProps.listSwipeNesting;
   }
 
+  // Vendored (patch 0023): room under the text for the floating format bar.
+  // contentInset, not padding: UITextView keeps the caret above an inset when
+  // it scrolls to it, and the text still scrolls on underneath.
+  if (newViewProps.scrollInsetBottom != textView.contentInset.bottom) {
+    UIEdgeInsets inset = textView.contentInset;
+    inset.bottom = newViewProps.scrollInsetBottom;
+    textView.contentInset = inset;
+    UIEdgeInsets bars = textView.verticalScrollIndicatorInsets;
+    bars.bottom = newViewProps.scrollInsetBottom;
+    textView.verticalScrollIndicatorInsets = bars;
+  }
+
   // Vendored (patch 0010): an empty `inputView` stands in for the keyboard, so
   // the text view stays first responder and keeps its selection.
   if (newViewProps.softKeyboardHidden != (textView.inputView != nil)) {
@@ -2535,6 +2547,8 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
   // expression. Either way it's not possible to have two of them come off at
   // the same time
   if (
+      // Vendored (patch 0023): a quote or bracket over a selection wraps it.
+      [self wrapSelectionInRange:range replacementText:text] ||
       // ZWS backspace handling for paragraph styles
       [ZeroWidthSpaceUtils handleBackspaceInRange:range
                                   replacementText:text
@@ -2594,6 +2608,55 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
     }
   }
 
+  return YES;
+}
+
+/**
+ * Vendored (patch 0023): typing an opening or closing quote or bracket over a
+ * selection within one line wraps it in the pair and keeps it selected, as
+ * Apple Notes does. The same rule as the web editor's wrapPairs.ts.
+ */
+- (BOOL)wrapSelectionInRange:(NSRange)range replacementText:(NSString *)text {
+  if (range.length == 0 || text.length != 1 ||
+      textView.selectedRange.length == 0 || textView.markedTextRange != nil) {
+    return NO;
+  }
+  static NSDictionary<NSString *, NSArray<NSString *> *> *pairs;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    NSMutableDictionary *built = [NSMutableDictionary dictionary];
+    NSArray *all = @[
+      @[ @"\"", @"\"" ], @[ @"'", @"'" ], @[ @"(", @")" ], @[ @"[", @"]" ],
+      @[ @"{", @"}" ], @[ @"\u201C", @"\u201D" ], @[ @"\u2018", @"\u2019" ]
+    ];
+    for (NSArray *pair in all) {
+      built[pair[0]] = pair;
+      built[pair[1]] = pair;
+    }
+    pairs = built;
+  });
+  NSArray<NSString *> *pair = pairs[text];
+  if (pair == nil || NSMaxRange(range) > textView.textStorage.length) {
+    return NO;
+  }
+  NSString *inner = [textView.textStorage.string substringWithRange:range];
+  if ([inner rangeOfCharacterFromSet:NSCharacterSet.newlineCharacterSet]
+          .location != NSNotFound) {
+    return NO;
+  }
+  // The closing half first, so the opening half doesn't move where it goes.
+  [TextInsertionUtils insertText:pair[1]
+                              at:NSMaxRange(range)
+            additionalAttributes:nullptr
+                            host:self
+                   withSelection:NO];
+  [TextInsertionUtils insertText:pair[0]
+                              at:range.location
+            additionalAttributes:nullptr
+                            host:self
+                   withSelection:NO];
+  textView.selectedRange =
+      NSMakeRange(range.location + pair[0].length, range.length);
   return YES;
 }
 

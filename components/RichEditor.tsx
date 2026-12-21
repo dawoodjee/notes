@@ -145,6 +145,8 @@ export interface RichEditorProps {
    * everything the panel shows.
    */
   formatAnchor?: Rect | null;
+  /** The Aa panel opens on its colours (Highlight was held on the top bar). */
+  formatHuesFirst?: boolean;
   onCloseFormat?: () => void;
   /** What is on and what is dimmed at the cursor, for the top bar's buttons. */
   onToolsChange?: (tools: ToolStates) => void;
@@ -372,6 +374,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     autoFocus = false,
     contentInsetTop = 0,
     formatAnchor = null,
+    formatHuesFirst = false,
     onCloseFormat,
     onToolsChange,
     onPanelChange,
@@ -1163,8 +1166,8 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       const instance = ref.current;
       if (!instance) return;
       beginAction();
-      // iPad and web, whose top bar shows the two used most.
-      if (!formatBar) noteFormatUse(key);
+      // What you last used sits beside Aa (iPad, web) and in the phone bar.
+      noteFormatUse(key);
       // The button that was clicked has the focus now. Hand it back.
       refocusForMouse();
 
@@ -1211,7 +1214,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       // place to crash an editor holding unsaved text.
       if (run) run(instance);
     },
-    [activeTools, beginAction, formatBar, hue, refocusForMouse, selectionHue]
+    [activeTools, beginAction, hue, refocusForMouse, selectionHue]
   );
 
   runToolRef.current = runTool;
@@ -1358,8 +1361,16 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     // change places is the edge, so the note doesn't jump.
     if (panelOpen) return { height: Math.max(kb, panelHeight) };
     if (!barVisible) return { height: 0 };
+    // iOS and Android: the bar FLOATS (Stage 8b). The note runs on under it to
+    // the keyboard, and `scrollInsetBottom` below keeps the caret and the last
+    // line clear of it. Web has no such inset, so the note still ends above.
+    if (!IS_WEB) return { height: keyboardShown ? kb : 0 };
     return { height: Math.max(0, kb + barHeight - (keyboardShown ? 0 : insets.bottom)) };
   });
+  const floatingBarInset =
+    !IS_WEB && formatBar && barVisible && !panelOpen
+      ? Math.max(0, barHeight - (keyboardShown ? 0 : insets.bottom))
+      : 0;
 
   // Swipe to indent (lib/notes/swipeIndent.ts). On iOS and Android the
   // editor recognises it itself (`listSwipeNesting` below): a gesture handler
@@ -1412,6 +1423,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
           textShortcuts={LIST_SHORTCUTS}
           listSwipeNesting={Platform.OS !== 'web'}
           softKeyboardHidden={panelOpen}
+          {...(IS_WEB ? {} : { scrollInsetBottom: floatingBarInset })}
           onChangeHtml={KEY_TIMING ? timed('onChangeHtml', handleChangeHtml) : handleChangeHtml}
           // A key press is a person: it ends the remote-rendition window at
           // once, so the first keystroke after a remote apply still saves.
@@ -1477,6 +1489,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       {formatAnchor ? (
         <FormatPopover
           anchor={formatAnchor}
+          huesFirst={formatHuesFirst}
           onClose={() => {
             onCloseFormat?.();
             refocusForMouse();

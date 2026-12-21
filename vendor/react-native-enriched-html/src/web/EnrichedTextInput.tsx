@@ -61,6 +61,7 @@ import { EnrichedOrderedList } from './formats/EnrichedOrderedList';
 import { EnrichedCheckboxItem } from './formats/EnrichedCheckboxItem';
 import { EnrichedCheckboxList } from './formats/EnrichedCheckboxList';
 import { EnrichedListIndent } from './formats/EnrichedListIndent';
+import { EnrichedTypingExtras } from './formats/EnrichedTypingExtras';
 import { EnrichedTextAlign } from './formats/EnrichedTextAlign';
 import { EnrichedCustomStyle } from './formats/EnrichedCustomStyle';
 import { StripBoldInStyledHeadingsPlugin } from './pmPlugins/StripBoldInStyledHeadingsPlugin';
@@ -276,6 +277,7 @@ export const EnrichedTextInput = ({
       EnrichedCheckboxList,
       EnrichedTextAlign,
       EnrichedListIndent,
+      EnrichedTypingExtras,
       EnrichedCustomStyle,
       StripMarksInCodeBlockPlugin,
       StripMarksOnImagePlugin,

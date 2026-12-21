@@ -66,8 +66,9 @@ function NoteRowInner({
   onLongPress,
 }: NoteRowProps) {
   const type = useTypeScale();
-  // Minimal marks the open note with solid moss, as Apple's plain apps do.
-  const openFill = useTheme().theme === 'minimal' ? 'bg-tint-button' : 'bg-tint-fill/20';
+  // Minimal marks the open note with the same plain grey as the selected
+  // folder (Stage 8b: the solid moss read as a deep green block in dark).
+  const openFill = useTheme().theme === 'minimal' ? 'bg-muted' : 'bg-tint-fill/20';
   const { title, preview } = parseNoteContent(note.body);
 
   // Right-click, web only -- RN has no context-menu event. Same split as

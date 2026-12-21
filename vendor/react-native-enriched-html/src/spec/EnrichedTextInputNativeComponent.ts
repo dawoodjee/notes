@@ -416,6 +416,8 @@ export interface NativeProps extends ViewProps {
   listSwipeNesting?: boolean;
   // Vendored (patch 0010): focused, with the software keyboard put away.
   softKeyboardHidden?: boolean;
+  // Vendored (patch 0023): room under the last line for a bar floating over it.
+  scrollInsetBottom?: CodegenTypes.WithDefault<CodegenTypes.Float, 0>;
   linkRegex?: LinkNativeRegex;
   contextMenuItems?: ReadonlyArray<Readonly<ContextMenuItemConfig>>;
   textShortcuts: ReadonlyArray<Readonly<TextShortcut>>;

@@ -1,0 +1,592 @@
+diff --git a/android/generated/java/com/facebook/react/viewmanagers/EnrichedTextInputViewManagerDelegate.java b/android/generated/java/com/facebook/react/viewmanagers/EnrichedTextInputViewManagerDelegate.java
+index b266ad6..4bb55f4 100644
+--- a/android/generated/java/com/facebook/react/viewmanagers/EnrichedTextInputViewManagerDelegate.java
++++ b/android/generated/java/com/facebook/react/viewmanagers/EnrichedTextInputViewManagerDelegate.java
+@@ -71,6 +71,9 @@ public class EnrichedTextInputViewManagerDelegate<T extends View, U extends Base
+       case "softKeyboardHidden":
+         mViewManager.setSoftKeyboardHidden(view, value == null ? false : (boolean) value);
+         break;
++      case "scrollInsetBottom":
++        mViewManager.setScrollInsetBottom(view, value == null ? 0f : ((Double) value).floatValue());
++        break;
+       case "linkRegex":
+         mViewManager.setLinkRegex(view, (ReadableMap) value);
+         break;
+diff --git a/android/generated/java/com/facebook/react/viewmanagers/EnrichedTextInputViewManagerInterface.java b/android/generated/java/com/facebook/react/viewmanagers/EnrichedTextInputViewManagerInterface.java
+index 1a67f1b..6a35bde 100644
+--- a/android/generated/java/com/facebook/react/viewmanagers/EnrichedTextInputViewManagerInterface.java
++++ b/android/generated/java/com/facebook/react/viewmanagers/EnrichedTextInputViewManagerInterface.java
+@@ -31,6 +31,7 @@ public interface EnrichedTextInputViewManagerInterface<T extends View> extends V
+   void setScrollEnabled(T view, boolean value);
+   void setListSwipeNesting(T view, boolean value);
+   void setSoftKeyboardHidden(T view, boolean value);
++  void setScrollInsetBottom(T view, float value);
+   void setLinkRegex(T view, @Nullable ReadableMap value);
+   void setContextMenuItems(T view, @Nullable ReadableArray value);
+   void setTextShortcuts(T view, @Nullable ReadableArray value);
+diff --git a/android/generated/jni/react/renderer/components/ReactNativeEnrichedSpec/Props.cpp b/android/generated/jni/react/renderer/components/ReactNativeEnrichedSpec/Props.cpp
+index ba79b96..62893b4 100644
+--- a/android/generated/jni/react/renderer/components/ReactNativeEnrichedSpec/Props.cpp
++++ b/android/generated/jni/react/renderer/components/ReactNativeEnrichedSpec/Props.cpp
+@@ -35,6 +35,7 @@ EnrichedTextInputViewProps::EnrichedTextInputViewProps(
+     scrollEnabled(convertRawProp(context, rawProps, "scrollEnabled", sourceProps.scrollEnabled, {false})),
+     listSwipeNesting(convertRawProp(context, rawProps, "listSwipeNesting", sourceProps.listSwipeNesting, {false})),
+     softKeyboardHidden(convertRawProp(context, rawProps, "softKeyboardHidden", sourceProps.softKeyboardHidden, {false})),
++    scrollInsetBottom(convertRawProp(context, rawProps, "scrollInsetBottom", sourceProps.scrollInsetBottom, {0.0})),
+     linkRegex(convertRawProp(context, rawProps, "linkRegex", sourceProps.linkRegex, {})),
+     contextMenuItems(convertRawProp(context, rawProps, "contextMenuItems", sourceProps.contextMenuItems, {})),
+     textShortcuts(convertRawProp(context, rawProps, "textShortcuts", sourceProps.textShortcuts, {})),
+@@ -130,6 +131,10 @@ folly::dynamic EnrichedTextInputViewProps::getDiffProps(
+     result["softKeyboardHidden"] = softKeyboardHidden;
+   }
+     
++  if ((scrollInsetBottom != oldProps->scrollInsetBottom)) {
++    result["scrollInsetBottom"] = scrollInsetBottom;
++  }
++    
+   if (linkRegex != oldProps->linkRegex) {
+     result["linkRegex"] = toDynamic(linkRegex);
+   }
+diff --git a/android/generated/jni/react/renderer/components/ReactNativeEnrichedSpec/Props.h b/android/generated/jni/react/renderer/components/ReactNativeEnrichedSpec/Props.h
+index bdfc738..8807355 100644
+--- a/android/generated/jni/react/renderer/components/ReactNativeEnrichedSpec/Props.h
++++ b/android/generated/jni/react/renderer/components/ReactNativeEnrichedSpec/Props.h
+@@ -878,6 +878,7 @@ class EnrichedTextInputViewProps final : public ViewProps {
+   bool scrollEnabled{false};
+   bool listSwipeNesting{false};
+   bool softKeyboardHidden{false};
++  Float scrollInsetBottom{0.0};
+   EnrichedTextInputViewLinkRegexStruct linkRegex{};
+   std::vector<EnrichedTextInputViewContextMenuItemsStruct> contextMenuItems{};
+   std::vector<EnrichedTextInputViewTextShortcutsStruct> textShortcuts{};
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputConnectionWrapper.kt b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputConnectionWrapper.kt
+index a9ed680..0ac1479 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputConnectionWrapper.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputConnectionWrapper.kt
+@@ -65,6 +65,8 @@ class EnrichedTextInputConnectionWrapper(
+     text: CharSequence,
+     newCursorPosition: Int,
+   ): Boolean {
++    // Vendored (patch 0023): a quote or bracket over a selection wraps it.
++    if (editText.wrapSelectionWith(text)) return true
+     var inputKey = text.toString()
+     // Assume not a keyPress if length > 1 (or 2 if unicode)
+     if (inputKey.length <= 2) {
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
+index 380af9c..eff7b80 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
+@@ -24,10 +24,13 @@ import android.view.KeyEvent
+ import android.view.Menu
+ import android.view.MenuItem
+ import android.view.MotionEvent
++import android.view.VelocityTracker
++import android.view.ViewConfiguration
+ import android.view.inputmethod.BaseInputConnection
+ import android.view.inputmethod.EditorInfo
+ import android.view.inputmethod.InputConnection
+ import android.view.inputmethod.InputMethodManager
++import android.widget.OverScroller
+ import android.widget.TextView
+ import androidx.appcompat.widget.AppCompatEditText
+ import androidx.core.view.ViewCompat
+@@ -368,6 +371,79 @@ class EnrichedTextInputView :
+       listSwipeDownScreenX >= 24 * density
+   }
+ 
++  // Vendored (patch 0023): momentum. Android's text field scrolls only while
++  // the finger is down and stops dead on the lift -- it has no fling of its own
++  // (measured on the emulator: a 900 px flick moved the note ~830 px). That is
++  // the "sticky" scrolling. This measures the finger's speed and carries the
++  // scroll on, as every other Android list does. A drag that starts after the
++  // long-press delay is a selection drag, not a scroll, and gets no fling.
++  private val flingScroller = OverScroller(context)
++  private var flingTracker: VelocityTracker? = null
++  private var flingDownY = 0f
++  private var flingDownTime = 0L
++  private var flingDragging = false
++  private var flingSelection = Pair(0, 0)
++
++  private fun trackFling(ev: MotionEvent) {
++    val config = ViewConfiguration.get(context)
++    when (ev.actionMasked) {
++      MotionEvent.ACTION_DOWN -> {
++        // A touch stops a fling, as it does in any list.
++        if (!flingScroller.isFinished) flingScroller.forceFinished(true)
++        flingTracker?.recycle()
++        flingTracker = VelocityTracker.obtain().also { it.addMovement(ev) }
++        flingDownY = ev.y
++        flingDownTime = ev.eventTime
++        flingDragging = false
++        flingSelection = Pair(selectionStart, selectionEnd)
++      }
++
++      MotionEvent.ACTION_MOVE -> {
++        flingTracker?.addMovement(ev)
++        if (!flingDragging &&
++          abs(ev.y - flingDownY) > config.scaledTouchSlop &&
++          ev.eventTime - flingDownTime < ViewConfiguration.getLongPressTimeout()
++        ) {
++          flingDragging = true
++        }
++      }
++
++      MotionEvent.ACTION_UP -> {
++        val tracker = flingTracker
++        if (tracker != null && flingDragging && scrollEnabled) {
++          tracker.addMovement(ev)
++          tracker.computeCurrentVelocity(1000, config.scaledMaximumFlingVelocity.toFloat())
++          val velocityY = tracker.yVelocity
++          if (abs(velocityY) > config.scaledMinimumFlingVelocity) startFling(-velocityY.toInt())
++        }
++        flingTracker?.recycle()
++        flingTracker = null
++      }
++
++      MotionEvent.ACTION_CANCEL -> {
++        flingTracker?.recycle()
++        flingTracker = null
++      }
++    }
++  }
++
++  private fun startFling(velocityY: Int) {
++    val textHeight = layout?.height ?: return
++    val maxY = (textHeight + totalPaddingTop + totalPaddingBottom - height).coerceAtLeast(0)
++    if (maxY == 0) return
++    flingScroller.fling(scrollX, scrollY, 0, velocityY, scrollX, scrollX, 0, maxY)
++    postInvalidateOnAnimation()
++  }
++
++  override fun computeScroll() {
++    if (flingScroller.computeScrollOffset()) {
++      scrollTo(scrollX, flingScroller.currY)
++      postInvalidateOnAnimation()
++      return
++    }
++    super.computeScroll()
++  }
++
+   // https://github.com/facebook/react-native/blob/36df97f500aa0aa8031098caf7526db358b6ddc1/packages/react-native/ReactAndroid/src/main/java/com/facebook/react/views/textinput/ReactEditText.kt#L295C1-L296C1
+   override fun onTouchEvent(ev: MotionEvent): Boolean {
+     if (listSwipeNesting) {
+@@ -409,6 +485,28 @@ class EnrichedTextInputView :
+       }
+     }
+ 
++    trackFling(ev)
++
++    // A lift that ends a scroll is not a tap. TextView only knows that when the
++    // text actually moved: a drag at the top or end of the note, which can't
++    // move it, landed as a tap -- keyboard up, caret where the finger lifted.
++    // So the field gets a CANCEL instead, as for a list swipe above.
++    if (ev.actionMasked == MotionEvent.ACTION_UP && flingDragging) {
++      flingDragging = false
++      val cancel = MotionEvent.obtain(ev)
++      cancel.action = MotionEvent.ACTION_CANCEL
++      super.onTouchEvent(cancel)
++      cancel.recycle()
++      val (selStart, selEnd) = flingSelection
++      val length = text?.length ?: 0
++      if (isFocused && selStart in 0..length && selEnd in 0..length &&
++        (selectionStart != selStart || selectionEnd != selEnd)
++      ) {
++        setSelection(selStart, selEnd)
++      }
++      return true
++    }
++
+     when (ev.action) {
+       MotionEvent.ACTION_DOWN -> {
+         detectScrollMovement = true
+@@ -594,6 +692,57 @@ class EnrichedTextInputView :
+ 
+   // Vendored (patch 0010): the keyboard goes away, focus and selection stay.
+   // `showSoftInputOnFocus` keeps it away when the text is tapped meanwhile.
++  // Vendored (patch 0023): room under the text for a bar floating over the
++  // input. Kept apart from React's own bottom padding and added to it, so a
++  // style update can't wipe it. Bottom padding is what TextView keeps the
++  // cursor above when it scrolls. Unlike iOS, TextView always hides text in its
++  // bottom padding until it is scrolled to the end, so on Android the text
++  // shows around the bar only at the end of the note.
++  private var layoutPaddingBottom = 0
++  private var scrollInsetBottomPx = 0
++
++  override fun setPadding(left: Int, top: Int, right: Int, bottom: Int) {
++    layoutPaddingBottom = bottom
++    super.setPadding(left, top, right, bottom + scrollInsetBottomPx)
++  }
++
++  fun setScrollInsetBottom(dip: Float) {
++    val px = PixelUtil.toPixelFromDIP(dip).toInt()
++    if (px == scrollInsetBottomPx) return
++    scrollInsetBottomPx = px
++    super.setPadding(paddingLeft, paddingTop, paddingRight, layoutPaddingBottom + px)
++  }
++
++  /**
++   * Vendored (patch 0023): typing an opening or closing quote or bracket over a
++   * selection within one line wraps it in the pair and keeps it selected, as
++   * Apple Notes does. The same rule as the web editor's wrapPairs.ts. Reached
++   * from the soft keyboard (the input connection's commitText) and from a
++   * hardware keyboard (onKeyDown).
++   */
++  fun wrapSelectionWith(typed: CharSequence): Boolean {
++    val editable = text ?: return false
++    val start = selectionStart
++    val end = selectionEnd
++    if (start < 0 || end <= start || typed.length != 1) return false
++    val pair = WRAP_PAIRS[typed.toString()] ?: return false
++    if (editable.subSequence(start, end).contains('\n')) return false
++    // The closing half first, so the opening half doesn't move where it goes.
++    editable.insert(end, pair.second)
++    editable.insert(start, pair.first)
++    setSelection(start + pair.first.length, end + pair.first.length)
++    return true
++  }
++
++  override fun onKeyDown(
++    keyCode: Int,
++    event: KeyEvent,
++  ): Boolean {
++    val typed = event.unicodeChar
++    if (typed != 0 && wrapSelectionWith(String(Character.toChars(typed)))) return true
++    return super.onKeyDown(keyCode, event)
++  }
++
+   fun setSoftKeyboardHidden(hidden: Boolean) {
+     if (showSoftInputOnFocus == !hidden) return
+     showSoftInputOnFocus = !hidden
+@@ -1502,3 +1651,15 @@ class EnrichedTextInputView :
+     const val DEFAULT_IME_ACTION_LABEL = "DONE"
+   }
+ }
++
++/** Either half of a pair, mapped to the pair (patch 0023). */
++private val WRAP_PAIRS: Map<String, Pair<String, String>> =
++  listOf(
++    "\"" to "\"",
++    "'" to "'",
++    "(" to ")",
++    "[" to "]",
++    "{" to "}",
++    "\u201C" to "\u201D",
++    "\u2018" to "\u2019",
++  ).flatMap { listOf(it.first to it, it.second to it) }.toMap()
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputViewManager.kt b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputViewManager.kt
+index e02479d..ade3655 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputViewManager.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputViewManager.kt
+@@ -245,6 +245,15 @@ class EnrichedTextInputViewManager :
+     view.listSwipeNesting = value
+   }
+ 
++  // Vendored (patch 0023).
++  @ReactProp(name = "scrollInsetBottom", defaultFloat = 0f)
++  override fun setScrollInsetBottom(
++    view: EnrichedTextInputView,
++    value: Float,
++  ) {
++    view.setScrollInsetBottom(value)
++  }
++
+   @ReactProp(name = "softKeyboardHidden")
+   override fun setSoftKeyboardHidden(
+     view: EnrichedTextInputView,
+diff --git a/ios/EnrichedTextInputView.mm b/ios/EnrichedTextInputView.mm
+index 1900780..d384000 100644
+--- a/ios/EnrichedTextInputView.mm
++++ b/ios/EnrichedTextInputView.mm
+@@ -792,6 +792,18 @@ - (void)updateProps:(Props::Shared const &)props
+     _marginSwipeLeft.enabled = newViewProps.listSwipeNesting;
+   }
+ 
++  // Vendored (patch 0023): room under the text for the floating format bar.
++  // contentInset, not padding: UITextView keeps the caret above an inset when
++  // it scrolls to it, and the text still scrolls on underneath.
++  if (newViewProps.scrollInsetBottom != textView.contentInset.bottom) {
++    UIEdgeInsets inset = textView.contentInset;
++    inset.bottom = newViewProps.scrollInsetBottom;
++    textView.contentInset = inset;
++    UIEdgeInsets bars = textView.verticalScrollIndicatorInsets;
++    bars.bottom = newViewProps.scrollInsetBottom;
++    textView.verticalScrollIndicatorInsets = bars;
++  }
++
+   // Vendored (patch 0010): an empty `inputView` stands in for the keyboard, so
+   // the text view stays first responder and keeps its selection.
+   if (newViewProps.softKeyboardHidden != (textView.inputView != nil)) {
+@@ -2535,6 +2547,8 @@ - (bool)textView:(UITextView *)textView
+   // expression. Either way it's not possible to have two of them come off at
+   // the same time
+   if (
++      // Vendored (patch 0023): a quote or bracket over a selection wraps it.
++      [self wrapSelectionInRange:range replacementText:text] ||
+       // ZWS backspace handling for paragraph styles
+       [ZeroWidthSpaceUtils handleBackspaceInRange:range
+                                   replacementText:text
+@@ -2597,6 +2611,55 @@ - (bool)textView:(UITextView *)textView
+   return YES;
+ }
+ 
++/**
++ * Vendored (patch 0023): typing an opening or closing quote or bracket over a
++ * selection within one line wraps it in the pair and keeps it selected, as
++ * Apple Notes does. The same rule as the web editor's wrapPairs.ts.
++ */
++- (BOOL)wrapSelectionInRange:(NSRange)range replacementText:(NSString *)text {
++  if (range.length == 0 || text.length != 1 ||
++      textView.selectedRange.length == 0 || textView.markedTextRange != nil) {
++    return NO;
++  }
++  static NSDictionary<NSString *, NSArray<NSString *> *> *pairs;
++  static dispatch_once_t once;
++  dispatch_once(&once, ^{
++    NSMutableDictionary *built = [NSMutableDictionary dictionary];
++    NSArray *all = @[
++      @[ @"\"", @"\"" ], @[ @"'", @"'" ], @[ @"(", @")" ], @[ @"[", @"]" ],
++      @[ @"{", @"}" ], @[ @"\u201C", @"\u201D" ], @[ @"\u2018", @"\u2019" ]
++    ];
++    for (NSArray *pair in all) {
++      built[pair[0]] = pair;
++      built[pair[1]] = pair;
++    }
++    pairs = built;
++  });
++  NSArray<NSString *> *pair = pairs[text];
++  if (pair == nil || NSMaxRange(range) > textView.textStorage.length) {
++    return NO;
++  }
++  NSString *inner = [textView.textStorage.string substringWithRange:range];
++  if ([inner rangeOfCharacterFromSet:NSCharacterSet.newlineCharacterSet]
++          .location != NSNotFound) {
++    return NO;
++  }
++  // The closing half first, so the opening half doesn't move where it goes.
++  [TextInsertionUtils insertText:pair[1]
++                              at:NSMaxRange(range)
++            additionalAttributes:nullptr
++                            host:self
++                   withSelection:NO];
++  [TextInsertionUtils insertText:pair[0]
++                              at:range.location
++            additionalAttributes:nullptr
++                            host:self
++                   withSelection:NO];
++  textView.selectedRange =
++      NSMakeRange(range.location + pair[0].length, range.length);
++  return YES;
++}
++
+ - (void)textViewDidChangeSelection:(UITextView *)textView {
+   // emit the event
+   NSString *text = textView.textStorage.string;
+diff --git a/ios/generated/ReactCodegen/ReactNativeEnrichedSpec/Props.cpp b/ios/generated/ReactCodegen/ReactNativeEnrichedSpec/Props.cpp
+index ba79b96..62893b4 100644
+--- a/ios/generated/ReactCodegen/ReactNativeEnrichedSpec/Props.cpp
++++ b/ios/generated/ReactCodegen/ReactNativeEnrichedSpec/Props.cpp
+@@ -35,6 +35,7 @@ EnrichedTextInputViewProps::EnrichedTextInputViewProps(
+     scrollEnabled(convertRawProp(context, rawProps, "scrollEnabled", sourceProps.scrollEnabled, {false})),
+     listSwipeNesting(convertRawProp(context, rawProps, "listSwipeNesting", sourceProps.listSwipeNesting, {false})),
+     softKeyboardHidden(convertRawProp(context, rawProps, "softKeyboardHidden", sourceProps.softKeyboardHidden, {false})),
++    scrollInsetBottom(convertRawProp(context, rawProps, "scrollInsetBottom", sourceProps.scrollInsetBottom, {0.0})),
+     linkRegex(convertRawProp(context, rawProps, "linkRegex", sourceProps.linkRegex, {})),
+     contextMenuItems(convertRawProp(context, rawProps, "contextMenuItems", sourceProps.contextMenuItems, {})),
+     textShortcuts(convertRawProp(context, rawProps, "textShortcuts", sourceProps.textShortcuts, {})),
+@@ -130,6 +131,10 @@ folly::dynamic EnrichedTextInputViewProps::getDiffProps(
+     result["softKeyboardHidden"] = softKeyboardHidden;
+   }
+     
++  if ((scrollInsetBottom != oldProps->scrollInsetBottom)) {
++    result["scrollInsetBottom"] = scrollInsetBottom;
++  }
++    
+   if (linkRegex != oldProps->linkRegex) {
+     result["linkRegex"] = toDynamic(linkRegex);
+   }
+diff --git a/ios/generated/ReactCodegen/ReactNativeEnrichedSpec/Props.h b/ios/generated/ReactCodegen/ReactNativeEnrichedSpec/Props.h
+index bdfc738..8807355 100644
+--- a/ios/generated/ReactCodegen/ReactNativeEnrichedSpec/Props.h
++++ b/ios/generated/ReactCodegen/ReactNativeEnrichedSpec/Props.h
+@@ -878,6 +878,7 @@ class EnrichedTextInputViewProps final : public ViewProps {
+   bool scrollEnabled{false};
+   bool listSwipeNesting{false};
+   bool softKeyboardHidden{false};
++  Float scrollInsetBottom{0.0};
+   EnrichedTextInputViewLinkRegexStruct linkRegex{};
+   std::vector<EnrichedTextInputViewContextMenuItemsStruct> contextMenuItems{};
+   std::vector<EnrichedTextInputViewTextShortcutsStruct> textShortcuts{};
+diff --git a/lib/typescript/src/spec/EnrichedTextInputNativeComponent.d.ts b/lib/typescript/src/spec/EnrichedTextInputNativeComponent.d.ts
+index d484c9e..d9eed0d 100644
+--- a/lib/typescript/src/spec/EnrichedTextInputNativeComponent.d.ts
++++ b/lib/typescript/src/spec/EnrichedTextInputNativeComponent.d.ts
+@@ -380,6 +380,7 @@ export interface NativeProps extends ViewProps {
+     scrollEnabled?: boolean;
+     listSwipeNesting?: boolean;
+     softKeyboardHidden?: boolean;
++    scrollInsetBottom?: CodegenTypes.WithDefault<CodegenTypes.Float, 0>;
+     linkRegex?: LinkNativeRegex;
+     contextMenuItems?: ReadonlyArray<Readonly<ContextMenuItemConfig>>;
+     textShortcuts: ReadonlyArray<Readonly<TextShortcut>>;
+diff --git a/lib/typescript/src/types.d.ts b/lib/typescript/src/types.d.ts
+index b03bff5..df6f4b6 100644
+--- a/lib/typescript/src/types.d.ts
++++ b/lib/typescript/src/types.d.ts
+@@ -688,6 +688,15 @@ export interface EnrichedTextInputProps extends Omit<ViewProps, 'children'> {
+      * @platform ios, android
+      */
+     softKeyboardHidden?: boolean;
++    /**
++     * Room left below the text for something floating over the input's bottom
++     * edge (a format bar). The caret is always kept above it. On iOS the text
++     * scrolls on underneath it; Android shows text there only at the end of the
++     * note. Defaults to `0`.
++     *
++     * @platform ios, android
++     */
++    scrollInsetBottom?: number;
+     /**
+      * Regular expression used to auto-detect links as the user types. Set to
+      * `null` to disable automatic link detection. Defaults to a built-in URL
+diff --git a/src/spec/EnrichedTextInputNativeComponent.ts b/src/spec/EnrichedTextInputNativeComponent.ts
+index 015c520..065f944 100644
+--- a/src/spec/EnrichedTextInputNativeComponent.ts
++++ b/src/spec/EnrichedTextInputNativeComponent.ts
+@@ -416,6 +416,8 @@ export interface NativeProps extends ViewProps {
+   listSwipeNesting?: boolean;
+   // Vendored (patch 0010): focused, with the software keyboard put away.
+   softKeyboardHidden?: boolean;
++  // Vendored (patch 0023): room under the last line for a bar floating over it.
++  scrollInsetBottom?: CodegenTypes.WithDefault<CodegenTypes.Float, 0>;
+   linkRegex?: LinkNativeRegex;
+   contextMenuItems?: ReadonlyArray<Readonly<ContextMenuItemConfig>>;
+   textShortcuts: ReadonlyArray<Readonly<TextShortcut>>;
+diff --git a/src/types.ts b/src/types.ts
+index efbcbcd..1a38600 100644
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -824,6 +824,16 @@ export interface EnrichedTextInputProps extends Omit<ViewProps, 'children'> {
+    */
+   softKeyboardHidden?: boolean;
+ 
++  /**
++   * Room left below the text for something floating over the input's bottom
++   * edge (a format bar). The caret is always kept above it. On iOS the text
++   * scrolls on underneath it; Android shows text there only at the end of the
++   * note. Defaults to `0`.
++   *
++   * @platform ios, android
++   */
++  scrollInsetBottom?: number;
++
+   /**
+    * Regular expression used to auto-detect links as the user types. Set to
+    * `null` to disable automatic link detection. Defaults to a built-in URL
+diff --git a/src/web/EnrichedTextInput.tsx b/src/web/EnrichedTextInput.tsx
+index a8e13ab..8f6371d 100644
+--- a/src/web/EnrichedTextInput.tsx
++++ b/src/web/EnrichedTextInput.tsx
+@@ -61,6 +61,7 @@ import { EnrichedOrderedList } from './formats/EnrichedOrderedList';
+ import { EnrichedCheckboxItem } from './formats/EnrichedCheckboxItem';
+ import { EnrichedCheckboxList } from './formats/EnrichedCheckboxList';
+ import { EnrichedListIndent } from './formats/EnrichedListIndent';
++import { EnrichedTypingExtras } from './formats/EnrichedTypingExtras';
+ import { EnrichedTextAlign } from './formats/EnrichedTextAlign';
+ import { EnrichedCustomStyle } from './formats/EnrichedCustomStyle';
+ import { StripBoldInStyledHeadingsPlugin } from './pmPlugins/StripBoldInStyledHeadingsPlugin';
+@@ -276,6 +277,7 @@ export const EnrichedTextInput = ({
+       EnrichedCheckboxList,
+       EnrichedTextAlign,
+       EnrichedListIndent,
++      EnrichedTypingExtras,
+       EnrichedCustomStyle,
+       StripMarksInCodeBlockPlugin,
+       StripMarksOnImagePlugin,
+diff --git a/src/web/formats/EnrichedTypingExtras.ts b/src/web/formats/EnrichedTypingExtras.ts
+new file mode 100644
+index 0000000..3c7d74e
+--- /dev/null
++++ b/src/web/formats/EnrichedTypingExtras.ts
+@@ -0,0 +1,47 @@
++import { Extension } from '@tiptap/core';
++import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
++
++import { wrapPairFor } from './wrapPairs';
++
++/**
++ * Vendored (patch 0023): two small typing behaviours from Apple Notes.
++ *
++ * - Shift+Return does what Return does. With no hard-break node in this
++ *   editor it did nothing at all, which felt like a dropped key.
++ * - A quote or bracket typed over a selection wraps it (wrapPairs.ts), and the
++ *   wrapped text stays selected so a second pair can go round it.
++ */
++export const EnrichedTypingExtras = Extension.create({
++  name: 'enrichedTypingExtras',
++
++  addKeyboardShortcuts() {
++    return {
++      'Shift-Enter': ({ editor }) => editor.commands.keyboardShortcut('Enter'),
++    };
++  },
++
++  addProseMirrorPlugins() {
++    return [
++      new Plugin({
++        key: new PluginKey('enrichedWrapPairs'),
++        props: {
++          handleTextInput(view, from, to, text) {
++            const pair = wrapPairFor(text, to - from);
++            if (!pair) return false;
++            const { $from, $to } = view.state.selection;
++            // Within one line only: wrapping across paragraphs has no single
++            // place for each half that reads right.
++            if (!$from.sameParent($to)) return false;
++            const [open, close] = pair;
++            const tr = view.state.tr.insertText(close, to).insertText(open, from);
++            tr.setSelection(
++              TextSelection.create(tr.doc, from + open.length, to + open.length)
++            );
++            view.dispatch(tr);
++            return true;
++          },
++        },
++      }),
++    ];
++  },
++});
+diff --git a/src/web/formats/wrapPairs.ts b/src/web/formats/wrapPairs.ts
+new file mode 100644
+index 0000000..caee688
+--- /dev/null
++++ b/src/web/formats/wrapPairs.ts
+@@ -0,0 +1,29 @@
++/**
++ * Vendored (patch 0023): typing an opening or closing quote or bracket while
++ * text is selected wraps the selection in the pair, instead of replacing it.
++ * Pure, so the rule is tested without an editor (tests/wrapPairs.test.ts in the
++ * app); `EnrichedTypingExtras` applies it.
++ */
++
++/** Either half of a pair, mapped to the pair. Curly quotes are included: a Mac
++ *  or iPad with smart quotes on types those. */
++const PAIRS: Record<string, readonly [string, string]> = {};
++for (const [open, close] of [
++  ['"', '"'],
++  ["'", "'"],
++  ['(', ')'],
++  ['[', ']'],
++  ['{', '}'],
++  ['\u201C', '\u201D'],
++  ['\u2018', '\u2019'],
++] as const) {
++  PAIRS[open] = [open, close];
++  PAIRS[close] = [open, close];
++}
++
++/** The pair to wrap with, or null: only one typed character, over a selection
++ *  that isn't empty. */
++export function wrapPairFor(typed: string, selectionLength: number): readonly [string, string] | null {
++  if (selectionLength <= 0 || typed.length !== 1) return null;
++  return PAIRS[typed] ?? null;
++}
