@@ -13,6 +13,7 @@ import type {
   EnrichedTextInputProps,
 } from '../types';
 import { adaptWebToNativeEvent } from './nativeMappers/adaptWebToNativeEvent';
+import { handleClickBelowText } from './utils/clickBelowText';
 import {
   tiptapPosToNativePos,
   nativePosToTiptapPos,
@@ -336,7 +337,8 @@ export const EnrichedTextInput = ({
             }
             return handleLinkPress(event);
           },
-          mousedown: (_view, event) => handleLinkMouseDown(event),
+          mousedown: (view, event) =>
+            handleLinkMouseDown(event) || handleClickBelowText(view, event),
         },
         handlePaste: (_view, event) =>
           handleClipboardPasteImages(
