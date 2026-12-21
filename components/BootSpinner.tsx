@@ -1,6 +1,8 @@
-import { useEffect, useRef } from 'react';
-import { ActivityIndicator, Animated, Image, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Animated, Image, Text, View } from 'react-native';
+import Constants from 'expo-constants';
 import { SPLASH_BACKGROUND, useTheme } from '@/contexts/ThemeContext';
+import { versionFrom } from '@/lib/about';
 
 /**
  * The one frame the app is allowed to show before it has anything real to
@@ -52,9 +54,35 @@ const SPLASH_LOGO = {
 /** Matches `imageWidth` in app.json's expo-splash-screen block. */
 const LOGO_BOX = 288;
 
+/**
+ * The version, while in beta (Stage 8b). The system splash is a fixed picture
+ * and can't show it, so it fades in here, on the copy. It is never a reason
+ * to hold the splash: it shows only for as long as loading takes anyway
+ * (Adam's call), so a fast launch may not show it at all.
+ *
+ * Soft ink on each splash background, the same weight as a caption.
+ */
+const VERSION_INK = { light: 'rgba(60, 48, 36, 0.5)', dark: 'rgba(245, 237, 228, 0.42)' } as const;
+const VERSION_FADE_MS = 400;
+/** BootSpinner mounts twice in a row during one launch (see above). Once the
+ *  version has faded in, the second mount starts it shown, so it can't blink. */
+let versionShown = false;
+
 export function BootSpinner() {
   const { scheme, colors } = useTheme();
   const spinnerOpacity = useRef(new Animated.Value(0)).current;
+  const [version] = useState(() => versionFrom(Constants.expoConfig));
+  const versionOpacity = useRef(new Animated.Value(versionShown ? 1 : 0)).current;
+
+  useEffect(() => {
+    if (versionShown) return;
+    versionShown = true;
+    Animated.timing(versionOpacity, {
+      toValue: 1,
+      duration: VERSION_FADE_MS,
+      useNativeDriver: true,
+    }).start();
+  }, [versionOpacity]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -96,6 +124,19 @@ export function BootSpinner() {
       >
         <ActivityIndicator color={colors.tint} />
       </Animated.View>
+
+      {version ? (
+        <Animated.View
+          style={{ position: 'absolute', bottom: '8%', opacity: versionOpacity }}
+        >
+          <Text
+            allowFontScaling={false}
+            style={{ fontSize: 13, letterSpacing: 0.3, color: VERSION_INK[scheme] }}
+          >
+            {version}
+          </Text>
+        </Animated.View>
+      ) : null}
     </View>
   );
 }
