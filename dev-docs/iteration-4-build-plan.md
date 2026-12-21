@@ -739,6 +739,11 @@ Tests: `tests/editorWrite.test.ts`, "a save is never merged into itself", has th
 - **The phone bar keeps its capsule;** only what's drawn behind and around it goes, so the note shows either side.
 - **"notes smile" is not used.**
 
+### Stage 9 choices (2026-12-22, Adam)
+- **No sync indicator.** Skipped; nothing about sync shows in the list.
+- **Pulling down the list is not a sync.** On phones, pulling far enough shows a short zen or Buddhist saying, one of 100, as an easter egg. Sync still runs on its own; there is no manual way to nudge it.
+- **The new find bar (Apple's Mac layout) is iPad and web only.** The phone keeps the iOS bar above the keyboard, gaining only the count and clear button in the field.
+
 ### The order of what's left (2026-12-20, Adam)
 - **UI and UX come first:** how a note looks, then how writing feels, then finding and moving around. Sync, renewal and sign-in follow.
 - **What this order costs (Claude, pointed out to Adam):** the known sync bugs wait for three stages, and the iPad needs a manual renewal every 7 days until Stage 11.
