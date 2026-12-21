@@ -209,9 +209,12 @@
       htmlString = htmlValue;
     }
 
-    // validate the html
+    // validate the html. Vendored (patch 0022): as a paste, so other apps'
+    // fonts, sizes and colours are dropped.
     NSString *initiallyProcessedHtml =
-        [typedInput->parser initiallyProcessHtml:htmlString];
+        htmlString == nil
+            ? nil
+            : [typedInput->parser initiallyProcessPastedHtml:htmlString];
 
     if (initiallyProcessedHtml != nullptr) {
       // valid html, let's apply it

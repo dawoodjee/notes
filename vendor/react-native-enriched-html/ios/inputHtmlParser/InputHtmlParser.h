@@ -7,4 +7,6 @@
 - (void)replaceFromHtml:(NSString *_Nonnull)html range:(NSRange)range;
 - (void)insertFromHtml:(NSString *_Nonnull)html location:(NSInteger)location;
 - (NSString *_Nullable)initiallyProcessHtml:(NSString *_Nonnull)html;
+// Vendored (patch 0022): for a paste; see HtmlParser.
+- (NSString *_Nullable)initiallyProcessPastedHtml:(NSString *_Nonnull)html;
 @end

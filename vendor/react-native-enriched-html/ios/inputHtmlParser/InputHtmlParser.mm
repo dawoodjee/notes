@@ -61,6 +61,38 @@
   }
 }
 
+// Vendored (patch 0022): a paste over several lines works like the web
+// editor (ProseMirror) and most others. The first pasted paragraph joins the
+// line at the caret and keeps that line's style; every later line takes only
+// the pasted paragraph's own style. Inserted text picks up the caret line's
+// paragraph attributes, so without this a paste into a Title made every
+// pasted paragraph a Title too. Lists are cleared with the rest, so their
+// nesting comes from the paste alone.
+- (void)clearParagraphStylesAfterFirstLineOf:(NSString *)plainText
+                                          at:(NSInteger)location {
+  NSRange firstBreak = [plainText rangeOfString:@"\n"];
+  if (firstBreak.location == NSNotFound) {
+    return;
+  }
+  NSString *all = _input->textView.textStorage.string;
+  NSInteger start = location + firstBreak.location + 1;
+  NSInteger end = location + plainText.length;
+  if (start > (NSInteger)all.length) {
+    return;
+  }
+  if (end > (NSInteger)all.length) {
+    end = all.length;
+  }
+  NSRange lines =
+      [all paragraphRangeForRange:NSMakeRange(start, MAX(end - start, 0))];
+  for (NSNumber *type in _input->stylesDict) {
+    StyleBase *style = _input->stylesDict[type];
+    if ([style isParagraph] && [style any:lines]) {
+      [style remove:lines withDirtyRange:YES];
+    }
+  }
+}
+
 - (void)replaceFromHtml:(NSString *_Nonnull)html range:(NSRange)range {
   @try {
     NSArray *processingResult =
@@ -75,6 +107,7 @@
                additionalAttributes:nil
                                host:_input
                       withSelection:YES];
+    [self clearParagraphStylesAfterFirstLineOf:plainText at:range.location];
 
     [self applyProcessedStyles:stylesInfo
            offsetFromBeginning:range.location
@@ -107,6 +140,7 @@
               additionalAttributes:nil
                               host:_input
                      withSelection:YES];
+    [self clearParagraphStylesAfterFirstLineOf:plainText at:location];
 
     [self applyProcessedStyles:stylesInfo
            offsetFromBeginning:location
@@ -270,6 +304,12 @@
 - (NSString *_Nullable)initiallyProcessHtml:(NSString *_Nonnull)html {
   return [HtmlParser initiallyProcessHtml:html
                         useHtmlNormalizer:_input->useHtmlNormalizer];
+}
+
+- (NSString *_Nullable)initiallyProcessPastedHtml:(NSString *_Nonnull)html {
+  return [HtmlParser initiallyProcessHtml:html
+                        useHtmlNormalizer:_input->useHtmlNormalizer
+                                   pasted:YES];
 }
 
 @end

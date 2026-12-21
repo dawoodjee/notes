@@ -70,6 +70,10 @@ import { OrderedListMarkerWidthPlugin } from './pmPlugins/OrderedListMarkerWidth
 import { StripMarksInCodeBlockPlugin } from './pmPlugins/StripMarksInCodeBlockPlugin';
 import { handleClipboardPasteImages } from './utils/pasteImages';
 import {
+  inlineClassRules,
+  keepOnlyHighlights,
+} from './normalization/pastedStyles';
+import {
   MentionPlugin,
   setMention,
   startMention,
@@ -350,11 +354,15 @@ export const EnrichedTextInput = ({
           autoCapitalize,
           enterkeyhint: returnKeyTypeToEnterKeyHint(returnKeyType),
         },
+        // Vendored (patch 0022): a paste keeps the app's highlight and drops
+        // other apps' fonts, sizes and colours (pastedStyles.ts).
         transformPastedHTML: (html) => {
-          return prepareHtmlForTiptap(
-            html,
-            useHtmlNormalizerRef.current,
-            sanitizationConfigRef.current
+          return keepOnlyHighlights(
+            prepareHtmlForTiptap(
+              inlineClassRules(html),
+              useHtmlNormalizerRef.current,
+              sanitizationConfigRef.current
+            )
           );
         },
       },
