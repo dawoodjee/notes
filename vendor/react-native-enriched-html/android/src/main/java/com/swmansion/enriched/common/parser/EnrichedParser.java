@@ -225,14 +225,13 @@ public class EnrichedParser {
     return chain;
   }
 
-  // Vendored (patch 0012): a level of an indented list that has no line, and so no tag, of its own.
+  // Vendored (patch 0012, 0019): a level that has no line, and so no tag, of its own. It stands in
+  // for any list, but never for the line's own level.
   private static final String MISSING_LEVEL = "#";
 
   // Synchronizes the open list tag stack, closing and opening relevant tags. Every list level on
-  // the
-  // open stack has its <li> left open, so that a nested list can be placed inside the item it
-  // belongs
-  // to (<li>a<ul><li>b</li></ul></li>).
+  // the open stack has its <li> left open, so that a nested list can be placed inside the item it
+  // belongs to (<li>a<ul><li>b</li></ul></li>).
   private static void syncListStack(
       StringBuilder out,
       List<String> openListStack,
@@ -241,16 +240,18 @@ public class EnrichedParser {
       int start,
       int end) {
     int commonPrefix = 0;
-    while (commonPrefix < openListStack.size()
-        && commonPrefix < targetChain.size()
-        && (openListStack.get(commonPrefix).equals(targetChain.get(commonPrefix))
-            || (openListStack.get(commonPrefix).equals(MISSING_LEVEL)
-                && targetChain.get(commonPrefix).equals("ul")))) {
+    while (commonPrefix < openListStack.size() && commonPrefix < targetChain.size()) {
+      String open = openListStack.get(commonPrefix);
+      boolean shared =
+          open.equals(MISSING_LEVEL)
+              ? commonPrefix + 1 < targetChain.size()
+              : open.equals(targetChain.get(commonPrefix));
+      if (!shared) break;
       commonPrefix++;
     }
-    // Sharing only missing levels is sharing nothing: the line starts a list of its own.
-    if (commonPrefix <= Collections.frequency(openListStack, MISSING_LEVEL)) {
-      commonPrefix = 0;
+    // A line nests inside an item, and a missing level has none
+    while (commonPrefix > 0 && openListStack.get(commonPrefix - 1).equals(MISSING_LEVEL)) {
+      commonPrefix--;
     }
 
     // Moved levels higher in the nesting depth; close the previously opened items and lists
@@ -262,42 +263,24 @@ public class EnrichedParser {
     }
 
     // Next item is a sibling at this depth; close the previous one
-    if (commonPrefix > 0 && commonPrefix == targetChain.size()) {
-      out.append("</li>\n");
-    }
-
-    // Entered lists at a new nesting depth; open its tag
-    String alignAttr = getAlignmentStyleAttr(text, start, end);
-    if (commonPrefix == 0 && targetChain.size() > 1) {
-      // No line above to hang under: one list that says how far in it starts
-      int indent = targetChain.size() - 1;
-      for (int k = 0; k < indent; k++) {
-        openListStack.add(MISSING_LEVEL);
-      }
-      String tag = targetChain.get(indent);
-      openListStack.add(tag);
-      out.append("<")
-          .append(tag.substring(0, 2))
-          .append(" data-indent=\"")
-          .append(indent)
-          .append("\"")
-          .append(tag.substring(2))
-          .append(alignAttr)
-          .append(">\n");
+    if (commonPrefix == targetChain.size()) {
+      if (commonPrefix > 0) out.append("</li>\n");
       return;
     }
-    for (int k = commonPrefix; k < targetChain.size(); k++) {
-      String tag = targetChain.get(k);
-      out.append("<").append(tag).append(alignAttr).append(">\n");
-      openListStack.add(tag);
-      // Moving more than one level deeper means we have no text content in those list
-      // elements and a proper opening <li> tag will not get appended (this shouldn't
-      // happen as we keep the nested list structure valid in the input logic), so
-      // append it here, to keep the HTML structure intact
-      if (k < targetChain.size() - 1) {
-        out.append("<li>");
-      }
+
+    // Every level between the open item and this line has no line of its own: one list that
+    // says how many levels it skips
+    String alignAttr = getAlignmentStyleAttr(text, start, end);
+    int own = targetChain.size() - 1;
+    int skipped = own - commonPrefix;
+    for (int k = 0; k < skipped; k++) {
+      openListStack.add(MISSING_LEVEL);
     }
+    String tag = targetChain.get(own);
+    openListStack.add(tag);
+    out.append("<").append(tag.substring(0, 2));
+    if (skipped > 0) out.append(" data-indent=\"").append(skipped).append("\"");
+    out.append(tag.substring(2)).append(alignAttr).append(">\n");
   }
 
   private static void withinBlock(StringBuilder out, Spanned text, int start, int end) {
@@ -848,12 +831,11 @@ class HtmlToSpannedConverter<T> implements ContentHandler {
     // so we have to end the parent list element span, even though we haven't reached
     // the closing </li>
     endListItemParagraph();
-    if (mOpenLists.isEmpty()) {
-      for (int i = parseListIndent(attributes); i > 0; i--) {
-        OpenList missing = new OpenList(EnrichedSpans.UNORDERED_LIST, null);
-        missing.isMissingLevel = true;
-        mOpenLists.add(missing);
-      }
+    // Vendored (patch 0012, 0019): the levels a list skips, at the top or inside an item
+    for (int i = parseListIndent(attributes); i > 0; i--) {
+      OpenList missing = new OpenList(EnrichedSpans.UNORDERED_LIST, null);
+      missing.isMissingLevel = true;
+      mOpenLists.add(missing);
     }
     mOpenLists.add(new OpenList(style, parseCssAlignmentValue(attributes)));
     startBlockElement(text);

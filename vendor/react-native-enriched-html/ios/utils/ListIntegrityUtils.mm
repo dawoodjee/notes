@@ -106,9 +106,14 @@
       [depthsStack removeLastObject];
       [chainsStack removeLastObject];
     }
-    // Vendored (patch 0012): a list may start indented
-    NSArray<NSTextList *> *parentChain =
-        chainsStack.lastObject ?: [TextListsUtils missingAncestors:depth - 1];
+    // Vendored (patch 0012, 0019): a line may sit more than one level under
+    // the line it hangs from, or start a list indented. The levels between
+    // have no line of their own.
+    NSArray<NSTextList *> *above = chainsStack.lastObject ?: @[];
+    NSArray<NSTextList *> *parentChain = [above
+        arrayByAddingObjectsFromArray:[TextListsUtils
+                                          missingAncestors:depth - 1 -
+                                                           above.count]];
 
     if (![self chain:chain hasParentChain:parentChain]) {
       // rebuild the list chain using the parent chain

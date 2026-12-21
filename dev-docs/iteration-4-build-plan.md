@@ -392,6 +392,16 @@ In the note's ⋯ menu and the menu with no note open (`components/NoteEditorPan
 - **Saving now:** after a 1 s pause, and straight away on leaving the note or the app going to the background (the last 200 ms of typing used to be lost on leaving a note).
 - **The two web ones:** closing the format panel already gave the cursor back (`1692130`, Stage 7); checked by Escape, a click outside, Aa again and picking a style. Typing in the same instant as a click was only wrong for a click in the blank space below the text: the key went to the top. Patch 0018 puts the caret at the end on that click, at once. Checked in the browser: click below the text and type at once, the letter lands at the end; a click on a line still lands on that line. The list-gap patch is now 0019.
 
+**Item 2, how it went** (patch 0019, 2026-12-21)
+- **Stored as planned:** a gap is `data-indent` on the nested list, the levels it skips from the item it's in. Web, iOS and Android write the same HTML for it (`<li>item 3<ul data-indent="1" data-type="dash">`, checked from each one's saved HTML). The C normalizer already kept the attribute.
+- **What moves now:** indent and outdent move only the selected lines; Enter on an empty line, Backspace and Delete leave sub-items put (`liftBranch` is gone on web; on iOS and Android the integrity pass used to pull a gapped line up, and indent dragged sub-items along). Moving a line up or down still carries its sub-items, gap and all.
+- **Checked:**
+  - `tests/listLines.test.ts`: the gap cases, plus the random test now builds lists with gaps and requires sub-items to stay exactly put (3,000 rounds).
+  - Web: Shift-Tab on a parent leaves its sub-items two levels under it (40 px where one level is 20); Tab closes the gap.
+  - iPhone simulator: swipes made the same gap; it survived a relaunch and typing in the gapped line.
+  - Android emulator: it read the iPhone's gap, closed and re-made it with swipes, and the iPhone picked up the result.
+- **Not checked:** the iPad, at the stage's final test.
+
 #### 8b. Feel and small fixes (Adam, 2026-12-21)
 After Stage 8, before 9. Each gets a short plan, with previews where the look changes.
 

@@ -1,0 +1,679 @@
+diff --git a/android/src/main/java/com/swmansion/enriched/common/parser/EnrichedParser.java b/android/src/main/java/com/swmansion/enriched/common/parser/EnrichedParser.java
+index 648a9f3..eda37a7 100644
+--- a/android/src/main/java/com/swmansion/enriched/common/parser/EnrichedParser.java
++++ b/android/src/main/java/com/swmansion/enriched/common/parser/EnrichedParser.java
+@@ -225,14 +225,13 @@ public class EnrichedParser {
+     return chain;
+   }
+ 
+-  // Vendored (patch 0012): a level of an indented list that has no line, and so no tag, of its own.
++  // Vendored (patch 0012, 0019): a level that has no line, and so no tag, of its own. It stands in
++  // for any list, but never for the line's own level.
+   private static final String MISSING_LEVEL = "#";
+ 
+   // Synchronizes the open list tag stack, closing and opening relevant tags. Every list level on
+-  // the
+-  // open stack has its <li> left open, so that a nested list can be placed inside the item it
+-  // belongs
+-  // to (<li>a<ul><li>b</li></ul></li>).
++  // the open stack has its <li> left open, so that a nested list can be placed inside the item it
++  // belongs to (<li>a<ul><li>b</li></ul></li>).
+   private static void syncListStack(
+       StringBuilder out,
+       List<String> openListStack,
+@@ -241,16 +240,18 @@ public class EnrichedParser {
+       int start,
+       int end) {
+     int commonPrefix = 0;
+-    while (commonPrefix < openListStack.size()
+-        && commonPrefix < targetChain.size()
+-        && (openListStack.get(commonPrefix).equals(targetChain.get(commonPrefix))
+-            || (openListStack.get(commonPrefix).equals(MISSING_LEVEL)
+-                && targetChain.get(commonPrefix).equals("ul")))) {
++    while (commonPrefix < openListStack.size() && commonPrefix < targetChain.size()) {
++      String open = openListStack.get(commonPrefix);
++      boolean shared =
++          open.equals(MISSING_LEVEL)
++              ? commonPrefix + 1 < targetChain.size()
++              : open.equals(targetChain.get(commonPrefix));
++      if (!shared) break;
+       commonPrefix++;
+     }
+-    // Sharing only missing levels is sharing nothing: the line starts a list of its own.
+-    if (commonPrefix <= Collections.frequency(openListStack, MISSING_LEVEL)) {
+-      commonPrefix = 0;
++    // A line nests inside an item, and a missing level has none
++    while (commonPrefix > 0 && openListStack.get(commonPrefix - 1).equals(MISSING_LEVEL)) {
++      commonPrefix--;
+     }
+ 
+     // Moved levels higher in the nesting depth; close the previously opened items and lists
+@@ -262,42 +263,24 @@ public class EnrichedParser {
+     }
+ 
+     // Next item is a sibling at this depth; close the previous one
+-    if (commonPrefix > 0 && commonPrefix == targetChain.size()) {
+-      out.append("</li>\n");
++    if (commonPrefix == targetChain.size()) {
++      if (commonPrefix > 0) out.append("</li>\n");
++      return;
+     }
+ 
+-    // Entered lists at a new nesting depth; open its tag
++    // Every level between the open item and this line has no line of its own: one list that
++    // says how many levels it skips
+     String alignAttr = getAlignmentStyleAttr(text, start, end);
+-    if (commonPrefix == 0 && targetChain.size() > 1) {
+-      // No line above to hang under: one list that says how far in it starts
+-      int indent = targetChain.size() - 1;
+-      for (int k = 0; k < indent; k++) {
+-        openListStack.add(MISSING_LEVEL);
+-      }
+-      String tag = targetChain.get(indent);
+-      openListStack.add(tag);
+-      out.append("<")
+-          .append(tag.substring(0, 2))
+-          .append(" data-indent=\"")
+-          .append(indent)
+-          .append("\"")
+-          .append(tag.substring(2))
+-          .append(alignAttr)
+-          .append(">\n");
+-      return;
+-    }
+-    for (int k = commonPrefix; k < targetChain.size(); k++) {
+-      String tag = targetChain.get(k);
+-      out.append("<").append(tag).append(alignAttr).append(">\n");
+-      openListStack.add(tag);
+-      // Moving more than one level deeper means we have no text content in those list
+-      // elements and a proper opening <li> tag will not get appended (this shouldn't
+-      // happen as we keep the nested list structure valid in the input logic), so
+-      // append it here, to keep the HTML structure intact
+-      if (k < targetChain.size() - 1) {
+-        out.append("<li>");
+-      }
++    int own = targetChain.size() - 1;
++    int skipped = own - commonPrefix;
++    for (int k = 0; k < skipped; k++) {
++      openListStack.add(MISSING_LEVEL);
+     }
++    String tag = targetChain.get(own);
++    openListStack.add(tag);
++    out.append("<").append(tag.substring(0, 2));
++    if (skipped > 0) out.append(" data-indent=\"").append(skipped).append("\"");
++    out.append(tag.substring(2)).append(alignAttr).append(">\n");
+   }
+ 
+   private static void withinBlock(StringBuilder out, Spanned text, int start, int end) {
+@@ -848,12 +831,11 @@ class HtmlToSpannedConverter<T> implements ContentHandler {
+     // so we have to end the parent list element span, even though we haven't reached
+     // the closing </li>
+     endListItemParagraph();
+-    if (mOpenLists.isEmpty()) {
+-      for (int i = parseListIndent(attributes); i > 0; i--) {
+-        OpenList missing = new OpenList(EnrichedSpans.UNORDERED_LIST, null);
+-        missing.isMissingLevel = true;
+-        mOpenLists.add(missing);
+-      }
++    // Vendored (patch 0012, 0019): the levels a list skips, at the top or inside an item
++    for (int i = parseListIndent(attributes); i > 0; i--) {
++      OpenList missing = new OpenList(EnrichedSpans.UNORDERED_LIST, null);
++      missing.isMissingLevel = true;
++      mOpenLists.add(missing);
+     }
+     mOpenLists.add(new OpenList(style, parseCssAlignmentValue(attributes)));
+     startBlockElement(text);
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/styles/ListStyles.kt b/android/src/main/java/com/swmansion/enriched/textinput/styles/ListStyles.kt
+index 8b4ff2f..c46ace6 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/styles/ListStyles.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/styles/ListStyles.kt
+@@ -241,42 +241,21 @@ class ListStyles(
+     toggleStyle(EnrichedSpans.CHECKBOX_LIST, checked, ancestorListStyles)
+   }
+ 
+-  // The end of the list lines right below a paragraph that are deeper than it.
+-  private fun endOfSubItems(
+-    spannable: Spannable,
+-    paragraphEnd: Int,
+-  ): Int {
+-    val (ownStart, ownEnd) = spannable.getParagraphBounds(paragraphEnd)
+-    val depth = spannable.getParagraphListSpan(ownStart, ownEnd)?.depth ?: return paragraphEnd
+-    var end = paragraphEnd
+-    while (end < spannable.length) {
+-      val (nextStart, nextEnd) = spannable.getParagraphBounds(end + 1)
+-      val next = spannable.getParagraphListSpan(nextStart, nextEnd) ?: break
+-      if (next.depth <= depth) break
+-      end = nextEnd
+-    }
+-    return end
+-  }
+-
+   private fun modifyListNesting(
+     increasing: Boolean,
+     range: Pair<Int, Int>? = null,
+   ) {
+     val spannable = view.text as? SpannableStringBuilder ?: return
+-    val (start, ownEnd) = range ?: view.selection?.getParagraphSelection() ?: return
+-    val end = endOfSubItems(spannable, ownEnd)
++    // Vendored (patch 0019): only the selected lines move; their sub-items stay
++    // where they are, even if that leaves a gap.
++    val (start, end) = range ?: view.selection?.getParagraphSelection() ?: return
+ 
+-    var moved = false
+     var nextParagraphStart = start
+     for (paragraph in spannable.substring(start, end).split("\n")) {
+       val paragraphStart = nextParagraphStart
+       val paragraphEnd = paragraphStart + paragraph.length
+       nextParagraphStart = paragraphEnd + 1
+ 
+-      // Vendored (patch 0012): sub-items move with their parent, or not at all
+-      if (paragraphStart > ownEnd && !moved) break
+-      moved = false
+-
+       val span = spannable.getParagraphListSpan(paragraphStart, paragraphEnd) ?: continue
+       val newAncestorListStyles =
+         if (increasing) {
+@@ -304,7 +283,6 @@ class ListStyles(
+         }
+ 
+       spannable.setAncestorListStyles(span, newAncestorListStyles)
+-      moved = true
+     }
+ 
+     updateOrderedListIndexes(spannable, (start - 1).coerceAtLeast(0))
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/utils/ListIntegrityUtils.kt b/android/src/main/java/com/swmansion/enriched/textinput/utils/ListIntegrityUtils.kt
+index 2f8b9a9..76ff818 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/utils/ListIntegrityUtils.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/utils/ListIntegrityUtils.kt
+@@ -82,8 +82,9 @@ fun Spannable.getListCompoundRanges(
+   return compoundRanges
+ }
+ 
+-// Vendored (patch 0012): a list may start indented. The levels above its first
+-// item have no line of their own; they are always written as plain bullets.
++// Vendored (patch 0012, 0019): a list may start indented, and a line may sit
++// more than one level under the line it hangs from. The levels between have no
++// line of their own; they are always written as plain bullets.
+ const val MAX_LIST_INDENT = 8
+ 
+ fun missingAncestors(count: Int): List<String> = List(count) { EnrichedSpans.UNORDERED_LIST }
+@@ -115,7 +116,8 @@ fun Spannable.repairListChains(
+       depthsStack.removeLast()
+       chainsStack.removeLast()
+     }
+-    val parentChain = chainsStack.lastOrNull() ?: missingAncestors(depth - 1)
++    val above = chainsStack.lastOrNull() ?: emptyList()
++    val parentChain = above + missingAncestors(depth - 1 - above.size)
+ 
+     if (!chain.hasParentChain(parentChain)) {
+       setAncestorListStyles(span, parentChain)
+diff --git a/cpp/parser/GumboNormalizer.c b/cpp/parser/GumboNormalizer.c
+index a3d00ec..19e3117 100644
+--- a/cpp/parser/GumboNormalizer.c
++++ b/cpp/parser/GumboNormalizer.c
+@@ -591,7 +591,8 @@ static bool is_checkbox_list(GumboElement *el) {
+   return false;
+ }
+ 
+-/* Vendored (patch 0012): a list that starts indented, data-indent="1" to "8". */
++/* Vendored (patch 0012, 0019): the levels a list skips, at the top of the note
++   or inside an item, data-indent="1" to "8". */
+ static void emit_list_indent(GumboElement *el, buffer_t *out) {
+   const char *value = get_attr(el, "data-indent");
+   if (value && value[0] >= '1' && value[0] <= '8' && value[1] == '\0') {
+diff --git a/ios/htmlParser/HtmlParser.mm b/ios/htmlParser/HtmlParser.mm
+index 3090a82..c8244db 100644
+--- a/ios/htmlParser/HtmlParser.mm
++++ b/ios/htmlParser/HtmlParser.mm
+@@ -245,9 +245,9 @@ + (NSString *)liftNestedListsOutOfListItems:(NSString *)html {
+   NSMutableString *output = [NSMutableString stringWithCapacity:html.length];
+   // per open list: whether its current <li> is still open
+   NSMutableArray<NSNumber *> *itemOpenStack = [NSMutableArray array];
+-  // Vendored (patch 0012): how far in the open top-level list starts. The
+-  // levels above it become plain lists around it, which the parser knows.
+-  NSInteger listIndent = 0;
++  // Vendored (patch 0012, 0019): per open list, how many levels it skips. The
++  // skipped levels become plain lists around it, which the parser knows.
++  NSMutableArray<NSNumber *> *indentStack = [NSMutableArray array];
+   NSCharacterSet *tagNameSet = [NSCharacterSet alphanumericCharacterSet];
+   NSCharacterSet *whitespaceAndNewlineSet =
+       [NSCharacterSet whitespaceAndNewlineCharacterSet];
+@@ -295,23 +295,24 @@ + (NSString *)liftNestedListsOutOfListItems:(NSString *)html {
+         [output appendString:@"</li>"];
+         itemOpenStack[itemOpenStack.count - 1] = @NO;
+       }
+-      if (itemOpenStack.count == 0) {
+-        listIndent = [self listIndentFromTag:tag];
+-        for (NSInteger n = 0; n < listIndent; n++) {
+-          [output appendString:@"<ul>\n"];
+-        }
++      NSInteger listIndent = [self listIndentFromTag:tag];
++      for (NSInteger n = 0; n < listIndent; n++) {
++        [output appendString:@"<ul>\n"];
+       }
++      [indentStack addObject:@(listIndent)];
+       [itemOpenStack addObject:@NO];
+     } else if (isList && closing) {
++      NSInteger listIndent = 0;
+       if (itemOpenStack.count > 0) {
+         [itemOpenStack removeLastObject];
++        listIndent = indentStack.lastObject.integerValue;
++        [indentStack removeLastObject];
+       }
+-      if (itemOpenStack.count == 0 && listIndent > 0) {
++      if (listIndent > 0) {
+         [output appendString:tag];
+         for (NSInteger n = 0; n < listIndent; n++) {
+           [output appendString:@"\n</ul>"];
+         }
+-        listIndent = 0;
+         continue;
+       }
+     } else if ([name isEqualToString:@"li"] && itemOpenStack.count > 0) {
+@@ -1966,26 +1967,25 @@ + (void)syncListStackTo:(NSArray<NSNumber *> *)targetChain
+                   stack:(NSMutableArray<NSNumber *> *)openListStack
+                    host:(id<EnrichedViewHost>)host
+                location:(NSInteger)location {
+-  NSUInteger commonPrefix = 0;
+-  // Vendored (patch 0012): a level of an indented list that has no line, and so
+-  // no tag, of its own
++  // Vendored (patch 0012, 0019): a level that has no line, and so no tag, of
++  // its own. It stands in for any list, but never for the line's own level.
+   NSNumber *missingLevel = @(-1);
+-  NSNumber *plainList = @([UnorderedListStyle getType]);
+-  NSUInteger missingCount = 0;
+-  while (missingCount < openListStack.count &&
+-         [openListStack[missingCount] isEqualToNumber:missingLevel]) {
+-    missingCount++;
+-  }
++  NSUInteger commonPrefix = 0;
+   while (commonPrefix < openListStack.count &&
+-         commonPrefix < targetChain.count &&
+-         [(commonPrefix < missingCount ? plainList
+-                                       : openListStack[commonPrefix])
+-             isEqualToNumber:targetChain[commonPrefix]]) {
++         commonPrefix < targetChain.count) {
++    NSNumber *open = openListStack[commonPrefix];
++    BOOL shared = [open isEqualToNumber:missingLevel]
++                      ? commonPrefix + 1 < targetChain.count
++                      : [open isEqualToNumber:targetChain[commonPrefix]];
++    if (!shared) {
++      break;
++    }
+     commonPrefix++;
+   }
+-  // sharing only missing levels is sharing nothing
+-  if (commonPrefix <= missingCount) {
+-    commonPrefix = 0;
++  // a line nests inside an item, and a missing level has none
++  while (commonPrefix > 0 &&
++         [openListStack[commonPrefix - 1] isEqualToNumber:missingLevel]) {
++    commonPrefix--;
+   }
+ 
+   NSString *closeItemTag = @"</li>";
+@@ -2015,65 +2015,54 @@ + (void)syncListStackTo:(NSArray<NSNumber *> *)targetChain
+   }
+ 
+   // next item is a sibling at this depth; close the previous one
+-  if (commonPrefix > 0 && commonPrefix == targetChain.count) {
+-    [result appendString:closeItemTag];
++  if (commonPrefix == targetChain.count) {
++    if (commonPrefix > 0) {
++      [result appendString:closeItemTag];
++    }
++    return;
+   }
+ 
+-  // no line above to hang under: one list that says how far in it starts
++  // Every level between the open item and this line has no line of its own:
++  // one list that says how many levels it skips.
++  NSUInteger own = targetChain.count - 1;
++  NSUInteger skipped = own - commonPrefix;
+   NSString *indentAttribute = @"";
+-  NSUInteger firstOpened = commonPrefix;
+-  if (commonPrefix == 0 && targetChain.count > 1) {
+-    firstOpened = targetChain.count - 1;
++  if (skipped > 0) {
+     indentAttribute = [NSString
+-        stringWithFormat:@" data-indent=\"%lu\"", (unsigned long)firstOpened];
+-    for (NSUInteger k = 0; k < firstOpened; k++) {
++        stringWithFormat:@" data-indent=\"%lu\"", (unsigned long)skipped];
++    for (NSUInteger k = 0; k < skipped; k++) {
+       [openListStack addObject:missingLevel];
+     }
+   }
+ 
+-  for (NSUInteger k = firstOpened; k < targetChain.count; k++) {
+-    NSNumber *type = targetChain[k];
+-    NSString *cssStyleString = [self prepareCssStyleString:location
+-                                              isOpeningTag:YES
+-                                                      host:host];
+-    // the innermost open item directly follows its text content, so we can't
+-    // append the '\n' for now, unless we are not in any nested context (k=0)
+-    // or a list has been just closed and we still have another one to open
+-    // (more than one list inside a <li> tag)
+-    BOOL followsItemContent =
+-        commonPrefix > 0 && (k > commonPrefix || !closedAnyList);
+-    NSString *newline = followsItemContent ? @"" : @"\n";
+-    NSString *openTag = @"";
+-
+-    if ([type isEqualToNumber:@([UnorderedListStyle getType])]) {
+-      openTag =
+-          [NSString stringWithFormat:@"%@<ul%@%@>", newline, indentAttribute,
+-                                     cssStyleString];
+-    } else if ([type isEqualToNumber:@([OrderedListStyle getType])]) {
+-      openTag =
+-          [NSString stringWithFormat:@"%@<ol%@%@>", newline, indentAttribute,
+-                                     cssStyleString];
+-    } else if ([type isEqualToNumber:@([CheckboxListStyle getType])]) {
+-      openTag = [NSString stringWithFormat:@"%@<ul%@ data-type=\"checkbox\"%@>",
+-                                           newline, indentAttribute,
+-                                           cssStyleString];
+-    } else if ([type isEqualToNumber:@([DashedListStyle getType])]) {
+-      openTag = [NSString stringWithFormat:@"%@<ul%@ data-type=\"dash\"%@>",
+-                                           newline, indentAttribute,
+-                                           cssStyleString];
+-    }
+-
+-    [result appendString:openTag];
+-    [openListStack addObject:type];
+-
+-    // Moving more than one level deeper means we have no text content in those
+-    // list elements and a proper opening <li> tag will not get appended (this
+-    // shouldn't happen as we keep the nested list structure valid in the input
+-    // logic), so append it here, to keep the HTML structure intact
+-    if (k < targetChain.count - 1) {
+-      [result appendString:@"\n<li>"];
+-    }
++  NSNumber *type = targetChain[own];
++  NSString *cssStyleString = [self prepareCssStyleString:location
++                                            isOpeningTag:YES
++                                                    host:host];
++  // a list inside an item directly follows its text content, so no '\n',
++  // unless a list has just been closed in that item
++  BOOL followsItemContent = commonPrefix > 0 && !closedAnyList;
++  NSString *newline = followsItemContent ? @"" : @"\n";
++  NSString *openTag = @"";
++
++  if ([type isEqualToNumber:@([UnorderedListStyle getType])]) {
++    openTag = [NSString stringWithFormat:@"%@<ul%@%@>", newline,
++                                         indentAttribute, cssStyleString];
++  } else if ([type isEqualToNumber:@([OrderedListStyle getType])]) {
++    openTag = [NSString stringWithFormat:@"%@<ol%@%@>", newline,
++                                         indentAttribute, cssStyleString];
++  } else if ([type isEqualToNumber:@([CheckboxListStyle getType])]) {
++    openTag = [NSString stringWithFormat:@"%@<ul%@ data-type=\"checkbox\"%@>",
++                                         newline, indentAttribute,
++                                         cssStyleString];
++  } else if ([type isEqualToNumber:@([DashedListStyle getType])]) {
++    openTag = [NSString stringWithFormat:@"%@<ul%@ data-type=\"dash\"%@>",
++                                         newline, indentAttribute,
++                                         cssStyleString];
+   }
++
++  [result appendString:openTag];
++  [openListStack addObject:type];
+ }
+ 
+ @end
+diff --git a/ios/styles/ListStyleBase.mm b/ios/styles/ListStyleBase.mm
+index e743f79..3364e06 100644
+--- a/ios/styles/ListStyleBase.mm
++++ b/ios/styles/ListStyleBase.mm
+@@ -236,22 +236,13 @@ - (CGFloat)cumulativeHeadIndentForChain:(NSArray<NSTextList *> *)chain {
+ - (void)modifyListNestingInRange:(NSRange)range
+                       increasing:(BOOL)increasingNesting {
+   NSRange actualRange = [self actualUsedRange:range];
+-  NSMutableArray<NSValue *> *paragraphRanges =
+-      [[RangeUtils getSeparateParagraphsRangesIn:self.host.textView
+-                                           range:actualRange] mutableCopy];
+-  NSUInteger ownCount = paragraphRanges.count;
+-  [paragraphRanges
+-      addObjectsFromArray:[self subItemRangesAfterParagraph:paragraphRanges
+-                                                                .lastObject]];
+-
+-  BOOL moved = NO;
+-  for (NSUInteger index = 0; index < paragraphRanges.count; index++) {
+-    // Vendored (patch 0012): sub-items move with their parent, or not at all
+-    if (index >= ownCount && !moved) {
+-      break;
+-    }
+-    moved = NO;
++  // Vendored (patch 0019): only the selected lines move; their sub-items stay
++  // where they are, even if that leaves a gap.
++  NSArray<NSValue *> *paragraphRanges =
++      [RangeUtils getSeparateParagraphsRangesIn:self.host.textView
++                                          range:actualRange];
+ 
++  for (NSUInteger index = 0; index < paragraphRanges.count; index++) {
+     NSRange paragraphRange = [paragraphRanges[index] rangeValue];
+     NSArray<NSTextList *> *chain = [TextListsUtils
+         listChainInArray:[self textListsAtParagraphRange:paragraphRange]];
+@@ -290,34 +281,7 @@ - (void)modifyListNestingInRange:(NSRange)range
+     }
+ 
+     [self setAncestors:ancestors inRange:paragraphRange];
+-    moved = YES;
+-  }
+-}
+-
+-// The list lines right below a paragraph that are deeper than it.
+-- (NSArray<NSValue *> *)subItemRangesAfterParagraph:(NSValue *)paragraph {
+-  NSMutableArray<NSValue *> *ranges = [NSMutableArray array];
+-  if (paragraph == nil) {
+-    return ranges;
+-  }
+-  NSString *string = self.host.textView.textStorage.string;
+-  NSInteger depth = [TextListsUtils
+-      listDepthInArray:[self textListsAtParagraphRange:paragraph.rangeValue]];
+-  NSUInteger position =
+-      NSMaxRange([string paragraphRangeForRange:paragraph.rangeValue]);
+-  while (position < string.length) {
+-    NSRange next = [string paragraphRangeForRange:NSMakeRange(position, 0)];
+-    NSArray<NSTextList *> *textLists = [self textListsAtParagraphRange:next];
+-    if (![TextListsUtils isListFormat:[TextListsUtils
+-                                          deepestListMarkerFormatInArray:
+-                                              textLists]] ||
+-        [TextListsUtils listDepthInArray:textLists] <= depth) {
+-      break;
+-    }
+-    [ranges addObject:[NSValue valueWithRange:next]];
+-    position = NSMaxRange(next);
+   }
+-  return ranges;
+ }
+ 
+ // Puts the list item in range under other levels, keeping its own kind.
+diff --git a/ios/utils/ListIntegrityUtils.mm b/ios/utils/ListIntegrityUtils.mm
+index f3efd0c..f32ea70 100644
+--- a/ios/utils/ListIntegrityUtils.mm
++++ b/ios/utils/ListIntegrityUtils.mm
+@@ -106,9 +106,14 @@ + (void)validateListCompound:(NSRange)compoundRange
+       [depthsStack removeLastObject];
+       [chainsStack removeLastObject];
+     }
+-    // Vendored (patch 0012): a list may start indented
+-    NSArray<NSTextList *> *parentChain =
+-        chainsStack.lastObject ?: [TextListsUtils missingAncestors:depth - 1];
++    // Vendored (patch 0012, 0019): a line may sit more than one level under
++    // the line it hangs from, or start a list indented. The levels between
++    // have no line of their own.
++    NSArray<NSTextList *> *above = chainsStack.lastObject ?: @[];
++    NSArray<NSTextList *> *parentChain = [above
++        arrayByAddingObjectsFromArray:[TextListsUtils
++                                          missingAncestors:depth - 1 -
++                                                           above.count]];
+ 
+     if (![self chain:chain hasParentChain:parentChain]) {
+       // rebuild the list chain using the parent chain
+diff --git a/src/web/formats/EnrichedListIndent.ts b/src/web/formats/EnrichedListIndent.ts
+index d999dfe..eb6c34f 100644
+--- a/src/web/formats/EnrichedListIndent.ts
++++ b/src/web/formats/EnrichedListIndent.ts
+@@ -3,16 +3,19 @@ import { Extension } from '@tiptap/core';
+ import { MAX_INDENT } from './listLines';
+ import { LIST_NAMES } from './listNesting';
+ 
+-/** The level a list element starts at: only a top-level list can have one. */
++/**
++ * How many levels a list element skips: from the top of the note, or (patch
++ * 0019) from the item it is nested in.
++ */
+ export function listIndentOf(element: Element): number {
+-  if (element.parentElement?.closest('li')) return 0;
+   const value = Number.parseInt(element.getAttribute('data-indent') ?? '', 10);
+   return value > 0 ? Math.min(value, MAX_INDENT) : 0;
+ }
+ 
+ /*
+  * Vendored (patch 0012): a list that starts indented,
+- * `<ul data-indent="1"><li>a</li></ul>`.
++ * `<ul data-indent="1"><li>a</li></ul>`. Patch 0019: a nested list too,
++ * `<li>b<ul data-indent="1"><li>c</li></ul></li>`, c two levels under b.
+  */
+ export const EnrichedListIndent = Extension.create({
+   name: 'listIndent',
+diff --git a/src/web/formats/listLines.ts b/src/web/formats/listLines.ts
+index 80524a9..74aeb95 100644
+--- a/src/web/formats/listLines.ts
++++ b/src/web/formats/listLines.ts
+@@ -21,13 +21,14 @@ import {
+  * lines, each with an indent level. These moves do the same: read the list as
+  * lines, change one line, and write the tree back.
+  *
+- * Inside a tree a line can be at most one level deeper than the line above it.
+- * Where a move would break that, the sub-items of the line that went away come
+- * up by just enough, and together.
+- *
+  * Patch 0012: a list may START indented. Its top list then carries `indent`
+  * (stored as `data-indent`), so sub-items stay put when the line above them
+  * leaves the list, and the first item of a list can be indented.
++ *
++ * Patch 0019: a line only moves when you act on it. A nested list can carry
++ * `indent` too, `<li>b<ul data-indent="1"><li>c</li></ul></li>`: c sits two
++ * levels under b. So outdenting, deleting or joining a line leaves its
++ * sub-items exactly where they were, gap and all.
+  */
+ 
+ /** The deepest a list may start. */
+@@ -56,7 +57,7 @@ type Move = (state: EditorState) => Transaction | null;
+ const isList = (node: PMNode | null | undefined): node is PMNode =>
+   !!node && LIST_NAMES.includes(node.type.name);
+ 
+-/** How far in a top-level list starts. */
++/** How many levels a list skips: from the top, or from the item it is in. */
+ export const baseIndent = (list: PMNode): number =>
+   Number(list.attrs.indent) || 0;
+ 
+@@ -89,7 +90,7 @@ function readLines(
+     item.forEach((child, childOffset) => {
+       const childPos = itemPos + 1 + childOffset;
+       if (isList(child)) {
+-        readLines(child, childPos, level + 1, out);
++        readLines(child, childPos, level + 1 + baseIndent(child), out);
+       } else {
+         out.push({
+           level,
+@@ -147,10 +148,12 @@ function writeLines(lines: Line[]): PMNode[] {
+   const out: PMNode[] = [];
+   let i = 0;
+ 
+-  // One list, starting at line i. A change of kind ends it, and the next list
+-  // starts beside it: in the same item, or at the top of the document with its
+-  // own indent. That is the form native stores.
+-  function readList(top: boolean): PMNode {
++  // One list, starting at line i, inside an item at level `base - 1` (or at the
++  // top, base 0). It skips the levels between base and its first line. A
++  // change of kind, or a shallower line, ends it, and the next list starts
++  // beside it: in the same item, or at the top of the document with its own
++  // indent. That is the form native stores.
++  function readList(base: number, top: boolean): PMNode {
+     const head = lines[i]!;
+     const level = head.level;
+     const items: PMNode[] = [];
+@@ -169,20 +172,18 @@ function writeLines(lines: Line[]): PMNode[] {
+       i++;
+       const children: PMNode[] = [line.para];
+       while (i < lines.length && lines[i]!.level > level) {
+-        lines[i] = { ...lines[i]!, level: level + 1 };
+-        children.push(readList(false));
++        children.push(readList(level + 1, false));
+       }
+       items.push(line.item.type.create(line.item.attrs, children));
+     }
+     const attrs =
+       'indent' in head.list.attrs
+-        ? { ...head.list.attrs, indent: top ? level : 0 }
++        ? { ...head.list.attrs, indent: level - base }
+         : head.list.attrs;
+     return head.list.type.create(attrs, items);
+   }
+ 
+-  lines = [...lines];
+-  while (i < lines.length) out.push(readList(true));
++  while (i < lines.length) out.push(readList(0, true));
+   return out;
+ }
+ 
+@@ -193,19 +194,6 @@ function endOfBranch(lines: Line[], index: number): number {
+   return end;
+ }
+ 
+-/**
+- * `index`'s line is going away or moving to `level`: its sub-items follow only
+- * as far as they must to stay attached to a line at `level`.
+- */
+-function liftBranch(lines: Line[], index: number, level: number): void {
+-  const by = lines[index]!.level - level;
+-  if (by <= 0) return;
+-  const end = endOfBranch(lines, index);
+-  for (let i = index + 1; i < end; i++) {
+-    lines[i] = { ...lines[i]!, level: lines[i]!.level - by };
+-  }
+-}
+-
+ const fits = ($pos: ResolvedPos, from: number, to: number, nodes: PMNode[]) =>
+   $pos.parent.canReplace(
+     $pos.doc.resolve(from).index(),
+@@ -241,7 +229,6 @@ function joinIntoPrevious(
+   const lines = [...run.lines];
+   const above = lines[index - 1]!;
+   const joined = lines[index]!;
+-  liftBranch(lines, index, Math.min(above.level, joined.level));
+   lines[index - 1] = {
+     ...above,
+     para: above.para.copy(above.para.content.append(joined.para.content)),
+@@ -308,7 +295,6 @@ export const enterOnEmptyLine: Move = (state) => {
+   if (line.level === 0) return leaveList(state, run, index);
+ 
+   const lines = [...run.lines];
+-  liftBranch(lines, index, line.level - 1);
+   lines[index] = { ...line, level: line.level - 1 };
+   return replaceRun(state, run.from, run.to, writeLines(lines), (tr) =>
+     lineStart(tr.doc, run.from, index)
+@@ -371,9 +357,10 @@ export const deleteAtLineEnd: Move = (state) => {
+ };
+ 
+ /**
+- * Indent (+1) or outdent (-1) the lines from position `from` to `to`, with
+- * their sub-items. A line goes at most one level deeper than the line above
+- * it; the first line of a list has none, so only MAX_INDENT holds it back.
++ * Indent (+1) or outdent (-1) the lines from position `from` to `to`. Their
++ * sub-items stay where they are (patch 0019). The first line goes at most one
++ * level deeper than the line above it; the first line of a list has none, so
++ * only MAX_INDENT holds it back.
+  */
+ export function shiftLines(
+   state: EditorState,
+@@ -392,9 +379,7 @@ export function shiftLines(
+   if (by > 0 && above && above.level < first.level) return null;
+   if (by < 0 && first.level === 0) return null;
+ 
+-  let end = index;
+-  while (end <= last.index) end = endOfBranch(lines, end);
+-  for (let i = index; i < end; i++) {
++  for (let i = index; i <= last.index; i++) {
+     const level = Math.max(0, lines[i]!.level + by);
+     if (level > MAX_INDENT) return null;
+     lines[i] = { ...lines[i]!, level };

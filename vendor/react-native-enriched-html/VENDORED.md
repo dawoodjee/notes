@@ -120,6 +120,13 @@ Ours, in order:
   - The typing area runs to the bottom of the pane. On a click in that blank space the browser moved the caret a moment later, so a key pressed in the same instant went to the editor's old caret: the top of a note just clicked into.
   - `src/web/utils/clickBelowText.ts`, called from the editor's `mousedown`. Clicks on text, Shift-clicks and other modifiers are left to the browser.
 
+- `0019`: **A line only moves when you act on it: lists can have gaps** (app branch `i4-writing-feel`, 2026-12-21).
+  - **Why:** Apple Notes leaves sub-items where they are when you outdent, delete or join their parent. Doing that can leave a line two or more levels under the one above it, which a nested `<ul>` couldn't say.
+  - **Stored as:** `data-indent` on a nested list too, the levels it skips from the item it's in: `<li>b<ul data-indent="1"><li>c</li></ul></li>` puts c two levels under b. 0012 already did this for a list that starts indented. Older readers ignore it on a nested list, so they show c one level under b.
+  - **Web (`listLines.ts`, `EnrichedListIndent.ts`):** the reader adds each list's skip to its level; the writer gives a nested list the skip down to its first line. `liftBranch` is gone: Enter on an empty line, Backspace and Delete leave sub-items put. Indent and outdent move only the selected lines. Moving a line up or down still carries its sub-items.
+  - **iOS (`HtmlParser.mm`, `ListIntegrityUtils.mm`, `ListStyleBase.mm`) and Android (`EnrichedParser.java`, `ListIntegrityUtils.kt`, `ListStyles.kt`):** the reader turns a skip on any list into placeholder levels; the writer writes one list with `data-indent` wherever a line sits more than one level under the open item; the integrity pass pads a line's parent chain with placeholders instead of pulling the line up; indent and outdent no longer take sub-items along.
+  - **The C normalizer** already kept `data-indent` on any list; only its comment changed.
+
 - **Code:** `package.json` points `main` and `exports` at `src/`, so Metro compiles the TypeScript like the app's own code, with no JS build step.
 - **Types:** they come from `lib/typescript/`, declaration files generated in the clone with `npx tsc -p tsconfig.build.json --noEmit false --declaration --emitDeclarationOnly --outDir <dir>`.
   - Why not from `src/`: the app's `tsc` would then typecheck the library's source against the app's React Native types. NativeWind widens `style.cursor` to `string` there, which fails three library files that are correct on their own terms.
@@ -140,7 +147,7 @@ Ours, in order:
 
 1. Clone upstream and check out the new tag.
 2. `git fetch origin pull/836/head:pr836 && git merge pr836`. Resolve conflicts with `0000` as the guide.
-3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply` the plain diffs `0007` to `0018` (not `git am` format).
+3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply` the plain diffs `0007` to `0019` (not `git am` format).
 4. Run the tests above, then copy `src android ios cpp Package.swift *.podspec react-native.config.js package.json LICENSE README.md` over this folder. Regenerate `lib/typescript` and the codegen output, and re-apply the `package.json` edits described above.
 
 ## Going back to npm

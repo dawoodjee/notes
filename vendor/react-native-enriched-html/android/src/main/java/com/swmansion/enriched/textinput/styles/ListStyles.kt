@@ -241,41 +241,20 @@ class ListStyles(
     toggleStyle(EnrichedSpans.CHECKBOX_LIST, checked, ancestorListStyles)
   }
 
-  // The end of the list lines right below a paragraph that are deeper than it.
-  private fun endOfSubItems(
-    spannable: Spannable,
-    paragraphEnd: Int,
-  ): Int {
-    val (ownStart, ownEnd) = spannable.getParagraphBounds(paragraphEnd)
-    val depth = spannable.getParagraphListSpan(ownStart, ownEnd)?.depth ?: return paragraphEnd
-    var end = paragraphEnd
-    while (end < spannable.length) {
-      val (nextStart, nextEnd) = spannable.getParagraphBounds(end + 1)
-      val next = spannable.getParagraphListSpan(nextStart, nextEnd) ?: break
-      if (next.depth <= depth) break
-      end = nextEnd
-    }
-    return end
-  }
-
   private fun modifyListNesting(
     increasing: Boolean,
     range: Pair<Int, Int>? = null,
   ) {
     val spannable = view.text as? SpannableStringBuilder ?: return
-    val (start, ownEnd) = range ?: view.selection?.getParagraphSelection() ?: return
-    val end = endOfSubItems(spannable, ownEnd)
+    // Vendored (patch 0019): only the selected lines move; their sub-items stay
+    // where they are, even if that leaves a gap.
+    val (start, end) = range ?: view.selection?.getParagraphSelection() ?: return
 
-    var moved = false
     var nextParagraphStart = start
     for (paragraph in spannable.substring(start, end).split("\n")) {
       val paragraphStart = nextParagraphStart
       val paragraphEnd = paragraphStart + paragraph.length
       nextParagraphStart = paragraphEnd + 1
-
-      // Vendored (patch 0012): sub-items move with their parent, or not at all
-      if (paragraphStart > ownEnd && !moved) break
-      moved = false
 
       val span = spannable.getParagraphListSpan(paragraphStart, paragraphEnd) ?: continue
       val newAncestorListStyles =
@@ -304,7 +283,6 @@ class ListStyles(
         }
 
       spannable.setAncestorListStyles(span, newAncestorListStyles)
-      moved = true
     }
 
     updateOrderedListIndexes(spannable, (start - 1).coerceAtLeast(0))

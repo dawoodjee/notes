@@ -46,10 +46,12 @@ function parse(source: string): Row[] {
 
 function build(rows: Row[]): PMNode {
   let i = 0;
-  const list = (level: number, top = false): PMNode => {
+  // A list inside an item at level base - 1; it skips the levels down to its first line.
+  const list = (base: number): PMNode => {
     const kind = KINDS[rows[i].marker!];
+    const level = rows[i].level;
     const items: PMNode[] = [];
-    while (i < rows.length && rows[i].marker && rows[i].level >= level && KINDS[rows[i].marker!] === kind) {
+    while (i < rows.length && rows[i].marker && rows[i].level === level && KINDS[rows[i].marker!] === kind) {
       const row = rows[i++];
       const children = [para(row.text)];
       while (i < rows.length && rows[i].marker && rows[i].level > level) children.push(list(level + 1));
@@ -59,11 +61,11 @@ function build(rows: Row[]): PMNode {
           : schema.nodes.listItem.create(null, children)
       );
     }
-    return schema.nodes[kind].create({ indent: top ? level : 0 }, items);
+    return schema.nodes[kind].create({ indent: level - base }, items);
   };
   const para = (text: string) => schema.nodes.paragraph.create(null, text ? schema.text(text) : null);
   const blocks: PMNode[] = [];
-  while (i < rows.length) blocks.push(rows[i].marker ? list(rows[i].level, true) : para(rows[i++].text));
+  while (i < rows.length) blocks.push(rows[i].marker ? list(0) : para(rows[i++].text));
   const doc = schema.nodes.doc.create(null, blocks);
   doc.check();
   return doc;
@@ -147,9 +149,9 @@ describe('Backspace at the start of a bullet, as Apple Notes', () => {
       lines('- two|a', '  - b', '- three')
     );
   });
-  it('brings its own sub-bullets up together when it joins its parent', () => {
+  it('leaves its own sub-bullets where they are when it joins its parent', () => {
     expect(after(lines('- two', '  - |a', '    - x', '    - y', '  - b'), backspaceAtLineStart)).toBe(
-      lines('- two|a', '  - x', '  - y', '  - b')
+      lines('- two|a', '    - x', '    - y', '  - b')
     );
   });
   it('joins the line above even when that is a sub-bullet', () => {
@@ -227,9 +229,9 @@ describe('a list that starts indented', () => {
     const blank = lines('- one', '|', '  - a', '  - b');
     expect(after(lines('- one', '- |', '  - a', '  - b'), enterOnEmptyLine)).toBe(blank);
   });
-  it('indents the first bullet, with its sub-bullets', () => {
+  it('indents the first bullet; its sub-bullet stays put', () => {
     expect(after(lines('Title', '- |one', '  - a', '- two'), shift(1))).toBe(
-      lines('Title', '  - |one', '    - a', '- two')
+      lines('Title', '  - |one', '  - a', '- two')
     );
   });
   it('brings it back out, and the list is one list again', () => {
@@ -257,6 +259,45 @@ describe('a list that starts indented', () => {
   });
   it('leaves the list from an indented first bullet', () => {
     expect(after(lines('  - |one', '  - two'), backspaceAtLineStart)).toBe(lines('|one', '  - two'));
+  });
+});
+
+describe('a sub-item only moves when you act on it (patch 0019)', () => {
+  it('outdents a parent and leaves its sub-items two levels under it', () => {
+    expect(after(lines('- one', '  - |a', '    - x', '    - y', '- two'), shift(-1))).toBe(
+      lines('- one', '- |a', '    - x', '    - y', '- two')
+    );
+  });
+  it('indents it back, and the gap closes', () => {
+    expect(after(lines('- one', '- |a', '    - x', '- two'), shift(1))).toBe(
+      lines('- one', '  - |a', '    - x', '- two')
+    );
+  });
+  it('indents a parent alone: its sub-item becomes its sibling', () => {
+    expect(after(lines('- one', '- |a', '  - x'), shift(1))).toBe(lines('- one', '  - |a', '  - x'));
+  });
+  it('moves every line in a selection, keeping their shape', () => {
+    const state = stateFrom(lines('- one', '  - |a', '    - x', '  - b'));
+    let to = -1;
+    state.doc.descendants((node, pos) => { if (node.text === "b") to = pos + 1; });
+    const tr = shiftLines(state, state.selection.from, to, -1)!;
+    expect(print(tr.doc)).toBe(lines('- one', '- a', '  - x', '- b'));
+  });
+  it('keeps a gap through Enter on an empty line above it', () => {
+    expect(after(lines('- one', '  - |', '    - x'), enterOnEmptyLine)).toBe(lines('- one', '- |', '    - x'));
+  });
+  it('keeps a gap under a line of another kind', () => {
+    expect(after(lines('# one', '# |two', '      [ ] x', '    - y', '# three'), shift(1))).toBe(
+      lines('# one', '  # |two', '      [ ] x', '    - y', '# three')
+    );
+  });
+  it('moves a line with its gapped sub-items, gap kept', () => {
+    expect(after(lines('- one', '- |two', '    - x', '- three'), (s) => moveLine(s, 1))).toBe(
+      lines('- one', '- three', '- |two', '    - x')
+    );
+  });
+  it('stops a sub-item from indenting past the line above', () => {
+    expect(after(lines('- one', '    - |x'), shift(1))).toBe('left to the editor');
   });
 });
 
@@ -295,7 +336,8 @@ describe('every move, on random lists', () => {
       const rows: Row[] = [];
       let level = 0;
       for (let i = 0; i < 3 + rand(6); i++) {
-        level = i === 0 ? rand(3) : rand(level + 2);
+        // Mostly one deeper at most, sometimes a gap.
+        level = i === 0 ? rand(3) : rand(4) === 0 ? level + 2 : rand(level + 2);
         rows.push({ level, marker: '-', text: rand(4) === 0 ? '' : `t${i}` });
       }
       const at = rand(rows.length);
@@ -316,11 +358,11 @@ describe('every move, on random lists', () => {
       const sameText = got.join('').replace(/[- |]/g, '') === plain.join('').replace(/[- |]/g, '');
       const sameBelow = end >= before.length || tail(got).join('\n') === tail(plain).join('\n');
       const sameAbove = got.slice(0, Math.max(gone - 1, 0)).join('\n') === plain.slice(0, Math.max(gone - 1, 0)).join('\n');
-      // Its sub-bullets may come up, but only together: their shape is kept.
+      // Its sub-bullets stay exactly where they were (patch 0019).
       const fromEnd = (i: number) => got.length - (before.length - i);
       const indent = (line: string) => /^ */.exec(line)![0].length / 2;
       const lifts = before.slice(gone + 1, end).map((r, i) => r.level - indent(got[fromEnd(gone + 1 + i)]));
-      const sameShape = lifts.every((by) => by === lifts[0] && by >= 0 && by <= 1);
+      const sameShape = lifts.every((by) => by === 0);
       if (!sameText || !sameBelow || !sameAbove || !sameShape) bad.push(`${source}\n=>\n${result}`);
     }
     expect(bad.slice(0, 2).join('\n\n')).toBe('');

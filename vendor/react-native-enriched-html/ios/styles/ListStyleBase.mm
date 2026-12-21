@@ -236,22 +236,13 @@ static const NSUInteger kMaxListIndent = 8;
 - (void)modifyListNestingInRange:(NSRange)range
                       increasing:(BOOL)increasingNesting {
   NSRange actualRange = [self actualUsedRange:range];
-  NSMutableArray<NSValue *> *paragraphRanges =
-      [[RangeUtils getSeparateParagraphsRangesIn:self.host.textView
-                                           range:actualRange] mutableCopy];
-  NSUInteger ownCount = paragraphRanges.count;
-  [paragraphRanges
-      addObjectsFromArray:[self subItemRangesAfterParagraph:paragraphRanges
-                                                                .lastObject]];
+  // Vendored (patch 0019): only the selected lines move; their sub-items stay
+  // where they are, even if that leaves a gap.
+  NSArray<NSValue *> *paragraphRanges =
+      [RangeUtils getSeparateParagraphsRangesIn:self.host.textView
+                                          range:actualRange];
 
-  BOOL moved = NO;
   for (NSUInteger index = 0; index < paragraphRanges.count; index++) {
-    // Vendored (patch 0012): sub-items move with their parent, or not at all
-    if (index >= ownCount && !moved) {
-      break;
-    }
-    moved = NO;
-
     NSRange paragraphRange = [paragraphRanges[index] rangeValue];
     NSArray<NSTextList *> *chain = [TextListsUtils
         listChainInArray:[self textListsAtParagraphRange:paragraphRange]];
@@ -290,34 +281,7 @@ static const NSUInteger kMaxListIndent = 8;
     }
 
     [self setAncestors:ancestors inRange:paragraphRange];
-    moved = YES;
   }
-}
-
-// The list lines right below a paragraph that are deeper than it.
-- (NSArray<NSValue *> *)subItemRangesAfterParagraph:(NSValue *)paragraph {
-  NSMutableArray<NSValue *> *ranges = [NSMutableArray array];
-  if (paragraph == nil) {
-    return ranges;
-  }
-  NSString *string = self.host.textView.textStorage.string;
-  NSInteger depth = [TextListsUtils
-      listDepthInArray:[self textListsAtParagraphRange:paragraph.rangeValue]];
-  NSUInteger position =
-      NSMaxRange([string paragraphRangeForRange:paragraph.rangeValue]);
-  while (position < string.length) {
-    NSRange next = [string paragraphRangeForRange:NSMakeRange(position, 0)];
-    NSArray<NSTextList *> *textLists = [self textListsAtParagraphRange:next];
-    if (![TextListsUtils isListFormat:[TextListsUtils
-                                          deepestListMarkerFormatInArray:
-                                              textLists]] ||
-        [TextListsUtils listDepthInArray:textLists] <= depth) {
-      break;
-    }
-    [ranges addObject:[NSValue valueWithRange:next]];
-    position = NSMaxRange(next);
-  }
-  return ranges;
 }
 
 // Puts the list item in range under other levels, keeping its own kind.
