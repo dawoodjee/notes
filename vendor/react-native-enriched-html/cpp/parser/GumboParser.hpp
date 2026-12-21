@@ -20,4 +20,11 @@ public:
    * @return      Canonical HTML string, or empty string on failure.
    */
   static std::string normalizeHtml(const std::string &html);
+
+  /**
+   * Vendored (patch 0022): normalizeHtml for a paste. Styled spans keep only
+   * a highlight pair (the app's highlighter); other apps' fonts, sizes and
+   * colours are dropped. See filter_pasted_styles in GumboNormalizer.c.
+   */
+  static std::string normalizePastedHtml(const std::string &html);
 };

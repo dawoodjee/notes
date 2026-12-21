@@ -443,6 +443,21 @@ In the note's ⋯ menu and the menu with no note open (`components/NoteEditorPan
     - In the middle (a line "C" below "Two"): the empty line, then the cursor, then "C". One Undo took both back.
 - **Older, not new:** on iOS, a note ending in empty lines comes back one line short after Undo or reopening, because of the unwritten last line. Not changed here.
 
+**Item 5, how it went** (patch 0022, 2026-12-21)
+- **Already there:** all three editors already put formatted HTML and plain text on the clipboard when copying, and read HTML when pasting. The work was in what a paste brought in.
+- **Fixed:**
+  - **Other apps' fonts, sizes and colours** were stored in the note (Google Docs puts black Arial 11pt on every run). A paste now keeps a span's colours only when they are the app's highlight; all other styling of that kind goes. Loading a note is unchanged, so nothing already stored changes.
+  - **Apple's apps** (Notes, Mail, Pages, TextEdit) write HTML with the formatting in a `<style>` block of classes. The cleaner now reads those, so bold, italic, underline and strikethrough survive. Code font doesn't: Apple only marks it with a Courier font, which is dropped like any other font.
+  - **iOS read a whole pasted document as its own format** (it was wrapped in `<html>`), skipping the cleaner. Now only the app's own bare HTML skips it.
+  - **iOS paste into a Title** made every pasted line a Title, and lists came in indented. Now the first pasted line joins the line you paste into and keeps its style, and the rest keep their own, as on web.
+  - **Android:** Cut put plain text on the clipboard (Copy didn't); now both keep formatting. A paste starting with a heading or list into an empty line left that empty line above it; now it replaces it, as on web and iOS.
+- **Checked** (test HTML in the shape Google Docs and web pages write, and Apple's own output, captured on the simulator):
+  - Web (browser pane, real paste events): headings, bold, italic, highlight, link, bullets, quote, code, strikethrough, underline kept; Google Docs' fonts and red dropped. The same with Apple's format.
+  - iPhone simulator: the same two pastes, and a whole note copied and pasted into a new note came back identical.
+  - Android emulator: the same paste, plus Cut and paste of a bold word.
+  - The C cleaner's paste rule passes the same seven cases as the web one.
+- **Not checked yet:** copying from the real apps (Safari, Notes, Mail, Chrome) on a device, at the stage's final test. The keyboard's own clipboard suggestion on Android (Gboard's chip) may paste plain text; that is the keyboard's choice.
+
 #### 8b. Feel and small fixes (Adam, 2026-12-21)
 After Stage 8, before 9. Each gets a short plan, with previews where the look changes.
 

@@ -3,6 +3,7 @@ package com.swmansion.enriched.textinput.utils
 import android.text.Spannable
 import android.text.SpannableString
 import android.text.SpannableStringBuilder
+import com.swmansion.enriched.common.EnrichedConstants
 import com.swmansion.enriched.common.EnrichedSpanFlags
 import com.swmansion.enriched.common.spans.interfaces.EnrichedBlockSpan
 import com.swmansion.enriched.common.spans.interfaces.EnrichedParagraphSpan
@@ -117,13 +118,32 @@ fun Spannable.mergeSpannables(
     spannable.getSpans(0, spannable.length, EnrichedBlockSpan::class.java).isNotEmpty() ||
       spannable.getSpans(0, spannable.length, EnrichedParagraphSpan::class.java).isNotEmpty()
 
-  if (isNewLineStart && start != paragraphStart) {
+  // Vendored (patch 0022): pasting a line with its own style (a heading, a
+  // list) onto an empty line replaces that line, as on web and iOS. An empty
+  // styled line -- a new note's Title -- holds a zero-width space, so the
+  // check below saw text before the caret and kept the empty line above the
+  // paste.
+  val destinationBlank =
+    isNewLineStart &&
+      (paragraphStart until paragraphEnd).all { this[it] == EnrichedConstants.ZWS }
+  if (destinationBlank) {
+    val stale =
+      builder.getSpans(paragraphStart, paragraphEnd, EnrichedParagraphSpan::class.java).toList() +
+        builder.getSpans(paragraphStart, paragraphEnd, EnrichedBlockSpan::class.java).toList()
+    for (span in stale) {
+      if (builder.getSpanStart(span) >= paragraphStart && builder.getSpanEnd(span) <= paragraphEnd + 1) {
+        builder.removeSpan(span)
+      }
+    }
+    finalStart = paragraphStart
+    finalEnd = paragraphEnd
+  } else if (isNewLineStart && start != paragraphStart) {
     builder.insert(start, "\n")
     finalStart = start + 1
     finalEnd = end + 1
   }
 
-  if (isNewLineEnd && end != paragraphEnd) {
+  if (!destinationBlank && isNewLineEnd && end != paragraphEnd) {
     builder.insert(finalEnd, "\n")
   }
 

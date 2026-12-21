@@ -46,6 +46,7 @@ import com.swmansion.enriched.common.EnrichedSpanFlags
 import com.swmansion.enriched.common.GumboNormalizer
 import com.swmansion.enriched.common.MentionBackgroundDrawer
 import com.swmansion.enriched.common.isInternalHtml
+import com.swmansion.enriched.common.isInternalPastedHtml
 import com.swmansion.enriched.common.parser.EnrichedParser
 import com.swmansion.enriched.common.pixelFromSpOrDp
 import com.swmansion.enriched.textinput.events.MentionHandler
@@ -503,6 +504,13 @@ class EnrichedTextInputView :
         return true
       }
 
+      // Vendored (patch 0022): Cut keeps the formatting, like Copy. The
+      // default cut puts plain text on the clipboard.
+      android.R.id.cut -> {
+        handleCustomCut()
+        return true
+      }
+
       android.R.id.pasteAsPlainText -> {
         handlePasteAsPlainText()
         return true
@@ -538,6 +546,14 @@ class EnrichedTextInputView :
     }
   }
 
+  private fun handleCustomCut() {
+    val start = selectionStart
+    val end = selectionEnd
+    if (start >= end) return
+    handleCustomCopy()
+    (text as? Editable)?.delete(start, end)
+  }
+
   fun handleTextPaste(item: ClipData.Item) {
     val currentText = text as Spannable
     val start = selectionStart.coerceAtLeast(0)
@@ -547,7 +563,7 @@ class EnrichedTextInputView :
     val pastedSpannable: Spannable =
       when {
         item.htmlText != null -> {
-          val parsed = parseText(item.htmlText)
+          val parsed = parseText(item.htmlText, pasted = true)
           // Not parsed (e.g. external HTML with the normalizer off): fall back to the plain text item
           (parsed as? Spannable)
             ?: item.text?.let { SpannableString(it.toString()) }
@@ -595,9 +611,19 @@ class EnrichedTextInputView :
     setSelection(selection?.start ?: text?.length ?: 0)
   }
 
-  private fun normalizeHtmlIfNeeded(text: CharSequence): CharSequence {
+  private fun normalizeHtmlIfNeeded(
+    text: CharSequence,
+    pasted: Boolean = false,
+  ): CharSequence {
     if (!useHtmlNormalizer) return text
-    val normalized = GumboNormalizer.normalizeHtml(text.toString()) ?: return text
+    val normalized =
+      (
+        if (pasted) {
+          GumboNormalizer.normalizePastedHtml(text.toString())
+        } else {
+          GumboNormalizer.normalizeHtml(text.toString())
+        }
+      ) ?: return text
 
     return try {
       val parsed = EnrichedParser.fromHtml(normalized, htmlStyle, spannableFactory, linkRegex)
@@ -608,18 +634,21 @@ class EnrichedTextInputView :
     }
   }
 
-  private fun parseText(text: CharSequence): CharSequence {
-    if (isInternalHtml(text)) {
+  private fun parseText(
+    text: CharSequence,
+    pasted: Boolean = false,
+  ): CharSequence {
+    if (if (pasted) isInternalPastedHtml(text) else isInternalHtml(text)) {
       try {
         val parsed = EnrichedParser.fromHtml(text.toString(), htmlStyle, spannableFactory, linkRegex)
         return parsed.trimEnd('\n')
       } catch (e: Exception) {
         Log.e(TAG, "Error parsing HTML: ${e.message}")
-        return normalizeHtmlIfNeeded(text)
+        return normalizeHtmlIfNeeded(text, pasted)
       }
     }
 
-    return normalizeHtmlIfNeeded(text)
+    return normalizeHtmlIfNeeded(text, pasted)
   }
 
   fun setValue(

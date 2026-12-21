@@ -1,0 +1,1050 @@
+diff --git a/android/src/main/java/com/swmansion/enriched/common/GumboNormalizer.kt b/android/src/main/java/com/swmansion/enriched/common/GumboNormalizer.kt
+index 7f6ae09..8340490 100644
+--- a/android/src/main/java/com/swmansion/enriched/common/GumboNormalizer.kt
++++ b/android/src/main/java/com/swmansion/enriched/common/GumboNormalizer.kt
+@@ -2,4 +2,7 @@ package com.swmansion.enriched.common
+ 
+ object GumboNormalizer {
+   external fun normalizeHtml(html: String): String?
++
++  // Vendored (patch 0022): for a paste; other apps' fonts, sizes and colours go.
++  external fun normalizePastedHtml(html: String): String?
+ }
+diff --git a/android/src/main/java/com/swmansion/enriched/common/HtmlUtils.kt b/android/src/main/java/com/swmansion/enriched/common/HtmlUtils.kt
+index 42b2b6b..4793d46 100644
+--- a/android/src/main/java/com/swmansion/enriched/common/HtmlUtils.kt
++++ b/android/src/main/java/com/swmansion/enriched/common/HtmlUtils.kt
+@@ -5,3 +5,11 @@ fun isInternalHtml(text: CharSequence): Boolean {
+   val trimmed = text.trim()
+   return trimmed.startsWith("<html>") && trimmed.endsWith("</html>")
+ }
++
++// Vendored (patch 0022): for a paste. A whole document from another app (a
++// saved web page, Apple's "Cocoa HTML Writer") can also be wrapped in <html>,
++// but it isn't the editor's own format; that never has a head, body or doctype.
++fun isInternalPastedHtml(text: CharSequence): Boolean {
++  if (!isInternalHtml(text)) return false
++  return listOf("<head", "<body", "<!doctype", "<meta").none { text.contains(it, ignoreCase = true) }
++}
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
+index f395eca..380af9c 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
+@@ -46,6 +46,7 @@ import com.swmansion.enriched.common.EnrichedSpanFlags
+ import com.swmansion.enriched.common.GumboNormalizer
+ import com.swmansion.enriched.common.MentionBackgroundDrawer
+ import com.swmansion.enriched.common.isInternalHtml
++import com.swmansion.enriched.common.isInternalPastedHtml
+ import com.swmansion.enriched.common.parser.EnrichedParser
+ import com.swmansion.enriched.common.pixelFromSpOrDp
+ import com.swmansion.enriched.textinput.events.MentionHandler
+@@ -503,6 +504,13 @@ class EnrichedTextInputView :
+         return true
+       }
+ 
++      // Vendored (patch 0022): Cut keeps the formatting, like Copy. The
++      // default cut puts plain text on the clipboard.
++      android.R.id.cut -> {
++        handleCustomCut()
++        return true
++      }
++
+       android.R.id.pasteAsPlainText -> {
+         handlePasteAsPlainText()
+         return true
+@@ -538,6 +546,14 @@ class EnrichedTextInputView :
+     }
+   }
+ 
++  private fun handleCustomCut() {
++    val start = selectionStart
++    val end = selectionEnd
++    if (start >= end) return
++    handleCustomCopy()
++    (text as? Editable)?.delete(start, end)
++  }
++
+   fun handleTextPaste(item: ClipData.Item) {
+     val currentText = text as Spannable
+     val start = selectionStart.coerceAtLeast(0)
+@@ -547,7 +563,7 @@ class EnrichedTextInputView :
+     val pastedSpannable: Spannable =
+       when {
+         item.htmlText != null -> {
+-          val parsed = parseText(item.htmlText)
++          val parsed = parseText(item.htmlText, pasted = true)
+           // Not parsed (e.g. external HTML with the normalizer off): fall back to the plain text item
+           (parsed as? Spannable)
+             ?: item.text?.let { SpannableString(it.toString()) }
+@@ -595,9 +611,19 @@ class EnrichedTextInputView :
+     setSelection(selection?.start ?: text?.length ?: 0)
+   }
+ 
+-  private fun normalizeHtmlIfNeeded(text: CharSequence): CharSequence {
++  private fun normalizeHtmlIfNeeded(
++    text: CharSequence,
++    pasted: Boolean = false,
++  ): CharSequence {
+     if (!useHtmlNormalizer) return text
+-    val normalized = GumboNormalizer.normalizeHtml(text.toString()) ?: return text
++    val normalized =
++      (
++        if (pasted) {
++          GumboNormalizer.normalizePastedHtml(text.toString())
++        } else {
++          GumboNormalizer.normalizeHtml(text.toString())
++        }
++      ) ?: return text
+ 
+     return try {
+       val parsed = EnrichedParser.fromHtml(normalized, htmlStyle, spannableFactory, linkRegex)
+@@ -608,18 +634,21 @@ class EnrichedTextInputView :
+     }
+   }
+ 
+-  private fun parseText(text: CharSequence): CharSequence {
+-    if (isInternalHtml(text)) {
++  private fun parseText(
++    text: CharSequence,
++    pasted: Boolean = false,
++  ): CharSequence {
++    if (if (pasted) isInternalPastedHtml(text) else isInternalHtml(text)) {
+       try {
+         val parsed = EnrichedParser.fromHtml(text.toString(), htmlStyle, spannableFactory, linkRegex)
+         return parsed.trimEnd('\n')
+       } catch (e: Exception) {
+         Log.e(TAG, "Error parsing HTML: ${e.message}")
+-        return normalizeHtmlIfNeeded(text)
++        return normalizeHtmlIfNeeded(text, pasted)
+       }
+     }
+ 
+-    return normalizeHtmlIfNeeded(text)
++    return normalizeHtmlIfNeeded(text, pasted)
+   }
+ 
+   fun setValue(
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/utils/EnrichedSpannable.kt b/android/src/main/java/com/swmansion/enriched/textinput/utils/EnrichedSpannable.kt
+index 576e102..83ad059 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/utils/EnrichedSpannable.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/utils/EnrichedSpannable.kt
+@@ -3,6 +3,7 @@ package com.swmansion.enriched.textinput.utils
+ import android.text.Spannable
+ import android.text.SpannableString
+ import android.text.SpannableStringBuilder
++import com.swmansion.enriched.common.EnrichedConstants
+ import com.swmansion.enriched.common.EnrichedSpanFlags
+ import com.swmansion.enriched.common.spans.interfaces.EnrichedBlockSpan
+ import com.swmansion.enriched.common.spans.interfaces.EnrichedParagraphSpan
+@@ -117,13 +118,32 @@ fun Spannable.mergeSpannables(
+     spannable.getSpans(0, spannable.length, EnrichedBlockSpan::class.java).isNotEmpty() ||
+       spannable.getSpans(0, spannable.length, EnrichedParagraphSpan::class.java).isNotEmpty()
+ 
+-  if (isNewLineStart && start != paragraphStart) {
++  // Vendored (patch 0022): pasting a line with its own style (a heading, a
++  // list) onto an empty line replaces that line, as on web and iOS. An empty
++  // styled line -- a new note's Title -- holds a zero-width space, so the
++  // check below saw text before the caret and kept the empty line above the
++  // paste.
++  val destinationBlank =
++    isNewLineStart &&
++      (paragraphStart until paragraphEnd).all { this[it] == EnrichedConstants.ZWS }
++  if (destinationBlank) {
++    val stale =
++      builder.getSpans(paragraphStart, paragraphEnd, EnrichedParagraphSpan::class.java).toList() +
++        builder.getSpans(paragraphStart, paragraphEnd, EnrichedBlockSpan::class.java).toList()
++    for (span in stale) {
++      if (builder.getSpanStart(span) >= paragraphStart && builder.getSpanEnd(span) <= paragraphEnd + 1) {
++        builder.removeSpan(span)
++      }
++    }
++    finalStart = paragraphStart
++    finalEnd = paragraphEnd
++  } else if (isNewLineStart && start != paragraphStart) {
+     builder.insert(start, "\n")
+     finalStart = start + 1
+     finalEnd = end + 1
+   }
+ 
+-  if (isNewLineEnd && end != paragraphEnd) {
++  if (!destinationBlank && isNewLineEnd && end != paragraphEnd) {
+     builder.insert(finalEnd, "\n")
+   }
+ 
+diff --git a/android/src/main/new_arch/GumboNormalizerJni.cpp b/android/src/main/new_arch/GumboNormalizerJni.cpp
+index 9ef3b09..5c918d1 100644
+--- a/android/src/main/new_arch/GumboNormalizerJni.cpp
++++ b/android/src/main/new_arch/GumboNormalizerJni.cpp
+@@ -13,3 +13,15 @@ Java_com_swmansion_enriched_common_GumboNormalizer_normalizeHtml(
+     return nullptr;
+   return facebook::jni::make_jstring(result).release();
+ }
++
++// Vendored (patch 0022): the same, for a paste -- see
++// GumboParser::normalizePastedHtml.
++extern "C" JNIEXPORT jstring JNICALL
++Java_com_swmansion_enriched_common_GumboNormalizer_normalizePastedHtml(
++    JNIEnv * /*env*/, jclass /*cls*/, jstring htmlJString) {
++  std::string html = facebook::jni::wrap_alias(htmlJString)->toStdString();
++  std::string result = GumboParser::normalizePastedHtml(html);
++  if (result.empty())
++    return nullptr;
++  return facebook::jni::make_jstring(result).release();
++}
+diff --git a/cpp/parser/GumboNormalizer.c b/cpp/parser/GumboNormalizer.c
+index 19e3117..4d8c5d8 100644
+--- a/cpp/parser/GumboNormalizer.c
++++ b/cpp/parser/GumboNormalizer.c
+@@ -1379,6 +1379,421 @@ static GumboNode *find_body(GumboNode *root) {
+   return root;
+ }
+ 
++/* ------------------------------------------------------------------ */
++/*  Vendored (patch 0022): class rules from <style>, onto the tags     */
++/* ------------------------------------------------------------------ */
++/*
++ * Apple's apps (Notes, Mail, Pages, TextEdit -- anything that writes HTML
++ * through "Cocoa HTML Writer") put formatting in a <style> block as class
++ * rules, `span.s2 {font-weight: bold}`, and only `class="s2"` on the text.
++ * Everything below reads style attributes, so a paste from them lost its
++ * bold, italic, underline and strikethrough. Before walking the tree, the
++ * declarations of each simple `tag.class` / `.class` rule are appended to the
++ * matching elements' style attributes. Inline declarations come first, so
++ * they win (find_css_value takes the first match). Other selectors are
++ * ignored. Notes never hold <style>, so stored HTML is unaffected.
++ */
++
++typedef struct {
++  char tag[32]; /* "" for a bare .class */
++  char cls[64];
++  const char *decls;
++  size_t decls_len;
++} class_rule_t;
++
++typedef struct {
++  class_rule_t *items;
++  size_t len;
++  size_t cap;
++} class_rules_t;
++
++static void collect_style_text(GumboNode *node, buffer_t *css) {
++  if (!is_element(node))
++    return;
++  GumboElement *el = &node->v.element;
++  GumboVector *children = &el->children;
++  if (el->tag == GUMBO_TAG_STYLE) {
++    for (unsigned int i = 0; i < children->length; i++) {
++      GumboNode *c = children->data[i];
++      if (c->type == GUMBO_NODE_TEXT || c->type == GUMBO_NODE_CDATA ||
++          c->type == GUMBO_NODE_WHITESPACE) {
++        buffer_append_str(css, c->v.text.text);
++        buffer_append_str(css, "\n");
++      }
++    }
++    return;
++  }
++  for (unsigned int i = 0; i < children->length; i++)
++    collect_style_text(children->data[i], css);
++}
++
++static bool is_ident_char(char c) {
++  return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
++         (c >= '0' && c <= '9') || c == '-' || c == '_';
++}
++
++static void add_class_rule(class_rules_t *rules, const char *sel, size_t len,
++                           const char *decls, size_t decls_len) {
++  while (len && (*sel == ' ' || *sel == '\t' || *sel == '\n' || *sel == '\r')) {
++    sel++;
++    len--;
++  }
++  while (len && (sel[len - 1] == ' ' || sel[len - 1] == '\t' ||
++                 sel[len - 1] == '\n' || sel[len - 1] == '\r'))
++    len--;
++  const char *dot = memchr(sel, '.', len);
++  if (!dot)
++    return;
++  size_t tag_len = (size_t)(dot - sel);
++  size_t cls_len = len - tag_len - 1;
++  if (tag_len >= 32 || cls_len == 0 || cls_len >= 64)
++    return;
++  for (size_t i = 0; i < tag_len; i++)
++    if (!is_ident_char(sel[i]))
++      return;
++  for (size_t i = 0; i < cls_len; i++)
++    if (!is_ident_char(dot[1 + i]))
++      return;
++  if (rules->len == rules->cap) {
++    size_t cap = rules->cap ? rules->cap * 2 : 16;
++    class_rule_t *grown =
++        (class_rule_t *)realloc(rules->items, cap * sizeof(class_rule_t));
++    if (!grown)
++      return;
++    rules->items = grown;
++    rules->cap = cap;
++  }
++  class_rule_t *r = &rules->items[rules->len++];
++  for (size_t i = 0; i < tag_len; i++)
++    r->tag[i] = (char)tolower((unsigned char)sel[i]);
++  r->tag[tag_len] = '\0';
++  memcpy(r->cls, dot + 1, cls_len);
++  r->cls[cls_len] = '\0';
++  r->decls = decls;
++  r->decls_len = decls_len;
++}
++
++/* `decls` point into `css`, which must outlive the rules. */
++static void parse_class_rules(const char *css, size_t len,
++                              class_rules_t *rules) {
++  size_t i = 0;
++  while (i < len) {
++    const char *open = memchr(css + i, '{', len - i);
++    if (!open)
++      return;
++    size_t sel_start = i;
++    size_t sel_len = (size_t)(open - (css + i));
++    /* the block, minding nested braces (@media and the like) */
++    size_t j = (size_t)(open - css) + 1;
++    int depth = 1;
++    size_t body_start = j;
++    while (j < len && depth > 0) {
++      if (css[j] == '{')
++        depth++;
++      else if (css[j] == '}')
++        depth--;
++      j++;
++    }
++    size_t body_len = j - body_start - (depth == 0 ? 1 : 0);
++    bool at_rule = false;
++    for (size_t k = 0; k < sel_len; k++) {
++      char c = css[sel_start + k];
++      if (c == ' ' || c == '\t' || c == '\n' || c == '\r')
++        continue;
++      at_rule = c == '@';
++      break;
++    }
++    if (!at_rule && !memchr(css + body_start, '{', body_len)) {
++      size_t a = sel_start;
++      for (size_t k = sel_start; k <= sel_start + sel_len; k++) {
++        if (k == sel_start + sel_len || css[k] == ',') {
++          add_class_rule(rules, css + a, k - a, css + body_start, body_len);
++          a = k + 1;
++        }
++      }
++    }
++    i = j;
++  }
++}
++
++static char *dup_buffer(const char *s, size_t n) {
++  char *d = (char *)malloc(n + 1);
++  if (!d)
++    return NULL;
++  memcpy(d, s, n);
++  d[n] = '\0';
++  return d;
++}
++
++static void apply_class_rules(GumboNode *node, const class_rules_t *rules) {
++  if (!is_element(node))
++    return;
++  GumboElement *el = &node->v.element;
++  GumboAttribute *cls_attr = gumbo_get_attribute(&el->attributes, "class");
++  if (cls_attr && cls_attr->value && cls_attr->value[0]) {
++    char tag_buf[64];
++    const char *tag = get_tag_name(node, tag_buf, sizeof(tag_buf));
++    buffer_t decls = buffer_create(64);
++    const char *v = cls_attr->value;
++    while (*v) {
++      while (*v == ' ' || *v == '\t' || *v == '\n')
++        v++;
++      const char *start = v;
++      while (*v && *v != ' ' && *v != '\t' && *v != '\n')
++        v++;
++      size_t n = (size_t)(v - start);
++      if (n == 0)
++        continue;
++      for (size_t r = 0; r < rules->len; r++) {
++        const class_rule_t *rule = &rules->items[r];
++        if (strlen(rule->cls) == n && strncmp(rule->cls, start, n) == 0 &&
++            (!rule->tag[0] || (tag && strcmp(rule->tag, tag) == 0))) {
++          buffer_append_str(&decls, ";");
++          buffer_append(&decls, rule->decls, rule->decls_len);
++        }
++      }
++    }
++    if (decls.len > 0) {
++      GumboAttribute *style = gumbo_get_attribute(&el->attributes, "style");
++      if (style) {
++        buffer_t merged = buffer_create(strlen(style->value) + decls.len + 2);
++        buffer_append_str(&merged, style->value);
++        buffer_append(&merged, decls.data, decls.len);
++        free((void *)style->value);
++        style->value = buffer_finish(&merged);
++      } else {
++        /* no style attribute to extend: the class attribute becomes it */
++        char *name = dup_buffer("style", 5);
++        if (name) {
++          free((void *)cls_attr->name);
++          cls_attr->name = name;
++          free((void *)cls_attr->value);
++          cls_attr->value = buffer_finish(&decls);
++          decls.data = NULL;
++        }
++      }
++    }
++    if (decls.data)
++      free(decls.data);
++  }
++  GumboVector *children = &el->children;
++  for (unsigned int i = 0; i < children->length; i++)
++    apply_class_rules(children->data[i], rules);
++}
++
++static void inline_class_rules(GumboNode *root) {
++  buffer_t css = buffer_create(256);
++  collect_style_text(root, &css);
++  if (css.len > 0) {
++    class_rules_t rules = {NULL, 0, 0};
++    parse_class_rules(css.data, css.len, &rules);
++    if (rules.len > 0)
++      apply_class_rules(root, &rules);
++    free(rules.items);
++  }
++  free(css.data);
++}
++
++/* ------------------------------------------------------------------ */
++/*  Vendored (patch 0022): what a paste may keep of its styling        */
++/* ------------------------------------------------------------------ */
++/*
++ * Same rule as src/web/normalization/pastedStyles.ts -- keep the two in step.
++ * A styled span survives a paste only when its colours are a highlight pair
++ * (background = the text colour at partial opacity, what the app's
++ * highlighter writes); it keeps those two colours and nothing else. Every
++ * other styled span is unwrapped. Runs on the normalizer's output.
++ */
++
++typedef struct {
++  int r, g, b;
++  double a;
++} rgba_t;
++
++static int hex_digit(char c) {
++  if (c >= '0' && c <= '9')
++    return c - '0';
++  if (c >= 'a' && c <= 'f')
++    return c - 'a' + 10;
++  if (c >= 'A' && c <= 'F')
++    return c - 'A' + 10;
++  return -1;
++}
++
++static bool parse_colour(const char *v, size_t len, rgba_t *out) {
++  while (len && (*v == ' ' || *v == '\t')) {
++    v++;
++    len--;
++  }
++  while (len && (v[len - 1] == ' ' || v[len - 1] == '\t'))
++    len--;
++  if (len == 0)
++    return false;
++
++  if (v[0] == '#') {
++    char h[8];
++    size_t n = len - 1;
++    if (n == 3 || n == 4) {
++      for (size_t i = 0; i < n; i++)
++        h[2 * i] = h[2 * i + 1] = v[1 + i];
++      n *= 2;
++    } else if (n == 6 || n == 8) {
++      memcpy(h, v + 1, n);
++    } else {
++      return false;
++    }
++    int d[8];
++    for (size_t i = 0; i < n; i++) {
++      d[i] = hex_digit(h[i]);
++      if (d[i] < 0)
++        return false;
++    }
++    out->r = d[0] * 16 + d[1];
++    out->g = d[2] * 16 + d[3];
++    out->b = d[4] * 16 + d[5];
++    out->a = n == 8 ? (d[6] * 16 + d[7]) / 255.0 : 1.0;
++    return true;
++  }
++
++  if (len > 5 && strncasecmp(v, "rgb", 3) == 0) {
++    const char *open = memchr(v, '(', len);
++    const char *close = open ? memchr(open, ')', len - (size_t)(open - v)) : NULL;
++    if (!open || !close)
++      return false;
++    double parts[4];
++    int count = 0;
++    const char *p = open + 1;
++    while (p < close && count < 5) {
++      while (p < close && (*p == ' ' || *p == ',' || *p == '/' || *p == '\t'))
++        p++;
++      if (p >= close)
++        break;
++      char *endp;
++      double val = strtod(p, &endp);
++      if (endp == p)
++        return false;
++      if (endp < close && *endp == '%') {
++        val /= 100.0;
++        endp++;
++      }
++      if (count == 4)
++        return false;
++      parts[count++] = val;
++      p = endp;
++    }
++    if (count < 3)
++      return false;
++    out->r = (int)parts[0];
++    out->g = (int)parts[1];
++    out->b = (int)parts[2];
++    out->a = count == 4 ? parts[3] : 1.0;
++    return true;
++  }
++
++  return false;
++}
++
++static bool is_highlight_pair(const char *fg, size_t fg_len, const char *bg,
++                              size_t bg_len) {
++  rgba_t f, b;
++  if (!fg || !bg || !parse_colour(fg, fg_len, &f) ||
++      !parse_colour(bg, bg_len, &b))
++    return false;
++  return f.r == b.r && f.g == b.g && f.b == b.b && f.a == 1.0 && b.a > 0.0 &&
++         b.a < 1.0;
++}
++
++/* The value of a span's style attribute, quotes excluded. */
++static const char *span_style_attr(const char *tag, size_t tag_len,
++                                   size_t *val_len) {
++  for (size_t i = 5; i + 6 < tag_len; i++) {
++    if ((tag[i - 1] == ' ' || tag[i - 1] == '\t' || tag[i - 1] == '\n') &&
++        strncasecmp(tag + i, "style", 5) == 0) {
++      size_t j = i + 5;
++      while (j < tag_len && tag[j] == ' ')
++        j++;
++      if (j >= tag_len || tag[j] != '=')
++        continue;
++      j++;
++      while (j < tag_len && tag[j] == ' ')
++        j++;
++      if (j >= tag_len || (tag[j] != '"' && tag[j] != '\''))
++        continue;
++      char q = tag[j];
++      const char *start = tag + j + 1;
++      const char *end = memchr(start, q, tag_len - (j + 1));
++      if (!end)
++        return NULL;
++      *val_len = (size_t)(end - start);
++      return start;
++    }
++  }
++  return NULL;
++}
++
++char *filter_pasted_styles(const char *html, size_t len) {
++  if (!html)
++    return NULL;
++  buffer_t out = buffer_create(len + 1);
++  bool kept[256];
++  int depth = 0;
++  size_t i = 0;
++  while (i < len) {
++    bool is_open = i + 5 <= len && strncasecmp(html + i, "<span", 5) == 0 &&
++                   (i + 5 == len || html[i + 5] == '>' || html[i + 5] == ' ' ||
++                    html[i + 5] == '\t' || html[i + 5] == '\n');
++    bool is_close = i + 6 <= len && strncasecmp(html + i, "</span", 6) == 0;
++    if (!is_open && !is_close) {
++      buffer_append(&out, html + i, 1);
++      i++;
++      continue;
++    }
++    const char *gt = memchr(html + i, '>', len - i);
++    if (!gt) {
++      buffer_append(&out, html + i, len - i);
++      break;
++    }
++    size_t tag_len = (size_t)(gt - (html + i)) + 1;
++    const char *tag = html + i;
++    i += tag_len;
++
++    if (is_close) {
++      bool keep = true;
++      if (depth > 0) {
++        depth--;
++        keep = depth < 256 ? kept[depth] : true;
++      }
++      if (keep)
++        buffer_append(&out, tag, tag_len);
++      continue;
++    }
++
++    size_t slen = 0;
++    const char *style = span_style_attr(tag, tag_len, &slen);
++    bool keep = true;
++    if (style) {
++      size_t fg_len = 0, bg_len = 0;
++      const char *fg = find_css_value(style, slen, "color", &fg_len);
++      const char *bg = find_css_value(style, slen, "background-color", &bg_len);
++      if (is_highlight_pair(fg, fg_len, bg, bg_len)) {
++        buffer_append_str(&out, "<span style=\"color: ");
++        buffer_append(&out, fg, fg_len);
++        buffer_append_str(&out, "; background-color: ");
++        buffer_append(&out, bg, bg_len);
++        buffer_append_str(&out, "\">");
++      } else {
++        keep = false;
++      }
++    } else {
++      buffer_append(&out, tag, tag_len);
++    }
++    if (depth < 256)
++      kept[depth] = keep;
++    depth++;
++  }
++  return buffer_finish(&out);
++}
++
+ /* ------------------------------------------------------------------ */
+ /*  Public API                                                         */
+ /* ------------------------------------------------------------------ */
+@@ -1392,6 +1807,8 @@ char *normalize_html(const char *html, size_t len) {
+   if (!output)
+     return NULL;
+ 
++  inline_class_rules(output->root);
++
+   GumboNode *body = find_body(output->root);
+   if (!body)
+     body = output->root;
+@@ -1403,4 +1820,13 @@ char *normalize_html(const char *html, size_t len) {
+   return buffer_finish(&buf);
+ }
+ 
++char *normalize_pasted_html(const char *html, size_t len) {
++  char *normalized = normalize_html(html, len);
++  if (!normalized)
++    return NULL;
++  char *filtered = filter_pasted_styles(normalized, strlen(normalized));
++  free(normalized);
++  return filtered;
++}
++
+ void free_normalized_html(char *result) { free(result); }
+diff --git a/cpp/parser/GumboParser.cpp b/cpp/parser/GumboParser.cpp
+index fbb9589..4c3fe71 100644
+--- a/cpp/parser/GumboParser.cpp
++++ b/cpp/parser/GumboParser.cpp
+@@ -3,6 +3,7 @@
+ // C functions defined in GumboNormalizer.c (compiled as C)
+ extern "C" {
+ char *normalize_html(const char *html, size_t len);
++char *normalize_pasted_html(const char *html, size_t len);
+ void free_normalized_html(char *result);
+ }
+ 
+@@ -14,3 +15,12 @@ std::string GumboParser::normalizeHtml(const std::string &html) {
+   free_normalized_html(raw);
+   return result;
+ }
++
++std::string GumboParser::normalizePastedHtml(const std::string &html) {
++  char *raw = normalize_pasted_html(html.c_str(), html.size());
++  if (!raw)
++    return {};
++  std::string result(raw);
++  free_normalized_html(raw);
++  return result;
++}
+diff --git a/cpp/parser/GumboParser.hpp b/cpp/parser/GumboParser.hpp
+index 789e1aa..631f2a8 100644
+--- a/cpp/parser/GumboParser.hpp
++++ b/cpp/parser/GumboParser.hpp
+@@ -20,4 +20,11 @@ public:
+    * @return      Canonical HTML string, or empty string on failure.
+    */
+   static std::string normalizeHtml(const std::string &html);
++
++  /**
++   * Vendored (patch 0022): normalizeHtml for a paste. Styled spans keep only
++   * a highlight pair (the app's highlighter); other apps' fonts, sizes and
++   * colours are dropped. See filter_pasted_styles in GumboNormalizer.c.
++   */
++  static std::string normalizePastedHtml(const std::string &html);
+ };
+diff --git a/ios/enrichedInputTextView/EnrichedInputTextView.mm b/ios/enrichedInputTextView/EnrichedInputTextView.mm
+index c363608..3721100 100644
+--- a/ios/enrichedInputTextView/EnrichedInputTextView.mm
++++ b/ios/enrichedInputTextView/EnrichedInputTextView.mm
+@@ -209,9 +209,12 @@ - (void)paste:(id)sender {
+       htmlString = htmlValue;
+     }
+ 
+-    // validate the html
++    // validate the html. Vendored (patch 0022): as a paste, so other apps'
++    // fonts, sizes and colours are dropped.
+     NSString *initiallyProcessedHtml =
+-        [typedInput->parser initiallyProcessHtml:htmlString];
++        htmlString == nil
++            ? nil
++            : [typedInput->parser initiallyProcessPastedHtml:htmlString];
+ 
+     if (initiallyProcessedHtml != nullptr) {
+       // valid html, let's apply it
+diff --git a/ios/htmlParser/HtmlParser.h b/ios/htmlParser/HtmlParser.h
+index 4258a9e..50daacb 100644
+--- a/ios/htmlParser/HtmlParser.h
++++ b/ios/htmlParser/HtmlParser.h
+@@ -7,6 +7,11 @@
+ @interface HtmlParser : NSObject
+ + (NSString *_Nullable)initiallyProcessHtml:(NSString *_Nonnull)html
+                           useHtmlNormalizer:(BOOL)useHtmlNormalizer;
++// Vendored (patch 0022): the same, for a paste -- external HTML keeps only
++// the app's highlight of its styling (GumboParser::normalizePastedHtml).
+++ (NSString *_Nullable)initiallyProcessHtml:(NSString *_Nonnull)html
++                          useHtmlNormalizer:(BOOL)useHtmlNormalizer
++                                     pasted:(BOOL)pasted;
+ + (NSArray *_Nonnull)getTextAndStylesFromHtml:(NSString *_Nonnull)fixedHtml
+                                        config:(EnrichedConfig *_Nullable)config;
+ + (NSString *_Nonnull)parseToHtmlFromRange:(NSRange)range
+diff --git a/ios/htmlParser/HtmlParser.mm b/ios/htmlParser/HtmlParser.mm
+index c8244db..98e1ec7 100644
+--- a/ios/htmlParser/HtmlParser.mm
++++ b/ios/htmlParser/HtmlParser.mm
+@@ -151,11 +151,14 @@ + (NSString *)stringByAddingNewlinesToTag:(NSString *)tag
+  * Converts: strong → b, em → i, span style="font-weight:bold" → b,
+  * strips unknown tags while preserving text
+  */
+-+ (NSString *_Nullable)normalizeExternalHtml:(NSString *_Nonnull)html {
+++ (NSString *_Nullable)normalizeExternalHtml:(NSString *_Nonnull)html
++                                      pasted:(BOOL)pasted {
+   const char *utf8 = [html UTF8String];
+   if (utf8 == NULL)
+     return nil;
+-  std::string result = GumboParser::normalizeHtml(std::string(utf8));
++  std::string result =
++      pasted ? GumboParser::normalizePastedHtml(std::string(utf8))
++             : GumboParser::normalizeHtml(std::string(utf8));
+   if (result.empty())
+     return nil;
+   return [NSString stringWithUTF8String:result.c_str()];
+@@ -332,6 +335,14 @@ + (NSString *)liftNestedListsOutOfListItems:(NSString *)html {
+ 
+ + (NSString *_Nullable)initiallyProcessHtml:(NSString *_Nonnull)html
+                           useHtmlNormalizer:(BOOL)useHtmlNormalizer {
++  return [self initiallyProcessHtml:html
++                  useHtmlNormalizer:useHtmlNormalizer
++                             pasted:NO];
++}
++
+++ (NSString *_Nullable)initiallyProcessHtml:(NSString *_Nonnull)html
++                          useHtmlNormalizer:(BOOL)useHtmlNormalizer
++                                     pasted:(BOOL)pasted {
+   NSString *htmlWithoutSpaces = [self
+       stripExtraWhiteSpacesAndNewlines:[self liftNestedListsOutOfListItems:html]
+                            stripLayout:YES];
+@@ -342,6 +353,19 @@ + (NSString *_Nullable)initiallyProcessHtml:(NSString *_Nonnull)html
+   BOOL isWrapped = htmlWithoutSpaces.length >= 13 &&
+                    [htmlWithoutSpaces hasPrefix:@"<html>"] &&
+                    [htmlWithoutSpaces hasSuffix:@"</html>"];
++  // Vendored (patch 0022): a pasted whole document -- Apple's "Cocoa HTML
++  // Writer" output, a saved web page -- is also wrapped in <html>, but it is
++  // not the editor's own format and must go through the normalizer. The
++  // editor's own HTML never has a head, a body or a doctype.
++  if (isWrapped && pasted) {
++    for (NSString *marker in @[ @"<head", @"<body", @"<!doctype", @"<meta" ]) {
++      if ([html rangeOfString:marker options:NSCaseInsensitiveSearch]
++              .location != NSNotFound) {
++        isWrapped = NO;
++        break;
++      }
++    }
++  }
+ 
+   if (isWrapped) {
+     // remove html tags, might be with newlines or without them
+@@ -378,7 +402,7 @@ + (NSString *_Nullable)initiallyProcessHtml:(NSString *_Nonnull)html
+     // External HTML (from Google Docs, Word, web pages, etc.)
+     // Run through the Gumbo-based normalizer to convert arbitrary HTML
+     // into our canonical tag subset. Gumbo already extracts the <body>.
+-    NSString *normalized = [self normalizeExternalHtml:html];
++    NSString *normalized = [self normalizeExternalHtml:html pasted:pasted];
+     if (normalized != nil) {
+       // Only turn newlines inside text tags into spaces; leave everything else
+       // as the normalizer wrote it.
+diff --git a/ios/inputHtmlParser/InputHtmlParser.h b/ios/inputHtmlParser/InputHtmlParser.h
+index 1de59e5..01c84b8 100644
+--- a/ios/inputHtmlParser/InputHtmlParser.h
++++ b/ios/inputHtmlParser/InputHtmlParser.h
+@@ -7,4 +7,6 @@
+ - (void)replaceFromHtml:(NSString *_Nonnull)html range:(NSRange)range;
+ - (void)insertFromHtml:(NSString *_Nonnull)html location:(NSInteger)location;
+ - (NSString *_Nullable)initiallyProcessHtml:(NSString *_Nonnull)html;
++// Vendored (patch 0022): for a paste; see HtmlParser.
++- (NSString *_Nullable)initiallyProcessPastedHtml:(NSString *_Nonnull)html;
+ @end
+diff --git a/ios/inputHtmlParser/InputHtmlParser.mm b/ios/inputHtmlParser/InputHtmlParser.mm
+index c155398..50cebf8 100644
+--- a/ios/inputHtmlParser/InputHtmlParser.mm
++++ b/ios/inputHtmlParser/InputHtmlParser.mm
+@@ -61,6 +61,38 @@ - (void)replaceWholeFromHtml:(NSString *_Nonnull)html {
+   }
+ }
+ 
++// Vendored (patch 0022): a paste over several lines works like the web
++// editor (ProseMirror) and most others. The first pasted paragraph joins the
++// line at the caret and keeps that line's style; every later line takes only
++// the pasted paragraph's own style. Inserted text picks up the caret line's
++// paragraph attributes, so without this a paste into a Title made every
++// pasted paragraph a Title too. Lists are cleared with the rest, so their
++// nesting comes from the paste alone.
++- (void)clearParagraphStylesAfterFirstLineOf:(NSString *)plainText
++                                          at:(NSInteger)location {
++  NSRange firstBreak = [plainText rangeOfString:@"\n"];
++  if (firstBreak.location == NSNotFound) {
++    return;
++  }
++  NSString *all = _input->textView.textStorage.string;
++  NSInteger start = location + firstBreak.location + 1;
++  NSInteger end = location + plainText.length;
++  if (start > (NSInteger)all.length) {
++    return;
++  }
++  if (end > (NSInteger)all.length) {
++    end = all.length;
++  }
++  NSRange lines =
++      [all paragraphRangeForRange:NSMakeRange(start, MAX(end - start, 0))];
++  for (NSNumber *type in _input->stylesDict) {
++    StyleBase *style = _input->stylesDict[type];
++    if ([style isParagraph] && [style any:lines]) {
++      [style remove:lines withDirtyRange:YES];
++    }
++  }
++}
++
+ - (void)replaceFromHtml:(NSString *_Nonnull)html range:(NSRange)range {
+   @try {
+     NSArray *processingResult =
+@@ -75,6 +107,7 @@ - (void)replaceFromHtml:(NSString *_Nonnull)html range:(NSRange)range {
+                additionalAttributes:nil
+                                host:_input
+                       withSelection:YES];
++    [self clearParagraphStylesAfterFirstLineOf:plainText at:range.location];
+ 
+     [self applyProcessedStyles:stylesInfo
+            offsetFromBeginning:range.location
+@@ -107,6 +140,7 @@ - (void)insertFromHtml:(NSString *_Nonnull)html location:(NSInteger)location {
+               additionalAttributes:nil
+                               host:_input
+                      withSelection:YES];
++    [self clearParagraphStylesAfterFirstLineOf:plainText at:location];
+ 
+     [self applyProcessedStyles:stylesInfo
+            offsetFromBeginning:location
+@@ -272,4 +306,10 @@ - (NSString *_Nullable)initiallyProcessHtml:(NSString *_Nonnull)html {
+                         useHtmlNormalizer:_input->useHtmlNormalizer];
+ }
+ 
++- (NSString *_Nullable)initiallyProcessPastedHtml:(NSString *_Nonnull)html {
++  return [HtmlParser initiallyProcessHtml:html
++                        useHtmlNormalizer:_input->useHtmlNormalizer
++                                   pasted:YES];
++}
++
+ @end
+diff --git a/src/web/EnrichedTextInput.tsx b/src/web/EnrichedTextInput.tsx
+index 588de59..a8e13ab 100644
+--- a/src/web/EnrichedTextInput.tsx
++++ b/src/web/EnrichedTextInput.tsx
+@@ -69,6 +69,10 @@ import { MergeAdjacentSameKindBlocksPlugin } from './pmPlugins/MergeAdjacentSame
+ import { OrderedListMarkerWidthPlugin } from './pmPlugins/OrderedListMarkerWidthPlugin';
+ import { StripMarksInCodeBlockPlugin } from './pmPlugins/StripMarksInCodeBlockPlugin';
+ import { handleClipboardPasteImages } from './utils/pasteImages';
++import {
++  inlineClassRules,
++  keepOnlyHighlights,
++} from './normalization/pastedStyles';
+ import {
+   MentionPlugin,
+   setMention,
+@@ -350,11 +354,15 @@ export const EnrichedTextInput = ({
+           autoCapitalize,
+           enterkeyhint: returnKeyTypeToEnterKeyHint(returnKeyType),
+         },
++        // Vendored (patch 0022): a paste keeps the app's highlight and drops
++        // other apps' fonts, sizes and colours (pastedStyles.ts).
+         transformPastedHTML: (html) => {
+-          return prepareHtmlForTiptap(
+-            html,
+-            useHtmlNormalizerRef.current,
+-            sanitizationConfigRef.current
++          return keepOnlyHighlights(
++            prepareHtmlForTiptap(
++              inlineClassRules(html),
++              useHtmlNormalizerRef.current,
++              sanitizationConfigRef.current
++            )
+           );
+         },
+       },
+diff --git a/src/web/normalization/pastedStyles.ts b/src/web/normalization/pastedStyles.ts
+new file mode 100644
+index 0000000..8e4e8e4
+--- /dev/null
++++ b/src/web/normalization/pastedStyles.ts
+@@ -0,0 +1,145 @@
++/**
++ * Vendored (patch 0022): what a paste may keep of the text's own styling.
++ *
++ * The normalizer turns any `<span style>` it understands into a canonical
++ * `<span style="color: …; background-color: …; font-size: …; font-family: …">`.
++ * That is right for notes, which only ever hold the app's highlight, but a
++ * paste from a web page or Google Docs brings its fonts, sizes and text colours
++ * along (`color: #000000; font-size: 11pt; font-family: Arial` on every run),
++ * and those would be stored in the note for good.
++ *
++ * So, on paste only: a styled span survives when its colours are a highlight
++ * pair -- background is the text colour at partial opacity, which is what the
++ * app's highlighter writes (`#00817B` over `#00817B33`). It keeps those two
++ * colours and nothing else. Every other styled span is unwrapped: its text and
++ * inner tags stay, the span goes. Spans without a style are left alone.
++ *
++ * `keepOnlyHighlights` is plain string work, no DOM, so it runs the same in
++ * tests as in the browser.
++ * cpp/parser/GumboNormalizer.c `filter_pasted_styles` is the same rule for
++ * iOS and Android; keep the two in step.
++ */
++
++/**
++ * Apple's apps (Notes, Mail, Pages, TextEdit -- "Cocoa HTML Writer") put the
++ * formatting in a `<style>` block as class rules, `span.s2 {font-weight:
++ * bold}`, with only `class="s2"` on the text, and the normalizer reads style
++ * attributes. This copies each simple `tag.class` / `.class` rule onto the
++ * matching elements first, before the element's own style so that one still
++ * wins. Other selectors are ignored. GumboNormalizer.c `inline_class_rules`
++ * does the same for iOS and Android.
++ */
++export function inlineClassRules(html: string): string {
++  if (!/<style[\s>]/i.test(html) || typeof DOMParser === 'undefined') return html;
++  const doc = new DOMParser().parseFromString(html, 'text/html');
++  const css = Array.from(doc.querySelectorAll('style')).map((s) => s.textContent ?? '').join('\n');
++  const rules = classRules(css);
++  if (rules.length === 0) return html;
++  for (const el of Array.from(doc.body.querySelectorAll<HTMLElement>('[class]'))) {
++    const tag = el.tagName.toLowerCase();
++    const classes = el.className.toString().split(/\s+/).filter(Boolean);
++    const decls = rules
++      .filter((r) => classes.includes(r.cls) && (!r.tag || r.tag === tag))
++      .map((r) => r.decls);
++    if (decls.length === 0) continue;
++    const own = el.getAttribute('style');
++    el.setAttribute('style', [...decls, own ?? ''].join(';'));
++  }
++  return doc.body.innerHTML;
++}
++
++type ClassRule = { tag: string; cls: string; decls: string };
++
++/** Simple `tag.class` and `.class` rules; @-blocks and anything fancier skipped. */
++export function classRules(css: string): ClassRule[] {
++  const rules: ClassRule[] = [];
++  const withoutAtBlocks = css.replace(/@[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
++  for (const m of withoutAtBlocks.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
++    for (const sel of m[1]!.split(',')) {
++      const parts = /^\s*([a-z0-9]*)\.([\w-]+)\s*$/i.exec(sel);
++      if (parts) rules.push({ tag: parts[1]!.toLowerCase(), cls: parts[2]!, decls: m[2]!.trim() });
++    }
++  }
++  return rules;
++}
++
++type Rgba = { r: number; g: number; b: number; a: number };
++
++function parseColour(value: string | undefined): Rgba | null {
++  if (!value) return null;
++  const v = value.trim().toLowerCase();
++
++  const hex = /^#([0-9a-f]{3,8})$/.exec(v);
++  if (hex) {
++    let h = hex[1]!;
++    if (h.length === 3 || h.length === 4) h = [...h].map((c) => c + c).join('');
++    if (h.length !== 6 && h.length !== 8) return null;
++    const n = (i: number) => parseInt(h.slice(i, i + 2), 16);
++    return { r: n(0), g: n(2), b: n(4), a: h.length === 8 ? n(6) / 255 : 1 };
++  }
++
++  const fn = /^rgba?\(([^)]*)\)$/.exec(v);
++  if (fn) {
++    const parts = fn[1]!.split(/[\s,/]+/).filter(Boolean);
++    if (parts.length < 3 || parts.length > 4) return null;
++    const [r, g, b] = parts.slice(0, 3).map(Number);
++    let a = 1;
++    if (parts[3] !== undefined) {
++      a = parts[3].endsWith('%') ? parseFloat(parts[3]) / 100 : Number(parts[3]);
++    }
++    if ([r, g, b, a].some((x) => x === undefined || Number.isNaN(x))) return null;
++    return { r: r!, g: g!, b: b!, a };
++  }
++
++  return null;
++}
++
++/** The app's highlight: opaque text over a see-through tint of the same colour. */
++export function isHighlightPair(foreground: string | undefined, background: string | undefined): boolean {
++  const fg = parseColour(foreground);
++  const bg = parseColour(background);
++  if (!fg || !bg) return false;
++  return (
++    fg.r === bg.r && fg.g === bg.g && fg.b === bg.b &&
++    fg.a === 1 && bg.a > 0 && bg.a < 1
++  );
++}
++
++function styleProps(style: string): Map<string, string> {
++  const props = new Map<string, string>();
++  for (const decl of style.split(';')) {
++    const colon = decl.indexOf(':');
++    if (colon < 0) continue;
++    const name = decl.slice(0, colon).trim().toLowerCase();
++    const value = decl.slice(colon + 1).trim();
++    if (name && value) props.set(name, value);
++  }
++  return props;
++}
++
++const SPAN_TAG = /<span\b[^>]*>|<\/span\s*>/gi;
++const STYLE_ATTR = /\sstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/i;
++
++export function keepOnlyHighlights(html: string): string {
++  const kept: boolean[] = [];
++  return html.replace(SPAN_TAG, (tag) => {
++    if (tag[1] === '/') {
++      // An unmatched close tag (shouldn't happen after the normalizer) is kept.
++      return kept.pop() === false ? '' : tag;
++    }
++    const style = STYLE_ATTR.exec(tag);
++    if (!style) {
++      kept.push(true);
++      return tag;
++    }
++    const props = styleProps(style[1] ?? style[2] ?? '');
++    const fg = props.get('color');
++    const bg = props.get('background-color');
++    if (isHighlightPair(fg, bg)) {
++      kept.push(true);
++      return `<span style="color: ${fg}; background-color: ${bg}">`;
++    }
++    kept.push(false);
++    return '';
++  });
++}

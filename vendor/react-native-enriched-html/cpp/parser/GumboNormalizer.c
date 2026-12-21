@@ -1380,6 +1380,421 @@ static GumboNode *find_body(GumboNode *root) {
 }
 
 /* ------------------------------------------------------------------ */
+/*  Vendored (patch 0022): class rules from <style>, onto the tags     */
+/* ------------------------------------------------------------------ */
+/*
+ * Apple's apps (Notes, Mail, Pages, TextEdit -- anything that writes HTML
+ * through "Cocoa HTML Writer") put formatting in a <style> block as class
+ * rules, `span.s2 {font-weight: bold}`, and only `class="s2"` on the text.
+ * Everything below reads style attributes, so a paste from them lost its
+ * bold, italic, underline and strikethrough. Before walking the tree, the
+ * declarations of each simple `tag.class` / `.class` rule are appended to the
+ * matching elements' style attributes. Inline declarations come first, so
+ * they win (find_css_value takes the first match). Other selectors are
+ * ignored. Notes never hold <style>, so stored HTML is unaffected.
+ */
+
+typedef struct {
+  char tag[32]; /* "" for a bare .class */
+  char cls[64];
+  const char *decls;
+  size_t decls_len;
+} class_rule_t;
+
+typedef struct {
+  class_rule_t *items;
+  size_t len;
+  size_t cap;
+} class_rules_t;
+
+static void collect_style_text(GumboNode *node, buffer_t *css) {
+  if (!is_element(node))
+    return;
+  GumboElement *el = &node->v.element;
+  GumboVector *children = &el->children;
+  if (el->tag == GUMBO_TAG_STYLE) {
+    for (unsigned int i = 0; i < children->length; i++) {
+      GumboNode *c = children->data[i];
+      if (c->type == GUMBO_NODE_TEXT || c->type == GUMBO_NODE_CDATA ||
+          c->type == GUMBO_NODE_WHITESPACE) {
+        buffer_append_str(css, c->v.text.text);
+        buffer_append_str(css, "\n");
+      }
+    }
+    return;
+  }
+  for (unsigned int i = 0; i < children->length; i++)
+    collect_style_text(children->data[i], css);
+}
+
+static bool is_ident_char(char c) {
+  return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+         (c >= '0' && c <= '9') || c == '-' || c == '_';
+}
+
+static void add_class_rule(class_rules_t *rules, const char *sel, size_t len,
+                           const char *decls, size_t decls_len) {
+  while (len && (*sel == ' ' || *sel == '\t' || *sel == '\n' || *sel == '\r')) {
+    sel++;
+    len--;
+  }
+  while (len && (sel[len - 1] == ' ' || sel[len - 1] == '\t' ||
+                 sel[len - 1] == '\n' || sel[len - 1] == '\r'))
+    len--;
+  const char *dot = memchr(sel, '.', len);
+  if (!dot)
+    return;
+  size_t tag_len = (size_t)(dot - sel);
+  size_t cls_len = len - tag_len - 1;
+  if (tag_len >= 32 || cls_len == 0 || cls_len >= 64)
+    return;
+  for (size_t i = 0; i < tag_len; i++)
+    if (!is_ident_char(sel[i]))
+      return;
+  for (size_t i = 0; i < cls_len; i++)
+    if (!is_ident_char(dot[1 + i]))
+      return;
+  if (rules->len == rules->cap) {
+    size_t cap = rules->cap ? rules->cap * 2 : 16;
+    class_rule_t *grown =
+        (class_rule_t *)realloc(rules->items, cap * sizeof(class_rule_t));
+    if (!grown)
+      return;
+    rules->items = grown;
+    rules->cap = cap;
+  }
+  class_rule_t *r = &rules->items[rules->len++];
+  for (size_t i = 0; i < tag_len; i++)
+    r->tag[i] = (char)tolower((unsigned char)sel[i]);
+  r->tag[tag_len] = '\0';
+  memcpy(r->cls, dot + 1, cls_len);
+  r->cls[cls_len] = '\0';
+  r->decls = decls;
+  r->decls_len = decls_len;
+}
+
+/* `decls` point into `css`, which must outlive the rules. */
+static void parse_class_rules(const char *css, size_t len,
+                              class_rules_t *rules) {
+  size_t i = 0;
+  while (i < len) {
+    const char *open = memchr(css + i, '{', len - i);
+    if (!open)
+      return;
+    size_t sel_start = i;
+    size_t sel_len = (size_t)(open - (css + i));
+    /* the block, minding nested braces (@media and the like) */
+    size_t j = (size_t)(open - css) + 1;
+    int depth = 1;
+    size_t body_start = j;
+    while (j < len && depth > 0) {
+      if (css[j] == '{')
+        depth++;
+      else if (css[j] == '}')
+        depth--;
+      j++;
+    }
+    size_t body_len = j - body_start - (depth == 0 ? 1 : 0);
+    bool at_rule = false;
+    for (size_t k = 0; k < sel_len; k++) {
+      char c = css[sel_start + k];
+      if (c == ' ' || c == '\t' || c == '\n' || c == '\r')
+        continue;
+      at_rule = c == '@';
+      break;
+    }
+    if (!at_rule && !memchr(css + body_start, '{', body_len)) {
+      size_t a = sel_start;
+      for (size_t k = sel_start; k <= sel_start + sel_len; k++) {
+        if (k == sel_start + sel_len || css[k] == ',') {
+          add_class_rule(rules, css + a, k - a, css + body_start, body_len);
+          a = k + 1;
+        }
+      }
+    }
+    i = j;
+  }
+}
+
+static char *dup_buffer(const char *s, size_t n) {
+  char *d = (char *)malloc(n + 1);
+  if (!d)
+    return NULL;
+  memcpy(d, s, n);
+  d[n] = '\0';
+  return d;
+}
+
+static void apply_class_rules(GumboNode *node, const class_rules_t *rules) {
+  if (!is_element(node))
+    return;
+  GumboElement *el = &node->v.element;
+  GumboAttribute *cls_attr = gumbo_get_attribute(&el->attributes, "class");
+  if (cls_attr && cls_attr->value && cls_attr->value[0]) {
+    char tag_buf[64];
+    const char *tag = get_tag_name(node, tag_buf, sizeof(tag_buf));
+    buffer_t decls = buffer_create(64);
+    const char *v = cls_attr->value;
+    while (*v) {
+      while (*v == ' ' || *v == '\t' || *v == '\n')
+        v++;
+      const char *start = v;
+      while (*v && *v != ' ' && *v != '\t' && *v != '\n')
+        v++;
+      size_t n = (size_t)(v - start);
+      if (n == 0)
+        continue;
+      for (size_t r = 0; r < rules->len; r++) {
+        const class_rule_t *rule = &rules->items[r];
+        if (strlen(rule->cls) == n && strncmp(rule->cls, start, n) == 0 &&
+            (!rule->tag[0] || (tag && strcmp(rule->tag, tag) == 0))) {
+          buffer_append_str(&decls, ";");
+          buffer_append(&decls, rule->decls, rule->decls_len);
+        }
+      }
+    }
+    if (decls.len > 0) {
+      GumboAttribute *style = gumbo_get_attribute(&el->attributes, "style");
+      if (style) {
+        buffer_t merged = buffer_create(strlen(style->value) + decls.len + 2);
+        buffer_append_str(&merged, style->value);
+        buffer_append(&merged, decls.data, decls.len);
+        free((void *)style->value);
+        style->value = buffer_finish(&merged);
+      } else {
+        /* no style attribute to extend: the class attribute becomes it */
+        char *name = dup_buffer("style", 5);
+        if (name) {
+          free((void *)cls_attr->name);
+          cls_attr->name = name;
+          free((void *)cls_attr->value);
+          cls_attr->value = buffer_finish(&decls);
+          decls.data = NULL;
+        }
+      }
+    }
+    if (decls.data)
+      free(decls.data);
+  }
+  GumboVector *children = &el->children;
+  for (unsigned int i = 0; i < children->length; i++)
+    apply_class_rules(children->data[i], rules);
+}
+
+static void inline_class_rules(GumboNode *root) {
+  buffer_t css = buffer_create(256);
+  collect_style_text(root, &css);
+  if (css.len > 0) {
+    class_rules_t rules = {NULL, 0, 0};
+    parse_class_rules(css.data, css.len, &rules);
+    if (rules.len > 0)
+      apply_class_rules(root, &rules);
+    free(rules.items);
+  }
+  free(css.data);
+}
+
+/* ------------------------------------------------------------------ */
+/*  Vendored (patch 0022): what a paste may keep of its styling        */
+/* ------------------------------------------------------------------ */
+/*
+ * Same rule as src/web/normalization/pastedStyles.ts -- keep the two in step.
+ * A styled span survives a paste only when its colours are a highlight pair
+ * (background = the text colour at partial opacity, what the app's
+ * highlighter writes); it keeps those two colours and nothing else. Every
+ * other styled span is unwrapped. Runs on the normalizer's output.
+ */
+
+typedef struct {
+  int r, g, b;
+  double a;
+} rgba_t;
+
+static int hex_digit(char c) {
+  if (c >= '0' && c <= '9')
+    return c - '0';
+  if (c >= 'a' && c <= 'f')
+    return c - 'a' + 10;
+  if (c >= 'A' && c <= 'F')
+    return c - 'A' + 10;
+  return -1;
+}
+
+static bool parse_colour(const char *v, size_t len, rgba_t *out) {
+  while (len && (*v == ' ' || *v == '\t')) {
+    v++;
+    len--;
+  }
+  while (len && (v[len - 1] == ' ' || v[len - 1] == '\t'))
+    len--;
+  if (len == 0)
+    return false;
+
+  if (v[0] == '#') {
+    char h[8];
+    size_t n = len - 1;
+    if (n == 3 || n == 4) {
+      for (size_t i = 0; i < n; i++)
+        h[2 * i] = h[2 * i + 1] = v[1 + i];
+      n *= 2;
+    } else if (n == 6 || n == 8) {
+      memcpy(h, v + 1, n);
+    } else {
+      return false;
+    }
+    int d[8];
+    for (size_t i = 0; i < n; i++) {
+      d[i] = hex_digit(h[i]);
+      if (d[i] < 0)
+        return false;
+    }
+    out->r = d[0] * 16 + d[1];
+    out->g = d[2] * 16 + d[3];
+    out->b = d[4] * 16 + d[5];
+    out->a = n == 8 ? (d[6] * 16 + d[7]) / 255.0 : 1.0;
+    return true;
+  }
+
+  if (len > 5 && strncasecmp(v, "rgb", 3) == 0) {
+    const char *open = memchr(v, '(', len);
+    const char *close = open ? memchr(open, ')', len - (size_t)(open - v)) : NULL;
+    if (!open || !close)
+      return false;
+    double parts[4];
+    int count = 0;
+    const char *p = open + 1;
+    while (p < close && count < 5) {
+      while (p < close && (*p == ' ' || *p == ',' || *p == '/' || *p == '\t'))
+        p++;
+      if (p >= close)
+        break;
+      char *endp;
+      double val = strtod(p, &endp);
+      if (endp == p)
+        return false;
+      if (endp < close && *endp == '%') {
+        val /= 100.0;
+        endp++;
+      }
+      if (count == 4)
+        return false;
+      parts[count++] = val;
+      p = endp;
+    }
+    if (count < 3)
+      return false;
+    out->r = (int)parts[0];
+    out->g = (int)parts[1];
+    out->b = (int)parts[2];
+    out->a = count == 4 ? parts[3] : 1.0;
+    return true;
+  }
+
+  return false;
+}
+
+static bool is_highlight_pair(const char *fg, size_t fg_len, const char *bg,
+                              size_t bg_len) {
+  rgba_t f, b;
+  if (!fg || !bg || !parse_colour(fg, fg_len, &f) ||
+      !parse_colour(bg, bg_len, &b))
+    return false;
+  return f.r == b.r && f.g == b.g && f.b == b.b && f.a == 1.0 && b.a > 0.0 &&
+         b.a < 1.0;
+}
+
+/* The value of a span's style attribute, quotes excluded. */
+static const char *span_style_attr(const char *tag, size_t tag_len,
+                                   size_t *val_len) {
+  for (size_t i = 5; i + 6 < tag_len; i++) {
+    if ((tag[i - 1] == ' ' || tag[i - 1] == '\t' || tag[i - 1] == '\n') &&
+        strncasecmp(tag + i, "style", 5) == 0) {
+      size_t j = i + 5;
+      while (j < tag_len && tag[j] == ' ')
+        j++;
+      if (j >= tag_len || tag[j] != '=')
+        continue;
+      j++;
+      while (j < tag_len && tag[j] == ' ')
+        j++;
+      if (j >= tag_len || (tag[j] != '"' && tag[j] != '\''))
+        continue;
+      char q = tag[j];
+      const char *start = tag + j + 1;
+      const char *end = memchr(start, q, tag_len - (j + 1));
+      if (!end)
+        return NULL;
+      *val_len = (size_t)(end - start);
+      return start;
+    }
+  }
+  return NULL;
+}
+
+char *filter_pasted_styles(const char *html, size_t len) {
+  if (!html)
+    return NULL;
+  buffer_t out = buffer_create(len + 1);
+  bool kept[256];
+  int depth = 0;
+  size_t i = 0;
+  while (i < len) {
+    bool is_open = i + 5 <= len && strncasecmp(html + i, "<span", 5) == 0 &&
+                   (i + 5 == len || html[i + 5] == '>' || html[i + 5] == ' ' ||
+                    html[i + 5] == '\t' || html[i + 5] == '\n');
+    bool is_close = i + 6 <= len && strncasecmp(html + i, "</span", 6) == 0;
+    if (!is_open && !is_close) {
+      buffer_append(&out, html + i, 1);
+      i++;
+      continue;
+    }
+    const char *gt = memchr(html + i, '>', len - i);
+    if (!gt) {
+      buffer_append(&out, html + i, len - i);
+      break;
+    }
+    size_t tag_len = (size_t)(gt - (html + i)) + 1;
+    const char *tag = html + i;
+    i += tag_len;
+
+    if (is_close) {
+      bool keep = true;
+      if (depth > 0) {
+        depth--;
+        keep = depth < 256 ? kept[depth] : true;
+      }
+      if (keep)
+        buffer_append(&out, tag, tag_len);
+      continue;
+    }
+
+    size_t slen = 0;
+    const char *style = span_style_attr(tag, tag_len, &slen);
+    bool keep = true;
+    if (style) {
+      size_t fg_len = 0, bg_len = 0;
+      const char *fg = find_css_value(style, slen, "color", &fg_len);
+      const char *bg = find_css_value(style, slen, "background-color", &bg_len);
+      if (is_highlight_pair(fg, fg_len, bg, bg_len)) {
+        buffer_append_str(&out, "<span style=\"color: ");
+        buffer_append(&out, fg, fg_len);
+        buffer_append_str(&out, "; background-color: ");
+        buffer_append(&out, bg, bg_len);
+        buffer_append_str(&out, "\">");
+      } else {
+        keep = false;
+      }
+    } else {
+      buffer_append(&out, tag, tag_len);
+    }
+    if (depth < 256)
+      kept[depth] = keep;
+    depth++;
+  }
+  return buffer_finish(&out);
+}
+
+/* ------------------------------------------------------------------ */
 /*  Public API                                                         */
 /* ------------------------------------------------------------------ */
 
@@ -1392,6 +1807,8 @@ char *normalize_html(const char *html, size_t len) {
   if (!output)
     return NULL;
 
+  inline_class_rules(output->root);
+
   GumboNode *body = find_body(output->root);
   if (!body)
     body = output->root;
@@ -1401,6 +1818,15 @@ char *normalize_html(const char *html, size_t len) {
 
   gumbo_destroy_output(&kGumboDefaultOptions, output);
   return buffer_finish(&buf);
+}
+
+char *normalize_pasted_html(const char *html, size_t len) {
+  char *normalized = normalize_html(html, len);
+  if (!normalized)
+    return NULL;
+  char *filtered = filter_pasted_styles(normalized, strlen(normalized));
+  free(normalized);
+  return filtered;
 }
 
 void free_normalized_html(char *result) { free(result); }

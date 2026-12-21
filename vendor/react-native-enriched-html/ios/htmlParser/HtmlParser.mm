@@ -151,11 +151,14 @@
  * Converts: strong → b, em → i, span style="font-weight:bold" → b,
  * strips unknown tags while preserving text
  */
-+ (NSString *_Nullable)normalizeExternalHtml:(NSString *_Nonnull)html {
++ (NSString *_Nullable)normalizeExternalHtml:(NSString *_Nonnull)html
+                                      pasted:(BOOL)pasted {
   const char *utf8 = [html UTF8String];
   if (utf8 == NULL)
     return nil;
-  std::string result = GumboParser::normalizeHtml(std::string(utf8));
+  std::string result =
+      pasted ? GumboParser::normalizePastedHtml(std::string(utf8))
+             : GumboParser::normalizeHtml(std::string(utf8));
   if (result.empty())
     return nil;
   return [NSString stringWithUTF8String:result.c_str()];
@@ -332,6 +335,14 @@
 
 + (NSString *_Nullable)initiallyProcessHtml:(NSString *_Nonnull)html
                           useHtmlNormalizer:(BOOL)useHtmlNormalizer {
+  return [self initiallyProcessHtml:html
+                  useHtmlNormalizer:useHtmlNormalizer
+                             pasted:NO];
+}
+
++ (NSString *_Nullable)initiallyProcessHtml:(NSString *_Nonnull)html
+                          useHtmlNormalizer:(BOOL)useHtmlNormalizer
+                                     pasted:(BOOL)pasted {
   NSString *htmlWithoutSpaces = [self
       stripExtraWhiteSpacesAndNewlines:[self liftNestedListsOutOfListItems:html]
                            stripLayout:YES];
@@ -342,6 +353,19 @@
   BOOL isWrapped = htmlWithoutSpaces.length >= 13 &&
                    [htmlWithoutSpaces hasPrefix:@"<html>"] &&
                    [htmlWithoutSpaces hasSuffix:@"</html>"];
+  // Vendored (patch 0022): a pasted whole document -- Apple's "Cocoa HTML
+  // Writer" output, a saved web page -- is also wrapped in <html>, but it is
+  // not the editor's own format and must go through the normalizer. The
+  // editor's own HTML never has a head, a body or a doctype.
+  if (isWrapped && pasted) {
+    for (NSString *marker in @[ @"<head", @"<body", @"<!doctype", @"<meta" ]) {
+      if ([html rangeOfString:marker options:NSCaseInsensitiveSearch]
+              .location != NSNotFound) {
+        isWrapped = NO;
+        break;
+      }
+    }
+  }
 
   if (isWrapped) {
     // remove html tags, might be with newlines or without them
@@ -378,7 +402,7 @@
     // External HTML (from Google Docs, Word, web pages, etc.)
     // Run through the Gumbo-based normalizer to convert arbitrary HTML
     // into our canonical tag subset. Gumbo already extracts the <body>.
-    NSString *normalized = [self normalizeExternalHtml:html];
+    NSString *normalized = [self normalizeExternalHtml:html pasted:pasted];
     if (normalized != nil) {
       // Only turn newlines inside text tags into spaces; leave everything else
       // as the normalizer wrote it.
