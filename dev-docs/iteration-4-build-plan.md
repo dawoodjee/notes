@@ -511,6 +511,22 @@ With its own short plan:
 
 ### Needs Adam's call
 - Nothing open: outdenting was settled 2026-12-21 (Decisions Log, "Indenting moves only what is selected").
+
+### Investigation: a note typed into itself on reopen (2026-12-21, branch `i4-fix-stale-ancestor`)
+**Seen:** iPhone 17 Pro sim, dev stack, while testing heading spacing. A note saved as `Spacing test / One / a / Two / x`. Two Backspaces removed the `x` line, then the app was killed. It reopened as `Spacing testSpacing test … Two / One … Two / x`: the newer version spliced into the older one, right after the title's text. The dev server holds the same spliced body (its ciphertext is exactly 147 bytes of plaintext).
+
+**Cause: the editor's save, not the upload, and not the kill.** Only one ancestor reproduces the reopened text byte for byte: the editor's own rendition of the new-note seed, which is exactly what RichEditor's mount report sends. A Fast Refresh landed between the save of `x` and the Backspaces.
+1. The layout tracks, per note, the version the editor's text is built on (`known`). RichEditor reports it once when it mounts.
+2. A Fast Refresh (here, editing `lib/notes/headingSpacing.ts`, which RichEditor imports) re-runs a mount-only effect. It used the values it had at mount, so it reported the **new-note seed** `<html>\n<h1></h1>\n</html>` again. `known` went back to the seed.
+3. The next save, of the two Backspaces, found the row (its own previous save) different from `known` and merged, with the seed as the ancestor. Seed → editor text and seed → row are both "add the whole note after the empty title". They collide, so diff-match-patch inserted one into the other. It reported `merged`, so no issue was logged.
+
+**Fix, in two layers:**
+- `resolveEditorWrite` takes `lastWritten`, the text the layout last saved for the note. If the row is still exactly that, no other device has touched it, so the editor's text is written as-is, whatever `known` says. This holds for any way `known` goes stale, not only Fast Refresh.
+- RichEditor's mount report now runs once per mount, even if the effect re-runs.
+
+Tests: `tests/editorWrite.test.ts`, "a save is never merged into itself", has the exact bodies. One case pins the splice that the stale `known` produces. The other two show the guard writing plainly, and a real remote edit still merging.
+
+**Not changed, and worth knowing:** the upload has a similar window. If the app dies after the server accepted a write but before `note_sync_base` is updated, the ancestor stays one version behind. Usually the next upload finds server = local and heals. But if the person typed more meanwhile and the server already has the previous upload, the merge can duplicate text the same way. That didn't happen here. Fixing it means recording the in-flight body before the network write (a local-only column). It changes sync code, so it's Adam's call and is not scheduled.
 ---
 
 ## Checking it

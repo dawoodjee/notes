@@ -478,7 +478,8 @@ export async function setNoteFolder(id: string, folderId: string | null): Promis
 export async function updateNoteInDB(
   id: string,
   body: string,
-  known?: KnownVersion
+  known?: KnownVersion,
+  lastWritten?: string
 ): Promise<EditorWrite['outcome']> {
   // A holder, not a `let`: TypeScript cannot see an assignment made inside
   // the transaction callback and would narrow a plain variable to 'plain'.
@@ -521,7 +522,7 @@ export async function updateNoteInDB(
 
     // 4. The open editor may be behind the row (it holds remote edits back
     //    while you type). Merge rather than overwrite -- see editorWrite.ts.
-    const write = resolveEditorWrite({ row: rowText, html: body, known });
+    const write = resolveEditorWrite({ row: rowText, html: body, known, lastWritten });
     result.outcome = write.outcome;
     if (rowText === write.body) return;
 
