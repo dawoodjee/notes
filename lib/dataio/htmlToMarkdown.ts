@@ -34,6 +34,9 @@ import { parseHtml, textContent, type HtmlElement, type HtmlNode } from './htmlT
  *   Markdown treats blank lines as separators, not content.
  * - A list that starts indented (`data-indent`) comes out at the left edge:
  *   Markdown reads an indented first item as code.
+ * - A gap in a list (a nested list with `data-indent`, vendored patch 0019)
+ *   closes: its lines come out one level under the line above, the deepest
+ *   Markdown can nest.
  * - Any tag outside the editor's set keeps its TEXT and loses its formatting,
  *   and is reported in `unmappedTags` rather than dropped silently.
  */

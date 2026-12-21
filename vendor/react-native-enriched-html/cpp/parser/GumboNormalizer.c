@@ -591,7 +591,8 @@ static bool is_checkbox_list(GumboElement *el) {
   return false;
 }
 
-/* Vendored (patch 0012): a list that starts indented, data-indent="1" to "8". */
+/* Vendored (patch 0012, 0019): the levels a list skips, at the top of the note
+   or inside an item, data-indent="1" to "8". */
 static void emit_list_indent(GumboElement *el, buffer_t *out) {
   const char *value = get_attr(el, "data-indent");
   if (value && value[0] >= '1' && value[0] <= '8' && value[1] == '\0') {

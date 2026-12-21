@@ -82,8 +82,9 @@ fun Spannable.getListCompoundRanges(
   return compoundRanges
 }
 
-// Vendored (patch 0012): a list may start indented. The levels above its first
-// item have no line of their own; they are always written as plain bullets.
+// Vendored (patch 0012, 0019): a list may start indented, and a line may sit
+// more than one level under the line it hangs from. The levels between have no
+// line of their own; they are always written as plain bullets.
 const val MAX_LIST_INDENT = 8
 
 fun missingAncestors(count: Int): List<String> = List(count) { EnrichedSpans.UNORDERED_LIST }
@@ -115,7 +116,8 @@ fun Spannable.repairListChains(
       depthsStack.removeLast()
       chainsStack.removeLast()
     }
-    val parentChain = chainsStack.lastOrNull() ?: missingAncestors(depth - 1)
+    val above = chainsStack.lastOrNull() ?: emptyList()
+    val parentChain = above + missingAncestors(depth - 1 - above.size)
 
     if (!chain.hasParentChain(parentChain)) {
       setAncestorListStyles(span, parentChain)

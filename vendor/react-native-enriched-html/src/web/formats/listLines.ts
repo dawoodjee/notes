@@ -21,13 +21,14 @@ import {
  * lines, each with an indent level. These moves do the same: read the list as
  * lines, change one line, and write the tree back.
  *
- * Inside a tree a line can be at most one level deeper than the line above it.
- * Where a move would break that, the sub-items of the line that went away come
- * up by just enough, and together.
- *
  * Patch 0012: a list may START indented. Its top list then carries `indent`
  * (stored as `data-indent`), so sub-items stay put when the line above them
  * leaves the list, and the first item of a list can be indented.
+ *
+ * Patch 0019: a line only moves when you act on it. A nested list can carry
+ * `indent` too, `<li>b<ul data-indent="1"><li>c</li></ul></li>`: c sits two
+ * levels under b. So outdenting, deleting or joining a line leaves its
+ * sub-items exactly where they were, gap and all.
  */
 
 /** The deepest a list may start. */
@@ -56,7 +57,7 @@ type Move = (state: EditorState) => Transaction | null;
 const isList = (node: PMNode | null | undefined): node is PMNode =>
   !!node && LIST_NAMES.includes(node.type.name);
 
-/** How far in a top-level list starts. */
+/** How many levels a list skips: from the top, or from the item it is in. */
 export const baseIndent = (list: PMNode): number =>
   Number(list.attrs.indent) || 0;
 
@@ -89,7 +90,7 @@ function readLines(
     item.forEach((child, childOffset) => {
       const childPos = itemPos + 1 + childOffset;
       if (isList(child)) {
-        readLines(child, childPos, level + 1, out);
+        readLines(child, childPos, level + 1 + baseIndent(child), out);
       } else {
         out.push({
           level,
@@ -147,10 +148,12 @@ function writeLines(lines: Line[]): PMNode[] {
   const out: PMNode[] = [];
   let i = 0;
 
-  // One list, starting at line i. A change of kind ends it, and the next list
-  // starts beside it: in the same item, or at the top of the document with its
-  // own indent. That is the form native stores.
-  function readList(top: boolean): PMNode {
+  // One list, starting at line i, inside an item at level `base - 1` (or at the
+  // top, base 0). It skips the levels between base and its first line. A
+  // change of kind, or a shallower line, ends it, and the next list starts
+  // beside it: in the same item, or at the top of the document with its own
+  // indent. That is the form native stores.
+  function readList(base: number, top: boolean): PMNode {
     const head = lines[i]!;
     const level = head.level;
     const items: PMNode[] = [];
@@ -169,20 +172,18 @@ function writeLines(lines: Line[]): PMNode[] {
       i++;
       const children: PMNode[] = [line.para];
       while (i < lines.length && lines[i]!.level > level) {
-        lines[i] = { ...lines[i]!, level: level + 1 };
-        children.push(readList(false));
+        children.push(readList(level + 1, false));
       }
       items.push(line.item.type.create(line.item.attrs, children));
     }
     const attrs =
       'indent' in head.list.attrs
-        ? { ...head.list.attrs, indent: top ? level : 0 }
+        ? { ...head.list.attrs, indent: level - base }
         : head.list.attrs;
     return head.list.type.create(attrs, items);
   }
 
-  lines = [...lines];
-  while (i < lines.length) out.push(readList(true));
+  while (i < lines.length) out.push(readList(0, true));
   return out;
 }
 
@@ -191,19 +192,6 @@ function endOfBranch(lines: Line[], index: number): number {
   let end = index + 1;
   while (end < lines.length && lines[end]!.level > lines[index]!.level) end++;
   return end;
-}
-
-/**
- * `index`'s line is going away or moving to `level`: its sub-items follow only
- * as far as they must to stay attached to a line at `level`.
- */
-function liftBranch(lines: Line[], index: number, level: number): void {
-  const by = lines[index]!.level - level;
-  if (by <= 0) return;
-  const end = endOfBranch(lines, index);
-  for (let i = index + 1; i < end; i++) {
-    lines[i] = { ...lines[i]!, level: lines[i]!.level - by };
-  }
 }
 
 const fits = ($pos: ResolvedPos, from: number, to: number, nodes: PMNode[]) =>
@@ -241,7 +229,6 @@ function joinIntoPrevious(
   const lines = [...run.lines];
   const above = lines[index - 1]!;
   const joined = lines[index]!;
-  liftBranch(lines, index, Math.min(above.level, joined.level));
   lines[index - 1] = {
     ...above,
     para: above.para.copy(above.para.content.append(joined.para.content)),
@@ -308,7 +295,6 @@ export const enterOnEmptyLine: Move = (state) => {
   if (line.level === 0) return leaveList(state, run, index);
 
   const lines = [...run.lines];
-  liftBranch(lines, index, line.level - 1);
   lines[index] = { ...line, level: line.level - 1 };
   return replaceRun(state, run.from, run.to, writeLines(lines), (tr) =>
     lineStart(tr.doc, run.from, index)
@@ -371,9 +357,10 @@ export const deleteAtLineEnd: Move = (state) => {
 };
 
 /**
- * Indent (+1) or outdent (-1) the lines from position `from` to `to`, with
- * their sub-items. A line goes at most one level deeper than the line above
- * it; the first line of a list has none, so only MAX_INDENT holds it back.
+ * Indent (+1) or outdent (-1) the lines from position `from` to `to`. Their
+ * sub-items stay where they are (patch 0019). The first line goes at most one
+ * level deeper than the line above it; the first line of a list has none, so
+ * only MAX_INDENT holds it back.
  */
 export function shiftLines(
   state: EditorState,
@@ -392,9 +379,7 @@ export function shiftLines(
   if (by > 0 && above && above.level < first.level) return null;
   if (by < 0 && first.level === 0) return null;
 
-  let end = index;
-  while (end <= last.index) end = endOfBranch(lines, end);
-  for (let i = index; i < end; i++) {
+  for (let i = index; i <= last.index; i++) {
     const level = Math.max(0, lines[i]!.level + by);
     if (level > MAX_INDENT) return null;
     lines[i] = { ...lines[i]!, level };
