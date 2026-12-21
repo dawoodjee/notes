@@ -3,6 +3,7 @@ import { IconButton } from './IconButton';
 import { PaneHeader } from './PaneHeader';
 import {
   Platform,
+  RefreshControl,
   SectionList,
   Text as RNText,
   TextInput,
@@ -38,6 +39,8 @@ import { HeaderCircleButton } from './HeaderCircleButton';
 import { ListMotionContext, MotionCell, useListMotion } from './ListMotion';
 import { NoteRow } from './NoteRow';
 import { isSecondTap, type LastTap } from '@/lib/notes/doubleTap';
+import { SAYINGS, formatSaying, nextSayingIndex } from '@/lib/notes/sayings';
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { SwipeableNoteRow } from './SwipeableNoteRow';
 import { NoteContextMenu, type NoteMenuTarget } from './NoteContextMenu';
 import { FolderPickerSheet } from './FolderPickerSheet';
@@ -306,6 +309,41 @@ export default function NoteListPane({
 
   const listRef = useRef<SectionList<Note, NoteSection>>(null);
   const lastTapRef = useRef<LastTap>(null);
+
+  /**
+   * The pull-down saying (Stage 9 easter egg, phones only). It rides the
+   * list's pull-to-refresh control because that is what knows "pulled far
+   * enough" on both platforms; nothing refreshes and its spinner is invisible.
+   *
+   * iOS draws the control's caption while you pull, so the saying emerges with
+   * the pull itself. Android's control has no caption, so there the saying
+   * fades in at the top of the list once the pull lets go, then fades away.
+   */
+  const [sayingIndex, setSayingIndex] = useState(() => nextSayingIndex(null));
+  const [pulledSaying, setPulledSaying] = useState<string | null>(null);
+  const sayingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (sayingTimer.current) clearTimeout(sayingTimer.current);
+  }, []);
+  // iOS: the pulled-open space stays a moment after release, so a quick pull
+  // still leaves time to read. Android keeps no space; its saying floats.
+  const [holdingSaying, setHoldingSaying] = useState(false);
+  const onPullSaying = () => {
+    if (sayingTimer.current) clearTimeout(sayingTimer.current);
+    if (Platform.OS === 'android') setPulledSaying(formatSaying(SAYINGS[sayingIndex]));
+    else setHoldingSaying(true);
+    sayingTimer.current = setTimeout(
+      () => {
+        setPulledSaying(null);
+        setHoldingSaying(false);
+        // Swap in the next one only once it is out of sight, so the words
+        // never change while they are being read.
+        sayingTimer.current = setTimeout(() => setSayingIndex((i) => nextSayingIndex(i)), 700);
+      },
+      Platform.OS === 'android' ? 4500 : 2500
+    );
+  };
+  const showSayings = useCompactHeader && Platform.OS !== 'web' && !isSelectMode;
   const hasRestoredScroll = useRef<boolean>(false);
 
   // Scroll the restored note into view once, on first load only. Moved from
@@ -497,7 +535,24 @@ export default function NoteListPane({
 
       {/* Notes Scroll Area */}
       <ListMotionContext.Provider value={listMoves}>
+      <View style={{ flex: 1 }}>
       <SectionList
+        refreshControl={
+          showSayings ? (
+            <RefreshControl
+              refreshing={holdingSaying}
+              onRefresh={onPullSaying}
+              // No spinner: there is nothing to wait for.
+              tintColor="transparent"
+              colors={['transparent']}
+              progressBackgroundColor="transparent"
+              // iOS draws this on one line, so the saying alone; Android
+              // ignores it and floats the saying with its source instead.
+              title={SAYINGS[sayingIndex].text}
+              titleColor={colors.mutedForeground}
+            />
+          ) : undefined
+        }
         CellRendererComponent={MotionCell}
         ref={listRef}
         sections={sections}
@@ -611,6 +666,21 @@ export default function NoteListPane({
           );
         }}
       />
+      {pulledSaying ? (
+        <Animated.View
+          entering={FadeIn.duration(400)}
+          exiting={FadeOut.duration(600)}
+          pointerEvents="none"
+          style={{ position: 'absolute', top: 8, left: 24, right: 24, alignItems: 'center' }}
+        >
+          <View className="bg-muted rounded-2xl" style={{ paddingHorizontal: 14, paddingVertical: 8 }}>
+            <RNText className="text-sm text-muted-foreground" style={{ textAlign: 'center' }}>
+              {pulledSaying}
+            </RNText>
+          </View>
+        </Animated.View>
+      ) : null}
+      </View>
       </ListMotionContext.Provider>
 
       {/* Floating bulk actions. Docked over the list, laid out for TWO --
