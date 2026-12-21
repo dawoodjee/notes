@@ -406,7 +406,7 @@ With its own short plan:
    - The link goes in once I've tested the steps, so the guide never sends people to something unproven.
 
 ### Needs Adam's call
-- **Outdenting a line that has sub-items (Stage 8).** Indenting is settled: the sub-items stay put and become its siblings, and stored notes can already hold that. Outdenting is the hard case: if the sub-items stay put, they end up two levels deeper than the line above them. Today a note can only store that for the first line of a list, so keeping them put would mean changing how notes are stored, on all three editors. The other option is for them to come up just enough to stay attached, as they already do when a line is deleted. This goes to Adam in the 7c plan.
+- Nothing open: outdenting was settled 2026-12-21 (Decisions Log, "Indenting moves only what is selected").
 ---
 
 ## Checking it
@@ -535,6 +535,8 @@ With its own short plan:
 
 ### Indenting moves only what is selected (2026-12-21, Adam)
 - **Indent or outdent moves only the selected lines;** sub-items stay where they are unless they are selected too. Why: Adam's call, over the 2026-12-20 rule "sub-items move with their parent, like Apple Notes" (`editor-moves.md`), which it replaces. Accepted: this differs from Apple Notes, and all three editors (web, iOS, Android) and every route to indent change with it.
+- **Outdenting leaves sub-items exactly where they were,** even when that puts them two levels deeper than the line above. Why: Adam chose it over letting them come up just enough to stay attached. Accepted: notes must be able to store that gap, which today only the first line of a list can, so how lists are stored changes on all three editors. A note with such a gap may look wrong in 0.3.2 and older until every device is updated. Several days of Stage 8.
+- **Moving a line up or down keeps its sub-items** (Adam: "whatever's more stable when the last two are done"). Claude's call: carrying the sub-items is the stable one, because a moved line never leaves its children under the wrong parent and a move never creates a gap. Checked again once indent and outdent are built.
 
 ### The order of what's left (2026-12-20, Adam)
 - **UI and UX come first:** how a note looks, then how writing feels, then finding and moving around. Sync, renewal and sign-in follow.
