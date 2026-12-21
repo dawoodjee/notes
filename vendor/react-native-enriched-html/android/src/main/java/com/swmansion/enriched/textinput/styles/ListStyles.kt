@@ -295,6 +295,20 @@ class ListStyles(
     modifyListNesting(increasing = true)
   }
 
+  /** Vendored (patch 0023): whether any line the selection touches is a list
+   *  item, so a hardware Tab nests instead of typing a tab. */
+  fun selectionHasListLine(): Boolean {
+    val spannable = view.text as? SpannableStringBuilder ?: return false
+    val (start, end) = view.selection?.getParagraphSelection() ?: return false
+    var paragraphStart = start
+    for (paragraph in spannable.substring(start, end).split("\n")) {
+      val paragraphEnd = paragraphStart + paragraph.length
+      if (spannable.getParagraphListSpan(paragraphStart, paragraphEnd) != null) return true
+      paragraphStart = paragraphEnd + 1
+    }
+    return false
+  }
+
   fun outdentList() {
     modifyListNesting(increasing = false)
   }

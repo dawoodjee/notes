@@ -23,15 +23,18 @@ import { HUE_DOT, HueSwatches } from './HueSwatches';
 import { BAR, DOCK, ROW_GAP } from '@/lib/layout/formatPanel';
 import { spring, SPRING_EXPAND } from '@/lib/theme/motion';
 import { BAR_ORDER, type BarTool } from '@/lib/notes/toolbarContext';
+import { LIST_KINDS } from '@/lib/notes/formatUse';
+import { useLastUsed } from '@/lib/notes/useFormatUse';
 
 /**
  * The phone's formatting: a bar above the keyboard, and a panel that takes the
  * keyboard's place. Both follow Adam's recording of Apple Notes; the sizes are
  * in lib/layout/formatPanel.ts.
  *
- * The bar is one fixed row that scrolls sideways. It used to reorder itself
- * around the cursor. Apple's doesn't, and a button that stays put is one you
- * can reach without looking.
+ * The bar is one row that scrolls sideways, in a fixed order -- a button that
+ * stays put is one you can reach without looking. One slot moves, right after
+ * Aa (Stage 8b): on a list line it holds Outdent and Indent, anywhere else the
+ * list type you last used.
  */
 const TOOLS: Record<BarTool, { icon?: React.ComponentType<any>; label: string }> = {
   checklist: { icon: CircleChecklist, label: 'Checklist' },
@@ -73,6 +76,12 @@ export function FormatBar({
 }: FormatBarProps) {
   const { active, blocked, onRun, hue, onPickHue } = controls;
   const barShown = visible && !panelOpen;
+  const last = useLastUsed();
+  const onListLine = LIST_KINDS.some((kind) => active[kind] === true);
+  const front: BarTool[] = onListLine ? ['outdent', 'indent'] : [last.list];
+  const rest = BAR_ORDER.filter(
+    (key) => !front.includes(key) && key !== 'outdent' && key !== 'indent'
+  );
 
   // The colours replace the bar's buttons, so they don't cover the note. Put
   // away with the bar, so it never comes back mid-pick.
@@ -161,7 +170,7 @@ export function FormatBar({
                   'styles',
                   <IconButton glyph="Aa" label="Text styles" surface="none" size={BAR.circle} circle={BAR.circle} onPress={onOpenPanel} />
                 )}
-                {BAR_ORDER.map((key) =>
+                {[...front, ...rest].map((key) =>
                   slot(
                     key,
                     <IconButton
@@ -175,6 +184,9 @@ export function FormatBar({
                       disabled={blocked?.[key] === true}
                       disabledReason="Not available where the cursor is"
                       onPress={() => (key === 'textColor' ? setHuesOpen(true) : onRun(key))}
+                      // Hold Highlight for its colours (Stage 8b).
+                      onLongPress={key === 'highlight' ? () => setHuesOpen(true) : undefined}
+                      delayLongPress={400}
                     />
                   )
                 )}

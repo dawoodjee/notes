@@ -65,6 +65,8 @@ class EnrichedTextInputConnectionWrapper(
     text: CharSequence,
     newCursorPosition: Int,
   ): Boolean {
+    // Vendored (patch 0023): a quote or bracket over a selection wraps it.
+    if (editText.wrapSelectionWith(text)) return true
     var inputKey = text.toString()
     // Assume not a keyPress if length > 1 (or 2 if unicode)
     if (inputKey.length <= 2) {

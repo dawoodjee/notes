@@ -42,6 +42,8 @@ export interface FormatControls {
   /** The highlighter's current colour, and how to pick another. */
   hue: HueKey;
   onPickHue: (key: HueKey) => void;
+  /** Open with the colours showing: Highlight was held (Stage 8b). */
+  huesFirst?: boolean;
 }
 
 /**
@@ -57,10 +59,11 @@ export function FormatPanel({
   onRun,
   hue,
   onPickHue,
+  huesFirst = false,
   gap,
 }: FormatControls & { gap: number }) {
   const style = activeTextStyle(active);
-  const [huesOpen, setHuesOpen] = useState(false);
+  const [huesOpen, setHuesOpen] = useState(huesFirst);
 
   // The active pill starts in view. The row is wider than the panel, and the
   // style you opened it to check must not be the one scrolled off the edge.

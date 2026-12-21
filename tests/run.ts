@@ -28,6 +28,7 @@ import './plainTextBody.test';
 import './paragraphStyle.test';
 import './editorChrome.test';
 import './findMatches.test';
+import './wrapPairs.test';
 import './reorder.test';
 import './syncedSettings.test';
 import './gateKey.test';

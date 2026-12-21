@@ -29,7 +29,7 @@ describe('pwaHeadTags at a sub-path', () => {
     const tags = pwaHeadTags('/web');
     const hrefs = tags.map((t) => t.attrs.href).filter(Boolean);
     expect(hrefs.includes('/web/manifest.webmanifest')).toBe(true);
-    expect(hrefs.includes('/web/icons/icon-192.png')).toBe(true);
+    expect(hrefs.includes('/web/icons/apple-touch-icon.png')).toBe(true);
     expect(hrefs.every((h) => String(h).startsWith('/web/'))).toBe(true);
   });
 });

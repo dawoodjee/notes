@@ -3,9 +3,9 @@ import { padBarLayout, padBarWidth } from '../lib/layout/padTopBar';
 import { shortcutLabel } from '../lib/keyboard/shortcuts';
 
 describe('padBarLayout', () => {
-  it('both formats and full gaps where there is room', () => {
-    expect(padBarLayout(null).shown).toBe(2);
-    expect(padBarLayout(1024).shown).toBe(2);
+  it('all three formats and full gaps where there is room', () => {
+    expect(padBarLayout(null).shown).toBe(3);
+    expect(padBarLayout(1024).shown).toBe(3);
   });
 
   it('whatever it returns fits, down to where only Aa is left', () => {
@@ -13,6 +13,7 @@ describe('padBarLayout', () => {
       const { shown, gap } = padBarLayout(w);
       if (padBarWidth(shown, gap) > w) throw new Error(`overflow at ${w}`);
     }
+    expect(padBarLayout(padBarWidth(3, 12) - 1).shown).toBe(2);
     expect(padBarLayout(padBarWidth(2, 12) - 1).shown).toBe(1);
     expect(padBarLayout(padBarWidth(1, 12) - 1).shown).toBe(0);
   });

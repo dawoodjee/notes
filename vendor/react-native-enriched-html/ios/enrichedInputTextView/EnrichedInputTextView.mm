@@ -11,6 +11,23 @@
   CGSize _lastLayoutSize;
 }
 
+// Vendored (patch 0023): Shift+Tab never reaches the text as typing, so it
+// is a key command. Tab itself arrives as "\t" and is handled with the text.
+- (NSArray<UIKeyCommand *> *)keyCommands {
+  UIKeyCommand *outdent =
+      [UIKeyCommand keyCommandWithInput:@"\t"
+                          modifierFlags:UIKeyModifierShift
+                                 action:@selector(enrichedOutdentLines:)];
+  outdent.wantsPriorityOverSystemBehavior = YES;
+  NSArray<UIKeyCommand *> *base = [super keyCommands] ?: @[];
+  return [base arrayByAddingObject:outdent];
+}
+
+- (void)enrichedOutdentLines:(UIKeyCommand *)sender {
+  EnrichedTextInputView *input = (EnrichedTextInputView *)_input;
+  [input shiftSelectedListLines:NO];
+}
+
 - (void)layoutSubviews {
   [super layoutSubviews];
   // UITextView resets contentSize during its own layout pass (triggered when

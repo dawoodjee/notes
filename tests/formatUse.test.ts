@@ -4,6 +4,9 @@ import {
   FIRST_USE,
   countUse,
   readFormatUse,
+  noteLast,
+  besideAa,
+  FIRST_LAST,
   updatePair,
   type FormatUse,
 } from '../lib/notes/formatUse';
@@ -51,5 +54,30 @@ describe('formatUse: the two buttons beside Aa', () => {
     }
     const saved = updatePair(use('italic', 9));
     expect(JSON.stringify(readFormatUse(JSON.parse(JSON.stringify(saved))))).toBe(JSON.stringify(saved));
+  });
+});
+
+describe('formatUse: what you last used, beside Aa (Stage 8b)', () => {
+  it('starts as Heading, Bulleted list, Bold', () => {
+    expect(besideAa(FIRST_USE.last).join()).toBe('heading2,bulletList,bold');
+  });
+
+  it('each kind takes its own slot', () => {
+    let u = noteLast(FIRST_USE, 'heading3');
+    u = noteLast(u, 'checklist');
+    u = noteLast(u, 'italic');
+    expect(besideAa(u.last).join()).toBe('heading3,checklist,italic');
+  });
+
+  it('indent, outdent, body and the colour are not remembered', () => {
+    for (const key of ['indent', 'outdent', 'body', 'textColor', 'codeBlock'] as const) {
+      expect(noteLast(FIRST_USE, key)).toBe(FIRST_USE);
+    }
+  });
+
+  it("an older app's setting, with no record, reads as the defaults", () => {
+    expect(readFormatUse({ counts: { bold: 3 }, pair: ['bold', 'italic'] }).last).toEqual(FIRST_LAST);
+    const back = readFormatUse({ last: { heading: 'heading', list: 'nope', tool: 'code' } }).last;
+    expect(back).toEqual({ heading: 'heading', list: 'bulletList', tool: 'code' });
   });
 });

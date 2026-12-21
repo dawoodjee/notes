@@ -215,7 +215,7 @@ export function DesktopTopBar({
         {searchTakesCentre ? (
           searchField(true)
         ) : empty || !format ? null : (
-          <FormatCentre {...format} shown={form === 'compact' ? 1 : 2} />
+          <FormatCentre {...format} shown={form === 'compact' ? 1 : 3} />
         )}
       </View>
 

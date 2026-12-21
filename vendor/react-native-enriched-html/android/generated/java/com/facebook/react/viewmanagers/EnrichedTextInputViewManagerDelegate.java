@@ -71,6 +71,9 @@ public class EnrichedTextInputViewManagerDelegate<T extends View, U extends Base
       case "softKeyboardHidden":
         mViewManager.setSoftKeyboardHidden(view, value == null ? false : (boolean) value);
         break;
+      case "scrollInsetBottom":
+        mViewManager.setScrollInsetBottom(view, value == null ? 0f : ((Double) value).floatValue());
+        break;
       case "linkRegex":
         mViewManager.setLinkRegex(view, (ReadableMap) value);
         break;

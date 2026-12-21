@@ -59,7 +59,7 @@ export function pwaHeadTags(base: string = BASE_PATH): HeadTag[] {
   },
   {
     tag: 'link',
-    attrs: { rel: 'apple-touch-icon', href: withBase('/icons/icon-192.png', base) },
+    attrs: { rel: 'apple-touch-icon', href: withBase('/icons/apple-touch-icon.png', base) },
     replaces: 'link[rel="apple-touch-icon"]',
   },
   {

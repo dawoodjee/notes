@@ -51,3 +51,26 @@ Settings > Advanced > Issues lists one row per problem today, with no count and 
 ## 6. A clean browser console (Adam, 2026-12-21)
 Check every warning and error in the browser console on the web app, and resolve them: the goal is none. Goes with item 4 (nothing fails without a fallback), since some may be failures that are currently silent.
 
+
+## 7. Sync write-ups (from iteration 4, Stage 8b)
+
+### Sync while the app is in the background
+**What each platform allows:**
+- **iOS** gives an app short background turns (about 30 seconds) at times the system picks, from how often the app is used. Asking for "every 15 minutes" is a floor, not a promise. In practice it's every few hours for an app opened daily, and never for an app the user swiped away in the app switcher.
+- **iOS, faster:** a silent push from the server ("content-available") wakes the app when a note changes. That needs Apple push set up, a server job that sends one per change, and iOS still rations them.
+- **Android** runs periodic work through WorkManager, every 15 minutes at best, delayed in battery saver and Doze. Push (Firebase) is the faster route, as on iOS.
+- **Web** can't sync in the background in any way worth building (Periodic Background Sync is Chrome-only, installed apps only, and also chooses its own times).
+
+**What our app needs for it:**
+- **The database key without the user.** A background turn opens the encrypted database, so the key has to be readable while the phone is locked. Today it's stored "when unlocked, this device only" (`lib/crypto/secureStorage.ts`), which a locked phone can't read. Background sync means changing that to "after first unlock, this device only", which most apps use: the key is readable from the first unlock after a restart. That's a security property, so it's Adam's call. With the app's own lock on (Face ID), the key stays behind Face ID and background sync can't run, which is the right trade: lock on means nothing opens unseen.
+- **A short turn:** connect PowerSync, wait until it reports up to date or the time runs out, then disconnect. The upload queue goes up in the same turn, which also helps a device that was closed mid-edit.
+
+**Recommendation:** start with periodic background work (`expo-background-task`, which wraps iOS's background task scheduler and Android's WorkManager). It needs no server changes and makes "often up to date when opened" true on both platforms. Leave push until there's a reason the delay hurts. `expo-background-task` is a new dependency, so it's Adam's call when this is planned.
+
+### Sync over the local network, without the server
+**Assessment: not worth building.**
+- **It's a second sync system.** Devices have to find each other (Bonjour on iOS, NSD on Android), pair securely (the device-link keys could be reused), and merge without the server, which is the job PowerSync and the server do today. Every sync bug would then have two places to live.
+- **iOS asks first.** A local-network permission prompt, which the user can refuse, and which reads as alarming for a notes app.
+- **The web can't take part.** Browsers can't discover or connect to devices on the local network.
+- **The case it serves is rare:** both devices on the same Wi-Fi, but no internet. Every device already keeps working offline and catches up when the internet is back.
+- **There's already a cheaper way to get it:** a self-hosted stack (`docs/`, `selfhost/`) on a computer at home is a server on the local network. Devices pointed at it sync over the local network with no new code.

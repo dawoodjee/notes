@@ -245,6 +245,15 @@ class EnrichedTextInputViewManager :
     view.listSwipeNesting = value
   }
 
+  // Vendored (patch 0023).
+  @ReactProp(name = "scrollInsetBottom", defaultFloat = 0f)
+  override fun setScrollInsetBottom(
+    view: EnrichedTextInputView,
+    value: Float,
+  ) {
+    view.setScrollInsetBottom(value)
+  }
+
   @ReactProp(name = "softKeyboardHidden")
   override fun setSoftKeyboardHidden(
     view: EnrichedTextInputView,

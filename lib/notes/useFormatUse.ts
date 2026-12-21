@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 
 import { guard } from '@/lib/errors/issueLog';
 import {
@@ -10,10 +10,11 @@ import {
 import {
   FIRST_USE,
   countUse,
+  noteLast,
   readFormatUse,
   updatePair,
-  type FormatPair,
   type FormatUse,
+  type LastUsed,
 } from './formatUse';
 import type { ToolKey } from './toolbarContext';
 
@@ -23,8 +24,14 @@ let loaded = false;
 let unsaved = false;
 let saving: ReturnType<typeof setTimeout> | undefined;
 
+const listeners = new Set<() => void>();
+function set(next: FormatUse) {
+  current = next;
+  for (const listener of listeners) listener();
+}
+
 async function load() {
-  current = readFormatUse(await readSetting<unknown>(FORMAT_USE_KEY, null));
+  set(readFormatUse(await readSetting<unknown>(FORMAT_USE_KEY, null)));
   loaded = true;
 }
 
@@ -46,32 +53,30 @@ function save() {
   }, 5000);
 }
 
+/** A tool was used, from any bar or panel on any device size. */
 export function noteFormatUse(key: ToolKey) {
   if (!loaded) return;
-  const next = countUse(current, key);
+  // Counted too, for an older app on another device that still reads the pair.
+  const next = updatePair(noteLast(countUse(current, key), key));
   if (next === current) return;
-  current = next;
+  set(next);
   save();
 }
 
-/** The two buttons to show. They change only when a note opens, never while
- *  someone is writing in it. */
-export function useFormatPair(noteId: string | null): FormatPair {
-  const [pair, setPair] = useState<FormatPair>(current.pair);
+/**
+ * What sits beside Aa (iPad and web) and the list slot on the phone bar.
+ * Changes as soon as a tool is used: the slot is "what you last picked", so it
+ * has to be that when you look.
+ */
+export function useLastUsed(): LastUsed {
   useEffect(() => {
-    let gone = false;
-    void (async () => {
-      if (!loaded) await load();
-      const next = updatePair(current);
-      if (next !== current) {
-        current = next;
-        save();
-      }
-      if (!gone) setPair(current.pair);
-    })();
-    return () => {
-      gone = true;
-    };
-  }, [noteId]);
-  return pair;
+    if (!loaded) void load();
+  }, []);
+  return useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    () => current.last
+  );
 }

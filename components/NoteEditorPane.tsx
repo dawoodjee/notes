@@ -31,7 +31,7 @@ import { useOverlay } from '@/lib/layout/useOverlay';
 import { SHORTCUTS } from '@/lib/keyboard/shortcuts';
 import { useShortcuts } from '@/lib/keyboard/useShortcuts';
 import type { ToolKey } from '@/lib/notes/toolbarContext';
-import { useFormatPair } from '@/lib/notes/useFormatUse';
+import { useLastUsed } from '@/lib/notes/useFormatUse';
 import type { Rect } from '@/lib/layout/formatPanel';
 import { GROUP_GAP, IconButton, IconButtonGroup, SURFACE } from './IconButton';
 
@@ -168,16 +168,26 @@ export default function NoteEditorPane({
   const [formatAnchor, setFormatAnchor] = useState<Rect | null>(null);
   const closeFormat = useCallback(() => setFormatAnchor(null), []);
   useOverlay(formatAnchor !== null, closeFormat);
-  const toggleFormat = (anchor: Rect) => setFormatAnchor((open) => (open ? null : anchor));
+  const toggleFormat = (anchor: Rect) => {
+    setHuesFirst(false);
+    setFormatAnchor((open) => (open ? null : anchor));
+  };
+  /** Highlight held on the top bar: the same panel, opened on its colours. */
+  const [huesFirst, setHuesFirst] = useState(false);
+  const openHues = (anchor: Rect) => {
+    setHuesFirst(true);
+    setFormatAnchor(anchor);
+  };
   /** What is on and what is dimmed at the cursor, as the editor last said. */
   const [tools, setTools] = useState<ToolStates>({ active: {}, blocked: {} });
-  const formatPair = useFormatPair(selectedNoteId);
+  const lastUsed = useLastUsed();
   const formatCentre = {
     canFormat: EDITOR_SUPPORTS_FORMATTING && !selectedNote?.isTrashed,
     onTextStyles: toggleFormat,
-    pair: formatPair,
+    last: lastUsed,
     ...tools,
     onRun: (key: ToolKey) => editorRef.current?.run(key),
+    onHues: openHues,
   };
   /** Phone: the format panel is in the keyboard's place. */
   const [panelOpen, setPanelOpen] = useState(false);
@@ -725,6 +735,7 @@ export default function NoteEditorPane({
                       : 0
               }
               formatAnchor={formatAnchor}
+              formatHuesFirst={huesFirst}
               onCloseFormat={closeFormat}
               onToolsChange={setTools}
               onPanelChange={setPanelOpen}

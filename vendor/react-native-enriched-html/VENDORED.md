@@ -140,6 +140,12 @@ Ours, in order:
   - **Apple's class styles:** HTML from Apple's apps ("Cocoa HTML Writer") keeps its formatting in a `<style>` block of class rules. The normalizer copies simple `tag.class` rules onto the tags first (`inline_class_rules`; `inlineClassRules` on web), so bold, italic, underline and strikethrough survive.
   - **Whole documents are not the editor's own HTML:** on paste, `<html>`-wrapped HTML with a head, body, doctype or meta goes through the normalizer (iOS `HtmlParser`, Android `isInternalPastedHtml`); before, it was parsed as the editor's own format.
   - **iOS lines after the first** take only the pasted style (`clearParagraphStylesAfterFirstLineOf`), as ProseMirror does; before, a paste into a Title made every pasted line a Title, and lists came in indented.
+- `0023`: **A floating format bar, smart keys and momentum on Android** (app branch `i4-feel-fixes`, 2026-12-21).
+  - **`scrollInsetBottom`** (iOS, Android): room under the last line for a bar floating over the input, so the caret stays above it. iOS sets the text view's `contentInset` and scroll-indicator inset, and the text scrolls on under the bar. Android adds it to the bottom padding; TextView hides text in its bottom padding until scrolled to the end, so there the text shows around the bar only at the end of the note. New spec prop, so the checked-in codegen files (`Props.h/.cpp` on both platforms, the Android delegate and interface) are edited to match.
+  - **Wrapping a selection:** a quote or bracket typed over a selection within one line wraps it in the pair and keeps it selected. Straight and curly quotes, `()`, `[]`, `{}`, either half. Web: `src/web/formats/wrapPairs.ts` (the rule, tested in the app's `tests/wrapPairs.test.ts`) and `EnrichedTypingExtras.ts` (`handleTextInput`). iOS: `wrapSelectionInRange:` first in `shouldChangeTextInRange`. Android: `wrapSelectionWith`, from the input connection's `commitText` (soft keyboards) and `onKeyDown` (hardware keyboards).
+  - **Tab / Shift+Tab from a hardware keyboard** nest every list line the selection touches, keeping the selection; off a list, Tab types a tab as before. Web already did this (`listTabShortcuts`). iOS: Tab in `shouldChangeTextInRange`, Shift+Tab as a key command on `EnrichedInputTextView` (it never arrives as text); both call `shiftSelectedListLines:`. Android: `onKeyDown` with `ListStyles.selectionHasListLine`.
+  - **Shift+Return on web** does what Return does (`EnrichedTypingExtras.ts`); with no hard-break node it did nothing. iOS and Android already made a new line.
+  - **Android momentum:** the text field had no fling, so a flick stopped dead on the lift (measured on the emulator: 900 px of finger moved the note ~830 px). `trackFling` measures the finger with a `VelocityTracker` and an `OverScroller` carries the scroll on (`computeScroll`). A touch stops it; a drag starting after the long-press delay (a selection drag) gets none. The lift that ends a vertical drag is handed to TextView as a CANCEL: at the top or end of a note, where the drag can't move the text, it used to land as a tap that raised the keyboard.
   - **Android:** Cut puts formatted text on the clipboard like Copy (it was plain), and a paste starting with a styled line replaces an empty line (a new note's Title) instead of leaving it above.
 
 - **Code:** `package.json` points `main` and `exports` at `src/`, so Metro compiles the TypeScript like the app's own code, with no JS build step.
@@ -162,7 +168,7 @@ Ours, in order:
 
 1. Clone upstream and check out the new tag.
 2. `git fetch origin pull/836/head:pr836 && git merge pr836`. Resolve conflicts with `0000` as the guide.
-3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply` the plain diffs `0007` to `0022` (not `git am` format).
+3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply` the plain diffs `0007` to `0023` (not `git am` format).
 4. Run the tests above, then copy `src android ios cpp Package.swift *.podspec react-native.config.js package.json LICENSE README.md` over this folder. Regenerate `lib/typescript` and the codegen output, and re-apply the `package.json` edits described above.
 
 ## Going back to npm

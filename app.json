@@ -10,6 +10,11 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.adawoodjee.notes",
+      "icon": {
+        "light": "./assets/images/icon-ios-light.png",
+        "dark": "./assets/images/icon-ios-dark.png",
+        "tinted": "./assets/images/icon-ios-tinted.png"
+      },
       "appleTeamId": "CSQF3NV289"
     },
     "android": {

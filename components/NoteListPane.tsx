@@ -353,7 +353,7 @@ export default function NoteListPane({
   const searchField = (
     <Input className="flex-1 rounded-full bg-background border-border px-3" style={{ minHeight: FIELD_HEIGHT }}>
       <InputSlot>
-        <InputIcon as={Search} className="text-muted-foreground ml-1 shrink-0" />
+        <InputIcon as={Search} className="text-foreground/75 ml-1 shrink-0" />
       </InputSlot>
       <InputField
         // Cast because Gluestack types InputField's ref as its own props
@@ -370,7 +370,10 @@ export default function NoteListPane({
         onBlur={() => {
           if (!isSearching) setPadSearchOpen(false);
         }}
-        className="text-sm text-foreground flex-1 min-w-0"
+        // 17 pt like body text, and a placeholder a step brighter than the
+        // usual muted grey: it was hard to read with the screen dimmed in the
+        // dark (Stage 8b).
+        className="text-[17px] text-foreground placeholder:text-foreground/75 flex-1 min-w-0"
       />
     </Input>
   );
