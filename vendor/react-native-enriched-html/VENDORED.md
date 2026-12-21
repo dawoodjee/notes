@@ -134,6 +134,8 @@ Ours, in order:
   - **The edge is measured from the screen:** the iOS window and Android's `rawX`, not the editor's own left edge, so an editor that doesn't start at the screen edge (iPad, beside the list) swipes along its whole width.
   - **Android** needed no tap change: its padding belongs to the text field, which already places the caret from it. Android's own back gesture covers 30 dp from each edge on the test emulator, and it takes any swipe that starts there.
 
+- `0021`: **Heading spacing on web** (app branch `i4-writing-feel`, 2026-12-21). `EnrichedHeading.ts` gets an Enter shortcut: at the end of a heading, if each of the two headings before it is followed by an empty line, Enter adds an empty line and then the cursor line, in one transaction, so one Undo takes both back. iOS and Android do the same from the app (`lib/notes/headingSpacing.ts`, `RichEditor.tsx`), since their editors have no insert command.
+
 - **Code:** `package.json` points `main` and `exports` at `src/`, so Metro compiles the TypeScript like the app's own code, with no JS build step.
 - **Types:** they come from `lib/typescript/`, declaration files generated in the clone with `npx tsc -p tsconfig.build.json --noEmit false --declaration --emitDeclarationOnly --outDir <dir>`.
   - Why not from `src/`: the app's `tsc` would then typecheck the library's source against the app's React Native types. NativeWind widens `style.cursor` to `string` there, which fails three library files that are correct on their own terms.
@@ -154,7 +156,7 @@ Ours, in order:
 
 1. Clone upstream and check out the new tag.
 2. `git fetch origin pull/836/head:pr836 && git merge pr836`. Resolve conflicts with `0000` as the guide.
-3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply` the plain diffs `0007` to `0020` (not `git am` format).
+3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply` the plain diffs `0007` to `0021` (not `git am` format).
 4. Run the tests above, then copy `src android ios cpp Package.swift *.podspec react-native.config.js package.json LICENSE README.md` over this folder. Regenerate `lib/typescript` and the codegen output, and re-apply the `package.json` edits described above.
 
 ## Going back to npm

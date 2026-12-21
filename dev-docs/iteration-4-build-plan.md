@@ -424,6 +424,25 @@ In the note's ⋯ menu and the menu with no note open (`components/NoteEditorPan
   - The final small iOS change (letting React Native still see a margin tap) was built but not run.
   - Swiping beside the note on the iPad (the reason the edge is now measured from the screen), at the stage's final test.
 
+**Item 4, how it went** (patch 0021, 2026-12-21)
+- **The rule** lives in `lib/notes/headingSpacing.ts`, with tests: a Return at the end of a heading leaves an empty line and then the cursor when each of the two headings before it is followed by an empty line.
+- **Web** does it inside the editor (patch 0021, an Enter shortcut in `EnrichedHeading.ts`), as one step.
+- **iOS and Android** have no command to insert text, so `RichEditor` sees the Return (the key event arrives before the text change), reads the note's HTML, and writes back the spaced version, as Undo already does.
+- **Found while testing:**
+  - iOS doesn't write a note's last line when it is empty, and reads a final `<br>` as that line. So at the end of a note the rule writes two `<br>`s, not one.
+  - Android drops every empty line at the end of a note whenever its content is set. So on Android the rule only runs when the note doesn't end in an empty line, which means in the middle of a note, not at the end (Adam's call, below).
+  - The first iOS run doubled the test note. That was the stale-merge bug fixed on `i4-fix-stale-ancestor` (merged first); the rule had only started the save.
+- **Checked:**
+  - Web: the Return under "Three" gave the empty line and the cursor below it; one Cmd+Z restored the note.
+  - iPhone simulator, after the merge and a fresh launch:
+    - Under a heading with only one spaced heading above: a plain Return.
+    - Under "Two" with two spaced headings above: the empty line, then the cursor ("b" landed below the empty line). The note stayed single 8 seconds later.
+    - One Undo straight after took the note back to just "Two".
+  - Android emulator:
+    - At the end of the note: a plain Return, kept.
+    - In the middle (a line "C" below "Two"): the empty line, then the cursor, then "C". One Undo took both back.
+- **Older, not new:** on iOS, a note ending in empty lines comes back one line short after Undo or reopening, because of the unwritten last line. Not changed here.
+
 #### 8b. Feel and small fixes (Adam, 2026-12-21)
 After Stage 8, before 9. Each gets a short plan, with previews where the look changes.
 
@@ -669,6 +688,12 @@ Tests: `tests/editorWrite.test.ts`, "a save is never merged into itself", has th
 - **A list line only moves when you act on it.** Deleting a line or turning it into plain text leaves its sub-items where they are, as Apple Notes does. Indenting still goes at most one level deeper than the line above, so gaps only come from outdenting or deleting.
 - **The back swipe's edge strip is 24 points, not 32** (item 3). It's the same strip swipe-to-indent leaves alone, as the plan says. Before, a swipe starting 24 to 32 points in was claimed by both. Going back from the note now needs a swipe that starts a little closer to the edge.
 - **Pasting keeps what the app can show** (bold, italic, underline, strikethrough, highlight, headings, lists, quote, monospace, links) and drops other fonts, sizes and colours.
+
+### Heading spacing goes after the heading (2026-12-21, Adam)
+- **Chosen: A.** When you press Return at the end of a heading, and each of the two headings before it is followed by an empty line, the Return leaves an empty line and then the cursor. Nothing is added above a heading.
+- **Why:** it matches how a note that spaces its headings is already laid out, and it happens at the moment you finish the heading, so one Undo takes the whole Return back.
+- **Accepted:** a heading made some other way (turning an existing line into one, or pasting) gets no automatic line.
+- **Android, at the end of a note: no automatic line** (Adam, 2026-12-21: "Skip it on Android"). Android's editor drops every empty line at the end of a note when its content is set, so writing the line back there would delete the Return itself. The rule still works in the middle of a note on Android. Accepted: on Android, writing at the end of a note, the usual place, gets no automatic line. Fixing it means changing how Android loads every note.
 
 ### The order of what's left (2026-12-20, Adam)
 - **UI and UX come first:** how a note looks, then how writing feels, then finding and moving around. Sync, renewal and sign-in follow.
