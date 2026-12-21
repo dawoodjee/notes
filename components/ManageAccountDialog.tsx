@@ -743,29 +743,14 @@ export default function ManageAccountDialog({ isOpen, onClose }: ManageAccountDi
             <RNText className="text-xs text-destructive px-1 -mt-4 mb-4">{identityError}</RNText>
           )}
 
-          {/* Now a child of the scroll content, directly below the sign-in
-              methods, rather than pinned to the bottom of the sheet as a
-              sibling of the scroll area. Pinned, it sat at a distance that
-              changed with the sheet's height and read as belonging to the
-              sheet rather than to the account; here it belongs to the list it
-              follows and scrolls with it.
-
-              mt-32 is the requested ~2.5x its own height: py-3.5 is 14pt top
-              and bottom around a text-base line box of 24, so the button is
-              ~52 tall and 2.5x lands at 130 -- mt-32 (128) is the nearest step
-              on the scale. Written as a scale step rather than an arbitrary
-              value so it stays on the same rhythm as everything else.
-
-              Primary button shape (solid fill, same radius as the sheet and
-              every other control) in a warning colour -- it reads as the main
-              action without pretending to be a safe one. */}
-          <Pressable
-            onPress={handleSignOut}
-            className="w-4/5 self-center mt-32 py-3.5 rounded-2xl bg-red-500 flex-row items-center justify-center gap-2 active:bg-red-700"
-          >
-            <Icon as={LogOut} className="text-on-accent w-4 h-4" />
-            <RNText className="text-base font-semibold text-on-accent">Log Out</RNText>
-          </Pressable>
+          {/* Stage 7c: one red row in its own group, the last thing in the
+              sheet, as Apple's Sign Out is. It used to be a big red button
+              ~128 points further down, which on a phone meant a long scroll
+              to find it. Same handler, so the unsynced-changes check stays. */}
+          <SettingsGroup>
+            {/* right={<View />}: no chevron, which would promise another page. */}
+            <SettingsRow icon={LogOut} label="Log Out" destructive onPress={handleSignOut} right={<View />} />
+          </SettingsGroup>
 
           {/* Matches the spacer Settings ends on, so the last control clears
               the sheet's bottom edge when scrolled all the way down. */}

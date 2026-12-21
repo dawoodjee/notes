@@ -1,0 +1,59 @@
+import React from 'react';
+import { Image, Linking, ScrollView, Text as RNText, View } from 'react-native';
+import Constants from 'expo-constants';
+import { ExternalLink } from 'lucide-react-native';
+import { SettingsGroup, SettingsRow, SettingsSubHeader } from '@/components/ui/settings-group';
+import { Icon } from '@/components/ui/icon';
+import { ABOUT, versionFrom } from '@/lib/about';
+import { logIssue } from '@/lib/errors/issueLog';
+
+/** The version this build was made from: app.json's, via expo-constants. */
+export const appVersion = (): string => versionFrom(Constants.expoConfig);
+
+const open = (url: string) =>
+  void Linking.openURL(url).catch((err) => logIssue('app:open-link', "Couldn't open the link", err));
+
+/**
+ * Settings > About (Stage 7c). A page inside Settings, as Apple's General >
+ * About is, rather than a pop-up over it: one sheet open at a time (Stage 3).
+ */
+export function AboutView({ onBack }: { onBack: () => void }) {
+  const version = appVersion();
+  return (
+    <>
+      <SettingsSubHeader title="About" onBack={onBack} />
+
+      <ScrollView className="flex-1 px-5 pt-6 bg-background">
+        <View className="items-center mb-8 px-4">
+          <Image
+            source={require('@/assets/images/icon.png')}
+            accessibilityIgnoresInvertColors
+            style={{ width: 72, height: 72, borderRadius: 16 }}
+          />
+          <RNText className="text-xl font-semibold text-foreground mt-4">{ABOUT.name}</RNText>
+          {version ? (
+            <RNText className="text-sm text-muted-foreground mt-1">Version {version}</RNText>
+          ) : null}
+          <RNText className="text-base text-foreground text-center mt-4 leading-[22px]">
+            {ABOUT.oneLiner}
+          </RNText>
+          <RNText className="text-sm text-muted-foreground mt-3">Made by {ABOUT.author}</RNText>
+        </View>
+
+        <SettingsGroup>
+          {ABOUT.links.map((link) => (
+            <SettingsRow
+              key={link.url}
+              label={link.label}
+              sublabel={link.url.replace(/^https:\/\//, '')}
+              onPress={() => open(link.url)}
+              right={<Icon as={ExternalLink} className="text-muted-foreground/60 w-4 h-4" />}
+            />
+          ))}
+        </SettingsGroup>
+
+        <View className="h-8" />
+      </ScrollView>
+    </>
+  );
+}
