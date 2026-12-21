@@ -516,6 +516,17 @@ After Stage 8, before 9. Each gets a short plan, with previews where the look ch
   - iOS only gives apps short background turns at times it chooses, so this can be "often up to date" but not instant. Android can do more.
 - **Sync over the local network without a server:** answer whether it's worth it. My early read: it's a lot. It would be a second sync system, with devices finding each other, pairing them securely, and merging without the server. That's weeks of work, and every sync bug would have two places to live. To assess properly before deciding.
 
+**8b, how it went** (2026-12-22, branch `i4-feel-fixes`)
+- **Android scrolling:** the text field had no momentum at all. A flick stopped dead on the lift (emulator: 900 px of finger moved the note ~830 px). Patch 0023 adds a fling, and a drag at the top or end of a note no longer lands as a tap that raises the keyboard. Checked on the emulator: a flick now carries on to the end, a tap still places the caret. Adam's phone: test build 0.3.2-7.
+- **Phone bar:** floats with nothing behind it. On iOS the note scrolls on under it; Android shows text there only at the end of a note, because its text field hides text in the space kept for the bar. The slot after Aa is Outdent and Indent on a list line, otherwise the last list type.
+- **iPad/web island:** the last heading, list and tool, stored as `last` in the synced `format_use` setting beside the old counts. Checked on web: picking Subheading, then a numbered list, then Highlight moved each into its slot at once.
+- **Hold Highlight** opens the Aa panel on its colours (iPad/web) or the colour row (phone). Checked on web and the iPhone simulator.
+- **Search:** 17 pt with the placeholder at 75% (web, measured). **Minimal:** the open note uses the folder highlight.
+- **Keys:** Shift+Return makes a new line everywhere (web needed the fix; iOS and Android already did). A quote or bracket typed over a selection wraps it, on all three editors (`tests/wrapPairs.test.ts`; checked on web, the iPhone simulator, and Android with both Gboard and a hardware key). Tab with lines selected already indented every selected list line (Stage 8's `shiftLines`).
+- **Icons:** iOS light, dark and tinted (tinted is the light icon in greyscale, which iOS tints). New web icon set and a 180 px Apple touch icon. The installed web app's header icon depends on how Chrome draws its window: for Adam to look at after the next web deploy.
+- **Splash:** the version fades in on the app's copy of the splash while loading, in the splash's colours. Checked in dark on the iPhone simulator.
+- **Sync write-ups:** in `iteration-5-plan.md`, item 7. Background sync: periodic background work first; it needs the database key readable while the phone is locked (a security change, Adam's call). Local-network sync: not worth building; a self-hosted server at home already gives it.
+
 #### 9. Finding and moving around
 1. **Find in a note, as Apple Notes does it** (Adam, with a screenshot). Cmd+F puts the cursor in the field. Enter goes to the next match. The arrows point left and right, in one capsule with a line between them. Then "Done", then "Replace" as a checkbox. The count and a clear button sit inside the field.
 2. **The main search box grows to the left when focused** (Adam: "about 100%, recommend"). Recommendation: double its width over 200 ms, and give way to the formatting icons rather than cover them. It shrinks back when left empty.
