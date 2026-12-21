@@ -73,7 +73,7 @@ index a9ed680..0ac1479 100644
      // Assume not a keyPress if length > 1 (or 2 if unicode)
      if (inputKey.length <= 2) {
 diff --git a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
-index 380af9c..eff7b80 100644
+index 380af9c..8b5e521 100644
 --- a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
 +++ b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
 @@ -24,10 +24,13 @@ import android.view.KeyEvent
@@ -199,7 +199,7 @@ index 380af9c..eff7b80 100644
      when (ev.action) {
        MotionEvent.ACTION_DOWN -> {
          detectScrollMovement = true
-@@ -594,6 +692,57 @@ class EnrichedTextInputView :
+@@ -594,6 +692,63 @@ class EnrichedTextInputView :
  
    // Vendored (patch 0010): the keyboard goes away, focus and selection stay.
    // `showSoftInputOnFocus` keeps it away when the text is tapped meanwhile.
@@ -249,6 +249,12 @@ index 380af9c..eff7b80 100644
 +    keyCode: Int,
 +    event: KeyEvent,
 +  ): Boolean {
++    // Tab / Shift+Tab on list lines nest every selected line; off a list,
++    // Tab types a tab as before.
++    if (keyCode == KeyEvent.KEYCODE_TAB && listStyles?.selectionHasListLine() == true) {
++      if (event.isShiftPressed) outdentList() else indentList()
++      return true
++    }
 +    val typed = event.unicodeChar
 +    if (typed != 0 && wrapSelectionWith(String(Character.toChars(typed)))) return true
 +    return super.onKeyDown(keyCode, event)
@@ -257,7 +263,7 @@ index 380af9c..eff7b80 100644
    fun setSoftKeyboardHidden(hidden: Boolean) {
      if (showSoftInputOnFocus == !hidden) return
      showSoftInputOnFocus = !hidden
-@@ -1502,3 +1651,15 @@ class EnrichedTextInputView :
+@@ -1502,3 +1657,15 @@ class EnrichedTextInputView :
      const val DEFAULT_IME_ACTION_LABEL = "DONE"
    }
  }
@@ -293,8 +299,46 @@ index e02479d..ade3655 100644
    @ReactProp(name = "softKeyboardHidden")
    override fun setSoftKeyboardHidden(
      view: EnrichedTextInputView,
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/styles/ListStyles.kt b/android/src/main/java/com/swmansion/enriched/textinput/styles/ListStyles.kt
+index c46ace6..ad50446 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/styles/ListStyles.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/styles/ListStyles.kt
+@@ -295,6 +295,20 @@ class ListStyles(
+     modifyListNesting(increasing = true)
+   }
+ 
++  /** Vendored (patch 0023): whether any line the selection touches is a list
++   *  item, so a hardware Tab nests instead of typing a tab. */
++  fun selectionHasListLine(): Boolean {
++    val spannable = view.text as? SpannableStringBuilder ?: return false
++    val (start, end) = view.selection?.getParagraphSelection() ?: return false
++    var paragraphStart = start
++    for (paragraph in spannable.substring(start, end).split("\n")) {
++      val paragraphEnd = paragraphStart + paragraph.length
++      if (spannable.getParagraphListSpan(paragraphStart, paragraphEnd) != null) return true
++      paragraphStart = paragraphEnd + 1
++    }
++    return false
++  }
++
+   fun outdentList() {
+     modifyListNesting(increasing = false)
+   }
+diff --git a/ios/EnrichedTextInputView.h b/ios/EnrichedTextInputView.h
+index 4d0e71b..cbf73f9 100644
+--- a/ios/EnrichedTextInputView.h
++++ b/ios/EnrichedTextInputView.h
+@@ -50,6 +50,8 @@ NS_ASSUME_NONNULL_BEGIN
+ - (void)emitOnPasteImagesEvent:(NSArray<NSDictionary *> *)images;
+ - (void)anyTextMayHaveBeenModified;
+ - (void)scheduleRelayoutIfNeeded;
++// Vendored (patch 0023): Tab / Shift+Tab on the selected list lines.
++- (BOOL)shiftSelectedListLines:(BOOL)increasing;
+ 
+ @end
+ 
 diff --git a/ios/EnrichedTextInputView.mm b/ios/EnrichedTextInputView.mm
-index 1900780..d384000 100644
+index 1900780..eec8ba9 100644
 --- a/ios/EnrichedTextInputView.mm
 +++ b/ios/EnrichedTextInputView.mm
 @@ -792,6 +792,18 @@ - (void)updateProps:(Props::Shared const &)props
@@ -316,16 +360,47 @@ index 1900780..d384000 100644
    // Vendored (patch 0010): an empty `inputView` stands in for the keyboard, so
    // the text view stays first responder and keeps its selection.
    if (newViewProps.softKeyboardHidden != (textView.inputView != nil)) {
-@@ -2535,6 +2547,8 @@ - (bool)textView:(UITextView *)textView
+@@ -2024,6 +2036,28 @@ - (void)toggleChecked {
+   [self anyTextMayHaveBeenModified];
+ }
+ 
++/**
++ * Vendored (patch 0023): a hardware keyboard's Tab and Shift+Tab nest every
++ * list line the selection touches, keeping the selection. Off a list, NO, so
++ * Tab types a tab as before.
++ */
++- (BOOL)shiftSelectedListLines:(BOOL)increasing {
++  NSRange selection = textView.selectedRange;
++  NSRange range =
++      [textView.textStorage.string paragraphRangeForRange:selection];
++  StyleBase *activeListStyle = [self activeListStyleForRange:range];
++  if (activeListStyle == nullptr) {
++    return NO;
++  }
++  [(ListStyleBase *)activeListStyle modifyListNestingInRange:range
++                                                  increasing:increasing];
++  if (NSMaxRange(selection) <= textView.textStorage.length) {
++    textView.selectedRange = selection;
++  }
++  [self anyTextMayHaveBeenModified];
++  return YES;
++}
++
+ - (void)outdentList {
+   NSRange range = [textView.textStorage.string
+       paragraphRangeForRange:textView.selectedRange];
+@@ -2535,6 +2569,10 @@ - (bool)textView:(UITextView *)textView
    // expression. Either way it's not possible to have two of them come off at
    // the same time
    if (
++      // Vendored (patch 0023): Tab on list lines indents them.
++      ([text isEqualToString:@"\t"] && [self shiftSelectedListLines:YES]) ||
 +      // Vendored (patch 0023): a quote or bracket over a selection wraps it.
 +      [self wrapSelectionInRange:range replacementText:text] ||
        // ZWS backspace handling for paragraph styles
        [ZeroWidthSpaceUtils handleBackspaceInRange:range
                                    replacementText:text
-@@ -2597,6 +2611,55 @@ - (bool)textView:(UITextView *)textView
+@@ -2597,6 +2635,55 @@ - (bool)textView:(UITextView *)textView
    return YES;
  }
  
@@ -381,6 +456,34 @@ index 1900780..d384000 100644
  - (void)textViewDidChangeSelection:(UITextView *)textView {
    // emit the event
    NSString *text = textView.textStorage.string;
+diff --git a/ios/enrichedInputTextView/EnrichedInputTextView.mm b/ios/enrichedInputTextView/EnrichedInputTextView.mm
+index 3721100..805ecaa 100644
+--- a/ios/enrichedInputTextView/EnrichedInputTextView.mm
++++ b/ios/enrichedInputTextView/EnrichedInputTextView.mm
+@@ -11,6 +11,23 @@ @implementation EnrichedInputTextView {
+   CGSize _lastLayoutSize;
+ }
+ 
++// Vendored (patch 0023): Shift+Tab never reaches the text as typing, so it
++// is a key command. Tab itself arrives as "\t" and is handled with the text.
++- (NSArray<UIKeyCommand *> *)keyCommands {
++  UIKeyCommand *outdent =
++      [UIKeyCommand keyCommandWithInput:@"\t"
++                          modifierFlags:UIKeyModifierShift
++                                 action:@selector(enrichedOutdentLines:)];
++  outdent.wantsPriorityOverSystemBehavior = YES;
++  NSArray<UIKeyCommand *> *base = [super keyCommands] ?: @[];
++  return [base arrayByAddingObject:outdent];
++}
++
++- (void)enrichedOutdentLines:(UIKeyCommand *)sender {
++  EnrichedTextInputView *input = (EnrichedTextInputView *)_input;
++  [input shiftSelectedListLines:NO];
++}
++
+ - (void)layoutSubviews {
+   [super layoutSubviews];
+   // UITextView resets contentSize during its own layout pass (triggered when
 diff --git a/ios/generated/ReactCodegen/ReactNativeEnrichedSpec/Props.cpp b/ios/generated/ReactCodegen/ReactNativeEnrichedSpec/Props.cpp
 index ba79b96..62893b4 100644
 --- a/ios/generated/ReactCodegen/ReactNativeEnrichedSpec/Props.cpp

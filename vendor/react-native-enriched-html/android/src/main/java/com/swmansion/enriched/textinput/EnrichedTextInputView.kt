@@ -738,6 +738,12 @@ class EnrichedTextInputView :
     keyCode: Int,
     event: KeyEvent,
   ): Boolean {
+    // Tab / Shift+Tab on list lines nest every selected line; off a list,
+    // Tab types a tab as before.
+    if (keyCode == KeyEvent.KEYCODE_TAB && listStyles?.selectionHasListLine() == true) {
+      if (event.isShiftPressed) outdentList() else indentList()
+      return true
+    }
     val typed = event.unicodeChar
     if (typed != 0 && wrapSelectionWith(String(Character.toChars(typed)))) return true
     return super.onKeyDown(keyCode, event)

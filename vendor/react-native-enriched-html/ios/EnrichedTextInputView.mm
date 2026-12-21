@@ -2036,6 +2036,28 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
   [self anyTextMayHaveBeenModified];
 }
 
+/**
+ * Vendored (patch 0023): a hardware keyboard's Tab and Shift+Tab nest every
+ * list line the selection touches, keeping the selection. Off a list, NO, so
+ * Tab types a tab as before.
+ */
+- (BOOL)shiftSelectedListLines:(BOOL)increasing {
+  NSRange selection = textView.selectedRange;
+  NSRange range =
+      [textView.textStorage.string paragraphRangeForRange:selection];
+  StyleBase *activeListStyle = [self activeListStyleForRange:range];
+  if (activeListStyle == nullptr) {
+    return NO;
+  }
+  [(ListStyleBase *)activeListStyle modifyListNestingInRange:range
+                                                  increasing:increasing];
+  if (NSMaxRange(selection) <= textView.textStorage.length) {
+    textView.selectedRange = selection;
+  }
+  [self anyTextMayHaveBeenModified];
+  return YES;
+}
+
 - (void)outdentList {
   NSRange range = [textView.textStorage.string
       paragraphRangeForRange:textView.selectedRange];
@@ -2547,6 +2569,8 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
   // expression. Either way it's not possible to have two of them come off at
   // the same time
   if (
+      // Vendored (patch 0023): Tab on list lines indents them.
+      ([text isEqualToString:@"\t"] && [self shiftSelectedListLines:YES]) ||
       // Vendored (patch 0023): a quote or bracket over a selection wraps it.
       [self wrapSelectionInRange:range replacementText:text] ||
       // ZWS backspace handling for paragraph styles

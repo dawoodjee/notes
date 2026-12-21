@@ -50,6 +50,8 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)emitOnPasteImagesEvent:(NSArray<NSDictionary *> *)images;
 - (void)anyTextMayHaveBeenModified;
 - (void)scheduleRelayoutIfNeeded;
+// Vendored (patch 0023): Tab / Shift+Tab on the selected list lines.
+- (BOOL)shiftSelectedListLines:(BOOL)increasing;
 
 @end
 
