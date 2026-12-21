@@ -90,7 +90,10 @@ class EnrichedSpanWatcher(
     // Emit event only if we change one of ours spans
     if (what != null && what !is EnrichedInputSpan) return
 
+    val keyTimeStart = System.nanoTime()
     val html = EnrichedParser.toHtml(s)
+    // Vendored (Stage 8 measuring): how long one whole-note HTML build takes.
+    android.util.Log.d("KEYTIME", "native html ${(System.nanoTime() - keyTimeStart) / 100_000 / 10.0} ms, ${s.length} chars")
     if (html == previousHtml) return
 
     previousHtml = html

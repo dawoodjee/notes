@@ -69,6 +69,7 @@ import { noteFormatUse } from '@/lib/notes/useFormatUse';
 import { guard, logIssue } from '@/lib/errors/issueLog';
 import { useTypeScale } from '@/lib/theme/useTypeScale';
 import { listMetrics } from '@/lib/layout/listMetrics';
+import { KEY_TIMING, logRender } from '@/lib/perf/keyTiming';
 import { NOTE_MARGIN } from '@/lib/layout/noteMargin';
 
 /**
@@ -324,6 +325,23 @@ export interface RichEditorHandle {
   redo: () => void;
 }
 
+
+/**
+ * Stage 8 measuring: how long JavaScript spends on one change event, and how
+ * long until the next frame (which includes the re-render it causes). On only
+ * when the build sets EXPO_PUBLIC_KEY_TIMING=1; logs go to the device log
+ * with a KEYTIME tag.
+ */
+// One line per editor event: which event, how long its handler ran.
+function timed<A extends unknown[]>(name: string, fn: (...args: A) => void) {
+  return (...args: A) => {
+    const start = performance.now();
+    fn(...args);
+    const ms = performance.now() - start;
+    console.log(`KEYTIME js ${name} ${ms.toFixed(1)} ms`);
+  };
+}
+
 const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEditor(
   {
     initialContent = '',
@@ -344,6 +362,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
   },
   handle
 ) {
+  logRender('RichEditor');
   const ref = useRef<EnrichedTextInputInstance>(null);
 
   /**
@@ -791,10 +810,17 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     pendingTimerRef.current = setTimeout(applyPendingRemote, REMOTE_APPLY_IDLE_MS - sinceTyping);
   }, [initialContent, applyRemote, applyPendingRemote, isEcho]);
 
+  /** Typing still inside the save debounce, saved at once if the editor goes. */
+  const unsavedHtmlRef = useRef<string | null>(null);
   useEffect(() => {
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current);
       if (pendingTimerRef.current) clearTimeout(pendingTimerRef.current);
+      // Leaving the note (or the app tearing the editor down) used to drop
+      // the last CHANGE_DEBOUNCE_MS of typing. Found in Stage 8.
+      const unsaved = unsavedHtmlRef.current;
+      unsavedHtmlRef.current = null;
+      if (unsaved !== null) onChangeRef.current?.(unsaved);
     };
   }, []);
 
@@ -879,7 +905,10 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       lastHandledRef.current = html;
 
       if (timerRef.current) clearTimeout(timerRef.current);
+      unsavedHtmlRef.current = html;
       timerRef.current = setTimeout(() => {
+        timerRef.current = null;
+        unsavedHtmlRef.current = null;
         onChangeRef.current?.(html);
       }, CHANGE_DEBOUNCE_MS);
     },
@@ -1267,13 +1296,13 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
           textShortcuts={LIST_SHORTCUTS}
           listSwipeNesting={Platform.OS !== 'web'}
           softKeyboardHidden={panelOpen}
-          onChangeHtml={handleChangeHtml}
+          onChangeHtml={KEY_TIMING ? timed('onChangeHtml', handleChangeHtml) : handleChangeHtml}
           // A key press is a person: it ends the remote-rendition window at
           // once, so the first keystroke after a remote apply still saves.
-          onKeyPress={handleKeyPress}
-          onChangeState={handleChangeState}
-          onChangeSelection={handleChangeSelection}
-          onChangeText={handleChangeText}
+          onKeyPress={KEY_TIMING ? timed('onKeyPress', handleKeyPress) : handleKeyPress}
+          onChangeState={KEY_TIMING ? timed('onChangeState', handleChangeState) : handleChangeState}
+          onChangeSelection={KEY_TIMING ? timed('onChangeSelection', handleChangeSelection) : handleChangeSelection}
+          onChangeText={KEY_TIMING ? timed('onChangeText', handleChangeText) : handleChangeText}
           // color MUST be set explicitly. The input is a real UITextView and
           // defaults to black, so in dark mode the note rendered as black text
           // on a black background -- invisible, and it looked like the editor

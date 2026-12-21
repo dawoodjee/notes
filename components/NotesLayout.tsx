@@ -1,3 +1,4 @@
+import { logRender } from '@/lib/perf/keyTiming';
 import React, { useReducer, useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import {
   Platform,
@@ -100,6 +101,7 @@ const SLIDING = { position: 'absolute', top: 0, bottom: 0, flexDirection: 'row',
 const EDITOR = { flex: 1, minWidth: 0 } as const;
 
 export default function NotesLayout() {
+  logRender('NotesLayout');
   const { session, isLoading: authLoading } = useAuth();
   const { colors } = useTheme();
   const [state, dispatch] = useReducer(notesReducer, initialNotesState);

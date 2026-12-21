@@ -1658,9 +1658,14 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
   }
   auto emitter = [self getEventEmitter];
   if (emitter != nullptr) {
+    CFAbsoluteTime keyTimeStart = CFAbsoluteTimeGetCurrent();
     NSString *htmlOutput = [HtmlParser
         parseToHtmlFromRange:NSMakeRange(0, textView.textStorage.string.length)
                         host:self];
+    // Vendored (Stage 8 measuring): how long one whole-note HTML build takes.
+    NSLog(@"KEYTIME native html %.1f ms, %lu chars",
+          (CFAbsoluteTimeGetCurrent() - keyTimeStart) * 1000.0,
+          (unsigned long)textView.textStorage.string.length);
     // make sure html really changed
     if (![htmlOutput isEqualToString:_recentlyEmittedHtml]) {
       _recentlyEmittedHtml = htmlOutput;
