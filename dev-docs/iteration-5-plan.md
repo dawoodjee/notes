@@ -47,3 +47,7 @@ Settings > Advanced > Issues lists one row per problem today, with no count and 
 - **A count you can expand:** the group shows how many issues there are ("3 issues"), and tapping it opens the list.
 - **Grouped by kind:** for example sync (one row per note that won't upload), sign-in and account, security, the editor, and everything else. Each group shows its own count and expands.
 - Keys already say the kind (`app:sync`, `app:account`, a note id for a note), so the grouping needs no change to what is stored (`lib/errors/issueLog.ts`, `components/SettingsDialog.tsx`).
+
+## 6. A clean browser console (Adam, 2026-12-21)
+Check every warning and error in the browser console on the web app, and resolve them: the goal is none. Goes with item 4 (nothing fails without a fallback), since some may be failures that are currently silent.
+

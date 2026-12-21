@@ -1,3 +1,4 @@
+import { logRender } from '@/lib/perf/keyTiming';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Text as RNText,
@@ -121,6 +122,7 @@ export default function NoteEditorPane({
   searchQuery,
   onSearchChange,
 }: NoteEditorPaneProps) {
+  logRender('NoteEditorPane');
   // Live, because the gate is toggled in a settings sheet with no component
   // ancestry to this menu -- see useApiGateOpen.
   const apiGateOpen = useApiGateOpen();
@@ -196,6 +198,22 @@ export default function NoteEditorPane({
   const [replacement, setReplacement] = useState('');
   const [replaceOpen, setReplaceOpen] = useState(false);
   const [plainText, setPlainText] = useState('');
+  /**
+   * The note's words, for Find. Kept in a ref on every key and copied into
+   * state only while Find is open: as state on every key, it re-rendered this
+   * whole pane and the editor with it, which was most of the typing lag
+   * measured in Stage 8.
+   */
+  const plainTextRef = useRef('');
+  const findOpenRef = useRef(false);
+  findOpenRef.current = findOpen;
+  const handlePlainText = useCallback((text: string) => {
+    plainTextRef.current = text;
+    if (findOpenRef.current) setPlainText(text);
+  }, []);
+  useEffect(() => {
+    if (findOpen) setPlainText(plainTextRef.current);
+  }, [findOpen]);
   const [currentMatch, setCurrentMatch] = useState(-1);
 
   const matches = useMemo(() => findMatches(plainText, findQuery), [plainText, findQuery]);
@@ -681,7 +699,7 @@ export default function NoteEditorPane({
               autoFocus={!accountScreenShowing && (!selectedNote.body || selectedNote.body === '')}
               initialScrollOffset={initialEditorScrollOffset}
               onScrollOffsetChange={onEditorScrollOffsetChange}
-              onPlainTextChange={setPlainText}
+              onPlainTextChange={handlePlainText}
               // The formatting bar and the find bar want the same slot above
               // the keyboard. Find wins while it is open -- you are searching,
               // not formatting, and they are never both wanted at once. This is

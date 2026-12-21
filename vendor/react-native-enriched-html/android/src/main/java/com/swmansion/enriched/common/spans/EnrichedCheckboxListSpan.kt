@@ -4,10 +4,8 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.text.Layout
 import android.text.Spanned
-import android.text.TextPaint
 import android.text.style.LeadingMarginSpan
 import android.text.style.LineHeightSpan
-import android.text.style.MetricAffectingSpan
 import androidx.core.graphics.withTranslation
 import com.swmansion.enriched.common.CheckboxDrawable
 import com.swmansion.enriched.common.EnrichedStyle
@@ -20,8 +18,7 @@ open class EnrichedCheckboxListSpan(
   open var isChecked: Boolean,
   private val enrichedStyle: EnrichedStyle,
   override var ancestorListStyles: List<String> = emptyList(),
-) : MetricAffectingSpan(),
-  LineHeightSpan,
+) : LineHeightSpan,
   LeadingMarginSpan,
   EnrichedListSpan {
   override val listStyle: String = EnrichedSpans.CHECKBOX_LIST
@@ -34,13 +31,9 @@ open class EnrichedCheckboxListSpan(
       setBounds(0, 0, enrichedStyle.ulCheckboxBoxSize, enrichedStyle.ulCheckboxBoxSize)
     }
 
-  override fun updateMeasureState(tp: TextPaint) {
-    // Do nothing, but inform layout that this span affects text metrics
-  }
-
-  override fun updateDrawState(tp: TextPaint) {
-    // Do nothing, but inform layout that this span affects text metrics
-  }
+  // Vendored (0017): not a MetricAffectingSpan. Android re-lays out every
+  // such span after the cursor on each key; the span watcher forces the
+  // one re-layout this needs when the span is added or removed.
 
   // Include checkbox size in text measurements to avoid clipping
   override fun chooseHeight(

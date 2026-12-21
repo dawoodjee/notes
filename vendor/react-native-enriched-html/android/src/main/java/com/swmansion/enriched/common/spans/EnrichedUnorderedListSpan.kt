@@ -4,9 +4,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.text.Layout
 import android.text.Spanned
-import android.text.TextPaint
 import android.text.style.LeadingMarginSpan
-import android.text.style.MetricAffectingSpan
 import com.swmansion.enriched.common.EnrichedStyle
 import com.swmansion.enriched.common.ListIndentUtils
 import com.swmansion.enriched.common.spans.interfaces.EnrichedListSpan
@@ -16,18 +14,13 @@ import com.swmansion.enriched.textinput.spans.EnrichedSpans
 open class EnrichedUnorderedListSpan(
   private val enrichedStyle: EnrichedStyle,
   override var ancestorListStyles: List<String> = emptyList(),
-) : MetricAffectingSpan(),
-  LeadingMarginSpan,
+) : LeadingMarginSpan,
   EnrichedListSpan {
   override val listStyle: String = EnrichedSpans.UNORDERED_LIST
 
-  override fun updateMeasureState(p0: TextPaint) {
-    // Do nothing, but inform layout that this span affects text metrics
-  }
-
-  override fun updateDrawState(p0: TextPaint?) {
-    // Do nothing, but inform layout that this span affects text metrics
-  }
+  // Vendored (0017): not a MetricAffectingSpan. Android re-lays out every
+  // such span after the cursor on each key; the span watcher forces the
+  // one re-layout this needs when the span is added or removed.
 
   private fun ancestorsIndent(): Int = ListIndentUtils.ancestorsIndent(ancestorListStyles, enrichedStyle)
 

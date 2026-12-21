@@ -376,6 +376,67 @@ In the note's ⋯ menu and the menu with no note open (`components/NoteEditorPan
 6. **Copy, cut and paste keep their formatting** (was 9), inside the app and to and from other apps.
 7. **Undo that keeps its history** (was 11) across launches and other devices' edits.
 
+**Item 1, how it went (2026-12-21, measured on Adam's Galaxy over cable with test builds 0.3.2-1 to -5):**
+
+| Step | A key, start to finish | What it fixed |
+|---|---|---|
+| 0.3.2 | ~1 key a second, letters arriving late | — |
+| Pane stops redrawing on every key (`100e16e`) | no change felt | iOS: pane redraws 24 → 4 per 40 keys |
+| Save after a 1 s pause, not 200 ms; unchanged notes keep their object | "small improvement" | fewer saves, each ~58 ms, no longer one per key |
+| Patch 0017 (list spans) | 435–990 ms → ~50 ms, "much faster" | the real cause |
+
+- **The cause:** a system trace showed each key's `commitText` taking ~600 ms, almost all of it ~130 Android text re-layouts. The editor's list, checkbox and quote spans (and the whole-note line-height span) told Android they change text size, so Android re-laid out every one after the cursor, twice, on every key. They don't change size; patch 0017 drops that and re-lays out once when one is added or removed. Details in `vendor/react-native-enriched-html/VENDORED.md`.
+- **Not the cause:** building the note's HTML (1–2 ms on the phone), the app's per-key style work (~12 ms), JavaScript.
+- **Still there, harmless to typing:** JavaScript pauses ~250 ms once a second while it saves. Typing no longer waits on it.
+- **Measuring stays,** switched off: `lib/perf/keyTiming.ts`, on only in a build with `EXPO_PUBLIC_KEY_TIMING=1`. Test builds show their number in About ("0.3.2-5") via `EXPO_PUBLIC_TEST_BUILD`.
+- **Saving now:** after a 1 s pause, and straight away on leaving the note or the app going to the background (the last 200 ms of typing used to be lost on leaving a note).
+
+#### 8b. Feel and small fixes (Adam, 2026-12-21)
+After Stage 8, before 9. Each gets a short plan, with previews where the look changes.
+
+**Scrolling**
+- **Scrolling a note feels sticky.** It needs to follow the finger and keep its momentum after a flick, as Apple Notes does.
+
+**Format bar (phone)**
+- **On a list line:** indent and outdent sit right after Aa. Anywhere else, that slot shows the list type you last used.
+- **Truly floating:** remove the background the bar sits on, so it floats over the text.
+- **The right-most expand button** from before: remove it if it's still in the code.
+
+**Top format island (iPad and web, larger screens)**
+- After Aa, show what you last used:
+  - the heading you last picked (the other headings show only their icon);
+  - the list type you last picked;
+  - the last format tool you used, besides those already shown and besides indent, outdent and body.
+- **Press and hold Highlight** opens the colour picker.
+
+**Search**
+- **The search text is too small on a phone,** and can't be read in the dark when the screen is dimmed.
+  - Recommendation: 17 pt text (the size of body text), with the typed text in full-contrast colour and the placeholder one step brighter than now. Preview first.
+
+**Keys**
+- **Shift+Return** makes a normal new line, the same as Return.
+- **Tab with text selected** indents the selected lines; **Shift+Tab** outdents them (the Stage 8 rule: only what is selected moves).
+
+**Smart editing**
+- **With text selected,** typing a quote mark, bracket or brace wraps the selection in it: `"`, `'`, `(`, `[`, `{`, and their closing partners.
+
+**Looks**
+- **Installed web app icon:** use the app's own icon in the window header, not the browser's icon with its thick border, if the browser allows it. Do this along with the header change.
+- **The Minimal theme:**
+  - On iPad, the selected note in the list has a deep green background. It should be light, close to (or the same as) the folder highlight.
+  - Menu items stay plain, the same in every theme.
+- **App icons** (Adam's new set, kept in `dev-docs/icons/`, with `favicon/` for the web): Default, Dark, Clear light and dark, Tinted light and dark, plus "notes smile".
+  - **Found:** the icon doesn't change in dark mode, because the app only has one icon. iOS can use the Dark, Clear and Tinted versions.
+  - **Found:** the browser tab icon looks rough at the corners in light mode. Replace it with the new favicon set.
+- **The version on the splash screen, while in beta** (Adam, 2026-12-21): small and well placed, fading in, in the light or dark colours to match the splash.
+  - **Found:** the phone's own splash is a fixed picture, so it can't fade or show the version. The app takes over with an exact copy of the splash, and the version fades in on that copy.
+  - **Adam's call:** show the version only while loading takes anyway; never hold the splash longer for it.
+
+**Sync (to plan, not to build yet)**
+- **Sync when the app is in the background,** so a device is already up to date when it's opened.
+  - iOS only gives apps short background turns at times it chooses, so this can be "often up to date" but not instant. Android can do more.
+- **Sync over the local network without a server:** answer whether it's worth it. My early read: it's a lot. It would be a second sync system, with devices finding each other, pairing them securely, and merging without the server. That's weeks of work, and every sync bug would have two places to live. To assess properly before deciding.
+
 #### 9. Finding and moving around
 1. **Find in a note, as Apple Notes does it** (Adam, with a screenshot). Cmd+F puts the cursor in the field. Enter goes to the next match. The arrows point left and right, in one capsule with a line between them. Then "Done", then "Replace" as a checkbox. The count and a clear button sit inside the field.
 2. **The main search box grows to the left when focused** (Adam: "about 100%, recommend"). Recommendation: double its width over 200 ms, and give way to the formatting icons rather than cover them. It shrinks back when left empty.
@@ -394,6 +455,9 @@ Picture: `design/iteration-4/format-reach.jpg`.
 
 #### 10. Better website screenshots (Adam, 2026-12-20)
 The pictures on notes.casa "can look better". After 7b, 8 and 9, so they show the finished app.
+- **(Adam, 2026-12-21)** A **Beta** pill replaces the apologetic sentence about the app being early.
+- **(Adam, 2026-12-21)** In the desktop screenshot, the note needs empty lines between its parts so it looks cleaner.
+- **About in the app (Adam, 2026-12-21):** remove the "Made by" line, and add "Beta". Done with this item, so the site and the app say the same thing.
 
 #### 11. Rename `open-notes` to `notes`
 With its own short plan:
@@ -544,6 +608,15 @@ With its own short plan:
 - **Indent or outdent moves only the selected lines;** sub-items stay where they are unless they are selected too. Why: Adam's call, over the 2026-12-20 rule "sub-items move with their parent, like Apple Notes" (`editor-moves.md`), which it replaces. Accepted: this differs from Apple Notes, and all three editors (web, iOS, Android) and every route to indent change with it.
 - **Outdenting leaves sub-items exactly where they were,** even when that puts them two levels deeper than the line above. Why: Adam chose it over letting them come up just enough to stay attached. Accepted: notes must be able to store that gap, which today only the first line of a list can, so how lists are stored changes on all three editors. A note with such a gap may look wrong in 0.3.2 and older until every device is updated. Several days of Stage 8.
 - **Moving a line up or down keeps its sub-items** (Adam: "whatever's more stable when the last two are done"). Claude's call: carrying the sub-items is the stable one, because a moved line never leaves its children under the wrong parent and a move never creates a gap. Checked again once indent and outdent are built.
+
+### Stage 8 choices (2026-12-21, Adam)
+- **Undo lasts across launches,** stored on the device only in a local-only table, never synced. Why: phones close apps in the background, so memory-only history was usually gone. Accepted: one new local table; the last 100 steps for the 50 most recently edited notes.
+- **Undo can go back past another device's edit, and Redo brings it back** (Adam: "we can undo past their edit if we can redo back their edit"). Accepted: while undone, the other device's edit is gone everywhere, because the undone version syncs like any edit.
+- **Typing is measured on the phone mid-stage** (Adam: "the issue is mostly on the phone"), with one test build installed over 0.3.2; the iPad gets the final test at the end.
+
+### Stage 8 calls (2026-12-21, Claude, within the approved plan)
+- **A list line only moves when you act on it.** Deleting a line or turning it into plain text leaves its sub-items where they are, as Apple Notes does. Indenting still goes at most one level deeper than the line above, so gaps only come from outdenting or deleting.
+- **Pasting keeps what the app can show** (bold, italic, underline, strikethrough, highlight, headings, lists, quote, monospace, links) and drops other fonts, sizes and colours.
 
 ### The order of what's left (2026-12-20, Adam)
 - **UI and UX come first:** how a note looks, then how writing feels, then finding and moving around. Sync, renewal and sign-in follow.
