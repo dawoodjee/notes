@@ -577,8 +577,14 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
   /** The stored body this editor was last handed (at mount, or by applyRemote). */
   const handedRawRef = useRef(initialContent);
   // The version shown at mount, reported immediately for the same reason
-  // applyRemote reports its own (see there). Mount-only by design.
+  // applyRemote reports its own (see there). Once per mount, enforced: a Fast
+  // Refresh re-runs this effect with the refs it had at mount, and reporting
+  // the opening version again rolled the layout's base back to it -- the next
+  // save then typed everything since in twice (2026-12-21).
+  const mountReportedRef = useRef(false);
   useEffect(() => {
+    if (mountReportedRef.current) return;
+    mountReportedRef.current = true;
     onVersionAdoptedRef.current?.({ raw: handedRawRef.current, rendition: seedRef.current });
   }, []);
 

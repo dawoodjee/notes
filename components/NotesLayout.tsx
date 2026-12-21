@@ -551,6 +551,14 @@ export default function NotesLayout() {
    * Decisions Log, 2026-12-04, merge ancestor fix.
    */
   const knownVersionRef = useRef(new Map<string, KnownVersion>());
+  /**
+   * Per note: the text this layout last sent to updateNoteInDB. Unlike
+   * knownVersionRef, nothing outside this layout's own saves moves it, so a
+   * version report that goes back in time (a Fast Refresh re-ran RichEditor's
+   * mount report, 2026-12-21) cannot make the next save merge the editor's own
+   * previous save into itself. See lastWritten in lib/notes/editorWrite.ts.
+   */
+  const lastWrittenRef = useRef(new Map<string, string>());
   const handleVersionAdopted = useCallback(
     (noteId: string, version: { raw: string; rendition: string }) => {
       knownVersionRef.current.set(noteId, { raw: version.raw, base: version.rendition });
@@ -584,9 +592,13 @@ export default function NotesLayout() {
     const advanced = { raw: pending.html, base: pending.html };
     const stillCurrent = knownVersionRef.current.get(pending.id) === pending.known;
     if (stillCurrent) knownVersionRef.current.set(pending.id, advanced);
+    // Also set before the await, for the same reason. Safe if this write then
+    // fails or merges: the row will not equal this text, so it guards nothing.
+    const lastWritten = lastWrittenRef.current.get(pending.id);
+    lastWrittenRef.current.set(pending.id, pending.html);
     try {
       const saveStart = performance.now();
-      await updateNoteInDB(pending.id, pending.html, pending.known);
+      await updateNoteInDB(pending.id, pending.html, pending.known, lastWritten);
       logSpan('save', saveStart, `${pending.html.length} chars`);
       clearIssue('app:save-note');
     } catch (err) {
