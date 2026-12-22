@@ -4,7 +4,7 @@
 
 # Notes
 
-**A refined notes experience for the AI age.**<br>
+**A calm place to think in the AI age.**<br>
 No account needed to start. Only you can read what you write.
 
 ### [Download for Android](https://github.com/dawoodjee/notes/releases/latest)
