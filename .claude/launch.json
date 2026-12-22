@@ -31,6 +31,18 @@
         "--clear"
       ],
       "port": 8081
+    },
+    {
+      "name": "start-keytime",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "EXPO_PUBLIC_KEY_TIMING=1",
+        "npx",
+        "expo",
+        "start",
+        "--clear"
+      ],
+      "port": 8081
     }
   ]
 }
