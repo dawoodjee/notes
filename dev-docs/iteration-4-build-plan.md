@@ -586,7 +586,7 @@ With its own short plan:
 - **Devices:** installed over 0.3.2 on the phone and the iPad. Adam checked that all the notes are there on both.
 - **Web app:** `20261222-20d2381` is live. Previous: `20261220-1b83877`; to go back, point `~/web-apps/open-notes/current` at it.
 - **Website:** `beta-pictures` merged and published (`dee5cb7`). Four pages answer 200; the home page was looked at live.
-- **GitHub:** tag `v0.3.3` pushed. The release stays a draft until `notes-0.3.3.apk` finishes uploading (SHA-256 `9dd6fcb7...aec007`); Adam's connection was losing packets. Adam chose to publish the website first, since its Android button follows "latest" and there are no public users yet.
+- **GitHub:** released with `notes-0.3.3.apk` (SHA-256 `9dd6fcb7...aec007`, the same file as on the phone). The upload took several tries on a connection that was losing packets, so Adam chose to publish the website first.
 - **The iPad signature still ends 26 Dec 14:47.** `-allowProvisioningUpdates` reuses a profile that is still valid, so reinstalling adds no days. Stage 12 needs a new profile.
 - **Website Android link:** the live setting still says `dawoodjee/open-notes/releases/latest`. GitHub forwards it; change it in Open Notes Website Settings.
 - **Still to check on devices:** Reduce Motion; on Android, numbered lists, deeper levels, light mode and the pull-down saying; the installed web app's title bar; double tap to maximise on the iPad.

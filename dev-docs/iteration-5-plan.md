@@ -74,3 +74,12 @@ Check every warning and error in the browser console on the web app, and resolve
 - **The web can't take part.** Browsers can't discover or connect to devices on the local network.
 - **The case it serves is rare:** both devices on the same Wi-Fi, but no internet. Every device already keeps working offline and catches up when the internet is back.
 - **There's already a cheaper way to get it:** a self-hosted stack (`docs/`, `selfhost/`) on a computer at home is a server on the local network. Devices pointed at it sync over the local network with no new code.
+
+
+## 8. Signed-out notes on the web (Adam, 2026-12-22)
+
+**Why:** without an account, web notes live only in that one browser (encrypted, never sent to the server). Clearing site data or closing a private window loses them, and Safari may delete them after about a week without a visit. Signing in also adds whatever notes are already there to that account, even on a shared computer.
+
+- **A dismissible pill** while signed out: "Notes are saved only in this browser. Set up sync to keep them safe." Quiet, closable, and only once there is a note worth keeping. Decide in the stage plan how long a dismissal lasts.
+- **A reminder before closing the tab,** only when signed out with notes. The limit: browsers show their own fixed wording ("Leave site?") and ignore ours, show it only after the person has typed or clicked, and phones often skip it. So the pill has to carry the message. It also appears on a reload, so check that it doesn't nag.
+- **Ask before adding notes on sign-in:** "Add the 3 notes on this browser to your account?" Needs a decision on what "No" does with those notes. Today they are always added (`lib/crypto/reEncrypt.ts`, called from `contexts/AuthContext.tsx`).
