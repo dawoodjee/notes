@@ -534,6 +534,16 @@ After Stage 8, before 9. Each gets a short plan, with previews where the look ch
 4. **A quiet sync indicator, and pull down to sync** (from the sync stage, as they are things you see).
 5. **Checks carried from Stage 6:** Reduce Motion; numbers, deeper levels and light mode on Android; the installed web app's title bar on Adam's Mac.
 
+**9, how it went** (2026-12-22, branch `i4-finding`)
+- **Find bar (iPad, web):** Apple's Mac layout: field with the count and clear inside, ‹ › in one capsule, Done, Replace as a checkbox. Cmd+F puts the cursor in it; Return and Shift+Return step; the note starts below the bar. Checked on web and the iPad simulator.
+- **Find paints its match** instead of selecting it, so the cursor stays in Find and a second Return never types into the note: dark words on solid yellow, on web (0024), iOS (0025) and Android (0026). Checked: web; iPhone simulator (dark); iPad simulator, light and dark ("2 of 24", "3 of 24", Done clears); Android emulator ("2 of 20", Done clears).
+- **Phone find bar:** one solid card like the format bar, Done at the end of the find row, flat ‹ ›, a second row only for replace. Checked on the Android emulator and the iPhone simulator.
+- **Web search grows left** to double width on focus, taking formatting room (never Aa, never below one icon). Checked at 913 px: 200 → 249 with two icons stepping aside; maximised: 400 with all icons; stays wide with a query, shrinks on Escape. The 200 ms animation itself can't be watched in the automated browser.
+- **Double tap to maximise (iPad, web):** checked with a mouse double-click on web. The simulator tool can't send two taps inside 300 ms, so the iPad gesture is for Adam to try.
+- **Pull-down saying (phone):** checked on the iPhone simulator, centred, source on a second line.
+- **Not checked, carried to the 0.3.3 release test** (the next pass on real devices, where these need a device anyway): Reduce Motion; numbers, deeper levels and light mode on Android; the installed web app's title bar on Adam's Mac (needs a web deploy); the Android saying pill.
+- **Slip during testing:** on the emulator, two mis-aimed taps edited the dev note "Typing test long" (typed text, then one Replace). Both were undone in the app and the text checked restored.
+
 ##### How it went (2026-12-20)
 Picture: `design/iteration-4/format-reach.jpg`.
 
