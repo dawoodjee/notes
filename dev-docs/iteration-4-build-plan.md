@@ -743,6 +743,7 @@ Tests: `tests/editorWrite.test.ts`, "a save is never merged into itself", has th
 - **No sync indicator.** Skipped; nothing about sync shows in the list.
 - **Pulling down the list is not a sync.** On phones, pulling far enough shows a short zen or Buddhist saying, one of 100, as an easter egg. Sync still runs on its own; there is no manual way to nudge it.
 - **The new find bar (Apple's Mac layout) is iPad and web only.** The phone keeps the iOS bar above the keyboard, gaining only the count and clear button in the field.
+- **Find paints its match natively on iPhone and iPad** (Adam, 2026-12-22, option A of three). Showing a match used to select it, which needs the note focused, so a second Return typed a line break over it. Web paints the match with the browser's highlighting (patch 0024); iOS now paints it in the native editor and keeps the cursor in Find. **Cost accepted:** native code in the vendored iOS editor and an iOS rebuild. Android was not named and keeps the old behaviour for now.
 
 ### The order of what's left (2026-12-20, Adam)
 - **UI and UX come first:** how a note looks, then how writing feels, then finding and moving around. Sync, renewal and sign-in follow.

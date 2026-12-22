@@ -334,7 +334,7 @@ export interface RichEditorHandle {
    * overlay that would have to track the editor's layout.
    */
   selectRange: (start: number, end: number) => void;
-  /** Web: remove the painted Find match. Does nothing on native. */
+  /** Web and iOS: remove the painted Find match. Does nothing on Android. */
   clearMatch: () => void;
   /** The document's current HTML, for Replace to rewrite. */
   getHtml: () => Promise<string>;
@@ -543,13 +543,13 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       // The web's listener has already looked at the page's focus.
       isFocused: () => IS_WEB || focusedRef.current,
       selectRange: (start: number, end: number) => {
-        // The web paints the match and leaves focus in the Find field, so
+        // Web and iOS paint the match and leave focus in the Find field, so
         // Return keeps stepping instead of typing into the note.
-        if (IS_WEB && ref.current?.showFindMatch) {
+        if (ref.current?.showFindMatch) {
           ref.current.showFindMatch(start, end);
           return;
         }
-        // Native: focus first. A selection set on an unfocused editor is not
+        // Android: focus first. A selection set on an unfocused editor is not
         // shown, so Find would report "3 of 7" while the note looked untouched.
         ref.current?.focus();
         ref.current?.setSelection(start, end);

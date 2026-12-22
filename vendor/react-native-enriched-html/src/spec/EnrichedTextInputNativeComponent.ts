@@ -486,6 +486,13 @@ interface NativeCommands {
     start: CodegenTypes.Int32,
     end: CodegenTypes.Int32
   ) => void;
+  // Vendored (patch 0025), iOS only: paint a Find match without focusing.
+  showFindMatch: (
+    viewRef: React.ElementRef<ComponentType>,
+    start: CodegenTypes.Int32,
+    end: CodegenTypes.Int32
+  ) => void;
+  clearFindMatch: (viewRef: React.ElementRef<ComponentType>) => void;
 
   // Text formatting commands
   toggleBold: (viewRef: React.ElementRef<ComponentType>) => void;
@@ -567,6 +574,8 @@ export const Commands: NativeCommands = codegenNativeCommands<NativeCommands>({
     'setValue',
     'setValueIfText',
     'setSelection',
+    'showFindMatch',
+    'clearFindMatch',
 
     // Text formatting commands
     'toggleBold',

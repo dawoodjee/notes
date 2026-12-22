@@ -39,7 +39,7 @@ import { HeaderCircleButton } from './HeaderCircleButton';
 import { ListMotionContext, MotionCell, useListMotion } from './ListMotion';
 import { NoteRow } from './NoteRow';
 import { isSecondTap, type LastTap } from '@/lib/notes/doubleTap';
-import { SAYINGS, formatSaying, nextSayingIndex } from '@/lib/notes/sayings';
+import { SAYINGS, nextSayingIndex, type Saying } from '@/lib/notes/sayings';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { SwipeableNoteRow } from './SwipeableNoteRow';
 import { NoteContextMenu, type NoteMenuTarget } from './NoteContextMenu';
@@ -315,12 +315,13 @@ export default function NoteListPane({
    * list's pull-to-refresh control because that is what knows "pulled far
    * enough" on both platforms; nothing refreshes and its spinner is invisible.
    *
-   * iOS draws the control's caption while you pull, so the saying emerges with
-   * the pull itself. Android's control has no caption, so there the saying
-   * fades in at the top of the list once the pull lets go, then fades away.
+   * The saying is drawn here, not as the control's caption: iOS draws that on
+   * one line in one colour, and the source wants its own quieter line. On iOS
+   * the control holds the pulled-open space while the saying shows in it;
+   * Android's control holds none, so there it floats over the top rows.
    */
   const [sayingIndex, setSayingIndex] = useState(() => nextSayingIndex(null));
-  const [pulledSaying, setPulledSaying] = useState<string | null>(null);
+  const [pulledSaying, setPulledSaying] = useState<Saying | null>(null);
   const sayingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => {
     if (sayingTimer.current) clearTimeout(sayingTimer.current);
@@ -330,8 +331,8 @@ export default function NoteListPane({
   const [holdingSaying, setHoldingSaying] = useState(false);
   const onPullSaying = () => {
     if (sayingTimer.current) clearTimeout(sayingTimer.current);
-    if (Platform.OS === 'android') setPulledSaying(formatSaying(SAYINGS[sayingIndex]));
-    else setHoldingSaying(true);
+    setPulledSaying(SAYINGS[sayingIndex]);
+    if (Platform.OS === 'ios') setHoldingSaying(true);
     sayingTimer.current = setTimeout(
       () => {
         setPulledSaying(null);
@@ -343,6 +344,8 @@ export default function NoteListPane({
       Platform.OS === 'android' ? 4500 : 2500
     );
   };
+  // The space iOS's pull control holds open while refreshing.
+  const SAYING_SPACE = 64;
   const showSayings = useCompactHeader && Platform.OS !== 'web' && !isSelectMode;
   const hasRestoredScroll = useRef<boolean>(false);
 
@@ -546,10 +549,6 @@ export default function NoteListPane({
               tintColor="transparent"
               colors={['transparent']}
               progressBackgroundColor="transparent"
-              // iOS draws this on one line, so the saying alone; Android
-              // ignores it and floats the saying with its source instead.
-              title={SAYINGS[sayingIndex].text}
-              titleColor={colors.mutedForeground}
             />
           ) : undefined
         }
@@ -669,14 +668,34 @@ export default function NoteListPane({
       {pulledSaying ? (
         <Animated.View
           entering={FadeIn.duration(400)}
-          exiting={FadeOut.duration(600)}
+          exiting={FadeOut.duration(500)}
           pointerEvents="none"
-          style={{ position: 'absolute', top: 8, left: 24, right: 24, alignItems: 'center' }}
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 32,
+            right: 32,
+            // iOS: the height of the space the pull holds open, centred in it.
+            minHeight: Platform.OS === 'ios' ? SAYING_SPACE : undefined,
+            justifyContent: 'center',
+            alignItems: 'center',
+          }}
         >
-          <View className="bg-muted rounded-2xl" style={{ paddingHorizontal: 14, paddingVertical: 8 }}>
-            <RNText className="text-sm text-muted-foreground" style={{ textAlign: 'center' }}>
-              {pulledSaying}
+          <View
+            className={Platform.OS === 'ios' ? undefined : 'bg-muted rounded-2xl'}
+            style={{ alignItems: 'center', paddingHorizontal: 14, paddingVertical: 8, marginTop: Platform.OS === 'ios' ? 0 : 8 }}
+          >
+            <RNText className="text-muted-foreground" style={{ fontSize: 14, lineHeight: 19, textAlign: 'center' }}>
+              {pulledSaying.text}
             </RNText>
+            {pulledSaying.from ? (
+              <RNText
+                className="text-muted-foreground"
+                style={{ fontSize: 12, lineHeight: 16, marginTop: 3, opacity: 0.6, textAlign: 'center' }}
+              >
+                {pulledSaying.from}
+              </RNText>
+            ) : null}
           </View>
         </Animated.View>
       ) : null}

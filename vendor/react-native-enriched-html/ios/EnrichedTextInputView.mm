@@ -53,6 +53,8 @@ using namespace facebook::react;
 
 @implementation EnrichedTextInputView {
   EnrichedTextInputViewShadowNode::ConcreteState::Shared _state;
+  // Vendored (patch 0025): the painted Find match, behind the text.
+  UIView *_findMatchView;
   // Vendored (patch 0008): swipe-to-indent, enabled by `listSwipeNesting`.
   UISwipeGestureRecognizer *_listSwipeRight;
   UISwipeGestureRecognizer *_listSwipeLeft;
@@ -1616,6 +1618,12 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
     NSInteger start = [((NSNumber *)args[0]) integerValue];
     NSInteger end = [((NSNumber *)args[1]) integerValue];
     [self setCustomSelection:start end:end];
+  } else if ([commandName isEqualToString:@"showFindMatch"]) {
+    NSInteger start = [((NSNumber *)args[0]) integerValue];
+    NSInteger end = [((NSNumber *)args[1]) integerValue];
+    [self showFindMatch:start end:end];
+  } else if ([commandName isEqualToString:@"clearFindMatch"]) {
+    [self clearFindMatch];
   } else if ([commandName isEqualToString:@"requestHTML"]) {
     NSInteger requestId = [((NSNumber *)args[0]) integerValue];
     [self requestHTML:requestId];
@@ -1706,6 +1714,88 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
       actualRangeFromVisibleStart:visibleStart
                               end:visibleEnd
                            inText:textView.textStorage.string];
+}
+
+/**
+ * Vendored (patch 0025): show a Find match without focusing the note.
+ *
+ * A UITextView only draws its selection while it has the keyboard, and
+ * taking the keyboard from the Find field made the next Return type a line
+ * break over the match. So the match is painted instead: a rounded shape per
+ * line of the match, placed behind the text inside the scroll view, so it
+ * scrolls with the words. iOS has no layout-level "temporary highlight" (that
+ * is macOS only), hence a view.
+ *
+ * The selection is still set, unshown, so Done leaves the caret on the match.
+ * Any edit clears the paint, since the words under it may have moved.
+ */
+- (void)showFindMatch:(NSInteger)visibleStart end:(NSInteger)visibleEnd {
+  [self clearFindMatch];
+  NSString *text = textView.textStorage.string;
+  NSRange range = [ZeroWidthSpaceUtils actualRangeFromVisibleStart:visibleStart
+                                                               end:visibleEnd
+                                                            inText:text];
+  if (range.location == NSNotFound || range.length == 0 ||
+      NSMaxRange(range) > text.length) {
+    return;
+  }
+  textView.selectedRange = range;
+
+  [textView.layoutManager ensureLayoutForCharacterRange:range];
+  UITextPosition *from =
+      [textView positionFromPosition:textView.beginningOfDocument
+                              offset:range.location];
+  UITextPosition *to = from ? [textView positionFromPosition:from
+                                                      offset:range.length]
+                            : nil;
+  if (from == nil || to == nil) {
+    return;
+  }
+  NSArray<UITextSelectionRect *> *rects =
+      [textView selectionRectsForRange:[textView textRangeFromPosition:from
+                                                            toPosition:to]];
+
+  UIView *container = [[UIView alloc] initWithFrame:CGRectZero];
+  container.userInteractionEnabled = NO;
+  CGRect all = CGRectNull;
+  for (UITextSelectionRect *selectionRect in rects) {
+    CGRect r = selectionRect.rect;
+    if (CGRectIsNull(r) || CGRectIsEmpty(r) || isinf(r.origin.x) ||
+        isinf(r.origin.y)) {
+      continue;
+    }
+    r = CGRectInset(r, -2, 0);
+    UIView *mark = [[UIView alloc] initWithFrame:r];
+    // Apple's find yellow, soft enough that white text stays readable.
+    mark.backgroundColor = [UIColor colorWithRed:1.0
+                                           green:0.84
+                                            blue:0.04
+                                           alpha:0.5];
+    mark.layer.cornerRadius = 3;
+    [container addSubview:mark];
+    all = CGRectUnion(all, r);
+  }
+  if (container.subviews.count == 0) {
+    return;
+  }
+  // Index 0: under the text container view, so the words draw on top.
+  [textView insertSubview:container atIndex:0];
+  _findMatchView = container;
+
+  // Centre it in what is visible between the insets (the bars over the note).
+  UIEdgeInsets inset = textView.adjustedContentInset;
+  CGFloat visible = textView.bounds.size.height - inset.top - inset.bottom;
+  CGFloat y = CGRectGetMidY(all) - inset.top - visible / 2;
+  CGFloat maxY = MAX(-inset.top, textView.contentSize.height + inset.bottom -
+                                     textView.bounds.size.height);
+  y = MIN(MAX(y, -inset.top), maxY);
+  [textView setContentOffset:CGPointMake(textView.contentOffset.x, y)
+                    animated:YES];
+}
+
+- (void)clearFindMatch {
+  [_findMatchView removeFromSuperview];
+  _findMatchView = nil;
 }
 
 - (void)emitOnSubmitEdittingEvent {
@@ -2713,6 +2803,7 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
 // link or starting mention with indicator doesn't fire it) so all the logic is
 // in anyTextMayHaveBeenModified
 - (void)textViewDidChange:(UITextView *)textView {
+  [self clearFindMatch];
   [self anyTextMayHaveBeenModified];
 }
 

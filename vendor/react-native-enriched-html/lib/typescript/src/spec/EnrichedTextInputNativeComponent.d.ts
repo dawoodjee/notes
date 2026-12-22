@@ -423,6 +423,8 @@ interface NativeCommands {
     setValue: (viewRef: React.ElementRef<ComponentType>, text: string) => void;
     setValueIfText: (viewRef: React.ElementRef<ComponentType>, text: string, expected: string, requestId: CodegenTypes.Int32) => void;
     setSelection: (viewRef: React.ElementRef<ComponentType>, start: CodegenTypes.Int32, end: CodegenTypes.Int32) => void;
+    showFindMatch: (viewRef: React.ElementRef<ComponentType>, start: CodegenTypes.Int32, end: CodegenTypes.Int32) => void;
+    clearFindMatch: (viewRef: React.ElementRef<ComponentType>) => void;
     toggleBold: (viewRef: React.ElementRef<ComponentType>) => void;
     toggleItalic: (viewRef: React.ElementRef<ComponentType>) => void;
     toggleUnderline: (viewRef: React.ElementRef<ComponentType>) => void;
