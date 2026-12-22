@@ -39,10 +39,14 @@ export function AboutView({ onBack }: { onBack: () => void }) {
             accessibilityIgnoresInvertColors
             style={{ width: 96, height: 40 }}
           />
-          <View className="flex-row items-center gap-2 mt-4">
+          {/* The name alone is centred under the smile. The pill hangs off its
+              right side, out of the layout, so it can't push the name over. */}
+          <View className="mt-4">
             <RNText className="text-xl font-semibold text-foreground">{ABOUT.name}</RNText>
-            <View className="rounded-full bg-tint/15 px-2 py-0.5">
-              <RNText className="text-xs font-semibold text-tint">{ABOUT.stage}</RNText>
+            <View className="absolute left-full top-0 bottom-0 justify-center pl-2">
+              <View className="rounded-full bg-tint/15 px-2 py-0.5">
+                <RNText className="text-xs font-semibold text-tint">{ABOUT.stage}</RNText>
+              </View>
             </View>
           </View>
           {version ? (
