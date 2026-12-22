@@ -89,3 +89,15 @@ The letter on notes.casa says: "Next comes personal AI that organizes and surfac
 
 - **What that rules out (Claude's reading, for Adam to confirm in the AI plan):** sending notes to a company's AI model by default. Either the model runs on the person's device, or they choose what to share and with whom.
 - **The cost:** only models small enough for a phone or a browser.
+
+## The web app's first visit is slow (measured 2026-12-22)
+From Adam's Mac, signed out, clean headless Chrome against web.notes.casa, three runs:
+
+| | First paint | Usable |
+|---|---|---|
+| First visit | 6.7 to 8.5 s, blank until then | 10.0 to 11.6 s |
+| Next visit | 0.7 to 4.5 s | 2.3 to 6.2 s |
+
+- **Where it goes:** each round trip took about 0.3 s, then one 1.47 MB script took 2 to 8 s to download. After it arrived, about 3.5 s more passed before the app was usable; that part isn't broken down yet.
+- **Part of it is this connection:** GitHub also took 0.4 s just to connect. Measure from another network before judging the server.
+- **Proposed order:** 1. Put the splash in the page itself, so the smile shows at once instead of a blank page. 2. Break down the 3.5 s. 3. Smaller script: Brotli instead of gzip, and load rarely used screens later. 4. A CDN, only if it's still slow (new service, so Adam's call).
