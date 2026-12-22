@@ -486,7 +486,7 @@ interface NativeCommands {
     start: CodegenTypes.Int32,
     end: CodegenTypes.Int32
   ) => void;
-  // Vendored (patch 0025), iOS only: paint a Find match without focusing.
+  // Vendored (patches 0025 iOS, 0026 Android): paint a Find match without focusing.
   showFindMatch: (
     viewRef: React.ElementRef<ComponentType>,
     start: CodegenTypes.Int32,

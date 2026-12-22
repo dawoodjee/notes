@@ -16,7 +16,6 @@ import EnrichedTextInputNativeComponent, {
   type OnSetValueResultEvent,
 } from '../spec/EnrichedTextInputNativeComponent';
 import {
-  Platform,
   processColor,
   type ColorValue,
   type HostComponent,
@@ -335,18 +334,14 @@ export const EnrichedTextInput = ({
     setSelection: (start: number, end: number) => {
       Commands.setSelection(nullthrows(nativeRef.current), start, end);
     },
-    // Patch 0025: iOS only; Android has no handler, so it is left undefined
-    // there and callers fall back to setSelection.
-    ...(Platform.OS === 'ios'
-      ? {
-          showFindMatch: (start: number, end: number) => {
-            Commands.showFindMatch(nullthrows(nativeRef.current), start, end);
-          },
-          clearFindMatch: () => {
-            Commands.clearFindMatch(nullthrows(nativeRef.current));
-          },
-        }
-      : null),
+    // Patches 0025 (iOS) and 0026 (Android): paint a Find match without
+    // focusing the note.
+    showFindMatch: (start: number, end: number) => {
+      Commands.showFindMatch(nullthrows(nativeRef.current), start, end);
+    },
+    clearFindMatch: () => {
+      Commands.clearFindMatch(nullthrows(nativeRef.current));
+    },
     setTextAlignment: (
       alignment: 'left' | 'center' | 'right' | 'justify' | 'auto'
     ) => {

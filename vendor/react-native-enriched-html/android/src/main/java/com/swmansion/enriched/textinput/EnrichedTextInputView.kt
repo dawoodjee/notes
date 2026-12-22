@@ -7,7 +7,13 @@ import android.graphics.BlendMode
 import android.graphics.BlendModeColorFilter
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.CornerPathEffect
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.text.LineBreaker
 import android.os.Build
 import android.text.Editable
@@ -327,6 +333,86 @@ class EnrichedTextInputView :
     )
   }
 
+  // Vendored (patch 0026): the painted Find match. A boolean, not a -1 start:
+  // TextView calls onTextChanged from its own constructor, before this
+  // class's initialisers run, and a JVM default of false is already right.
+  private var findMatchShown = false
+  private var findMatchStart = 0
+  private var findMatchEnd = 0
+  private val findMatchPath = Path()
+  private val findMatchBounds = RectF()
+  private val findMatchPaint =
+    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      // Apple's find yellow, solid, with the words redrawn in dark ink on it
+      // so it reads the same in light and dark mode.
+      color = Color.rgb(255, 214, 10)
+      style = Paint.Style.FILL
+      pathEffect = CornerPathEffect(6f)
+    }
+  private val findMatchInk = Color.rgb(29, 29, 31)
+  private val findMatchInkPaint =
+    Paint().apply {
+      color = findMatchInk
+      xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
+    }
+
+  /**
+   * Vendored (patch 0026): show a Find match without focusing the note.
+   *
+   * An EditText only draws its selection while it has the keyboard, and taking
+   * the keyboard from the Find field made the next Return type a line break
+   * over the match. So the match is drawn in onDraw from the layout's own
+   * selection outline, over the text, and the matched words are drawn again
+   * in dark ink on top; the text and its spans are never touched, so nothing
+   * is saved. The selection is still set, unshown,
+   * so Done leaves the caret on the match. Any edit clears the paint.
+   */
+  fun showFindMatch(
+    visibleStart: Int,
+    visibleEnd: Int,
+  ) {
+    val start = getActualIndex(visibleStart)
+    val end = getActualIndex(visibleEnd)
+    val length = text?.length ?: 0
+    if (start < 0 || end <= start || end > length) {
+      clearFindMatch()
+      return
+    }
+    findMatchStart = start
+    findMatchEnd = end
+    findMatchShown = true
+    setSelection(start, end)
+
+    // Centre it between the bars (the top and bottom padding).
+    layout?.let { l ->
+      val top = l.getLineTop(l.getLineForOffset(start))
+      val bottom = l.getLineBottom(l.getLineForOffset(end))
+      val visible = height - totalPaddingTop - totalPaddingBottom
+      val maxY = maxOf(0, l.height + totalPaddingTop + totalPaddingBottom - height)
+      val target = ((top + bottom) / 2 - visible / 2).coerceIn(0, maxY)
+      if (!flingScroller.isFinished) flingScroller.forceFinished(true)
+      scrollTo(scrollX, target)
+    }
+    invalidate()
+  }
+
+  fun clearFindMatch() {
+    if (!findMatchShown) return
+    findMatchShown = false
+    invalidate()
+  }
+
+  override fun onTextChanged(
+    text: CharSequence?,
+    start: Int,
+    lengthBefore: Int,
+    lengthAfter: Int,
+  ) {
+    super.onTextChanged(text, start, lengthBefore, lengthAfter)
+    // The words under the paint may have moved.
+    clearFindMatch()
+  }
+
   override fun onDraw(canvas: Canvas) {
     val currentLayout = MentionBackgroundDrawer.ensureLayout(this)
     val currentText = text
@@ -339,6 +425,37 @@ class EnrichedTextInputView :
     }
 
     super.onDraw(canvas)
+
+    if (findMatchShown && currentLayout != null) drawFindMatch(canvas, currentLayout)
+  }
+
+  // Vendored (patch 0026): a solid yellow block over the match, then the same
+  // words drawn again inside it in dark ink, whatever colour the note's text
+  // is. A layer-wide SRC_IN recolour alone left them white on the emulator.
+  private fun drawFindMatch(
+    canvas: Canvas,
+    layout: android.text.Layout,
+  ) {
+    canvas.save()
+    MentionBackgroundDrawer.clipToTextBounds(canvas, this, layout)
+    canvas.translate(totalPaddingLeft.toFloat(), totalPaddingTop.toFloat())
+    findMatchPath.reset()
+    layout.getSelectionPath(findMatchStart, findMatchEnd, findMatchPath)
+    canvas.drawPath(findMatchPath, findMatchPaint)
+    canvas.clipPath(findMatchPath)
+    findMatchPath.computeBounds(findMatchBounds, true)
+    canvas.saveLayer(findMatchBounds, null)
+    // The layout draws with TextView's own paint; borrow it in dark ink for
+    // this one pass (setColor doesn't redraw), then recolour whatever a span
+    // drew in its own colour.
+    val textPaint = layout.paint
+    val oldColor = textPaint.color
+    textPaint.color = findMatchInk
+    layout.draw(canvas)
+    textPaint.color = oldColor
+    canvas.drawRect(findMatchBounds, findMatchInkPaint)
+    canvas.restore()
+    canvas.restore()
   }
 
   // Vendored (patch 0008): swipe-to-indent, on when `listSwipeNesting` is.

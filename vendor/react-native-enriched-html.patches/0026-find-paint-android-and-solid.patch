@@ -1,0 +1,510 @@
+diff --git a/android/generated/java/com/facebook/react/viewmanagers/EnrichedTextInputViewManagerDelegate.java b/android/generated/java/com/facebook/react/viewmanagers/EnrichedTextInputViewManagerDelegate.java
+index 4bb55f4..82d4357 100644
+--- a/android/generated/java/com/facebook/react/viewmanagers/EnrichedTextInputViewManagerDelegate.java
++++ b/android/generated/java/com/facebook/react/viewmanagers/EnrichedTextInputViewManagerDelegate.java
+@@ -151,6 +151,12 @@ public class EnrichedTextInputViewManagerDelegate<T extends View, U extends Base
+       case "setSelection":
+         mViewManager.setSelection(view, args.getInt(0), args.getInt(1));
+         break;
++      case "showFindMatch":
++        mViewManager.showFindMatch(view, args.getInt(0), args.getInt(1));
++        break;
++      case "clearFindMatch":
++        mViewManager.clearFindMatch(view);
++        break;
+       case "toggleBold":
+         mViewManager.toggleBold(view);
+         break;
+diff --git a/android/generated/java/com/facebook/react/viewmanagers/EnrichedTextInputViewManagerInterface.java b/android/generated/java/com/facebook/react/viewmanagers/EnrichedTextInputViewManagerInterface.java
+index 6a35bde..2f38c38 100644
+--- a/android/generated/java/com/facebook/react/viewmanagers/EnrichedTextInputViewManagerInterface.java
++++ b/android/generated/java/com/facebook/react/viewmanagers/EnrichedTextInputViewManagerInterface.java
+@@ -55,6 +55,8 @@ public interface EnrichedTextInputViewManagerInterface<T extends View> extends V
+   void setValue(T view, String text);
+   void setValueIfText(T view, String text, String expected, int requestId);
+   void setSelection(T view, int start, int end);
++  void showFindMatch(T view, int start, int end);
++  void clearFindMatch(T view);
+   void toggleBold(T view);
+   void toggleItalic(T view);
+   void toggleUnderline(T view);
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
+index 8b5e521..a13c864 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
+@@ -7,7 +7,13 @@ import android.graphics.BlendMode
+ import android.graphics.BlendModeColorFilter
+ import android.graphics.Canvas
+ import android.graphics.Color
++import android.graphics.CornerPathEffect
++import android.graphics.Paint
++import android.graphics.Path
++import android.graphics.PorterDuff
++import android.graphics.PorterDuffXfermode
+ import android.graphics.Rect
++import android.graphics.RectF
+ import android.graphics.text.LineBreaker
+ import android.os.Build
+ import android.text.Editable
+@@ -327,6 +333,86 @@ class EnrichedTextInputView :
+     )
+   }
+ 
++  // Vendored (patch 0026): the painted Find match. A boolean, not a -1 start:
++  // TextView calls onTextChanged from its own constructor, before this
++  // class's initialisers run, and a JVM default of false is already right.
++  private var findMatchShown = false
++  private var findMatchStart = 0
++  private var findMatchEnd = 0
++  private val findMatchPath = Path()
++  private val findMatchBounds = RectF()
++  private val findMatchPaint =
++    Paint(Paint.ANTI_ALIAS_FLAG).apply {
++      // Apple's find yellow, solid, with the words redrawn in dark ink on it
++      // so it reads the same in light and dark mode.
++      color = Color.rgb(255, 214, 10)
++      style = Paint.Style.FILL
++      pathEffect = CornerPathEffect(6f)
++    }
++  private val findMatchInk = Color.rgb(29, 29, 31)
++  private val findMatchInkPaint =
++    Paint().apply {
++      color = findMatchInk
++      xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
++    }
++
++  /**
++   * Vendored (patch 0026): show a Find match without focusing the note.
++   *
++   * An EditText only draws its selection while it has the keyboard, and taking
++   * the keyboard from the Find field made the next Return type a line break
++   * over the match. So the match is drawn in onDraw from the layout's own
++   * selection outline, over the text, and the matched words are drawn again
++   * in dark ink on top; the text and its spans are never touched, so nothing
++   * is saved. The selection is still set, unshown,
++   * so Done leaves the caret on the match. Any edit clears the paint.
++   */
++  fun showFindMatch(
++    visibleStart: Int,
++    visibleEnd: Int,
++  ) {
++    val start = getActualIndex(visibleStart)
++    val end = getActualIndex(visibleEnd)
++    val length = text?.length ?: 0
++    if (start < 0 || end <= start || end > length) {
++      clearFindMatch()
++      return
++    }
++    findMatchStart = start
++    findMatchEnd = end
++    findMatchShown = true
++    setSelection(start, end)
++
++    // Centre it between the bars (the top and bottom padding).
++    layout?.let { l ->
++      val top = l.getLineTop(l.getLineForOffset(start))
++      val bottom = l.getLineBottom(l.getLineForOffset(end))
++      val visible = height - totalPaddingTop - totalPaddingBottom
++      val maxY = maxOf(0, l.height + totalPaddingTop + totalPaddingBottom - height)
++      val target = ((top + bottom) / 2 - visible / 2).coerceIn(0, maxY)
++      if (!flingScroller.isFinished) flingScroller.forceFinished(true)
++      scrollTo(scrollX, target)
++    }
++    invalidate()
++  }
++
++  fun clearFindMatch() {
++    if (!findMatchShown) return
++    findMatchShown = false
++    invalidate()
++  }
++
++  override fun onTextChanged(
++    text: CharSequence?,
++    start: Int,
++    lengthBefore: Int,
++    lengthAfter: Int,
++  ) {
++    super.onTextChanged(text, start, lengthBefore, lengthAfter)
++    // The words under the paint may have moved.
++    clearFindMatch()
++  }
++
+   override fun onDraw(canvas: Canvas) {
+     val currentLayout = MentionBackgroundDrawer.ensureLayout(this)
+     val currentText = text
+@@ -339,6 +425,37 @@ class EnrichedTextInputView :
+     }
+ 
+     super.onDraw(canvas)
++
++    if (findMatchShown && currentLayout != null) drawFindMatch(canvas, currentLayout)
++  }
++
++  // Vendored (patch 0026): a solid yellow block over the match, then the same
++  // words drawn again inside it in dark ink, whatever colour the note's text
++  // is. A layer-wide SRC_IN recolour alone left them white on the emulator.
++  private fun drawFindMatch(
++    canvas: Canvas,
++    layout: android.text.Layout,
++  ) {
++    canvas.save()
++    MentionBackgroundDrawer.clipToTextBounds(canvas, this, layout)
++    canvas.translate(totalPaddingLeft.toFloat(), totalPaddingTop.toFloat())
++    findMatchPath.reset()
++    layout.getSelectionPath(findMatchStart, findMatchEnd, findMatchPath)
++    canvas.drawPath(findMatchPath, findMatchPaint)
++    canvas.clipPath(findMatchPath)
++    findMatchPath.computeBounds(findMatchBounds, true)
++    canvas.saveLayer(findMatchBounds, null)
++    // The layout draws with TextView's own paint; borrow it in dark ink for
++    // this one pass (setColor doesn't redraw), then recolour whatever a span
++    // drew in its own colour.
++    val textPaint = layout.paint
++    val oldColor = textPaint.color
++    textPaint.color = findMatchInk
++    layout.draw(canvas)
++    textPaint.color = oldColor
++    canvas.drawRect(findMatchBounds, findMatchInkPaint)
++    canvas.restore()
++    canvas.restore()
+   }
+ 
+   // Vendored (patch 0008): swipe-to-indent, on when `listSwipeNesting` is.
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputViewManager.kt b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputViewManager.kt
+index ade3655..082e2a4 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputViewManager.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputViewManager.kt
+@@ -406,6 +406,19 @@ class EnrichedTextInputViewManager :
+     view?.setCustomSelection(start, end)
+   }
+ 
++  // Vendored (patch 0026): paint a Find match without focusing.
++  override fun showFindMatch(
++    view: EnrichedTextInputView?,
++    start: Int,
++    end: Int,
++  ) {
++    view?.showFindMatch(start, end)
++  }
++
++  override fun clearFindMatch(view: EnrichedTextInputView?) {
++    view?.clearFindMatch()
++  }
++
+   override fun toggleBold(view: EnrichedTextInputView?) {
+     view?.verifyAndToggleStyle(EnrichedSpans.BOLD)
+   }
+diff --git a/ios/EnrichedTextInputView.mm b/ios/EnrichedTextInputView.mm
+index bea442f..5554cfc 100644
+--- a/ios/EnrichedTextInputView.mm
++++ b/ios/EnrichedTextInputView.mm
+@@ -54,7 +54,6 @@ @interface EnrichedTextInputView () <
+ @implementation EnrichedTextInputView {
+   EnrichedTextInputViewShadowNode::ConcreteState::Shared _state;
+   // Vendored (patch 0025): the painted Find match, behind the text.
+-  UIView *_findMatchView;
+   // Vendored (patch 0008): swipe-to-indent, enabled by `listSwipeNesting`.
+   UISwipeGestureRecognizer *_listSwipeRight;
+   UISwipeGestureRecognizer *_listSwipeLeft;
+@@ -1721,10 +1720,10 @@ - (void)setCustomSelection:(NSInteger)visibleStart end:(NSInteger)visibleEnd {
+  *
+  * A UITextView only draws its selection while it has the keyboard, and
+  * taking the keyboard from the Find field made the next Return type a line
+- * break over the match. So the match is painted instead: a rounded shape per
+- * line of the match, placed behind the text inside the scroll view, so it
+- * scrolls with the words. iOS has no layout-level "temporary highlight" (that
+- * is macOS only), hence a view.
++ * break over the match. So the layout manager paints it instead, as dark
++ * words on a solid yellow block (see LayoutManagerExtension), part of the
++ * text's own drawing, so it scrolls with the words and never touches the
++ * stored text. iOS has no layout-level "temporary attribute" (macOS only).
+  *
+  * The selection is still set, unshown, so Done leaves the caret on the match.
+  * Any edit clears the paint, since the words under it may have moved.
+@@ -1742,45 +1741,14 @@ - (void)showFindMatch:(NSInteger)visibleStart end:(NSInteger)visibleEnd {
+   textView.selectedRange = range;
+ 
+   [textView.layoutManager ensureLayoutForCharacterRange:range];
+-  UITextPosition *from =
+-      [textView positionFromPosition:textView.beginningOfDocument
+-                              offset:range.location];
+-  UITextPosition *to = from ? [textView positionFromPosition:from
+-                                                      offset:range.length]
+-                            : nil;
+-  if (from == nil || to == nil) {
+-    return;
+-  }
+-  NSArray<UITextSelectionRect *> *rects =
+-      [textView selectionRectsForRange:[textView textRangeFromPosition:from
+-                                                            toPosition:to]];
+-
+-  UIView *container = [[UIView alloc] initWithFrame:CGRectZero];
+-  container.userInteractionEnabled = NO;
+-  CGRect all = CGRectNull;
+-  for (UITextSelectionRect *selectionRect in rects) {
+-    CGRect r = selectionRect.rect;
+-    if (CGRectIsNull(r) || CGRectIsEmpty(r) || isinf(r.origin.x) ||
+-        isinf(r.origin.y)) {
+-      continue;
+-    }
+-    r = CGRectInset(r, -2, 0);
+-    UIView *mark = [[UIView alloc] initWithFrame:r];
+-    // Apple's find yellow, soft enough that white text stays readable.
+-    mark.backgroundColor = [UIColor colorWithRed:1.0
+-                                           green:0.84
+-                                            blue:0.04
+-                                           alpha:0.5];
+-    mark.layer.cornerRadius = 3;
+-    [container addSubview:mark];
+-    all = CGRectUnion(all, r);
+-  }
+-  if (container.subviews.count == 0) {
+-    return;
+-  }
+-  // Index 0: under the text container view, so the words draw on top.
+-  [textView insertSubview:container atIndex:0];
+-  _findMatchView = container;
++  textView.layoutManager.findMatchRange = range;
++  NSRange glyphs = [textView.layoutManager glyphRangeForCharacterRange:range
++                                                  actualCharacterRange:NULL];
++  CGRect all = [textView.layoutManager
++      boundingRectForGlyphRange:glyphs
++                inTextContainer:textView.textContainer];
++  all = CGRectOffset(all, textView.textContainerInset.left,
++                     textView.textContainerInset.top);
+ 
+   // Centre it in what is visible between the insets (the bars over the note).
+   UIEdgeInsets inset = textView.adjustedContentInset;
+@@ -1794,8 +1762,9 @@ - (void)showFindMatch:(NSInteger)visibleStart end:(NSInteger)visibleEnd {
+ }
+ 
+ - (void)clearFindMatch {
+-  [_findMatchView removeFromSuperview];
+-  _findMatchView = nil;
++  if (textView.layoutManager.findMatchRange.location != NSNotFound) {
++    textView.layoutManager.findMatchRange = NSMakeRange(NSNotFound, 0);
++  }
+ }
+ 
+ - (void)emitOnSubmitEdittingEvent {
+diff --git a/ios/extensions/LayoutManagerExtension.h b/ios/extensions/LayoutManagerExtension.h
+index 45e7e8c..800fcdb 100644
+--- a/ios/extensions/LayoutManagerExtension.h
++++ b/ios/extensions/LayoutManagerExtension.h
+@@ -6,4 +6,8 @@
+ /// Vendored: grows the fill of the checkbox on the line starting at `location`
+ /// in or out, after it was toggled. Does nothing with Reduce Motion on.
+ - (void)animateTickAtLocation:(NSUInteger)location;
++/// Vendored (patch 0025): the characters of the painted Find match, drawn as
++/// dark words on solid yellow; length 0 for none. Setting it redraws both the
++/// old and the new range.
++@property(nonatomic) NSRange findMatchRange;
+ @end
+diff --git a/ios/extensions/LayoutManagerExtension.mm b/ios/extensions/LayoutManagerExtension.mm
+index dfb0a78..bc52fe0 100644
+--- a/ios/extensions/LayoutManagerExtension.mm
++++ b/ios/extensions/LayoutManagerExtension.mm
+@@ -92,9 +92,105 @@ - (void)setInput:(id)value {
+                            OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+ }
+ 
++static void const *kFindMatchKey = &kFindMatchKey;
++
++- (NSRange)findMatchRange {
++  NSValue *value = objc_getAssociatedObject(self, kFindMatchKey);
++  return value ? value.rangeValue : NSMakeRange(NSNotFound, 0);
++}
++
++- (void)setFindMatchRange:(NSRange)range {
++  NSRange old = self.findMatchRange;
++  objc_setAssociatedObject(self, kFindMatchKey,
++                           range.length > 0 ? [NSValue valueWithRange:range]
++                                            : nil,
++                           OBJC_ASSOCIATION_RETAIN_NONATOMIC);
++  NSUInteger length = self.textStorage.length;
++  for (NSValue *value in @[ [NSValue valueWithRange:old],
++                            [NSValue valueWithRange:range] ]) {
++    NSRange r = value.rangeValue;
++    if (r.location != NSNotFound && r.length > 0 && r.location < length) {
++      r.length = MIN(r.length, length - r.location);
++      [self invalidateDisplayForCharacterRange:r];
++    }
++  }
++}
++
+++ (void)swizzle:(SEL)originalSelector with:(SEL)swizzledSelector {
++  Class myClass = [NSLayoutManager class];
++  Method originalMethod = class_getInstanceMethod(myClass, originalSelector);
++  Method swizzledMethod = class_getInstanceMethod(myClass, swizzledSelector);
++  if (class_addMethod(myClass, originalSelector,
++                      method_getImplementation(swizzledMethod),
++                      method_getTypeEncoding(swizzledMethod))) {
++    class_replaceMethod(myClass, swizzledSelector,
++                        method_getImplementation(originalMethod),
++                        method_getTypeEncoding(originalMethod));
++  } else {
++    method_exchangeImplementations(originalMethod, swizzledMethod);
++  }
++}
++
++// Vendored (patch 0025): the Find match, painted after the words are drawn:
++// a solid yellow block over them, then the same glyphs drawn again inside it
++// and recoloured to dark ink (source-in keeps each glyph's shape and swaps its
++// colour), so it reads the same whatever colour the note's text is.
++- (void)my_drawGlyphsForGlyphRange:(NSRange)glyphRange atPoint:(CGPoint)origin {
++  [self my_drawGlyphsForGlyphRange:glyphRange atPoint:origin];
++
++  NSRange match = self.findMatchRange;
++  if (match.location == NSNotFound || self.input == nil ||
++      NSMaxRange(match) > self.textStorage.length) {
++    return;
++  }
++  NSRange matchGlyphs =
++      NSIntersectionRange([self glyphRangeForCharacterRange:match
++                                       actualCharacterRange:NULL],
++                          glyphRange);
++  CGContextRef context = UIGraphicsGetCurrentContext();
++  if (matchGlyphs.length == 0 || context == NULL) {
++    return;
++  }
++  NSTextContainer *container =
++      [self textContainerForGlyphAtIndex:matchGlyphs.location
++                          effectiveRange:NULL];
++  if (container == nil) {
++    return;
++  }
++  UIBezierPath *path = [UIBezierPath bezierPath];
++  [self enumerateEnclosingRectsForGlyphRange:matchGlyphs
++                    withinSelectedGlyphRange:NSMakeRange(NSNotFound, 0)
++                             inTextContainer:container
++                                  usingBlock:^(CGRect rect, BOOL *stop) {
++                                    CGRect r = CGRectInset(
++                                        CGRectOffset(rect, origin.x, origin.y),
++                                        -2, 0);
++                                    [path appendPath:[UIBezierPath
++                                                         bezierPathWithRoundedRect:r
++                                                                      cornerRadius:3]];
++                                  }];
++  if (path.isEmpty) {
++    return;
++  }
++  CGContextSaveGState(context);
++  [[UIColor colorWithRed:1.0 green:214 / 255.0 blue:10 / 255.0 alpha:1] setFill];
++  [path fill];
++  [path addClip];
++  CGContextBeginTransparencyLayer(context, NULL);
++  [self my_drawGlyphsForGlyphRange:matchGlyphs atPoint:origin];
++  CGContextSetBlendMode(context, kCGBlendModeSourceIn);
++  [[UIColor colorWithRed:29 / 255.0 green:29 / 255.0 blue:31 / 255.0 alpha:1]
++      setFill];
++  CGContextFillRect(context, path.bounds);
++  CGContextEndTransparencyLayer(context);
++  CGContextRestoreGState(context);
++}
++
+ + (void)load {
+   static dispatch_once_t onceToken;
+   dispatch_once(&onceToken, ^{
++    [self swizzle:@selector(drawGlyphsForGlyphRange:atPoint:)
++             with:@selector(my_drawGlyphsForGlyphRange:atPoint:)];
+     Class myClass = [NSLayoutManager class];
+     SEL originalSelector = @selector(drawBackgroundForGlyphRange:atPoint:);
+     SEL swizzledSelector = @selector(my_drawBackgroundForGlyphRange:atPoint:);
+diff --git a/lib/typescript/src/types.d.ts b/lib/typescript/src/types.d.ts
+index b79a5c1..6934ee4 100644
+--- a/lib/typescript/src/types.d.ts
++++ b/lib/typescript/src/types.d.ts
+@@ -424,9 +424,9 @@ export interface EnrichedTextInputInstance {
+     setValueIfText: (value: string, expected: string, onResult: (applied: boolean) => void) => void;
+     /** Moves the text cursor (or extends the selection) to the range `[start, end)`. */
+     setSelection: (start: number, end: number) => void;
+-    /** Web (patch 0024) and iOS (0025): select and paint a Find match without focusing. */
++    /** Web (patch 0024), iOS (0025) and Android (0026): select and paint a Find match without focusing. */
+     showFindMatch?: (start: number, end: number) => void;
+-    /** Web (0024) and iOS (0025): remove the painted Find match. */
++    /** Web (0024), iOS (0025) and Android (0026): remove the painted Find match. */
+     clearFindMatch?: () => void;
+     /**
+      * Returns the current editor content as an HTML string.
+diff --git a/src/native/EnrichedTextInput.tsx b/src/native/EnrichedTextInput.tsx
+index 94521f8..982bf12 100644
+--- a/src/native/EnrichedTextInput.tsx
++++ b/src/native/EnrichedTextInput.tsx
+@@ -16,7 +16,6 @@ import EnrichedTextInputNativeComponent, {
+   type OnSetValueResultEvent,
+ } from '../spec/EnrichedTextInputNativeComponent';
+ import {
+-  Platform,
+   processColor,
+   type ColorValue,
+   type HostComponent,
+@@ -335,18 +334,14 @@ export const EnrichedTextInput = ({
+     setSelection: (start: number, end: number) => {
+       Commands.setSelection(nullthrows(nativeRef.current), start, end);
+     },
+-    // Patch 0025: iOS only; Android has no handler, so it is left undefined
+-    // there and callers fall back to setSelection.
+-    ...(Platform.OS === 'ios'
+-      ? {
+-          showFindMatch: (start: number, end: number) => {
+-            Commands.showFindMatch(nullthrows(nativeRef.current), start, end);
+-          },
+-          clearFindMatch: () => {
+-            Commands.clearFindMatch(nullthrows(nativeRef.current));
+-          },
+-        }
+-      : null),
++    // Patches 0025 (iOS) and 0026 (Android): paint a Find match without
++    // focusing the note.
++    showFindMatch: (start: number, end: number) => {
++      Commands.showFindMatch(nullthrows(nativeRef.current), start, end);
++    },
++    clearFindMatch: () => {
++      Commands.clearFindMatch(nullthrows(nativeRef.current));
++    },
+     setTextAlignment: (
+       alignment: 'left' | 'center' | 'right' | 'justify' | 'auto'
+     ) => {
+diff --git a/src/spec/EnrichedTextInputNativeComponent.ts b/src/spec/EnrichedTextInputNativeComponent.ts
+index 581713a..23792fe 100644
+--- a/src/spec/EnrichedTextInputNativeComponent.ts
++++ b/src/spec/EnrichedTextInputNativeComponent.ts
+@@ -486,7 +486,7 @@ interface NativeCommands {
+     start: CodegenTypes.Int32,
+     end: CodegenTypes.Int32
+   ) => void;
+-  // Vendored (patch 0025), iOS only: paint a Find match without focusing.
++  // Vendored (patches 0025 iOS, 0026 Android): paint a Find match without focusing.
+   showFindMatch: (
+     viewRef: React.ElementRef<ComponentType>,
+     start: CodegenTypes.Int32,
+diff --git a/src/types.ts b/src/types.ts
+index e1997e4..5002e55 100644
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -501,9 +501,9 @@ export interface EnrichedTextInputInstance {
+ 
+   /** Moves the text cursor (or extends the selection) to the range `[start, end)`. */
+   setSelection: (start: number, end: number) => void;
+-  /** Web (patch 0024) and iOS (0025): select and paint a Find match without focusing. */
++  /** Web (patch 0024), iOS (0025) and Android (0026): select and paint a Find match without focusing. */
+   showFindMatch?: (start: number, end: number) => void;
+-  /** Web (0024) and iOS (0025): remove the painted Find match. */
++  /** Web (0024), iOS (0025) and Android (0026): remove the painted Find match. */
+   clearFindMatch?: () => void;
+ 
+   /**
+diff --git a/src/web/findPaint.ts b/src/web/findPaint.ts
+index 61c2e88..8d46b31 100644
+--- a/src/web/findPaint.ts
++++ b/src/web/findPaint.ts
+@@ -29,7 +29,7 @@ function ensureStyle() {
+   styled = true;
+   const style = document.createElement('style');
+   // Apple's find yellow, with the text kept dark enough to read in both themes.
+-  style.textContent = `::highlight(${NAME}) { background-color: rgba(255, 214, 10, 0.85); color: #1d1d1f; }`;
++  style.textContent = `::highlight(${NAME}) { background-color: rgb(255, 214, 10); color: #1d1d1f; }`;
+   document.head.appendChild(style);
+ }
+ 

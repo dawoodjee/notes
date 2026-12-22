@@ -29,7 +29,7 @@ function ensureStyle() {
   styled = true;
   const style = document.createElement('style');
   // Apple's find yellow, with the text kept dark enough to read in both themes.
-  style.textContent = `::highlight(${NAME}) { background-color: rgba(255, 214, 10, 0.85); color: #1d1d1f; }`;
+  style.textContent = `::highlight(${NAME}) { background-color: rgb(255, 214, 10); color: #1d1d1f; }`;
   document.head.appendChild(style);
 }
 

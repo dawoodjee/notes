@@ -92,9 +92,105 @@ static void const *kInputKey = &kInputKey;
                            OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
+static void const *kFindMatchKey = &kFindMatchKey;
+
+- (NSRange)findMatchRange {
+  NSValue *value = objc_getAssociatedObject(self, kFindMatchKey);
+  return value ? value.rangeValue : NSMakeRange(NSNotFound, 0);
+}
+
+- (void)setFindMatchRange:(NSRange)range {
+  NSRange old = self.findMatchRange;
+  objc_setAssociatedObject(self, kFindMatchKey,
+                           range.length > 0 ? [NSValue valueWithRange:range]
+                                            : nil,
+                           OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  NSUInteger length = self.textStorage.length;
+  for (NSValue *value in @[ [NSValue valueWithRange:old],
+                            [NSValue valueWithRange:range] ]) {
+    NSRange r = value.rangeValue;
+    if (r.location != NSNotFound && r.length > 0 && r.location < length) {
+      r.length = MIN(r.length, length - r.location);
+      [self invalidateDisplayForCharacterRange:r];
+    }
+  }
+}
+
++ (void)swizzle:(SEL)originalSelector with:(SEL)swizzledSelector {
+  Class myClass = [NSLayoutManager class];
+  Method originalMethod = class_getInstanceMethod(myClass, originalSelector);
+  Method swizzledMethod = class_getInstanceMethod(myClass, swizzledSelector);
+  if (class_addMethod(myClass, originalSelector,
+                      method_getImplementation(swizzledMethod),
+                      method_getTypeEncoding(swizzledMethod))) {
+    class_replaceMethod(myClass, swizzledSelector,
+                        method_getImplementation(originalMethod),
+                        method_getTypeEncoding(originalMethod));
+  } else {
+    method_exchangeImplementations(originalMethod, swizzledMethod);
+  }
+}
+
+// Vendored (patch 0025): the Find match, painted after the words are drawn:
+// a solid yellow block over them, then the same glyphs drawn again inside it
+// and recoloured to dark ink (source-in keeps each glyph's shape and swaps its
+// colour), so it reads the same whatever colour the note's text is.
+- (void)my_drawGlyphsForGlyphRange:(NSRange)glyphRange atPoint:(CGPoint)origin {
+  [self my_drawGlyphsForGlyphRange:glyphRange atPoint:origin];
+
+  NSRange match = self.findMatchRange;
+  if (match.location == NSNotFound || self.input == nil ||
+      NSMaxRange(match) > self.textStorage.length) {
+    return;
+  }
+  NSRange matchGlyphs =
+      NSIntersectionRange([self glyphRangeForCharacterRange:match
+                                       actualCharacterRange:NULL],
+                          glyphRange);
+  CGContextRef context = UIGraphicsGetCurrentContext();
+  if (matchGlyphs.length == 0 || context == NULL) {
+    return;
+  }
+  NSTextContainer *container =
+      [self textContainerForGlyphAtIndex:matchGlyphs.location
+                          effectiveRange:NULL];
+  if (container == nil) {
+    return;
+  }
+  UIBezierPath *path = [UIBezierPath bezierPath];
+  [self enumerateEnclosingRectsForGlyphRange:matchGlyphs
+                    withinSelectedGlyphRange:NSMakeRange(NSNotFound, 0)
+                             inTextContainer:container
+                                  usingBlock:^(CGRect rect, BOOL *stop) {
+                                    CGRect r = CGRectInset(
+                                        CGRectOffset(rect, origin.x, origin.y),
+                                        -2, 0);
+                                    [path appendPath:[UIBezierPath
+                                                         bezierPathWithRoundedRect:r
+                                                                      cornerRadius:3]];
+                                  }];
+  if (path.isEmpty) {
+    return;
+  }
+  CGContextSaveGState(context);
+  [[UIColor colorWithRed:1.0 green:214 / 255.0 blue:10 / 255.0 alpha:1] setFill];
+  [path fill];
+  [path addClip];
+  CGContextBeginTransparencyLayer(context, NULL);
+  [self my_drawGlyphsForGlyphRange:matchGlyphs atPoint:origin];
+  CGContextSetBlendMode(context, kCGBlendModeSourceIn);
+  [[UIColor colorWithRed:29 / 255.0 green:29 / 255.0 blue:31 / 255.0 alpha:1]
+      setFill];
+  CGContextFillRect(context, path.bounds);
+  CGContextEndTransparencyLayer(context);
+  CGContextRestoreGState(context);
+}
+
 + (void)load {
   static dispatch_once_t onceToken;
   dispatch_once(&onceToken, ^{
+    [self swizzle:@selector(drawGlyphsForGlyphRange:atPoint:)
+             with:@selector(my_drawGlyphsForGlyphRange:atPoint:)];
     Class myClass = [NSLayoutManager class];
     SEL originalSelector = @selector(drawBackgroundForGlyphRange:atPoint:);
     SEL swizzledSelector = @selector(my_drawBackgroundForGlyphRange:atPoint:);

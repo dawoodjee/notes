@@ -54,7 +54,6 @@ using namespace facebook::react;
 @implementation EnrichedTextInputView {
   EnrichedTextInputViewShadowNode::ConcreteState::Shared _state;
   // Vendored (patch 0025): the painted Find match, behind the text.
-  UIView *_findMatchView;
   // Vendored (patch 0008): swipe-to-indent, enabled by `listSwipeNesting`.
   UISwipeGestureRecognizer *_listSwipeRight;
   UISwipeGestureRecognizer *_listSwipeLeft;
@@ -1721,10 +1720,10 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
  *
  * A UITextView only draws its selection while it has the keyboard, and
  * taking the keyboard from the Find field made the next Return type a line
- * break over the match. So the match is painted instead: a rounded shape per
- * line of the match, placed behind the text inside the scroll view, so it
- * scrolls with the words. iOS has no layout-level "temporary highlight" (that
- * is macOS only), hence a view.
+ * break over the match. So the layout manager paints it instead, as dark
+ * words on a solid yellow block (see LayoutManagerExtension), part of the
+ * text's own drawing, so it scrolls with the words and never touches the
+ * stored text. iOS has no layout-level "temporary attribute" (macOS only).
  *
  * The selection is still set, unshown, so Done leaves the caret on the match.
  * Any edit clears the paint, since the words under it may have moved.
@@ -1742,45 +1741,14 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
   textView.selectedRange = range;
 
   [textView.layoutManager ensureLayoutForCharacterRange:range];
-  UITextPosition *from =
-      [textView positionFromPosition:textView.beginningOfDocument
-                              offset:range.location];
-  UITextPosition *to = from ? [textView positionFromPosition:from
-                                                      offset:range.length]
-                            : nil;
-  if (from == nil || to == nil) {
-    return;
-  }
-  NSArray<UITextSelectionRect *> *rects =
-      [textView selectionRectsForRange:[textView textRangeFromPosition:from
-                                                            toPosition:to]];
-
-  UIView *container = [[UIView alloc] initWithFrame:CGRectZero];
-  container.userInteractionEnabled = NO;
-  CGRect all = CGRectNull;
-  for (UITextSelectionRect *selectionRect in rects) {
-    CGRect r = selectionRect.rect;
-    if (CGRectIsNull(r) || CGRectIsEmpty(r) || isinf(r.origin.x) ||
-        isinf(r.origin.y)) {
-      continue;
-    }
-    r = CGRectInset(r, -2, 0);
-    UIView *mark = [[UIView alloc] initWithFrame:r];
-    // Apple's find yellow, soft enough that white text stays readable.
-    mark.backgroundColor = [UIColor colorWithRed:1.0
-                                           green:0.84
-                                            blue:0.04
-                                           alpha:0.5];
-    mark.layer.cornerRadius = 3;
-    [container addSubview:mark];
-    all = CGRectUnion(all, r);
-  }
-  if (container.subviews.count == 0) {
-    return;
-  }
-  // Index 0: under the text container view, so the words draw on top.
-  [textView insertSubview:container atIndex:0];
-  _findMatchView = container;
+  textView.layoutManager.findMatchRange = range;
+  NSRange glyphs = [textView.layoutManager glyphRangeForCharacterRange:range
+                                                  actualCharacterRange:NULL];
+  CGRect all = [textView.layoutManager
+      boundingRectForGlyphRange:glyphs
+                inTextContainer:textView.textContainer];
+  all = CGRectOffset(all, textView.textContainerInset.left,
+                     textView.textContainerInset.top);
 
   // Centre it in what is visible between the insets (the bars over the note).
   UIEdgeInsets inset = textView.adjustedContentInset;
@@ -1794,8 +1762,9 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
 }
 
 - (void)clearFindMatch {
-  [_findMatchView removeFromSuperview];
-  _findMatchView = nil;
+  if (textView.layoutManager.findMatchRange.location != NSNotFound) {
+    textView.layoutManager.findMatchRange = NSMakeRange(NSNotFound, 0);
+  }
 }
 
 - (void)emitOnSubmitEdittingEvent {

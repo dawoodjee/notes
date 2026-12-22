@@ -151,6 +151,12 @@ public class EnrichedTextInputViewManagerDelegate<T extends View, U extends Base
       case "setSelection":
         mViewManager.setSelection(view, args.getInt(0), args.getInt(1));
         break;
+      case "showFindMatch":
+        mViewManager.showFindMatch(view, args.getInt(0), args.getInt(1));
+        break;
+      case "clearFindMatch":
+        mViewManager.clearFindMatch(view);
+        break;
       case "toggleBold":
         mViewManager.toggleBold(view);
         break;

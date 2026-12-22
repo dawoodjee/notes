@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { Platform, Pressable, Text as RNText, TextInput, View } from 'react-native';
 import Animated, { useAnimatedKeyboard, useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Pencil, Search, X } from 'lucide-react-native';
+import { Check, ChevronLeft, ChevronRight, Pencil, Search, X } from 'lucide-react-native';
 
 import { IconButton, IconButtonGroup, SURFACE } from './IconButton';
 import { useTheme } from '@/contexts/ThemeContext';
@@ -30,7 +30,9 @@ import { useTheme } from '@/contexts/ThemeContext';
  * the arrangement differs: `find-and-replace-in-note-desktop.png` puts them in
  * two full-width rows docked under the top bar, and
  * `mobile-find-and-replace-in-note.png` stacks the same two rows above the
- * keyboard with the done control as an accent circle at the left. Sharing is
+ * keyboard with the done control as an accent circle at the left of the
+ * second. Adam moved Done up to end the find row (2026-12-22), level with the
+ * field, so the second row only appears for replace. Sharing is
  * right here for the reason splitting was right there: the parts are the same.
  */
 
@@ -229,18 +231,18 @@ export function FindBar(props: FindBarProps) {
     { ref: findRef, onSubmitEditing: onSubmit, onShiftEnter: () => onStep(-1), trailing: findTrailing }
   );
 
-  // Mac and iPad point the arrows sideways; the phone keeps iOS's up and down.
+  // The inline bar's arrows; the phone draws its own, flat, inside its card.
   const steppers = (
     <IconButtonGroup>
       <IconButton
-        icon={layout === 'inline' ? ChevronLeft : ChevronUp}
+        icon={ChevronLeft}
         label="Previous match"
         disabled={matchCount === 0}
         disabledReason="Nothing to step through yet"
         onPress={() => onStep(-1)}
       />
       <IconButton
-        icon={layout === 'inline' ? ChevronRight : ChevronDown}
+        icon={ChevronRight}
         label="Next match"
         disabled={matchCount === 0}
         disabledReason="Nothing to step through yet"
@@ -332,28 +334,44 @@ export function FindBar(props: FindBarProps) {
     );
   }
 
-  // ── The phone: two rows riding the keyboard, as iOS draws its own. ──
+  // ── The phone: one solid card riding the keyboard, as the format bar is. ──
+  // The note scrolls under it, so it needs its own opaque backing (the bare
+  // capsules let the words show through). It grows a second row for replace.
+  // Done ends the find row, level with the field; Previous and Next are flat
+  // chevrons inside the card, not a capsule of their own, to leave the field
+  // room for its count.
+  const flat = (icon: typeof ChevronLeft, label: string, onPress: () => void, disabled = false, selected = false) => (
+    <IconButton
+      icon={icon}
+      label={label}
+      surface="none"
+      selected={selected}
+      disabled={disabled}
+      disabledReason="Nothing to step through yet"
+      onPress={onPress}
+    />
+  );
   const rows = (
-    <View style={{ gap: 8 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+    <View
+      className="bg-popover border border-border"
+      style={{ padding: 6, gap: 6, borderRadius: (SURFACE + 12) / 2 }}
+    >
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
         {findField}
-        {steppers}
+        {flat(ChevronLeft, 'Previous match', () => onStep(-1), matchCount === 0)}
+        {flat(ChevronRight, 'Next match', () => onStep(1), matchCount === 0)}
         {/* The replace toggle: the same pencil the replace field carries, so
             the two read as one feature. */}
-        <IconButton icon={Pencil} label="Replace" selected={replaceOpen} onPress={onToggleReplace} />
-      </View>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        {/* The accent circle the reference puts at the left of the second row.
-            It is Done, and the only accent thing here -- searching has one
-            way out and this is it. */}
+        {flat(Pencil, 'Replace', onToggleReplace, false, replaceOpen)}
+        {/* The only accent thing here -- searching has one way out. */}
         <IconButton icon={Check} label="Done searching" variant="accent" onPress={onClose} />
-        {replaceOpen ? (
-          <>
-            {replaceField}
-            {textButton('Replace', 'Replace this match', onReplaceOne, true)}
-          </>
-        ) : null}
       </View>
+      {replaceOpen ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          {replaceField}
+          {textButton('Replace', 'Replace this match', onReplaceOne, true)}
+        </View>
+      ) : null}
     </View>
   );
 
