@@ -83,3 +83,9 @@ Check every warning and error in the browser console on the web app, and resolve
 - **A dismissible pill** while signed out: "Notes are saved only in this browser. Set up sync to keep them safe." Quiet, closable, and only once there is a note worth keeping. Decide in the stage plan how long a dismissal lasts.
 - **A reminder before closing the tab,** only when signed out with notes. The limit: browsers show their own fixed wording ("Leave site?") and ignore ours, show it only after the person has typed or clicked, and phones often skip it. So the pill has to carry the message. It also appears on a reload, so check that it doesn't nag.
 - **Ask before adding notes on sign-in:** "Add the 3 notes on this browser to your account?" Needs a decision on what "No" does with those notes. Today they are always added (`lib/crypto/reEncrypt.ts`, called from `contexts/AuthContext.tsx`).
+
+## 9. Personal AI: what the website now promises (Adam, 2026-12-22)
+The letter on notes.casa says: "Next comes personal AI that organizes and surfaces the right thought at the right moment, on your own devices. I'm not comfortable giving any company that much access to my life."
+
+- **What that rules out (Claude's reading, for Adam to confirm in the AI plan):** sending notes to a company's AI model by default. Either the model runs on the person's device, or they choose what to share and with whom.
+- **The cost:** only models small enough for a phone or a browser.
