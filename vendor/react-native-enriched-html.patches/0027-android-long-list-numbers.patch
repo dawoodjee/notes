@@ -1,0 +1,29 @@
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
+index a13c864..62cee3a 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
+@@ -275,6 +275,14 @@ class EnrichedTextInputView :
+     setPadding(0, 0, 0, 0)
+     setBackgroundColor(Color.TRANSPARENT)
+ 
++    // Vendored (0027): let list numbers reach into the side padding. TextView
++    // clips its drawing there, which cut the first digit off "10." The one way
++    // it widens that clip is to make room for a text shadow, so ask for
++    // one, offset by the room a long number needs.
++    setShadowLayer(0.01f, -MARKER_OVERHANG_DP * resources.displayMetrics.density, 0f, Color.TRANSPARENT)
++    // The view keeps the wider clip; the text itself needn't draw a shadow.
++    paint.clearShadowLayer()
++
+     // Ensure that every time new editable is created, it has EnrichedSpanWatcher attached
+     val spanWatcher = EnrichedSpanWatcher(this)
+     this.spanWatcher = spanWatcher
+@@ -1769,6 +1777,9 @@ class EnrichedTextInputView :
+   }
+ 
+   companion object {
++    // Room for a three-digit list number, inside the 24 dp note margin.
++    private const val MARKER_OVERHANG_DP = 20f
++
+     const val TAG = "EnrichedTextInputView"
+     private const val CONTEXT_MENU_ITEM_ID = 10000
+     const val DEFAULT_IME_ACTION_LABEL = "DONE"

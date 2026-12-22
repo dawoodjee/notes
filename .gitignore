@@ -65,3 +65,6 @@ supabase/backups/
 
 # Web export output. Rebuild with `npm run build:web`.
 dist/
+
+# Build output of our own native modules
+modules/*/android/build/

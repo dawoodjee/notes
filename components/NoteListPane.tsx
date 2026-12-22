@@ -4,10 +4,12 @@ import { PaneHeader } from './PaneHeader';
 import {
   Platform,
   RefreshControl,
+  ScrollView,
   SectionList,
   Text as RNText,
   TextInput,
   View,
+  type ScrollViewProps,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -39,6 +41,7 @@ import { HeaderCircleButton } from './HeaderCircleButton';
 import { ListMotionContext, MotionCell, useListMotion } from './ListMotion';
 import { NoteRow } from './NoteRow';
 import { isSecondTap, type LastTap } from '@/lib/notes/doubleTap';
+import { OFF_THE_HALF_PIXEL, wholePixels } from '@/lib/layout/pixels';
 import { SAYINGS, nextSayingIndex, type Saying } from '@/lib/notes/sayings';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { SwipeableNoteRow } from './SwipeableNoteRow';
@@ -107,6 +110,18 @@ export interface NoteListPaneProps {
 
 /** The phone's search field, and the New note button that matches it. */
 const FIELD_HEIGHT = 40;
+
+/**
+ * The list's scroller on Android, without its "started gliding" and "stopped
+ * gliding" messages. React Native uses them to turn a tap on a gliding list
+ * into "stop". But catch the glide at the very top, and the pull-down control
+ * takes the finger over and "stopped" is never sent: the list then swallowed
+ * every tap until it was scrolled again. Android stops a glide on touch by
+ * itself, so nothing is lost.
+ */
+const renderQuietScroll = (props: ScrollViewProps) => (
+  <ScrollView {...props} onMomentumScrollBegin={undefined} onMomentumScrollEnd={undefined} />
+);
 
 export default function NoteListPane({
   notes,
@@ -545,13 +560,17 @@ export default function NoteListPane({
             <RefreshControl
               refreshing={holdingSaying}
               onRefresh={onPullSaying}
-              // No spinner: there is nothing to wait for.
+              // No spinner: there is nothing to wait for. Android ignores the
+              // transparency of its colours and draws the arrow black, so
+              // there it is kept out of sight above the list instead.
               tintColor="transparent"
               colors={['transparent']}
               progressBackgroundColor="transparent"
+              progressViewOffset={Platform.OS === 'android' ? -1000 : undefined}
             />
           ) : undefined
         }
+        renderScrollComponent={Platform.OS === 'android' ? renderQuietScroll : undefined}
         CellRendererComponent={MotionCell}
         ref={listRef}
         sections={sections}
@@ -559,7 +578,7 @@ export default function NoteListPane({
         stickySectionHeadersEnabled={false}
         contentContainerStyle={{
           paddingHorizontal: useCompactHeader ? 12 : 10,
-          paddingVertical: 4,
+          paddingTop: 4 + OFF_THE_HALF_PIXEL,
           // Room for the floating bulk pills, which sit OVER the list rather
           // than pushing it up -- without this the last row is unreachable
           // under them.
@@ -589,7 +608,13 @@ export default function NoteListPane({
         }
         renderSectionHeader={({ section }) =>
           section.title ? (
-            <View style={{ paddingTop: 16, paddingBottom: 6, paddingLeft: useCompactHeader ? 0 : 5 }}>
+            <View
+              style={{
+                paddingTop: wholePixels(16),
+                paddingBottom: wholePixels(6),
+                paddingLeft: useCompactHeader ? 0 : 5,
+              }}
+            >
               <RNText className="font-bold text-foreground" style={{ fontSize: type.groupHeader }}>
                 {section.title}
               </RNText>
@@ -600,7 +625,7 @@ export default function NoteListPane({
               {useCompactHeader ? null : <View className="h-px bg-border/60 dark:bg-border/50 mt-1.5" />}
             </View>
           ) : (
-            <View style={{ height: 4 }} />
+            <View style={{ height: wholePixels(4) }} />
           )
         }
         renderItem={({ item, index, section }) => {

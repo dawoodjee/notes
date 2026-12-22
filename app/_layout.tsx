@@ -19,6 +19,7 @@ import { BootSpinner } from '@/components/BootSpinner';
 import { AccountSuspendedOverlay } from '@/components/AccountSuspendedOverlay';
 import { ThemeProvider, useTheme } from '@/contexts/ThemeContext';
 import { StatusBar } from 'expo-status-bar';
+import { matchOpenWindows } from '@/lib/theme/openWindows';
 
 import { injectPwaHead, registerServiceWorker } from '@/lib/pwa/install';
 import { installGlobalErrorHandlers } from '@/lib/errors/globalHandlers';
@@ -154,6 +155,9 @@ function ThemedRoot() {
     const timer = setTimeout(hide, SPLASH_MAX_HOLD_MS);
     return () => clearTimeout(timer);
   }, [isReady]);
+
+  // <StatusBar> below only reaches the main window; Settings is another one.
+  useEffect(() => matchOpenWindows(scheme), [scheme]);
 
   // No `mode` prop: ThemeProvider owns Appearance, and passing the resolved
   // scheme here is what previously pinned the app so that the device switching
