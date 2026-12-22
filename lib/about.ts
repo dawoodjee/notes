@@ -7,7 +7,8 @@
  */
 export const ABOUT = {
   name: 'Notes',
-  oneLiner: 'A refined notes experience for the AI age. Free & open source.',
+  /** Non-breaking spaces (\u00a0) keep "Free & open source." on one line. */
+  oneLiner: 'A calm place to think in the AI age. Free\u00a0&\u00a0open\u00a0source.',
   /** Shown as a pill beside the name, as on notes.casa. Remove both together. */
   stage: 'Beta',
   links: [
