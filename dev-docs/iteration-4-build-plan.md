@@ -796,6 +796,12 @@ Tests: `tests/editorWrite.test.ts`, "a save is never merged into itself", has th
 - **Sign-in email:** the subject is "Sign in to Notes", with the moss button. It carries no logo, because a picture in an email loads from a server, and many mail apps block it. Checked on the dev stack with a real email: the code and the link both sign in.
 - **Live doesn't send it yet.** A hosted project can't use its own template without custom email sending (iteration 5). Paste `supabase/templates/magic_link.html` and the subject into the dashboard then, and check that live's link also lasts an hour, because the email says so.
 
+### The Apple guide (2026-12-22, Adam)
+- **Plan approved:** `apple-guide-plan.md`. It starts after the iPad renewal.
+- **Each GitHub release will carry an unsigned IPA,** once the real app has renewed over Wi-Fi with its notes and sign-in intact. People can then install without Xcode.
+- **Accepted:** one more file to build and check per release, and that file only works with the hosted service. Self-hosters still build from source.
+- **Still open:** the website wording needs Adam's approval, after the steps are tested.
+
 ### The order of what's left (2026-12-20, Adam)
 - **UI and UX come first:** how a note looks, then how writing feels, then finding and moving around. Sync, renewal and sign-in follow.
 - **What this order costs (Claude, pointed out to Adam):** the known sync bugs wait for three stages, and the iPad needs a manual renewal every 7 days until Stage 11.

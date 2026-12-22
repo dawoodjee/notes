@@ -1,6 +1,6 @@
-# Stage 12, part 2: the Apple guide (draft plan, 2026-12-22)
+# Stage 12, part 2: the Apple guide (plan, 2026-12-22)
 
-**Status: draft, waiting for Adam's approval. Nothing here is built or tested.**
+**Status: approved by Adam on 2026-12-22. Nothing here is built or tested yet.**
 Work branch: `i4-apple-guide`, off main, started only after the iPad renewal
 (part 1) is done and recorded. When this closes, move the outcome into
 `iteration-4-build-plan.md` and delete this file.
@@ -21,13 +21,13 @@ to get the same, using only steps we have run.
   the Keychain, which is tied to that pair too (`lib/crypto/vault.ts`,
   `lib/crypto/deviceKeyStore.ts`).
 
-## Decisions for Adam
-1. **Attach the IPA to each GitHub release?** Recommended: yes, once step 4 passes.
+## Decisions
+1. **Attach the IPA to each GitHub release? Yes, once step 4 passes** (Adam, 2026-12-22).
    - Yes: people need no Xcode, and Windows may work too. Cost: one more file to
      build and check per release, and it always uses the hosted service.
    - No: everyone still builds from source on a Mac, then makes their own IPA.
      The guide gets longer.
-2. **Website wording.** Draft below; nothing changes on the site before approval.
+2. **Website wording: still Adam's to approve.** Draft below; nothing changes on the site before approval.
 
 ## What needs Adam's hands
 - Before starting: the iPad plugged in and unlocked, and the recovery code to hand.
@@ -35,7 +35,7 @@ to get the same, using only steps we have run.
   and the two-factor code. Use the account that signs the app today, because a
   spare one is a different team.
 - Steps 2 to 4: confirm what the iPad shows.
-- Steps 5 and 6: the two decisions above.
+- Step 5: approve the website wording. Step 6: agree to the merge.
 
 ## Steps
 1. **Make the unsigned IPA.** New `scripts/ios-ipa.sh`: the same live settings and
@@ -64,7 +64,7 @@ to get the same, using only steps we have run.
    days, because a refresh may only happen near the expiry date.
    Also record what happens when the Mac is asleep.
 5. **Write it up.** Update `docs/building.md`, then "The catch" on the site after
-   Adam approves the words. If decision 1 is yes, also add the IPA to
+   Adam approves the words. Also add the IPA to
    `release-notes-template.md` and test the download from a real release.
 6. **Close.** Remove the rehearsal app and its test account. Record results and
    decisions in the iteration 4 plan. Merge when Adam agrees.
