@@ -33,7 +33,8 @@ to get the same, using only steps we have run.
 - **Decision:** this Mac renews the iPad itself, with `scripts/ios-renew.sh`. Steps 2 to 4 below, which use Sideloadly, are dropped.
 - **How:** it keeps a copy of the installed app, builds an empty helper app with the same ID so Xcode fetches a new 7-day profile, re-signs the copy and installs it over the top. An hourly background check does this when under 4 days are left.
 - **Tested on the iPad, on the cable:** by hand (17 seconds) and from the background job. Same code, same entitlements. It refuses when the device is out of reach, or when the saved copy isn't the installed version.
-- **Not tested yet:** over Wi-Fi with the cable out, and Adam opening the app afterwards to see the notes and sign-in.
+- **Tested over Wi-Fi:** cable out, iPad locked, 47 seconds.
+- **Not confirmed yet:** Adam opening the app afterwards to see the notes and sign-in.
 - **Accepted:** the Mac has to be awake near the iPad at some point in the last 4 days. It warns on the Mac when under 2 days are left.
 - **Open for Adam:** whether releases still carry the IPA. Without a tool we'd recommend for signing it, visitors have little use for it.
 
