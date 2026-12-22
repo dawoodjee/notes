@@ -12,6 +12,11 @@ the two `<…>` parts. Before publishing:
   way to install; when the App Store listing is live, it replaces the guide.
 - Keep commands, hashes and file formats out of the top section.
 - Name the APK `notes-X.Y.Z.apk`, or the download link breaks.
+- Run `scripts/ios-ipa.sh` and attach both files it makes, `notes-X.Y.Z.ipa` and
+  `install-ios.sh`, always as a pair. **Every release needs them, even one with no
+  iPhone changes:** the install line on notes.casa/apple reads the latest release.
+- Publish the release only once all the files are attached. Macs start telling
+  people about it within a day.
 
 After publishing, update "Beta X.Y.Z" on the notes.casa home page (`open_notes.json`
 in the `open-notes-website` repo).
