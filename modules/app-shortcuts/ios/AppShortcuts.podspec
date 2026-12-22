@@ -3,8 +3,8 @@ Pod::Spec.new do |s|
   s.version        = '1.0.0'
   s.summary        = 'Keyboard shortcuts for the notes app on iPad'
   s.license        = 'MIT'
-  s.author         = 'open-notes'
-  s.homepage       = 'https://github.com/dawoodjee/open-notes'
+  s.author         = 'Notes'
+  s.homepage       = 'https://github.com/dawoodjee/notes'
   s.platforms      = { :ios => '15.1' }
   s.source         = { :git => '' }
   s.static_framework = true

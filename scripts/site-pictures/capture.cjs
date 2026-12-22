@@ -161,7 +161,7 @@ async function main() {
     await page.emulateMediaFeatures([]);
     await page.setViewport({ width: 1200, height: 630, deviceScaleFactor: 1 });
     const share = fs.readFileSync(path.join(__dirname, 'share.html'), 'utf8')
-      .replace('ICON', asData(path.join(__dirname, '../../assets/images/icon.png')))
+      .replace('SMILE', asData(path.join(__dirname, '../../assets/images/smile-dark.png')))
       .replace('PICTURE', asData(path.join(OUT, 'desktop-dark.png')));
     await page.goto('about:blank');
     await page.setContent(share, { waitUntil: 'load' });

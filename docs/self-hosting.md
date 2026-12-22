@@ -39,7 +39,7 @@ get killed mid-start with exit code 137, which no log will explain.
 ### 1. Get the code
 
 ```bash
-git clone https://github.com/dawoodjee/open-notes.git && cd open-notes
+git clone https://github.com/dawoodjee/notes.git && cd notes
 ```
 
 ### 2. Generate secrets

@@ -194,7 +194,7 @@ the JavaScript in, which is the point of putting it on a device you carry.
 ### The hosted service, or your own server
 
 To put the app on your iPhone or iPad and sync with the web and Android apps,
-follow [notes.casa/apple](https://notes.casa/apple). It copies the hosted
+follow [www.notes.casa/apple](https://www.notes.casa/apple). It copies the hosted
 service's public addresses from `eas.json`'s `live` profile into `.env`.
 
 To use your own server, put its addresses in `.env` instead, as described above.

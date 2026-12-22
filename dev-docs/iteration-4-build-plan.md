@@ -768,6 +768,13 @@ Tests: `tests/editorWrite.test.ts`, "a save is never merged into itself", has th
 - **The Beta pill sits beside the name at the top of notes.casa.** The version number leaves the page, so it can't go out of date.
 - **The site goes live with release 0.3.3,** so its pictures match what people get. Accepted: notes.casa keeps the old pictures and the "rough edges" sentence until then.
 
+### The new name and words (2026-12-22, Adam; brings most of Stage 11 forward)
+- **The name is Notes everywhere people read it:** the app's About, the website, the README, the guides and the issue forms. The source moves to `github.com/dawoodjee/notes`, and Android files are called `notes-X.Y.Z.apk` from 0.3.3. The GitHub repo has to be renamed **before** these branches are merged or published, or the new links lead nowhere.
+- **The headline is "A refined notes experience for the AI age."** It replaces "Notes that stay yours." In the site's own copy, "minimal" replaces "simple"; "Open source, free forever" replaces the address on the link image.
+- **The logo in About and on the link image is the smile alone,** in the splash screen's two inks. The app icon itself doesn't change.
+- **Website links lead with `www`.** `www.notes.casa` forwards to `notes.casa`, so the browser still ends up showing the short address.
+- **Kept:** the website page's internal address, its Frappe app name (`open_notes_website`) and the server folder. Nobody sees them, and changing them risks the live site. Still to do from Stage 11: the Supabase project name and the sign-in email wording.
+
 ### The order of what's left (2026-12-20, Adam)
 - **UI and UX come first:** how a note looks, then how writing feels, then finding and moving around. Sync, renewal and sign-in follow.
 - **What this order costs (Claude, pointed out to Adam):** the known sync bugs wait for three stages, and the iPad needs a manual renewal every 7 days until Stage 11.
