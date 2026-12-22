@@ -30,14 +30,18 @@ export function AboutView({ onBack }: { onBack: () => void }) {
             accessibilityIgnoresInvertColors
             style={{ width: 72, height: 72, borderRadius: 16 }}
           />
-          <RNText className="text-xl font-semibold text-foreground mt-4">{ABOUT.name}</RNText>
+          <View className="flex-row items-center gap-2 mt-4">
+            <RNText className="text-xl font-semibold text-foreground">{ABOUT.name}</RNText>
+            <View className="rounded-full bg-tint/15 px-2 py-0.5">
+              <RNText className="text-xs font-semibold text-tint">{ABOUT.stage}</RNText>
+            </View>
+          </View>
           {version ? (
             <RNText className="text-sm text-muted-foreground mt-1">Version {version}</RNText>
           ) : null}
           <RNText className="text-base text-foreground text-center mt-4 leading-[22px]">
             {ABOUT.oneLiner}
           </RNText>
-          <RNText className="text-sm text-muted-foreground mt-3">Made by {ABOUT.author}</RNText>
         </View>
 
         <SettingsGroup>

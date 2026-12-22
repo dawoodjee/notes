@@ -1,5 +1,5 @@
 import { describe, expect, it } from './harness';
-import { nameAndVersion, versionFrom, withTestBuild } from '../lib/about';
+import { ABOUT, nameAndVersion, versionFrom, withTestBuild } from '../lib/about';
 const appJson = require('../app.json') as { expo: { version: string } };
 
 describe('About: the version', () => {
@@ -13,6 +13,13 @@ describe('About: the version', () => {
     expect(versionFrom({})).toBe('');
     expect(versionFrom({ version: 3 })).toBe('');
     expect(nameAndVersion('')).toBe('open-notes');
+  });
+});
+
+describe('About: the stage', () => {
+  it('says Beta, and keeps it out of the quiet version line', () => {
+    expect(ABOUT.stage).toBe('Beta');
+    expect(nameAndVersion('0.3.2')).toBe('open-notes 0.3.2');
   });
 });
 

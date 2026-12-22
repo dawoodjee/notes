@@ -8,7 +8,8 @@
 export const ABOUT = {
   name: 'open-notes',
   oneLiner: 'Private notes that open instantly and sync across your devices.',
-  author: 'Adam Dawoodjee',
+  /** Shown as a pill beside the name, as on notes.casa. Remove both together. */
+  stage: 'Beta',
   links: [
     { label: 'Website', url: 'https://notes.casa' },
     { label: 'Source code', url: 'https://github.com/dawoodjee/open-notes' },

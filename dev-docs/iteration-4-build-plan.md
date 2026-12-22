@@ -559,6 +559,12 @@ The pictures on notes.casa "can look better". After 7b, 8 and 9, so they show th
 - **(Adam, 2026-12-21)** In the desktop screenshot, the note needs empty lines between its parts so it looks cleaner.
 - **About in the app (Adam, 2026-12-21):** remove the "Made by" line, and add "Beta". Done with this item, so the site and the app say the same thing.
 
+**10, how it went (2026-12-22, `i4-website-pictures`; the site is on `beta-pictures`, waiting for 0.3.3):**
+- **Pictures:** `scripts/site-pictures/` takes them all in about a minute, from made-up notes in a throwaway signed-out Chrome. The desktop note has empty lines between its parts, and the list spreads over Today, Yesterday and Previous 7 Days. The phone shows a checklist note with the format bar up. The share image uses the new desktop picture.
+- **Site:** the Beta pill sits beside the name, and the "Expect rough edges" sentence is gone.
+- **About:** the Beta pill beside the name, no "Made by". `ABOUT.stage` in `lib/about.ts` is the one place to change in the app.
+- **To publish, with release 0.3.3:** merge `beta-pictures` into `main` in `open-notes-website` and push. On the server, pull it into `bench-casa`, then migrate and clear the cache for `notes.casa`. Then check that `https://notes.casa/builder_assets/tokens.css` answers 200: locally it failed once, for one of six visits at the same moment just after a cache clear, and that visit saw the page without its colours. If the pictures are older than the release, retake them first.
+
 #### 11. Rename `open-notes` to `notes`
 With its own short plan:
 - **GitHub:** rename the repo. GitHub forwards the old links, as long as no new repo takes the old name. First check that your account has no other repo called `notes`.
@@ -756,6 +762,11 @@ Tests: `tests/editorWrite.test.ts`, "a save is never merged into itself", has th
 - **Find paints its match natively on iPhone and iPad** (Adam, 2026-12-22, option A of three). Showing a match used to select it, which needs the note focused, so a second Return typed a line break over it. Web paints the match with the browser's highlighting (patch 0024); iOS now paints it in the native editor and keeps the cursor in Find. **Cost accepted:** native code in the vendored iOS editor and an iOS rebuild. Android was not named and keeps the old behaviour for now.
 - **Android paints too, and the paint is solid everywhere** (Adam, 2026-12-22: "paint the match on Android too, not transparent though"). Solid yellow behind light text is unreadable in dark mode, so every platform redraws the matched words in dark ink on the yellow, as Apple Notes does (patch 0026). **Cost accepted:** native drawing code in the vendored Android editor and the iOS layout manager, and one more patch to carry on upstream updates.
 - **The phone find bar is one solid card** (Adam, 2026-12-22). With the format bar's backing gone, words showed through the bare capsules. It now sits on the format bar's opaque `bg-popover` card, grows a second row only for replace, ends its row with Done, and uses flat ‹ › instead of an up/down capsule to save room. This departs from `mobile-find-and-replace-in-note.png` (Done at the left of a second row) on Adam's say.
+
+### Stage 10 choices (2026-12-22, Adam)
+- **The phone picture is a note with a checklist,** not the list again. On a phone visit it's the only picture shown.
+- **The Beta pill sits beside the name at the top of notes.casa.** The version number leaves the page, so it can't go out of date.
+- **The site goes live with release 0.3.3,** so its pictures match what people get. Accepted: notes.casa keeps the old pictures and the "rough edges" sentence until then.
 
 ### The order of what's left (2026-12-20, Adam)
 - **UI and UX come first:** how a note looks, then how writing feels, then finding and moving around. Sync, renewal and sign-in follow.
