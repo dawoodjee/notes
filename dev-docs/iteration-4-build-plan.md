@@ -786,6 +786,7 @@ Tests: `tests/editorWrite.test.ts`, "a save is never merged into itself", has th
 
 ### The website redesign (2026-12-22, Adam; live on notes.casa as `d0392c5`)
 - **Layout:** the smile leads the page. Downloads are white boxes on desktop and one narrow white box on phones, where the headline is smaller and each sentence of the intro has its own line. Brand logos sit beside the titles, not in the buttons.
+- **The version is on the website:** "Beta 0.3.3" links to the latest GitHub release. **Every release has to update that number** in the website's `open_notes.json`, after the GitHub release is out.
 - **"Beta · Open source · Free forever" is one plain line** under the buttons. A green Beta pill competed with the green Open button, so Open is the only solid green there.
 - **The story is a signed letter with no section title.** It opens with Adam's line about loud and unclear thoughts.
 - **Copy is agreed with Adam line by line.** Don't reword the site without asking.
