@@ -21,6 +21,14 @@ to get the same, using only steps we have run.
   the Keychain, which is tied to that pair too (`lib/crypto/vault.ts`,
   `lib/crypto/deviceKeyStore.ts`).
 
+## Findings (2026-12-22): Sideloadly is in doubt
+- **Part 1 is done.** The iPad has a new profile, ending 29 Dec 21:36, installed over the old app. Setting the old profile aside made Xcode fetch a new one, with no sign-in. Adam still has to confirm that the notes and sign-in are there.
+- **Step 1 passed:** `scripts/ios-ipa.sh` makes a 19 MB unsigned IPA with no team, device, name or email in it. Build paths (`/Users/quan/...`) remain.
+- **Sideloadly 0.80 for Mac, downloaded but never opened:**
+  - Nobody has signed it: not the disk image, the app or its background helper. macOS rejects it.
+  - It is Intel-only, so an Apple silicon Mac needs Rosetta. It wasn't found on Adam's.
+  - Text inside it says app ID changing ("mangling") can only be turned off with a paid account. If so, a free account gets a second, empty app, not an update. Not proven by running it.
+
 ## Decisions
 1. **Attach the IPA to each GitHub release? Yes, once step 4 passes** (Adam, 2026-12-22).
    - Yes: people need no Xcode, and Windows may work too. Cost: one more file to
