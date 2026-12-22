@@ -13,9 +13,10 @@ the two `<…>` parts. Before publishing:
 - Keep commands, hashes and file formats out of the top section.
 - Name the APK `notes-X.Y.Z.apk`, or the download link breaks.
 
-<!-- copy from here After publishing: update "Beta X.Y.Z" on the notes.casa home page
-(`open_notes.json` in the open-notes-website repo).
--->
+After publishing, update "Beta X.Y.Z" on the notes.casa home page (`open_notes.json`
+in the `open-notes-website` repo).
+
+<!-- copy from here -->
 <div align="center">
 
 <img src="https://raw.githubusercontent.com/dawoodjee/notes/main/assets/images/icon.png" width="96" alt="Notes icon">
