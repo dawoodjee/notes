@@ -143,8 +143,8 @@ services:
       # scheme "notes"` -- and GoTrue then quietly falls back to its built-in
       # link template, so the only symptom is an email with no code in it.
       # Hence the `templates` service below.
-      GOTRUE_MAILER_SUBJECTS_MAGIC_LINK: Your sign-in link
-      GOTRUE_MAILER_SUBJECTS_CONFIRMATION: Your sign-in link
+      GOTRUE_MAILER_SUBJECTS_MAGIC_LINK: Sign in to Notes
+      GOTRUE_MAILER_SUBJECTS_CONFIRMATION: Sign in to Notes
       GOTRUE_MAILER_TEMPLATES_MAGIC_LINK: http://templates/magic_link.html
       GOTRUE_MAILER_TEMPLATES_CONFIRMATION: http://templates/magic_link.html
 

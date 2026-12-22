@@ -288,7 +288,7 @@ otp_expiry = 3600
 # and sends Supabase's link-only email, so the link is what works everywhere.
 # Decisions Log, 2026-12-08.
 [auth.email.template.magic_link]
-subject = "Your sign-in link"
+subject = "Sign in to Notes"
 content_path = "./supabase/templates/magic_link.html"
 
 # Uncomment to customize notification email template

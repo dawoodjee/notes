@@ -1,6 +1,8 @@
-<h2>Sign in to Notes</h2>
-<p>Open this link on the device you're signing in on. It expires shortly.</p>
-<p><a href="{{ .ConfirmationURL }}" style="display: inline-block; padding: 12px 20px; border-radius: 10px; background: #84CC16; color: #0a0a0a; font-weight: 600; text-decoration: none;">Sign in</a></p>
-<p>Or enter this code in the app:</p>
-<p style="font-size: 28px; font-weight: 700; letter-spacing: 4px;">{{ .Token }}</p>
-<p>If you didn't request this, you can ignore this email.</p>
+<div style="max-width: 440px; margin: 0 auto; padding: 40px 24px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif; font-size: 16px; line-height: 1.5;">
+  <h1 style="margin: 0 0 12px; font-size: 26px; font-weight: 600; line-height: 1.25;">Sign in to Notes</h1>
+  <p style="margin: 0 0 28px;">Open this on the device you're signing in on. It works for one hour.</p>
+  <p style="margin: 0 0 36px;"><a href="{{ .ConfirmationURL }}" style="display: inline-block; padding: 13px 28px; border-radius: 980px; background: #b5c398; color: #1d1d1f; font-weight: 600; text-decoration: none;">Sign in</a></p>
+  <p style="margin: 0 0 4px;">Or enter this code in the app:</p>
+  <p style="margin: 0 0 36px; font-size: 28px; font-weight: 600; letter-spacing: 4px;">{{ .Token }}</p>
+  <p style="margin: 0; font-size: 14px;">Didn't ask for this? You can ignore this email.</p>
+</div>
