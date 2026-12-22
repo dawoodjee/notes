@@ -1,13 +1,13 @@
 # Contributing
 
-open-notes is open source and built with love, and it gets better when people
+Notes is open source and built with love, and it gets better when people
 join in. You don't need to write code to help: a clear bug report is as useful
 as a fix.
 
 | You want to | Do this |
 |---|---|
-| Report something broken | [Open an issue](https://github.com/dawoodjee/open-notes/issues/new/choose) |
-| Suggest an idea | [Open an issue](https://github.com/dawoodjee/open-notes/issues/new/choose) |
+| Report something broken | [Open an issue](https://github.com/dawoodjee/notes/issues/new/choose) |
+| Suggest an idea | [Open an issue](https://github.com/dawoodjee/notes/issues/new/choose) |
 | Report a security problem | [Report it privately](SECURITY.md), never as an issue |
 | Fix or build something | [Open a pull request](#opening-a-pull-request) |
 
@@ -15,7 +15,7 @@ Please be kind. Assume good intent, and criticise the work, not the person.
 
 # Opening an issue
 
-1. **Search first.** If [someone has already reported it](https://github.com/dawoodjee/open-notes/issues?q=is%3Aissue),
+1. **Search first.** If [someone has already reported it](https://github.com/dawoodjee/notes/issues?q=is%3Aissue),
    add what you know there.
 2. **Pick a form** and fill it in. One problem or idea per issue.
 3. **Leave out anything private.** Issues are public. Never include your notes,

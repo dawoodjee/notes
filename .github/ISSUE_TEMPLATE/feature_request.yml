@@ -1,5 +1,5 @@
 name: Suggest an idea
-description: Something open-notes could do, or do better.
+description: Something Notes could do, or do better.
 labels: [enhancement]
 body:
   - type: textarea
@@ -25,5 +25,5 @@ body:
     attributes:
       label: Before you send it
       options:
-        - label: I looked at the [roadmap](https://github.com/dawoodjee/open-notes/blob/main/docs/roadmap.md) and the existing issues.
+        - label: I looked at the [roadmap](https://github.com/dawoodjee/notes/blob/main/docs/roadmap.md) and the existing issues.
           required: true

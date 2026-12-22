@@ -34,7 +34,7 @@ body:
         - iPad
         - Android
         - Web app
-        - Website (notes.casa)
+        - Website (www.notes.casa)
         - Running my own server
         - The guides
     validations:
@@ -44,7 +44,7 @@ body:
     attributes:
       label: Device and version
       description: Whatever you know. For the web app, which browser.
-      placeholder: Pixel 6a, Android 16, open-notes 0.2.5
+      placeholder: Pixel 6a, Android 16, Notes 0.2.5
   - type: textarea
     id: extra
     attributes:

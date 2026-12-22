@@ -1,16 +1,16 @@
 <div align="center">
 
-<img src="assets/images/icon.png" width="96" alt="open-notes icon">
+<img src="assets/images/icon.png" width="96" alt="Notes icon">
 
-# open-notes
+# Notes
 
-**Private notes that open instantly and sync across your devices.**<br>
+**A refined notes experience for the AI age.**<br>
 No account needed to start. Only you can read what you write.
 
-### [Download for Android](https://github.com/dawoodjee/open-notes/releases/latest)
+### [Download for Android](https://github.com/dawoodjee/notes/releases/latest)
 Tap the download link on that page, then open the file on your phone. Already have the app? It updates and keeps your notes.
 
-### [Install on iPhone or iPad](https://notes.casa/apple)
+### [Install on iPhone or iPad](https://www.notes.casa/apple)
 A step-by-step guide. You need a Mac for now; the App Store version is on its way.
 
 ### [Web](https://web.notes.casa)
@@ -20,8 +20,8 @@ Nothing to install.
 
 **Keep your recovery code safe.** When you turn on sync, you get a twelve-word code. If you lose it and all your signed-in devices, nobody can get your notes back.
 
-The apps sync through the hosted service I run; [notes.casa](https://notes.casa)
-has its [privacy](https://notes.casa/privacy) and [terms](https://notes.casa/terms).
+The apps sync through the hosted service I run; [www.notes.casa](https://www.notes.casa)
+has its [privacy](https://www.notes.casa/privacy) and [terms](https://www.notes.casa/terms).
 Or [run your own backend](docs/self-hosting.md).
 
 ---
