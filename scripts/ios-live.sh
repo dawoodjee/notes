@@ -136,3 +136,7 @@ APP="ios/build/Build/Products/Release-iphoneos/$SCHEME.app"
 [[ -d "$APP" ]] || { echo "error: no app bundle at $APP" >&2; exit 1; }
 
 xcrun devicectl device install app --device "$UDID" "$APP"
+
+# Automatic renewal re-signs a saved copy of the app. Without this it would put
+# the previous build back. Does nothing if renewal was never set up.
+scripts/ios-renew.sh save

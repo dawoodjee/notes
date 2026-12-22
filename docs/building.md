@@ -191,6 +191,20 @@ Release rather than Debug matters: a Debug build fetches its JavaScript from
 your Mac at launch, so it only runs while that Mac is reachable. Release bundles
 the JavaScript in, which is the point of putting it on a device you carry.
 
+### Renewing every week by itself
+
+After `npm run ios:live` has put the app on your device once, a Mac can keep it
+renewed:
+
+```bash
+scripts/ios-renew.sh setup <device id>
+```
+
+`xcrun devicectl list devices` shows the id. The Mac then checks every hour while
+it's awake, and re-signs the app when under 4 days are left. The device has to be
+reachable: on the cable, or paired and on the same Wi-Fi. `scripts/ios-renew.sh
+status` shows how long is left, and `remove` turns it off.
+
 ### The hosted service, or your own server
 
 To put the app on your iPhone or iPad and sync with the web and Android apps,
