@@ -544,6 +544,16 @@ After Stage 8, before 9. Each gets a short plan, with previews where the look ch
 - **Not checked, carried to the 0.3.3 release test** (the next pass on real devices, where these need a device anyway): Reduce Motion; numbers, deeper levels and light mode on Android; the installed web app's title bar on Adam's Mac (needs a web deploy); the Android saying pill.
 - **Slip during testing:** on the emulator, two mis-aimed taps edited the dev note "Typing test long" (typed text, then one Replace). Both were undone in the app and the text checked restored.
 
+**Device checks on Adam's phone** (0.3.3, Galaxy S21, Android 15, 2026-12-22)
+- **Pass:** numbered lists, four levels, getting back out, leaving a list; light mode in the list, note and format panel; the pull-down saying in light and dark; no blank rows after hard drags; Reduce Motion (keyboard and bar 11 frames to 1, format panel 6 to 3).
+- **Found, not fixed yet:**
+  1. **The notes list can stop answering taps.** Seen once, after flinging down and then hard to the top. Buttons outside the list still worked; one slow scroll cured it. Four attempts to repeat it failed. Likely cause, from React Native's source: `cancelPostTouchScrolling` in `ReactScrollView.java` drops the pending "momentum ended" event when a finger lands mid-glide, and `_isAnimating()` in `ScrollView.js` then stays true, so the list takes every tap for itself. Repeat it on the emulator before fixing.
+  2. **Two-digit list numbers lose their first digit:** "10." shows as "0.". The marker is centred on a margin sized for one digit (`lib/layout/listMetrics.ts`, `ol`).
+  3. **A black reload arrow shows during the pull.** `RefreshControl` is asked for transparent colours and Android draws black.
+  4. **Hairlines between notes are uneven:** some missing, one full width. Looks like sub-pixel rounding.
+  5. **Clock and battery vanish** when Dark Mode is changed inside Settings, until Settings is reopened.
+- **Still for Adam:** double tap on the iPad, and the installed web app's title bar.
+
 ##### How it went (2026-12-20)
 Picture: `design/iteration-4/format-reach.jpg`.
 
