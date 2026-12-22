@@ -782,7 +782,19 @@ Tests: `tests/editorWrite.test.ts`, "a save is never merged into itself", has th
 - **The headline is "A calm place to think in the AI age."** It replaces "Notes that stay yours." (and, for a few hours, "A refined notes experience for the AI age."). In the site's own copy, "minimal" replaces "simple"; "Open source, free forever" replaces the address on the link image.
 - **The logo in About and on the link image is the smile alone,** in the splash screen's two inks. The app icon itself doesn't change.
 - **Website links lead with `www`.** `www.notes.casa` forwards to `notes.casa`, so the browser still ends up showing the short address.
-- **Kept:** the website page's internal address, its Frappe app name (`open_notes_website`) and the server folder. Nobody sees them, and changing them risks the live site. Still to do from Stage 11: the Supabase project name and the sign-in email wording.
+- **Kept:** the website page's internal address, its Frappe app name (`open_notes_website`) and the server folder. Nobody sees them, and changing them risks the live site.
+
+### The website redesign (2026-12-22, Adam; live on notes.casa as `d0392c5`)
+- **Layout:** the smile leads the page. Downloads are white boxes on desktop and one narrow white box on phones, where the headline is smaller and each sentence of the intro has its own line. Brand logos sit beside the titles, not in the buttons.
+- **"Beta · Open source · Free forever" is one plain line** under the buttons. A green Beta pill competed with the green Open button, so Open is the only solid green there.
+- **The story is a signed letter with no section title.** It opens with Adam's line about loud and unclear thoughts.
+- **Copy is agreed with Adam line by line.** Don't reword the site without asking.
+- **Accepted:** the site mentions connecting AI and external apps before that is built.
+
+### Stage 11 finished (2026-12-22)
+- **Supabase project:** already called Notes. Nothing to rename.
+- **Sign-in email:** the subject is "Sign in to Notes", with the moss button. It carries no logo, because a picture in an email loads from a server, and many mail apps block it. Checked on the dev stack with a real email: the code and the link both sign in.
+- **Live doesn't send it yet.** A hosted project can't use its own template without custom email sending (iteration 5). Paste `supabase/templates/magic_link.html` and the subject into the dashboard then, and check that live's link also lasts an hour, because the email says so.
 
 ### The order of what's left (2026-12-20, Adam)
 - **UI and UX come first:** how a note looks, then how writing feels, then finding and moving around. Sync, renewal and sign-in follow.
