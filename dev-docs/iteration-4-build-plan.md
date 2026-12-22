@@ -797,7 +797,8 @@ Tests: `tests/editorWrite.test.ts`, "a save is never merged into itself", has th
 - **Live doesn't send it yet.** A hosted project can't use its own template without custom email sending (iteration 5). Paste `supabase/templates/magic_link.html` and the subject into the dashboard then, and check that live's link also lasts an hour, because the email says so.
 
 ### The Apple guide (2026-12-22, Adam)
-- **Plan approved:** `apple-guide-plan.md`. It starts after the iPad renewal.
+- **Plan approved:** `apple-guide-plan.md`.
+- **Sideloadly does the iPad renewal itself,** with no Xcode renewal first. What it costs: the tests have to pass before 26 December 14:47, or the app stops opening until it is renewed. The fallback is `npm run ios:live`.
 - **Each GitHub release will carry an unsigned IPA,** once the real app has renewed over Wi-Fi with its notes and sign-in intact. People can then install without Xcode.
 - **Accepted:** one more file to build and check per release, and that file only works with the hosted service. Self-hosters still build from source.
 - **Still open:** the website wording needs Adam's approval, after the steps are tested.

@@ -1,8 +1,10 @@
 # Stage 12, part 2: the Apple guide (plan, 2026-12-22)
 
 **Status: approved by Adam on 2026-12-22. Nothing here is built or tested yet.**
-Work branch: `i4-apple-guide`, off main, started only after the iPad renewal
-(part 1) is done and recorded. When this closes, move the outcome into
+Work branch: `i4-apple-guide`. **Sideloadly does the iPad renewal itself**
+(Adam, 2026-12-22): there is no Xcode renewal first, so step 3 is the renewal.
+**Deadline: 26 December, 14:47 local time.** If step 3 hasn't passed by the evening
+of 25 December, tell Adam and offer the fallback, `npm run ios:live`. When this closes, move the outcome into
 `iteration-4-build-plan.md` and delete this file.
 
 ## Goal
@@ -51,12 +53,16 @@ to get the same, using only steps we have run.
    Sideloadly, with that app ID entered by hand.
    *Pass:* still one rehearsal app, its note is there, it is still signed in, and
    notes still open without the recovery code.
-   *Fail:* stop. The real app stays on `npm run ios:live`.
+   *Fail:* stop and tell Adam. The real app is then renewed with
+   `npm run ios:live`. The old profile is already set aside in
+   `~/React/notes-apk/old-profiles-2026-12-22/`, so check that the build's new
+   profile ends later before installing.
    A free account allows 3 installed apps and 10 new app IDs in 7 days. This
    uses one of each, so count what is already on the iPad first.
 3. **Do the same to the real app.** First check that Sync & Devices shows
    everything synced and that Adam has the recovery code. Never uninstall.
-   *Pass:* the same three checks, and the expiry date is written down.
+   *Pass:* the same three checks, and the new expiry date is written down and is
+   later than 26 December 14:47.
 4. **Prove the automatic part.** Turn on automatic refresh, unplug the iPad, and
    leave it on the same Wi-Fi as the Mac.
    *Pass:* the expiry date moves later without a cable, and notes and sign-in
