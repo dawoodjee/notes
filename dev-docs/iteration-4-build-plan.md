@@ -534,6 +534,16 @@ After Stage 8, before 9. Each gets a short plan, with previews where the look ch
 4. **A quiet sync indicator, and pull down to sync** (from the sync stage, as they are things you see).
 5. **Checks carried from Stage 6:** Reduce Motion; numbers, deeper levels and light mode on Android; the installed web app's title bar on Adam's Mac.
 
+**9, how it went** (2026-12-22, branch `i4-finding`)
+- **Find bar (iPad, web):** Apple's Mac layout: field with the count and clear inside, ‹ › in one capsule, Done, Replace as a checkbox. Cmd+F puts the cursor in it; Return and Shift+Return step; the note starts below the bar. Checked on web and the iPad simulator.
+- **Find paints its match** instead of selecting it, so the cursor stays in Find and a second Return never types into the note: dark words on solid yellow, on web (0024), iOS (0025) and Android (0026). Checked: web; iPhone simulator (dark); iPad simulator, light and dark ("2 of 24", "3 of 24", Done clears); Android emulator ("2 of 20", Done clears).
+- **Phone find bar:** one solid card like the format bar, Done at the end of the find row, flat ‹ ›, a second row only for replace. Checked on the Android emulator and the iPhone simulator.
+- **Web search grows left** to double width on focus, taking formatting room (never Aa, never below one icon). Checked at 913 px: 200 → 249 with two icons stepping aside; maximised: 400 with all icons; stays wide with a query, shrinks on Escape. The 200 ms animation itself can't be watched in the automated browser.
+- **Double tap to maximise (iPad, web):** checked with a mouse double-click on web. The simulator tool can't send two taps inside 300 ms, so the iPad gesture is for Adam to try.
+- **Pull-down saying (phone):** checked on the iPhone simulator, centred, source on a second line.
+- **Not checked, carried to the 0.3.3 release test** (the next pass on real devices, where these need a device anyway): Reduce Motion; numbers, deeper levels and light mode on Android; the installed web app's title bar on Adam's Mac (needs a web deploy); the Android saying pill.
+- **Slip during testing:** on the emulator, two mis-aimed taps edited the dev note "Typing test long" (typed text, then one Replace). Both were undone in the app and the text checked restored.
+
 ##### How it went (2026-12-20)
 Picture: `design/iteration-4/format-reach.jpg`.
 
@@ -738,6 +748,14 @@ Tests: `tests/editorWrite.test.ts`, "a save is never merged into itself", has th
 - **The iPad/web island after Aa shows what you last used,** not the two you use most (replaces 2026-12-20): one button for the last heading picked, then the last list type, then the last other tool. Stored beside the counts in the synced `format_use` setting. Accepted: an older app version that writes the setting drops the "last used" part, and the island falls back to Heading, Bulleted list, Bold.
 - **The phone bar keeps its capsule;** only what's drawn behind and around it goes, so the note shows either side.
 - **"notes smile" is not used.**
+
+### Stage 9 choices (2026-12-22, Adam)
+- **No sync indicator.** Skipped; nothing about sync shows in the list.
+- **Pulling down the list is not a sync.** On phones, pulling far enough shows a short zen or Buddhist saying, one of 100, as an easter egg. Sync still runs on its own; there is no manual way to nudge it.
+- **The new find bar (Apple's Mac layout) is iPad and web only.** The phone keeps the iOS bar above the keyboard, gaining only the count and clear button in the field.
+- **Find paints its match natively on iPhone and iPad** (Adam, 2026-12-22, option A of three). Showing a match used to select it, which needs the note focused, so a second Return typed a line break over it. Web paints the match with the browser's highlighting (patch 0024); iOS now paints it in the native editor and keeps the cursor in Find. **Cost accepted:** native code in the vendored iOS editor and an iOS rebuild. Android was not named and keeps the old behaviour for now.
+- **Android paints too, and the paint is solid everywhere** (Adam, 2026-12-22: "paint the match on Android too, not transparent though"). Solid yellow behind light text is unreadable in dark mode, so every platform redraws the matched words in dark ink on the yellow, as Apple Notes does (patch 0026). **Cost accepted:** native drawing code in the vendored Android editor and the iOS layout manager, and one more patch to carry on upstream updates.
+- **The phone find bar is one solid card** (Adam, 2026-12-22). With the format bar's backing gone, words showed through the bare capsules. It now sits on the format bar's opaque `bg-popover` card, grows a second row only for replace, ends its row with Done, and uses flat ‹ › instead of an up/down capsule to save room. This departs from `mobile-find-and-replace-in-note.png` (Done at the left of a second row) on Adam's say.
 
 ### The order of what's left (2026-12-20, Adam)
 - **UI and UX come first:** how a note looks, then how writing feels, then finding and moving around. Sync, renewal and sign-in follow.

@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, TextInput, View } from 'react-native';
+import Animated, { useAnimatedStyle } from 'react-native-reanimated';
+import { EASE, timing } from '@/lib/theme/motion';
 import { useShortcuts } from '@/lib/keyboard/useShortcuts';
 import {
   MoreHorizontal,
@@ -97,9 +99,18 @@ export function DesktopTopBar({
   const buttons = useWindowButtons();
   const padLeft = clearOf(buttons.left, BAR_PADDING);
   const padRight = clearOf(buttons.right, BAR_PADDING);
-  const { form, searchWidth, gap } = topBarLayout(
-    barWidth === null ? null : barWidth - (padLeft + padRight - 2 * BAR_PADDING)
+  // Focused, or holding a query: the field asks for double width (see the
+  // rule). Empty and blurred, it shrinks back.
+  const [searchFocused, setSearchFocused] = useState(false);
+  const { form, searchWidth, gap, formatShown } = topBarLayout(
+    barWidth === null ? null : barWidth - (padLeft + padRight - 2 * BAR_PADDING),
+    searchFocused || searchQuery !== ''
   );
+  // Right-aligned, so a wider field grows leftwards. 200 ms, eased out;
+  // `timing` jumps straight there under Reduce Motion.
+  const searchWidthStyle = useAnimatedStyle(() => ({
+    width: timing(searchWidth, { duration: 200, easing: EASE.out }),
+  }));
   const searchIsButton = form === 'button' || form === 'compact';
 
   /**
@@ -123,17 +134,19 @@ export function DesktopTopBar({
   });
 
   const searchField = (fill: boolean) => (
-    <View
+    <Animated.View
       className="bg-foreground/10"
-      style={{
-        height: SURFACE,
-        borderRadius: SURFACE / 2,
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingHorizontal: 12,
-        gap: 6,
-        ...(fill ? { flex: 1, alignSelf: 'stretch' as const } : { width: searchWidth }),
-      }}
+      style={[
+        {
+          height: SURFACE,
+          borderRadius: SURFACE / 2,
+          flexDirection: 'row',
+          alignItems: 'center',
+          paddingHorizontal: 12,
+          gap: 6,
+        },
+        fill ? { flex: 1, alignSelf: 'stretch' as const } : searchWidthStyle,
+      ]}
     >
       <Search size={16} color={colors.mutedForeground} />
       <TextInput
@@ -143,7 +156,9 @@ export function DesktopTopBar({
         placeholder="Search"
         placeholderTextColor={colors.mutedForeground}
         className="text-sm text-foreground"
+        onFocus={() => setSearchFocused(true)}
         onBlur={() => {
+          setSearchFocused(false);
           // An empty field with nobody in it goes back to being a button.
           if (searchQuery === '') setSearchOpen(false);
         }}
@@ -165,7 +180,7 @@ export function DesktopTopBar({
         ]}
         accessibilityLabel="Search notes"
       />
-    </View>
+    </Animated.View>
   );
 
   return (
@@ -215,7 +230,7 @@ export function DesktopTopBar({
         {searchTakesCentre ? (
           searchField(true)
         ) : empty || !format ? null : (
-          <FormatCentre {...format} shown={form === 'compact' ? 1 : 3} />
+          <FormatCentre {...format} shown={formatShown} />
         )}
       </View>
 

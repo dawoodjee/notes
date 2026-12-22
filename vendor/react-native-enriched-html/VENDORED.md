@@ -147,6 +147,15 @@ Ours, in order:
   - **Shift+Return on web** does what Return does (`EnrichedTypingExtras.ts`); with no hard-break node it did nothing. iOS and Android already made a new line.
   - **Android momentum:** the text field had no fling, so a flick stopped dead on the lift (measured on the emulator: 900 px of finger moved the note ~830 px). `trackFling` measures the finger with a `VelocityTracker` and an `OverScroller` carries the scroll on (`computeScroll`). A touch stops it; a drag starting after the long-press delay (a selection drag) gets none. The lift that ends a vertical drag is handed to TextView as a CANCEL: at the top or end of a note, where the drag can't move the text, it used to land as a tap that raised the keyboard.
   - **Android:** Cut puts formatted text on the clipboard like Copy (it was plain), and a paste starting with a styled line replaces an empty line (a new note's Title) instead of leaving it above.
+- `0024`: **Find on the web paints its match** (app branch `i4-finding`, 2026-12-22).
+  - `showFindMatch(start, end)` sets the selection without focusing the note and paints the range with the CSS Custom Highlight API (`src/web/findPaint.ts`), so typing stays in the Find field. Focusing the note to show a selection made the next Return type into it. `clearFindMatch()` removes the paint. Both are optional on the instance type and web only.
+- `0025`: **Find on iOS paints its match** (app branch `i4-finding`, 2026-12-22).
+  - New commands `showFindMatch(start, end)` and `clearFindMatch()` (spec and declarations updated by hand). iOS sets the selection without taking the keyboard and draws a rounded yellow view per line of the match behind the text, inside the text view, so it scrolls with the words; then centres it. Any edit clears it. iOS has no layout "temporary attributes" (macOS only), hence a view.
+  - Android has no handler: the JS side only exposes the methods on iOS, and the checked-in Android codegen was not changed. Regenerating codegen would need Android stubs.
+- `0026`: **Find paints its match on Android, and solid everywhere** (app branch `i4-finding`, 2026-12-22).
+  - Android handles `showFindMatch` and `clearFindMatch` (the checked-in codegen delegate and interface edited by hand to match the spec). It sets the selection without focusing and, after the text is drawn, paints the layout's selection outline solid yellow and draws the same text again inside it, drawn with its own paint borrowed in dark ink (plus a `SRC_IN` pass for span colours). Any text change clears it. The JS side now exposes the methods on every platform.
+  - iOS replaces 0025's translucent views with the same idea in the layout manager: `findMatchRange` on `NSLayoutManager` (LayoutManagerExtension) and a swizzled `drawGlyphsForGlyphRange:atPoint:` that fills the match yellow and redraws its glyphs in a source-in transparency layer as dark ink.
+  - Web: the highlight is solid `rgb(255, 214, 10)` with `#1d1d1f` text.
 
 - **Code:** `package.json` points `main` and `exports` at `src/`, so Metro compiles the TypeScript like the app's own code, with no JS build step.
 - **Types:** they come from `lib/typescript/`, declaration files generated in the clone with `npx tsc -p tsconfig.build.json --noEmit false --declaration --emitDeclarationOnly --outDir <dir>`.
@@ -168,7 +177,7 @@ Ours, in order:
 
 1. Clone upstream and check out the new tag.
 2. `git fetch origin pull/836/head:pr836 && git merge pr836`. Resolve conflicts with `0000` as the guide.
-3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply` the plain diffs `0007` to `0023` (not `git am` format).
+3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply` the plain diffs `0007` to `0026` (not `git am` format).
 4. Run the tests above, then copy `src android ios cpp Package.swift *.podspec react-native.config.js package.json LICENSE README.md` over this folder. Regenerate `lib/typescript` and the codegen output, and re-apply the `package.json` edits described above.
 
 ## Going back to npm

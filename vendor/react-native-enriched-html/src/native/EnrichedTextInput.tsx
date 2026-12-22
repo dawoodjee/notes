@@ -334,6 +334,14 @@ export const EnrichedTextInput = ({
     setSelection: (start: number, end: number) => {
       Commands.setSelection(nullthrows(nativeRef.current), start, end);
     },
+    // Patches 0025 (iOS) and 0026 (Android): paint a Find match without
+    // focusing the note.
+    showFindMatch: (start: number, end: number) => {
+      Commands.showFindMatch(nullthrows(nativeRef.current), start, end);
+    },
+    clearFindMatch: () => {
+      Commands.clearFindMatch(nullthrows(nativeRef.current));
+    },
     setTextAlignment: (
       alignment: 'left' | 'center' | 'right' | 'justify' | 'auto'
     ) => {

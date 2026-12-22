@@ -55,6 +55,8 @@ public interface EnrichedTextInputViewManagerInterface<T extends View> extends V
   void setValue(T view, String text);
   void setValueIfText(T view, String text, String expected, int requestId);
   void setSelection(T view, int start, int end);
+  void showFindMatch(T view, int start, int end);
+  void clearFindMatch(T view);
   void toggleBold(T view);
   void toggleItalic(T view);
   void toggleUnderline(T view);

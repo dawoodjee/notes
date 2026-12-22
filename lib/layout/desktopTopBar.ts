@@ -14,6 +14,11 @@ import { GROUP_GAP, SURFACE, groupWidth } from './chromeMetrics';
  *   compact  also drops one of the two formatting buttons beside Aa, and
  *            tightens the gaps
  *
+ * FOCUSED. A focused Search field asks for twice its designed width, growing
+ * leftwards (it is right-aligned). It gives way rather than covers: the
+ * formatting icons beside Aa drop out from the right to make room (down to one; never Aa
+ * itself), and if even that is not enough the field takes what there is.
+ *
  * Keyed on the BAR's width, not the window's: the room depends on which panes
  * are open and how wide the list has been dragged.
  */
@@ -24,6 +29,11 @@ export const BAR_PADDING = 16;
 export const SEARCH_FULL = 200;
 /** Narrower than this a search FIELD stops being usable; it becomes a button. */
 export const SEARCH_MIN = 120;
+/** What a focused Search field asks for. */
+export const SEARCH_FOCUSED = 2 * SEARCH_FULL;
+/** Formatting icons shown beside Aa at most, and at the least while focused. */
+export const FORMAT_SHOWN_MAX = 3;
+const FORMAT_SHOWN_MIN = 1;
 
 /** Maximise, New note. A mouse comes with a keyboard, so undo is Cmd/Ctrl-Z. */
 const LEFT_COUNT = 2;
@@ -42,15 +52,19 @@ export interface TopBarLayout {
   searchWidth: number;
   /** Between two surfaces. */
   gap: number;
+  /** Formatting icons beside Aa (Aa itself always shows). */
+  formatShown: number;
 }
 
 /** Everything in the bar except Search, with a gap between each surface. */
-export function fixedWidth(compact = false): number {
+export function fixedWidth(compact = false, formatShown?: number): number {
   const gap = compact ? GAP_COMPACT : GROUP_GAP;
+  const formatCount =
+    formatShown !== undefined ? 1 + formatShown : compact ? FORMAT_COUNT_COMPACT : FORMAT_COUNT;
   return (
     2 * BAR_PADDING +
     groupWidth(LEFT_COUNT) +
-    groupWidth(compact ? FORMAT_COUNT_COMPACT : FORMAT_COUNT) +
+    groupWidth(formatCount) +
     groupWidth(NOTE_ACTION_COUNT) +
     3 * gap
   );
@@ -59,14 +73,30 @@ export function fixedWidth(compact = false): number {
 /** The narrowest bar that still shows every control without overlap. */
 export const MIN_BAR_WIDTH = fixedWidth(true) + SURFACE;
 
-export function topBarLayout(barWidth: number | null): TopBarLayout {
+export function topBarLayout(barWidth: number | null, searchFocused = false): TopBarLayout {
+  const rest = restingLayout(barWidth);
+  // Only a visible field grows; the button forms open Search in the centre.
+  if (!searchFocused || barWidth === null || (rest.form !== 'full' && rest.form !== 'narrow')) {
+    return rest;
+  }
+  for (let shown = FORMAT_SHOWN_MAX; shown >= FORMAT_SHOWN_MIN; shown--) {
+    const room = barWidth - fixedWidth(false, shown);
+    if (room >= SEARCH_FOCUSED) return { ...rest, searchWidth: SEARCH_FOCUSED, formatShown: shown };
+  }
+  // Not even at the fewest icons: take what there is, never less than at rest.
+  const room = Math.floor(barWidth - fixedWidth(false, FORMAT_SHOWN_MIN));
+  return { ...rest, searchWidth: Math.max(rest.searchWidth, room), formatShown: FORMAT_SHOWN_MIN };
+}
+
+function restingLayout(barWidth: number | null): TopBarLayout {
+  const full = { form: 'full' as const, searchWidth: SEARCH_FULL, gap: GROUP_GAP, formatShown: FORMAT_SHOWN_MAX };
   // Not measured yet: draw the designed form. Most windows are wide, and one
   // frame of the wrong form beats collapsing Search on every first paint.
-  if (barWidth === null) return { form: 'full', searchWidth: SEARCH_FULL, gap: GROUP_GAP };
+  if (barWidth === null) return full;
 
   const room = barWidth - fixedWidth();
-  if (room >= SEARCH_FULL) return { form: 'full', searchWidth: SEARCH_FULL, gap: GROUP_GAP };
-  if (room >= SEARCH_MIN) return { form: 'narrow', searchWidth: Math.floor(room), gap: GROUP_GAP };
-  if (room >= SURFACE) return { form: 'button', searchWidth: SURFACE, gap: GROUP_GAP };
-  return { form: 'compact', searchWidth: SURFACE, gap: GAP_COMPACT };
+  if (room >= SEARCH_FULL) return full;
+  if (room >= SEARCH_MIN) return { ...full, form: 'narrow', searchWidth: Math.floor(room) };
+  if (room >= SURFACE) return { ...full, form: 'button', searchWidth: SURFACE };
+  return { form: 'compact', searchWidth: SURFACE, gap: GAP_COMPACT, formatShown: 1 };
 }

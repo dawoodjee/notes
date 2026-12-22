@@ -53,6 +53,7 @@ using namespace facebook::react;
 
 @implementation EnrichedTextInputView {
   EnrichedTextInputViewShadowNode::ConcreteState::Shared _state;
+  // Vendored (patch 0025): the painted Find match, behind the text.
   // Vendored (patch 0008): swipe-to-indent, enabled by `listSwipeNesting`.
   UISwipeGestureRecognizer *_listSwipeRight;
   UISwipeGestureRecognizer *_listSwipeLeft;
@@ -1616,6 +1617,12 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
     NSInteger start = [((NSNumber *)args[0]) integerValue];
     NSInteger end = [((NSNumber *)args[1]) integerValue];
     [self setCustomSelection:start end:end];
+  } else if ([commandName isEqualToString:@"showFindMatch"]) {
+    NSInteger start = [((NSNumber *)args[0]) integerValue];
+    NSInteger end = [((NSNumber *)args[1]) integerValue];
+    [self showFindMatch:start end:end];
+  } else if ([commandName isEqualToString:@"clearFindMatch"]) {
+    [self clearFindMatch];
   } else if ([commandName isEqualToString:@"requestHTML"]) {
     NSInteger requestId = [((NSNumber *)args[0]) integerValue];
     [self requestHTML:requestId];
@@ -1706,6 +1713,58 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
       actualRangeFromVisibleStart:visibleStart
                               end:visibleEnd
                            inText:textView.textStorage.string];
+}
+
+/**
+ * Vendored (patch 0025): show a Find match without focusing the note.
+ *
+ * A UITextView only draws its selection while it has the keyboard, and
+ * taking the keyboard from the Find field made the next Return type a line
+ * break over the match. So the layout manager paints it instead, as dark
+ * words on a solid yellow block (see LayoutManagerExtension), part of the
+ * text's own drawing, so it scrolls with the words and never touches the
+ * stored text. iOS has no layout-level "temporary attribute" (macOS only).
+ *
+ * The selection is still set, unshown, so Done leaves the caret on the match.
+ * Any edit clears the paint, since the words under it may have moved.
+ */
+- (void)showFindMatch:(NSInteger)visibleStart end:(NSInteger)visibleEnd {
+  [self clearFindMatch];
+  NSString *text = textView.textStorage.string;
+  NSRange range = [ZeroWidthSpaceUtils actualRangeFromVisibleStart:visibleStart
+                                                               end:visibleEnd
+                                                            inText:text];
+  if (range.location == NSNotFound || range.length == 0 ||
+      NSMaxRange(range) > text.length) {
+    return;
+  }
+  textView.selectedRange = range;
+
+  [textView.layoutManager ensureLayoutForCharacterRange:range];
+  textView.layoutManager.findMatchRange = range;
+  NSRange glyphs = [textView.layoutManager glyphRangeForCharacterRange:range
+                                                  actualCharacterRange:NULL];
+  CGRect all = [textView.layoutManager
+      boundingRectForGlyphRange:glyphs
+                inTextContainer:textView.textContainer];
+  all = CGRectOffset(all, textView.textContainerInset.left,
+                     textView.textContainerInset.top);
+
+  // Centre it in what is visible between the insets (the bars over the note).
+  UIEdgeInsets inset = textView.adjustedContentInset;
+  CGFloat visible = textView.bounds.size.height - inset.top - inset.bottom;
+  CGFloat y = CGRectGetMidY(all) - inset.top - visible / 2;
+  CGFloat maxY = MAX(-inset.top, textView.contentSize.height + inset.bottom -
+                                     textView.bounds.size.height);
+  y = MIN(MAX(y, -inset.top), maxY);
+  [textView setContentOffset:CGPointMake(textView.contentOffset.x, y)
+                    animated:YES];
+}
+
+- (void)clearFindMatch {
+  if (textView.layoutManager.findMatchRange.location != NSNotFound) {
+    textView.layoutManager.findMatchRange = NSMakeRange(NSNotFound, 0);
+  }
 }
 
 - (void)emitOnSubmitEdittingEvent {
@@ -2713,6 +2772,7 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
 // link or starting mention with indicator doesn't fire it) so all the logic is
 // in anyTextMayHaveBeenModified
 - (void)textViewDidChange:(UITextView *)textView {
+  [self clearFindMatch];
   [self anyTextMayHaveBeenModified];
 }
 

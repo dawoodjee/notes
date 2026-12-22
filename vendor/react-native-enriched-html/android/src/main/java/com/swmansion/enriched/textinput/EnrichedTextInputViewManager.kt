@@ -406,6 +406,19 @@ class EnrichedTextInputViewManager :
     view?.setCustomSelection(start, end)
   }
 
+  // Vendored (patch 0026): paint a Find match without focusing.
+  override fun showFindMatch(
+    view: EnrichedTextInputView?,
+    start: Int,
+    end: Int,
+  ) {
+    view?.showFindMatch(start, end)
+  }
+
+  override fun clearFindMatch(view: EnrichedTextInputView?) {
+    view?.clearFindMatch()
+  }
+
   override fun toggleBold(view: EnrichedTextInputView?) {
     view?.verifyAndToggleStyle(EnrichedSpans.BOLD)
   }

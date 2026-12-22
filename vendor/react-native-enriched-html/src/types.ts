@@ -501,6 +501,10 @@ export interface EnrichedTextInputInstance {
 
   /** Moves the text cursor (or extends the selection) to the range `[start, end)`. */
   setSelection: (start: number, end: number) => void;
+  /** Web (patch 0024), iOS (0025) and Android (0026): select and paint a Find match without focusing. */
+  showFindMatch?: (start: number, end: number) => void;
+  /** Web (0024), iOS (0025) and Android (0026): remove the painted Find match. */
+  clearFindMatch?: () => void;
 
   /**
    * Returns the current editor content as an HTML string.

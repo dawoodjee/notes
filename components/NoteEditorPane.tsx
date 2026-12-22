@@ -25,7 +25,7 @@ import { useEditorChrome } from '@/lib/layout/useEditorChrome';
 import { findMatches, replaceInHtml, stepMatch } from '@/lib/notes/findMatches';
 import { haptics } from '@/lib/theme/haptics';
 import { AppMenu, menuRow } from './AppMenu';
-import { FindBar } from './FindBar';
+import { FindBar, inlineFindBarHeight } from './FindBar';
 import { useAccountMenu } from './useAccountMenu';
 import { useOverlay } from '@/lib/layout/useOverlay';
 import { SHORTCUTS } from '@/lib/keyboard/shortcuts';
@@ -249,6 +249,7 @@ export default function NoteEditorPane({
    * match must reveal it twice.
    */
   const [revealSignal, setRevealSignal] = useState(0);
+  const [findFocus, setFindFocus] = useState(0);
 
   useEffect(() => {
     if (revealSignal === 0 || !findOpen) return;
@@ -268,6 +269,7 @@ export default function NoteEditorPane({
    */
   useEffect(() => {
     setCurrentMatch(-1);
+    editorRef.current?.clearMatch();
   }, [findQuery, matches.length]);
 
   const step = useCallback(
@@ -282,6 +284,7 @@ export default function NoteEditorPane({
   );
 
   const closeFind = useCallback(() => {
+    editorRef.current?.clearMatch();
     setFindOpen(false);
     setReplaceOpen(false);
     setFindQuery('');
@@ -328,6 +331,7 @@ export default function NoteEditorPane({
     findInNote: () => {
       if (!selectedNoteId) return false;
       setFindOpen(true);
+      setFindFocus((n) => n + 1);
     },
   });
 
@@ -726,13 +730,16 @@ export default function NoteEditorPane({
               // Clears whichever bar is floating. A wide iPad still has a real
               // bordered row above the document and needs nothing.
               contentInsetTop={
-                useCompact
+                (useCompact
                   ? navBarHeight
                   : useDesktopBar
                     ? BAR_HEIGHT + insets.top
                     : usePadBar
                       ? PAD_BAR_HEIGHT + insets.top
-                      : 0
+                      : 0) +
+                // The inline find bar sits over the note's top; start the note
+                // below it, so matches on the first lines are not covered.
+                (findOpen && !useCompact ? inlineFindBarHeight(replaceOpen) : 0)
               }
               formatAnchor={formatAnchor}
               formatHuesFirst={huesFirst}
@@ -753,7 +760,10 @@ export default function NoteEditorPane({
             matchCount={matches.length}
             currentMatch={currentMatch}
             onStep={step}
-            onSubmit={() => setRevealSignal((n) => n + 1)}
+            // Return goes to the next match, as on a Mac; after typing there is
+            // no current match, so the first Return lands on the first.
+            onSubmit={() => step(1)}
+            focusSignal={findFocus}
             onReplaceOne={() =>
               void guard('app:replace', "Couldn't replace text", () => runReplace(currentMatch < 0 ? 0 : currentMatch))
             }

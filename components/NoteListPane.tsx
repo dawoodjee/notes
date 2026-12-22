@@ -3,6 +3,7 @@ import { IconButton } from './IconButton';
 import { PaneHeader } from './PaneHeader';
 import {
   Platform,
+  RefreshControl,
   SectionList,
   Text as RNText,
   TextInput,
@@ -37,6 +38,9 @@ import { DialogOverlay } from './DialogOverlay';
 import { HeaderCircleButton } from './HeaderCircleButton';
 import { ListMotionContext, MotionCell, useListMotion } from './ListMotion';
 import { NoteRow } from './NoteRow';
+import { isSecondTap, type LastTap } from '@/lib/notes/doubleTap';
+import { SAYINGS, nextSayingIndex, type Saying } from '@/lib/notes/sayings';
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { SwipeableNoteRow } from './SwipeableNoteRow';
 import { NoteContextMenu, type NoteMenuTarget } from './NoteContextMenu';
 import { FolderPickerSheet } from './FolderPickerSheet';
@@ -69,6 +73,8 @@ export interface NoteListPaneProps {
   /** The current surface's Group By Date setting, resolved upstream. */
   groupByDate: boolean;
   onSelectNote: (id: string) => void;
+  /** iPad and web: a second tap on a row opens its note maximised. */
+  onMaximiseNote?: () => void;
   onCreateNote: () => void;
   onSearchChange: (query: string) => void;
   onTogglePin: (id: string, pinned: boolean) => void;
@@ -115,6 +121,7 @@ export default function NoteListPane({
   folders,
   groupByDate,
   onSelectNote,
+  onMaximiseNote,
   onCreateNote,
   onSearchChange,
   onTogglePin,
@@ -301,6 +308,45 @@ export default function NoteListPane({
   // --- Scroll restore ------------------------------------------------------
 
   const listRef = useRef<SectionList<Note, NoteSection>>(null);
+  const lastTapRef = useRef<LastTap>(null);
+
+  /**
+   * The pull-down saying (Stage 9 easter egg, phones only). It rides the
+   * list's pull-to-refresh control because that is what knows "pulled far
+   * enough" on both platforms; nothing refreshes and its spinner is invisible.
+   *
+   * The saying is drawn here, not as the control's caption: iOS draws that on
+   * one line in one colour, and the source wants its own quieter line. On iOS
+   * the control holds the pulled-open space while the saying shows in it;
+   * Android's control holds none, so there it floats over the top rows.
+   */
+  const [sayingIndex, setSayingIndex] = useState(() => nextSayingIndex(null));
+  const [pulledSaying, setPulledSaying] = useState<Saying | null>(null);
+  const sayingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (sayingTimer.current) clearTimeout(sayingTimer.current);
+  }, []);
+  // iOS: the pulled-open space stays a moment after release, so a quick pull
+  // still leaves time to read. Android keeps no space; its saying floats.
+  const [holdingSaying, setHoldingSaying] = useState(false);
+  const onPullSaying = () => {
+    if (sayingTimer.current) clearTimeout(sayingTimer.current);
+    setPulledSaying(SAYINGS[sayingIndex]);
+    if (Platform.OS === 'ios') setHoldingSaying(true);
+    sayingTimer.current = setTimeout(
+      () => {
+        setPulledSaying(null);
+        setHoldingSaying(false);
+        // Swap in the next one only once it is out of sight, so the words
+        // never change while they are being read.
+        sayingTimer.current = setTimeout(() => setSayingIndex((i) => nextSayingIndex(i)), 700);
+      },
+      Platform.OS === 'android' ? 4500 : 2500
+    );
+  };
+  // The space iOS's pull control holds open while refreshing.
+  const SAYING_SPACE = 64;
+  const showSayings = useCompactHeader && Platform.OS !== 'web' && !isSelectMode;
   const hasRestoredScroll = useRef<boolean>(false);
 
   // Scroll the restored note into view once, on first load only. Moved from
@@ -492,7 +538,20 @@ export default function NoteListPane({
 
       {/* Notes Scroll Area */}
       <ListMotionContext.Provider value={listMoves}>
+      <View style={{ flex: 1 }}>
       <SectionList
+        refreshControl={
+          showSayings ? (
+            <RefreshControl
+              refreshing={holdingSaying}
+              onRefresh={onPullSaying}
+              // No spinner: there is nothing to wait for.
+              tintColor="transparent"
+              colors={['transparent']}
+              progressBackgroundColor="transparent"
+            />
+          ) : undefined
+        }
         CellRendererComponent={MotionCell}
         ref={listRef}
         sections={sections}
@@ -561,9 +620,17 @@ export default function NoteListPane({
               isAboveOpen={section.data[index + 1]?.id === selectedNoteId}
               isSelectMode={isSelectMode}
               isChecked={selectedIds.has(item.id)}
-              onPress={() =>
-                isSelectMode ? toggleChecked(item.id) : onSelectNote(item.id)
-              }
+              onPress={() => {
+                if (isSelectMode) return toggleChecked(item.id);
+                onSelectNote(item.id);
+                const now = Date.now();
+                if (onMaximiseNote && isSecondTap(lastTapRef.current, item.id, now)) {
+                  lastTapRef.current = null;
+                  onMaximiseNote();
+                } else {
+                  lastTapRef.current = { id: item.id, at: now };
+                }
+              }}
               onLongPress={
                 isSelectMode
                   ? undefined
@@ -598,6 +665,41 @@ export default function NoteListPane({
           );
         }}
       />
+      {pulledSaying ? (
+        <Animated.View
+          entering={FadeIn.duration(400)}
+          exiting={FadeOut.duration(500)}
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 32,
+            right: 32,
+            // iOS: the height of the space the pull holds open, centred in it.
+            minHeight: Platform.OS === 'ios' ? SAYING_SPACE : undefined,
+            justifyContent: 'center',
+            alignItems: 'center',
+          }}
+        >
+          <View
+            className={Platform.OS === 'ios' ? undefined : 'bg-muted rounded-2xl'}
+            style={{ alignItems: 'center', paddingHorizontal: 14, paddingVertical: 8, marginTop: Platform.OS === 'ios' ? 0 : 8 }}
+          >
+            <RNText className="text-muted-foreground" style={{ fontSize: 14, lineHeight: 19, textAlign: 'center' }}>
+              {pulledSaying.text}
+            </RNText>
+            {pulledSaying.from ? (
+              <RNText
+                className="text-muted-foreground"
+                style={{ fontSize: 12, lineHeight: 16, marginTop: 3, opacity: 0.6, textAlign: 'center' }}
+              >
+                {pulledSaying.from}
+              </RNText>
+            ) : null}
+          </View>
+        </Animated.View>
+      ) : null}
+      </View>
       </ListMotionContext.Provider>
 
       {/* Floating bulk actions. Docked over the list, laid out for TWO --

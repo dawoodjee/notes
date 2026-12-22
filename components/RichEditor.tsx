@@ -334,6 +334,8 @@ export interface RichEditorHandle {
    * overlay that would have to track the editor's layout.
    */
   selectRange: (start: number, end: number) => void;
+  /** Remove the painted Find match (web, iOS and Android). */
+  clearMatch: () => void;
   /** The document's current HTML, for Replace to rewrite. */
   getHtml: () => Promise<string>;
   /** Replace the whole document. Used by Replace, which rewrites text nodes in
@@ -541,11 +543,19 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       // The web's listener has already looked at the page's focus.
       isFocused: () => IS_WEB || focusedRef.current,
       selectRange: (start: number, end: number) => {
-        // Focus first: a selection set on an unfocused editor is not shown, so
-        // Find would report "3 of 7" while the note looked untouched.
+        // Every editor now paints the match and leaves focus in the Find
+        // field, so Return keeps stepping instead of typing into the note.
+        if (ref.current?.showFindMatch) {
+          ref.current.showFindMatch(start, end);
+          return;
+        }
+        // Fallback for an editor without the paint: focus first. A selection
+        // set on an unfocused editor is not shown, so Find would report
+        // "3 of 7" while the note looked untouched.
         ref.current?.focus();
         ref.current?.setSelection(start, end);
       },
+      clearMatch: () => ref.current?.clearFindMatch?.(),
       getHtml: async () => (await ref.current?.getHTML()) ?? '',
       setHtml: (html: string) => {
         // Find & Replace: the person asked for this, so what the editor emits
