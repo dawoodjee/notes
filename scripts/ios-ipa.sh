@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 #
-# Make an UNSIGNED iOS app file (IPA) that uses the live stack, for people to
-# sign with their own Apple Account (Sideloadly does that).
+# Make the two files a release needs for iPhone and iPad, both on the live stack:
+#   notes-X.Y.Z.ipa   the app, UNSIGNED
+#   install-ios.sh    the installer, which downloads that file and signs it with
+#                     the person's own Apple Account
+# Attach both to the GitHub release, always as a pair: the installer carries the
+# app file's fingerprint and refuses any other.
 #
 # Unsigned on purpose. A signature carries the maintainer's name, team and
 # device IDs, and it would expire after 7 days for everyone at once.
@@ -89,4 +93,9 @@ IPA="$(cd "$OUT" && pwd)/notes-$VERSION.ipa"
 rm -f "$IPA"
 (cd "$STAGE" && zip -qry "$IPA" Payload)
 echo "made $IPA"
-shasum -a 256 "$IPA"
+
+SHA=$(shasum -a 256 "$IPA" | cut -d' ' -f1)
+INSTALLER="$(dirname "$IPA")/install-ios.sh"
+sed -e "s/^VERSION=\"\"\$/VERSION=\"$VERSION\"/" -e "s/^SHA256=\"\"\$/SHA256=\"$SHA\"/" scripts/install-ios.sh > "$INSTALLER"
+grep -q "^VERSION=\"$VERSION\"\$" "$INSTALLER" && grep -q "^SHA256=\"$SHA\"\$" "$INSTALLER" || { echo "error: the installer wasn't filled in" >&2; exit 1; }
+echo "made $INSTALLER"

@@ -786,6 +786,13 @@ Tests: `tests/editorWrite.test.ts`, "a save is never merged into itself", has th
 
 ### The website redesign (2026-12-22, Adam; live on notes.casa as `d0392c5`)
 - **Layout:** the smile leads the page. Downloads are white boxes on desktop and one narrow white box on phones, where the headline is smaller and each sentence of the intro has its own line. Brand logos sit beside the titles, not in the buttons.
+- **iPhone and iPad: a one-line installer** (`scripts/install-ios.sh`, Adam, 2026-12-22). One pasted line downloads the ready-made app, has Xcode sign it with the person's own Apple Account, and installs it. An hourly check renews it when under 4 days are left. It replaces the build-from-source guide and Adam's own weekly rebuild.
+  - **Sideloadly was rejected:** version 0.80 for Mac is unsigned (macOS refuses it) and Intel-only.
+  - **The unsigned IPA stays in every release,** only for the installer. Accepted: two more files per release, and a release without them breaks the install line.
+  - **New versions are announced, never installed by themselves.** Accepted: some people will stay on old versions. The gain is that a bad release, or a stolen GitHub account, can't spread on its own.
+  - **App ID:** `casa.notes.<team id>` for each person, because an app ID belongs to one Apple team. Adam's stays `com.adawoodjee.notes`. It must never change: a new one is a second, empty app.
+  - **Accepted:** it needs a Mac with Xcode and iOS 17 or later (the app itself allows 16), and the Mac awake near the device in the last 4 days.
+  - **Not proven:** another person's Mac and Apple Account. Ask a friend before sharing the guide widely.
 - **The version is on the website:** "Beta 0.3.3" links to the latest GitHub release. **Every release has to update that number** in the website's `open_notes.json`, after the GitHub release is out.
 - **"Beta · Open source · Free forever" is one plain line** under the buttons. A green Beta pill competed with the green Open button, so Open is the only solid green there.
 - **The story is a signed letter with no section title.** It opens with Adam's line about loud and unclear thoughts.
@@ -798,7 +805,7 @@ Tests: `tests/editorWrite.test.ts`, "a save is never merged into itself", has th
 - **Live doesn't send it yet.** A hosted project can't use its own template without custom email sending (iteration 5). Paste `supabase/templates/magic_link.html` and the subject into the dashboard then, and check that live's link also lasts an hour, because the email says so.
 
 ### The Apple guide (2026-12-22, Adam)
-- **Plan approved:** `apple-guide-plan.md`. It starts after the iPad renewal.
+- **Plan approved, then replaced** the same day by the one-line installer (see the Decisions Log).
 - **Each GitHub release will carry an unsigned IPA,** once the real app has renewed over Wi-Fi with its notes and sign-in intact. People can then install without Xcode.
 - **Accepted:** one more file to build and check per release, and that file only works with the hosted service. Self-hosters still build from source.
 - **Still open:** the website wording needs Adam's approval, after the steps are tested.

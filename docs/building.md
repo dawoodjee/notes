@@ -160,58 +160,89 @@ Install with `adb install <path-to-apk>`, or just download it on the phone.
 
 ### iOS and iPadOS
 
-Apple requires every app to be signed, and the terms differ sharply by account.
+**Most people don't need to build it.** [www.notes.casa/apple](https://www.notes.casa/apple)
+has one line to paste on a Mac. It downloads the ready-made app, signs it with
+your own Apple Account and keeps it renewed. It uses the hosted service.
 
-**Free (personal team).** Sign in to Xcode with any Apple ID, no payment. You
-can build to your own devices, with two real limits:
+Build it yourself to change the code, or to
+[use your own server](self-hosting.md).
 
-- **Signatures expire after 7 days.** The app stops launching and must be
-  re-installed over USB, roughly weekly, forever.
-- No over-the-air updates and no TestFlight.
+#### What Apple allows
 
-**Paid ([Apple Developer Program](https://developer.apple.com/programs/),
-$99/year).**
+Every app must be signed, and the terms depend on your account.
 
-- Signatures last a year.
-- EAS over-the-air updates work — push a JavaScript change without rebuilding.
-  A free team cannot use these at all.
-- TestFlight, and the App Store.
+- **Free.** Any Apple Account, your own devices. A signature lasts 7 days, then
+  the app stops opening until it's renewed. Your notes stay on the device.
+- **Paid** ([Apple Developer Program](https://developer.apple.com/programs/),
+  $99 a year). A signature lasts a year, and you can use TestFlight, the App
+  Store and EAS over-the-air updates.
 
-If you are building this for yourself, the free team works; you will just
-re-install weekly. If re-installing weekly sounds intolerable, that is what the
-$99 buys.
+#### Build it
 
-To build and install on a connected device:
+You need Xcode (open it once), Node.js 20 or newer, and CocoaPods
+(`brew install cocoapods`).
+
+1. Get the code:
+
+   ```bash
+   git clone https://github.com/dawoodjee/notes.git
+   cd notes
+   npm install
+   ```
+
+2. Choose where it syncs. For the hosted service, the same as the web and
+   Android apps:
+
+   ```bash
+   node -e 'const e=require("./eas.json").build.live.env; for (const k in e) console.log(k+"="+e[k])' > .env
+   ```
+
+   For your own server, put its addresses in `.env` instead.
+
+3. Make the Xcode project and open it:
+
+   ```bash
+   npx expo prebuild --platform ios
+   open ios/Notes.xcworkspace
+   ```
+
+4. In Xcode, click **Notes** at the top of the left sidebar, then the **Notes**
+   target, then **Signing & Capabilities**. Choose your **Team**, and change the
+   **Bundle Identifier** to something only you would use, like
+   `com.yourname.notes`. Keep the same one from then on: iOS treats a new one as
+   a different app, with no notes in it.
+
+5. Under **Product > Scheme > Edit Scheme**, set **Run** to **Release**. A Debug
+   build fetches its code from your Mac each time it opens, so it only works
+   beside it.
+
+6. Plug in your device, pick it at the top of the window and press **Run**.
+
+To renew by hand, press Run again.
+
+#### The installer
+
+`install-ios.sh` is attached to each release. Its source is
+[scripts/install-ios.sh](../scripts/install-ios.sh).
+
+- **It needs** a Mac with Xcode, and iOS 17 or later.
+- **Already built it yourself?** The installer finds your copy and asks whether
+  to update it, so your notes stay. That replaces your build with the released
+  one, which uses the hosted service. If you run your own server, answer no.
+- **More than one device?** Run it once for each. Use the same Mac.
+- **It checks every hour** while the Mac is awake, and renews when under 4 days
+  are left. The device has to be plugged in, or paired and on the same Wi-Fi.
+- **New versions:** the Mac tells you when one is out. Nothing updates by itself.
+
+To see how long is left, or to stop renewing:
 
 ```bash
-npx expo run:ios --configuration Release --device
+bash ~/Library/Application\ Support/NotesRenewal/install-ios.sh status
 ```
-
-Release rather than Debug matters: a Debug build fetches its JavaScript from
-your Mac at launch, so it only runs while that Mac is reachable. Release bundles
-the JavaScript in, which is the point of putting it on a device you carry.
-
-### Renewing every week by itself
-
-After `npm run ios:live` has put the app on your device once, a Mac can keep it
-renewed:
 
 ```bash
-scripts/ios-renew.sh setup <device id>
+bash ~/Library/Application\ Support/NotesRenewal/install-ios.sh remove
 ```
-
-`xcrun devicectl list devices` shows the id. The Mac then checks every hour while
-it's awake, and re-signs the app when under 4 days are left. The device has to be
-reachable: on the cable, or paired and on the same Wi-Fi. `scripts/ios-renew.sh
-status` shows how long is left, and `remove` turns it off.
-
-### The hosted service, or your own server
-
-To put the app on your iPhone or iPad and sync with the web and Android apps,
-follow [www.notes.casa/apple](https://www.notes.casa/apple). It copies the hosted
-service's public addresses from `eas.json`'s `live` profile into `.env`.
-
-To use your own server, put its addresses in `.env` instead, as described above.
 
 `npm run ios:live` is the maintainer's shortcut. It always builds against the
 hosted service, whatever your `.env` says, and so does the `live` profile for
