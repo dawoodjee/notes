@@ -854,6 +854,17 @@ From previews of ten items (1 new, 2A, 3B, 4B, 5B, 6A, 7B, 8 new, 9 new):
 - **Files,** in `~/React/notes-apk`: `notes-0.3.4.apk` (SHA-256 `17b0e3ad...8c7851`), `notes-0.3.4.ipa` (`4749a178...7c3395`), `install-ios.sh`, `release-notes-0.3.4.md`. The web build is made from the same commit.
 - **Checked:** each file says 0.3.4 and holds only the live server's address. The Android file installed and opened on a blank emulator, and typing worked. The web build opened at desktop and phone width with no errors. The iPhone file can't run in the simulator, so the iPad is its first real run.
 
+### Know if Notes is working, without watching anyone (2026-12-23, Adam; branch `i4-numbers` in both repos)
+Adam asked for the story of marketing and product fit, "strictly no spying on users, max privacy even if authorities force checked". The test for every number: handed over by force, the analytics says nothing about any person.
+- **Website: our own counter feeding Builder's charts** (Adam: "A & C now, B later"). Google Analytics and Clarity wait for iteration 5.
+- **App: no change and no release.** Counts come from the sync server, as totals. The fuller version is the first item of iteration 5.
+- **The report: `/numbers` on notes.casa**, for System Managers only.
+- **Privacy page wording approved by Adam** with the plan. The app's own promise did not change.
+- **Accepted gaps:** we can't tell whether a visitor returned on another day, follow anyone from visit to sign-up, see people who never sign in, see opens of the web app, or tell a new download from an update or our own test. Adam's own accounts are in the sync totals.
+- **What the promise does not cover:** the sync service still holds emails, sign-in records and encrypted notes, and the web server's visit log holds addresses for about two weeks. The privacy page says so.
+- **Calls (Claude):** weekly groups under 5 are hidden; "too early to tell" below 30 accounts or 10 older than four weeks; 40% and 20% as the strong and weak lines, which are rules of thumb; GitHub and the sync server are asked every six hours, not daily.
+- **Found while building:** Builder's tracking switch loads a browser-fingerprinting script and opens two public addresses that save browser details. Turning the script off does not close the addresses, so `hooks.py` does both. Frappe's error log saves every value in play, so a failed count or fetch logs only its kind.
+
 ### The order of what's left (2026-12-20, Adam)
 - **UI and UX come first:** how a note looks, then how writing feels, then finding and moving around. Sync, renewal and sign-in follow.
 - **What this order costs (Claude, pointed out to Adam):** the known sync bugs wait for three stages, and the iPad needs a manual renewal every 7 days until Stage 11.

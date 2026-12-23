@@ -4,6 +4,13 @@ Adam's list (2026-12-20), with what is already known. Each item gets its own sho
 
 **Version numbers (Adam, 2026-12-23):** from here on, the version carries the iteration number. Iteration 5 is 0.5.0, 0.5.1 and so on; iteration 6 will start at 0.6.0. Iteration 4 shipped as 0.3.x, so 0.4 is skipped. Test builds keep their suffix (0.5.0-1).
 
+## First: the full numbers (Adam, 2026-12-23: "first thing in 5")
+The first version is `/numbers` on notes.casa (iteration 4 Decisions Log, "Know if Notes is working"). "Well organised, simple, but says everything needed at a glance."
+- **Frappe Insights and workspace dashboards** on notes.casa, reading the `Notes Daily Total` table as it is. The site already runs Frappe 16, but the server has about 2.5 GB of free memory and its disk is 83% full (13 GB left): check it fits first.
+- **App counts with no ID.** The device keeps its own tally and sends only things like "someone who installed 4 weeks ago was active this week". Adam's call then: ask people first, or on with a switch. The privacy page changes before it ships.
+- **Google Analytics and Clarity** on the website, behind the consent banner that already exists.
+- **Keep less.** The web server's visit log and Supabase's sign-in records both hold addresses.
+
 ## 1. Sync hardening (moved from iteration 4)
 - **New bug (Adam):** editing a note on web makes the iPad scroll about. Not looked into yet. The likely place is where an arriving edit is put into the open note (`applyRemote` and the caret restore in `components/RichEditor.tsx`).
 - **The rest** is in `iteration-4-build-plan.md`, backlog item 1: the remaining sync bugs, and long-offline edits merging as Apple does.
@@ -99,6 +106,15 @@ Its own project, after the items above.
 - **Why:** in a browser's installed app, the icons after Search (extensions, Brave's shield, the menu) belong to the browser, and a website can't remove them.
 - **What it gives:** a window with nothing in it but Notes, a Dock icon, a menu bar, and global shortcuts.
 - **To settle in its plan:** wrap the web app (Tauri or Electron) or build the iPad app for Mac (Catalyst); signing and updates without the paid Apple program; where the database key is kept.
+
+## 11. Made to be shared (Adam, 2026-12-23)
+Growth built into the app, and numbers that say whether it works.
+- **Share the app.**
+- **Read-only shared notes** as plain web pages, in the manner of Notion.
+- **Working on a note together,** in the app.
+- **Quote pictures:** pick a passage and post it as an image, like a tweet highlight.
+- **Measured as totals only:** shared, opened, clicked "Get Notes", signed up. These are new rows in `Notes Daily Total`, not a new design. A shared note's page never reports which note was opened.
+- **To settle:** a shared note has to be readable without the owner's key, so sharing needs its own encryption design before any code.
 
 ## The web app's first visit is slow (measured 2026-12-22)
 From Adam's Mac, signed out, clean headless Chrome against web.notes.casa, three runs:
