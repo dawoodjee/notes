@@ -130,6 +130,12 @@ export function nextSayingIndex(previous: number | null, random: () => number = 
   return pick >= previous ? pick + 1 : pick;
 }
 
+/** A Google search that should explain the saying. Sends nothing but its words. */
+export function sayingSearchUrl(saying: Saying): string {
+  const source = saying.from === UNKNOWN ? '' : ` ${saying.from.replace(/^after /, '')}`;
+  return `https://www.google.com/search?q=${encodeURIComponent(`${saying.text}${source} meaning`)}`;
+}
+
 export function formatSaying(saying: Saying): string {
   return `${saying.text} — ${saying.from}`;
 }

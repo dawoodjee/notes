@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useMemo, useState } from 'react';
-import { ScrollView, Text as RNText, View, type ScrollViewProps } from 'react-native';
+import { Linking, Pressable, ScrollView, Text as RNText, View, type ScrollViewProps } from 'react-native';
 import { Gesture, GestureDetector, type NativeGesture } from 'react-native-gesture-handler';
 import Animated, {
   ReduceMotion,
@@ -14,9 +14,10 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 
+import { logIssue } from '@/lib/errors/issueLog';
 import { wholePixels } from '@/lib/layout/pixels';
 import { dragFor, pullDistance, staysOpen } from '@/lib/notes/pull';
-import { SAYINGS, nextSayingIndex, type Saying } from '@/lib/notes/sayings';
+import { SAYINGS, nextSayingIndex, sayingSearchUrl, type Saying } from '@/lib/notes/sayings';
 import { EASE } from '@/lib/theme/motion';
 
 /** The least room a saying gets, and what iOS's pull control holds open. */
@@ -118,7 +119,6 @@ export function PullForSaying({ enabled, children }: { enabled: boolean; childre
     <GestureDetector gesture={pull}>
       <View style={{ flex: 1, overflow: 'hidden' }} collapsable={false}>
         <Animated.View
-          pointerEvents="none"
           style={[{ position: 'absolute', top: 0, left: 32, right: 32, overflow: 'hidden' }, clipStyle]}
         >
           <View
@@ -169,10 +169,17 @@ export function PullScroll({ ref, ...props }: ScrollViewProps & { ref?: React.Re
   );
 }
 
-/** A saying and, quieter beneath it, who it is from. */
+/** A saying and, quieter beneath it, who it is from. Tapping it looks it up. */
 export function SayingText({ saying }: { saying: Saying }) {
+  const lookUp = () =>
+    void Linking.openURL(sayingSearchUrl(saying)).catch((err) =>
+      logIssue('app:open-link', "Couldn't open the link", err)
+    );
   return (
-    <View
+    <Pressable
+      onPress={lookUp}
+      accessibilityRole="link"
+      accessibilityHint="Searches Google for what it means"
       style={{
         minHeight: SAYING_SPACE,
         justifyContent: 'center',
@@ -190,6 +197,6 @@ export function SayingText({ saying }: { saying: Saying }) {
       >
         {saying.from}
       </RNText>
-    </View>
+    </Pressable>
   );
 }
