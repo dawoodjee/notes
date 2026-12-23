@@ -156,24 +156,6 @@ export const APP_THEMES: ThemeDescriptor[] = [
  * need a migration the first time either list changes.
  */
 
-/**
- * The launch screen's background, which is NOT the app's.
- *
- * These two values are owned by the expo-splash-screen plugin block in
- * app.json and baked into the native projects at prebuild time -- iOS gets a
- * SplashScreenBackground.colorset, Android gets values/colors.xml and
- * values-night/colors.xml. Nothing reads app.json at runtime, so the only way
- * for JavaScript to paint the same colour is to repeat it here.
- *
- * Duplicated by necessity, therefore, and the duplication has to be maintained
- * by hand: change one and the boot screen stops matching the frame before it,
- * which is the exact seam this constant exists to hide.
- *
- * Light is deliberately the brand cream rather than the app's white -- the step
- * to white happens later, when the note list arrives.
- */
-export const SPLASH_BACKGROUND = { light: '#f5ede4', dark: '#0a0a0a' } as const;
-
 interface ThemeContextValue {
   preference: ThemePreference;
   /** What the preference actually resolves to right now. 'system' follows the
