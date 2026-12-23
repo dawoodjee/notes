@@ -864,6 +864,8 @@ Adam asked for the story of marketing and product fit, "strictly no spying on us
 - **What the promise does not cover:** the sync service still holds emails, sign-in records and encrypted notes, and the web server's visit log holds addresses for about two weeks. The privacy page says so.
 - **Calls (Claude):** weekly groups under 5 are hidden; "too early to tell" below 30 accounts or 10 older than four weeks; 40% and 20% as the strong and weak lines, which are rules of thumb; GitHub and the sync server are asked every six hours, not daily.
 - **Found while building:** Builder's tracking switch loads a browser-fingerprinting script and opens two public addresses that save browser details. Turning the script off does not close the addresses, so `hooks.py` does both. Frappe's error log saves every value in play, so a failed count or fetch logs only its kind.
+- **Live 2026-12-23** (website `01ba77f`; `product_totals` and `product-totals` on live Supabase). One real visit and click counted, then removed. First totals: 13 accounts, 1 active that week, 3 with a synced note, 32 downloads ever. Those are nearly all our own.
+- **Publishing Python or hook changes needs a restart of the site's processes** (`sudo supervisorctl restart bench-casa-web: bench-casa-workers:`), because gunicorn runs with `--preload`: the old code stays in memory, and could be put back in the cache.
 
 ### The order of what's left (2026-12-20, Adam)
 - **UI and UX come first:** how a note looks, then how writing feels, then finding and moving around. Sync, renewal and sign-in follow.
