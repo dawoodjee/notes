@@ -353,7 +353,7 @@ In the note's ⋯ menu and the menu with no note open (`components/NoteEditorPan
 - **Android:** one pass at the end, then the emulator is closed.
 
 #### 7c. About, and a log out you can find (Adam, 2026-12-20: "we need to do the about soon")
-- **About:** the app's name and version at the bottom of Settings, as a link. It opens a small About card with the version, the author, a one-line description, and a link or two (the website and the source code).
+- **About:** the app's name and version at the bottom of Settings, as a link. It opens a small About card with the version, the author, a one-line description, and a link or two (the website and the source code). **Moved 2026-12-23** (Adam, from four drawn options): the link is now a full row under Settings in the profile menu and in the iPad and web note menu, "Notes 0.3.3" with the number muted and a Beta pill, and it opens About directly. The small line at the bottom of Settings is gone, so About is reached only from the menu.
 - **Log out is hard to spot, mostly on phones.** Make it easy to find without making it louder than it needs to be. Look at where Apple puts Sign Out before choosing.
 - Small, so it goes before Stage 8. Its own short plan first.
 

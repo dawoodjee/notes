@@ -456,9 +456,9 @@ export default function NoteEditorPane({
   const menuButton = ({ ...triggerProps }: any) => (
     <IconButton {...triggerProps} icon={MoreHorizontal} label="More options" />
   );
-  // iPad and web keep these two here, as Apple's Mac app does; the phone has
+  // iPad and web keep these here, as Apple's Mac app does; the phone has
   // them on its badge menu.
-  const accountRows = useCompact ? null : [account.syncRow, account.settingsRow];
+  const accountRows = useCompact ? null : [account.syncRow, account.settingsRow, account.aboutRow];
 
   /** With no note open, or a deleted one, the same button stays with only what
    *  doesn't act on a note. */
@@ -466,6 +466,7 @@ export default function NoteEditorPane({
     <AppMenu placement="bottom right" trigger={menuButton}>
       {account.syncRow}
       {account.settingsRow}
+      {account.aboutRow}
     </AppMenu>
   );
 

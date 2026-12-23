@@ -118,6 +118,7 @@ export default function AvatarMenuTrigger({
         {selectRow}
         {selectRow ? <MenuSeparator key="sep-select" /> : null}
         {account.settingsRow}
+        {account.aboutRow}
       </AppMenu>
       {account.dialogs}
     </>
