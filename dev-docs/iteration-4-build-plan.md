@@ -353,7 +353,7 @@ In the note's ⋯ menu and the menu with no note open (`components/NoteEditorPan
 - **Android:** one pass at the end, then the emulator is closed.
 
 #### 7c. About, and a log out you can find (Adam, 2026-12-20: "we need to do the about soon")
-- **About:** the app's name and version at the bottom of Settings, as a link. It opens a small About card with the version, the author, a one-line description, and a link or two (the website and the source code).
+- **About:** the app's name and version at the bottom of Settings, as a link. It opens a small About card with the version, the author, a one-line description, and a link or two (the website and the source code). **Moved 2026-12-23** (Adam, from four drawn options): the link is now a full row under Settings in the profile menu and in the iPad and web note menu, "Notes 0.3.3" with the number muted and a Beta pill, and it opens About directly. The small line at the bottom of Settings is gone, so About is reached only from the menu.
 - **Log out is hard to spot, mostly on phones.** Make it easy to find without making it louder than it needs to be. Look at where Apple puts Sign Out before choosing.
 - Small, so it goes before Stage 8. Its own short plan first.
 
@@ -555,7 +555,7 @@ After Stage 8, before 9. Each gets a short plan, with previews where the look ch
 - **The pull-down saying on Android** was a pill over the list. Adam wanted it under the list, then (after trying a version that slid by itself, 0.3.3-2) wanted the finger in control (2026-12-23: "i prefer the user has control over the pull, it can snap for a few seconds").
   - The list now follows the finger with iPhone-like resistance. Let go with most of the saying showing and it rests open 4 seconds; earlier, it closes. Pushing up closes it.
   - It is our own drag (`components/PullForSaying.tsx`), because Android's pull control never moves the list. That control is gone from Android, and it was also the cause of item 1.
-  - Checked on the emulator: drag, reverse, early release, rest, scrolling, row swipe, long-press menu, the item 1 trigger (4 of 4 taps worked), opening a note while a saying shows. iPhone simulator and web unchanged. Adam's phone still has to confirm it.
+  - Checked on the emulator: drag, reverse, early release, rest, scrolling, row swipe, long-press menu, the item 1 trigger (4 of 4 taps worked), opening a note while a saying shows. iPhone simulator and web unchanged. **Adam confirmed it on their phone**, with the Google search (0.3.3-3, 2026-12-23).
 - **Every saying names a source, or says "unknown author"** (Adam, 2026-12-23). Accepted wording: most of these were written for the app, so "unknown author" is a convention there, not a fact found.
 - **Tapping a saying searches Google for its meaning** (Adam, 2026-12-23), in the phone's browser. Only the saying, its source if known, and the word "meaning" are sent; nothing about the user or their notes. iPhone's saying now rests 4 seconds like Android's, to leave time to tap, and goes when the rows are pushed up over it.
 - **Seen, not fixed:** on the emulator's debug build, back-to-back machine-speed swipes sometimes open a note (1 in 45 with this change, 1 in 54 before it). And Back, with the long-press menu open, left the app instead of closing the menu.

@@ -18,8 +18,7 @@ import {
 import { SecurityView } from '@/components/SecurityView';
 import { EndpointsView } from '@/components/EndpointsView';
 import { AppearanceView } from '@/components/AppearanceView';
-import { AboutView, appVersion } from '@/components/AboutView';
-import { nameAndVersion } from '@/lib/about';
+import { AboutView } from '@/components/AboutView';
 import { DataView, DeleteAccountView, ExportView, ImportView } from '@/components/DataView';
 import { useVault } from '@/contexts/VaultContext';
 import { useTheme } from '@/contexts/ThemeContext';
@@ -28,6 +27,8 @@ import { guard, logIssue } from '@/lib/errors/issueLog';
 export interface SettingsDialogProps {
   isOpen: boolean;
   onClose: () => void;
+  /** The page it opens on. About's Back still leads to Settings. */
+  startAt?: 'root' | 'about';
 }
 
 interface SyncIssueRow {
@@ -95,10 +96,11 @@ function AdvancedView({ onBack }: { onBack: () => void }) {
   );
 }
 
-export default function SettingsDialog({ isOpen, onClose }: SettingsDialogProps) {
-  const [view, setView] = useState<
-    'root' | 'about' | 'advanced' | 'security' | 'endpoints' | 'appearance' | 'data' | 'export' | 'import' | 'deleteAccount'
-  >('root');
+export default function SettingsDialog({ isOpen, onClose, startAt = 'root' }: SettingsDialogProps) {
+  const [picked, setView] = useState<
+    'root' | 'about' | 'advanced' | 'security' | 'endpoints' | 'appearance' | 'data' | 'export' | 'import' | 'deleteAccount' | null
+  >(null);
+  const view = picked ?? startAt;
   /**
    * Read here and handed down as props.
    *
@@ -115,7 +117,7 @@ export default function SettingsDialog({ isOpen, onClose }: SettingsDialogProps)
   const { preference, setPreference, themeChoice, setThemeChoice } = useTheme();
 
   const handleClose = () => {
-    setView('root');
+    setView(null);
     onClose();
   };
   useOverlay(isOpen, handleClose);
@@ -185,18 +187,6 @@ export default function SettingsDialog({ isOpen, onClose }: SettingsDialogProps)
                   />
                 </SettingsGroup>
               ) : null}
-
-              {/* The name and version, quiet, as the last thing in Settings.
-                  It opens About. */}
-              <Pressable
-                onPress={() => setView('about')}
-                accessibilityRole="link"
-                accessibilityLabel={`About ${nameAndVersion(appVersion())}`}
-                hitSlop={8}
-                className="self-center mt-2 px-3 py-2 rounded-lg active:opacity-60"
-              >
-                <RNText className="text-xs text-muted-foreground">{nameAndVersion(appVersion())}</RNText>
-              </Pressable>
 
               <View className="h-8" />
             </ScrollView>

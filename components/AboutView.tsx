@@ -20,6 +20,15 @@ const SMILE = {
 const open = (url: string) =>
   void Linking.openURL(url).catch((err) => logIssue('app:open-link', "Couldn't open the link", err));
 
+/** The app's stage, in the same pill wherever it appears. */
+export function StagePill() {
+  return (
+    <View className="rounded-full bg-tint/15 px-2 py-0.5">
+      <RNText className="text-xs font-semibold text-tint">{ABOUT.stage}</RNText>
+    </View>
+  );
+}
+
 /**
  * Settings > About (Stage 7c). A page inside Settings, as Apple's General >
  * About is, rather than a pop-up over it: one sheet open at a time (Stage 3).
@@ -39,13 +48,18 @@ export function AboutView({ onBack }: { onBack: () => void }) {
             accessibilityIgnoresInvertColors
             style={{ width: 96, height: 40 }}
           />
-          {/* The name alone is centred under the smile. The pill hangs off its
-              right side, out of the layout, so it can't push the name over. */}
-          <View className="mt-4">
+          {/* The name alone is centred under the smile: equal room on both
+              sides, and the pill lives inside the right one, so it can't push
+              the name over. (Hanging it off the name with `left-full` worked
+              on web only; on the phone the pill was invisible.) */}
+          <View className="mt-4 flex-row items-center self-stretch">
+            <View className="flex-1" />
             <RNText className="text-xl font-semibold text-foreground">{ABOUT.name}</RNText>
-            <View className="absolute left-full top-0 bottom-0 justify-center pl-2">
-              <View className="rounded-full bg-tint/15 px-2 py-0.5">
-                <RNText className="text-xs font-semibold text-tint">{ABOUT.stage}</RNText>
+            {/* The gap goes inside: padding on this side alone would unbalance
+                the two halves. */}
+            <View className="flex-1 items-start">
+              <View className="pl-2">
+                <StagePill />
               </View>
             </View>
           </View>
