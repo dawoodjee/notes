@@ -564,11 +564,16 @@ export default function NoteListPane({
           // under them.
           paddingBottom: isSelectMode ? 88 : 4,
         }}
-        onScrollBeginDrag={() => {
-          setOpenSwipeId(null);
-          // It sits above the rows, so it goes before they slide under it.
-          if (pulledSaying) closeSaying();
-        }}
+        onScrollBeginDrag={() => setOpenSwipeId(null)}
+        // iPhone's saying sits above the rows, so it goes once they are pushed
+        // up under it. At rest beneath it the list is at -SAYING_SPACE.
+        onScroll={
+          pulledSaying
+            ? (e) => {
+                if (e.nativeEvent.contentOffset.y > -SAYING_SPACE / 2) closeSaying();
+              }
+            : undefined
+        }
         // NOT OPTIONAL, and it is a hard error rather than a warning:
         // scrollToLocation goes through scrollToIndex underneath, and a
         // virtualized list refuses to jump to a row it has never measured
