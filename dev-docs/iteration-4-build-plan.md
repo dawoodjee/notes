@@ -846,7 +846,11 @@ From previews of ten items (1 new, 2A, 3B, 4B, 5B, 6A, 7B, 8 new, 9 new):
 - **The browser tab icon is the smile alone** (3B, redrawn from the app icon's pen shape and thicker for its size): pen grey on light, cream on dark, following the computer's setting. The old tile stays for browsers that can't show an SVG icon. The website has the same icon since 2026-12-23.
 - **Checkboxes** (2A): same size, a solid grey ring, a larger and heavier tick.
 
-**Release 0.3.4, prepared (2026-12-23, branch `release-0.3.4`), not public yet:**
+**Release 0.3.4, how it went (2026-12-23, tag `v0.3.4`, `c420e4b`):**
+- **Devices:** installed over the old app on the phone and the iPad, the iPad with the public installer. Adam checked that all the notes are there on both. The iPad's signature lasts until 30 Dec 17:34 and renews by itself.
+- **GitHub:** public, with all three files.
+- **Web app:** `20261223-f590ae1` is live. Previous: `20261222-20d2381`; to go back, point `~/web-apps/open-notes/current` at it. It is one commit newer than the tag: Chrome was choosing the old tab icon until the `.ico` got `sizes="32x32"`.
+- **Website:** "Beta 0.3.4", and the story now shows one paragraph and opens by itself after a slow read (two words a second, counted only while it's on screen). **Accepted:** someone who scrolls past quickly doesn't see the AI and privacy part.
 - **Files,** in `~/React/notes-apk`: `notes-0.3.4.apk` (SHA-256 `17b0e3ad...8c7851`), `notes-0.3.4.ipa` (`4749a178...7c3395`), `install-ios.sh`, `release-notes-0.3.4.md`. The web build is made from the same commit.
 - **Checked:** each file says 0.3.4 and holds only the live server's address. The Android file installed and opened on a blank emulator, and typing worked. The web build opened at desktop and phone width with no errors. The iPhone file can't run in the simulator, so the iPad is its first real run.
 
