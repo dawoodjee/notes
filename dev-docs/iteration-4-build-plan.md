@@ -546,7 +546,7 @@ After Stage 8, before 9. Each gets a short plan, with previews where the look ch
 
 **Device checks on Adam's phone** (0.3.3, Galaxy S21, Android 15, 2026-12-22)
 - **Pass:** numbered lists, four levels, getting back out, leaving a list; light mode in the list, note and format panel; the pull-down saying in light and dark; no blank rows after hard drags; Reduce Motion (keyboard and bar 11 frames to 1, format panel 6 to 3).
-- **Found, and fixed on `i4-phone-fixes` (2026-12-23).** Each was seen on the Android emulator before and after, except where noted. Adam's phone still has to confirm them.
+- **Found, and fixed on `i4-phone-fixes` (2026-12-23, merged).** Each was seen on the Android emulator before and after, except where noted. **Adam confirmed all five on their phone** (test build 0.3.3-1, 2026-12-23).
   1. **The notes list could stop answering taps.** Repeated on the emulator: flick to the top, then touch again 0.26 s or 0.4 s later. React Native had announced "started gliding" and never "stopped", so the list treated every tap as "stop the glide". The pull-down control had taken the second touch. The Android list no longer asks for those two messages (`renderQuietScroll` in `components/NoteListPane.tsx`). With the fix, taps worked in all 12 timed rounds, and a note opened in all 3 full runs. Tapping to stop a glide behaves as before: Android does that itself.
   2. **Long list numbers lost their first digit.** Android cut off drawing at the text's left edge, though the number was drawn in the right place. The editor now draws into the side margin (patch `0027`). Checked to 103, light and dark.
   3. **The black reload arrow** now sits far above the list, out of sight. The sayings still show.
