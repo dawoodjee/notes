@@ -6,10 +6,23 @@ Adam's list (2026-12-20), with what is already known. Each item gets its own sho
 
 ## First: the full numbers (Adam, 2026-12-23: "first thing in 5")
 The first version is `/numbers` on notes.casa (iteration 4 Decisions Log, "Know if Notes is working"). "Well organised, simple, but says everything needed at a glance."
-- **Frappe Insights and workspace dashboards** on notes.casa, reading the `Notes Daily Total` table as it is. The site already runs Frappe 16, but the server has about 2.5 GB of free memory and its disk is 83% full (13 GB left): check it fits first.
+- **The Desk page and Insights: built (2026-12-24), website branch `i5-numbers-desk`; not published yet.** `/numbers` for ten seconds, Desk's "Notes Numbers" for the full story, Insights for your own questions.
+- **Later, at about 100 accounts:** a small public page with a few totals.
 - **App counts with no ID.** The device keeps its own tally and sends only things like "someone who installed 4 weeks ago was active this week". Adam's call then: ask people first, or on with a switch. The privacy page changes before it ships.
 - **Google Analytics and Clarity** on the website, behind the consent banner that already exists.
 - **Keep less.** The web server's visit log and Supabase's sign-in records both hold addresses.
+
+## Decisions Log
+
+**The numbers stay private (Adam, 2026-12-23).** With 13 accounts, a total can point at one person, and post names show the marketing plans. *Accepted:* nobody outside can see that Notes is growing. Revisit at about 100 accounts.
+
+**Insights is part of this stage (Adam, 2026-12-23).** Desk's page answers the questions we thought of; Insights answers the next ones without code. *Accepted:* another app to update on a shared server, up to about 0.8 GB of its memory, and 10 more libraries (none of the existing ones change).
+- Its dashboard is a file in the website repo, for System Managers only. It can't be edited on the live site.
+- Its "last 30 days" stops at yesterday, so ours says "last 29 days, including the current one" to agree with the page.
+- Its screens are built on the Mac and copied: building takes about 1.5 GB of memory.
+- Its usage reports to Frappe follow `enable_telemetry`, which is off on notes.casa. Check it after installing.
+
+**This Mac's test site now runs the live server's Frappe (16.67.1).** The older copy hid two faults: Insights could not be built, and Desk's side menu was in a format newer Frappe ignores. Building either app needs Node 24.
 
 ## 1. Sync hardening (moved from iteration 4)
 - **New bug (Adam):** editing a note on web makes the iPad scroll about. Not looked into yet. The likely place is where an arriving edit is put into the open note (`applyRemote` and the caret restore in `components/RichEditor.tsx`).
