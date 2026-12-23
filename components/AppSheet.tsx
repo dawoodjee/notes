@@ -15,11 +15,14 @@ import { ModalBottomSheet } from './ModalSheet';
 export function SheetFrame({
   width = SHEET_WIDTH,
   height = 640,
+  fitContent = false,
   onClose,
   children,
 }: {
   width?: number;
   height?: number;
+  /** Web: only as tall as what's inside, up to `height`, then it scrolls. */
+  fitContent?: boolean;
   onClose: () => void;
   children: React.ReactNode;
 }) {
@@ -48,7 +51,14 @@ export function SheetFrame({
       />
       <View
         className="bg-background border border-border/60"
-        style={{ width: shape.width, height: shape.height, borderRadius: 20, overflow: 'hidden' }}
+        style={{
+          width: shape.width,
+          borderRadius: 20,
+          overflow: 'hidden',
+          ...(fitContent && Platform.OS === 'web'
+            ? { maxHeight: shape.height }
+            : { height: shape.height }),
+        }}
       >
         {children}
       </View>
@@ -70,6 +80,7 @@ export function AppSheet({
   dragToClose = true,
   width,
   height,
+  fitContent,
   children,
 }: {
   isOpen: boolean;
@@ -83,6 +94,7 @@ export function AppSheet({
   dragToClose?: boolean;
   width?: number;
   height?: number;
+  fitContent?: boolean;
   children: React.ReactNode;
 }) {
   const { colors } = useTheme();
@@ -109,7 +121,7 @@ export function AppSheet({
       }}
       onRequestClose={onRequestClose}
     >
-      <SheetFrame width={width} height={height} onClose={onClose}>
+      <SheetFrame width={width} height={height} fitContent={fitContent} onClose={onClose}>
         {children}
       </SheetFrame>
     </ModalBottomSheet>

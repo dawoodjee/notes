@@ -16,7 +16,7 @@ import './overlay.test';
 import './formatPanel.test';
 import './sheetShape.test';
 import './swipeIndent.test';
-import './headingSpacing.test';
+import './writing.test';
 import './about.test';
 import './undoHistory.test';
 import './undoPersist.test';

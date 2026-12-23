@@ -11,7 +11,7 @@ Adam's list (2026-12-20), with what is already known. Each item gets its own sho
 ## 2. Planned but not built
 - Tables and attachments. Their buttons left the top bar in iteration 4 and come back when they work.
 - The Glass, Cosmic and Horizon themes (Settings > Appearance, "Coming soon").
-- **Fonts (Adam, 2026-12-21):** today the greyed-out "Fonts" row under Text, marked coming soon. When built:
+- **Fonts (Adam, 2026-12-21):** today the greyed-out "Fonts" row in Settings > Writing, marked coming soon. When built:
   - a four-way switch: **Default / Optimal / Book / Script**;
   - a **preview** of a few lines of a note in the chosen font, above or beside the switch, so you see it before leaving Settings.
 - **Sign-in and upkeep** (was iteration 4, Stage 12): hands-free sign-in testing, Google sign-in polish, custom email sending, PKCE, then the Expo 58 upgrade. Also check that VoiceOver can reach the save and dice buttons inside the account fields. Moving this group here was Claude's reading of the list; Adam can pull it back.
@@ -86,11 +86,19 @@ Check every warning and error in the browser console on the web app, and resolve
 - **A reminder before closing the tab,** only when signed out with notes. The limit: browsers show their own fixed wording ("Leave site?") and ignore ours, show it only after the person has typed or clicked, and phones often skip it. So the pill has to carry the message. It also appears on a reload, so check that it doesn't nag.
 - **Ask before adding notes on sign-in:** "Add the 3 notes on this browser to your account?" Needs a decision on what "No" does with those notes. Today they are always added (`lib/crypto/reEncrypt.ts`, called from `contexts/AuthContext.tsx`).
 
+- **Offer to install the web app (Adam, 2026-12-23):** after someone signs in on a desktop browser, ask if they want to install Notes. Only where the browser offers an install (Chrome, Edge, Brave: `lib/pwa/install.web.ts` already knows, and Settings has the row). Once, easy to dismiss, and never on top of the sign-in steps themselves. Safari has no such prompt, only File > Add to Dock.
+
 ## 9. Personal AI: what the website now promises (Adam, 2026-12-22)
 The letter on notes.casa says: "Next comes personal AI that organizes and surfaces the right thought at the right moment, on your own devices. I'm not comfortable giving any company that much access to my life."
 
 - **What that rules out (Claude's reading, for Adam to confirm in the AI plan):** sending notes to a company's AI model by default. Either the model runs on the person's device, or they choose what to share and with whom.
 - **The cost:** only models small enough for a phone or a browser.
+
+## 10. A real Mac app (Adam, 2026-12-23: "7B")
+Its own project, after the items above.
+- **Why:** in a browser's installed app, the icons after Search (extensions, Brave's shield, the menu) belong to the browser, and a website can't remove them.
+- **What it gives:** a window with nothing in it but Notes, a Dock icon, a menu bar, and global shortcuts.
+- **To settle in its plan:** wrap the web app (Tauri or Electron) or build the iPad app for Mac (Catalyst); signing and updates without the paid Apple program; where the database key is kept.
 
 ## The web app's first visit is slow (measured 2026-12-22)
 From Adam's Mac, signed out, clean headless Chrome against web.notes.casa, three runs:

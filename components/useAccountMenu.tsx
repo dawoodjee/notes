@@ -14,9 +14,10 @@ import { versionRow } from './VersionRow';
  * in it, because the menu is gone by the time a dialog shows.
  *
  * `onOpen` runs first: the note menu uses it to put the keyboard away, which
- * would otherwise stay up and cover half the sheet.
+ * would otherwise stay up and cover half the sheet. `badgeColumn` is for the
+ * menu that leads with the account badge (MenuIcon in AppMenu.tsx).
  */
-export function useAccountMenu(onOpen?: () => void) {
+export function useAccountMenu(onOpen?: () => void, badgeColumn = false) {
   const router = useRouter();
   const { session } = useAuth();
   const [showing, setShowing] = useState<'settings' | 'account' | null>(null);
@@ -39,9 +40,10 @@ export function useAccountMenu(onOpen?: () => void) {
     key: 'settings',
     label: 'Settings',
     icon: Settings,
+    badgeColumn,
     onPress: () => openSettings('root'),
   });
-  const aboutRow = versionRow(() => openSettings('about'));
+  const aboutRow = versionRow(() => openSettings('about'), badgeColumn);
 
   // Signed out, only the crossed-out cloud is red: the state, as iCloud draws
   // it, rather than circular arrows, which read as "syncing now".
@@ -56,7 +58,7 @@ export function useAccountMenu(onOpen?: () => void) {
         key: 'account',
         label: 'Sync',
         icon: CloudOff,
-        iconClassName: 'text-red-500',
+        iconClassName: 'text-destructive',
         onPress: openAccount,
       });
 

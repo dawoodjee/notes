@@ -306,18 +306,18 @@ export function DeleteAccountView({
         />
 
         {message ? (
-          <RNText className="text-base text-red-600 dark:text-red-400 mb-4 px-1">{message}</RNText>
+          <RNText className="text-base text-destructive mb-4 px-1">{message}</RNText>
         ) : null}
 
         <Pressable
           onPress={() => void submit()}
           disabled={!armed || busy}
-          className={`px-6 py-3 rounded-full items-center ${armed && !busy ? 'bg-red-600' : 'bg-foreground/10'}`}
+          className={`px-6 py-3 rounded-full items-center ${armed && !busy ? 'bg-destructive' : 'bg-foreground/10'}`}
           accessibilityRole="button"
           accessibilityLabel="Delete account"
           accessibilityState={{ disabled: !armed || busy, busy }}
         >
-          <RNText className={`text-base font-medium ${armed && !busy ? 'text-white' : 'text-muted-foreground'}`}>
+          <RNText className={`text-base font-medium ${armed && !busy ? 'text-background' : 'text-muted-foreground'}`}>
             {busy ? 'Working…' : 'Delete account'}
           </RNText>
         </Pressable>

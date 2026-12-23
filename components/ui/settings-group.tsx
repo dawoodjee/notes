@@ -121,7 +121,7 @@ export function SettingsRow({
   if (!onPress) return body;
 
   return (
-    <Pressable onPress={onPress} disabled={disabled} className="active:bg-accent">
+    <Pressable onPress={onPress} disabled={disabled} className="active:bg-foreground/10 web:hover:bg-foreground/10">
       {body}
     </Pressable>
   );

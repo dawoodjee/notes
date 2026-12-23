@@ -18,6 +18,7 @@ class EnrichedTextWatcher(
   private var startCursorPosition: Int = 0
   private var previousTextLength: Int = 0
 
+  private var linesChanged = false
   private var deletedText: String = ""
   private var anchorAlignmentToRestore: String? = null
 
@@ -60,6 +61,7 @@ class EnrichedTextWatcher(
   ) {
     startCursorPosition = start
     endCursorPosition = start + count
+    linesChanged = deletedText.contains('\n') || (s?.subSequence(start, start + count)?.contains('\n') ?: false)
     view.layoutManager.invalidateLayout()
     view.isRemovingMany = !view.isDuringTransaction && before > count + 1
   }
@@ -70,6 +72,8 @@ class EnrichedTextWatcher(
 
     if (view.isDuringTransaction) return
     applyStyles(s)
+    // Vendored (0028): lines joined or split, so the line above has a new neighbour.
+    if (linesChanged) view.relayoutParagraphBefore(startCursorPosition)
     view.layoutManager.invalidateLayout()
   }
 

@@ -26,8 +26,8 @@ export interface Tint {
 /** Moss is stored as `flat`, the name it had when it was the only theme. */
 export const TINTS: Record<AvailableTheme, { light: Tint; dark: Tint }> = {
   flat: {
-    light: { tint: '#5c7330', tintFill: '#708c3a', tintButton: '#b5c398', tintFade: '#e7ebda', code: '#e6ead9' },
-    dark: { tint: '#aebf7a', tintFill: '#b0ca6a', tintButton: '#55662e', tintFade: '#2b3020', code: '#2c3023' },
+    light: { tint: '#5c7330', tintFill: '#708c3a', tintButton: '#b5c398', tintFade: '#e7ebda', code: '#f0f1eb' },
+    dark: { tint: '#aebf7a', tintFill: '#b0ca6a', tintButton: '#55662e', tintFade: '#2b3020', code: '#23251f' },
   },
   // Moss accents on plain greys. Its fade is the pane's own grey: no fade.
   minimal: {
@@ -37,7 +37,7 @@ export const TINTS: Record<AvailableTheme, { light: Tint; dark: Tint }> = {
   // The bright accents the app had before moss (Adam, 2026-12-20). Its light
   // text is 2.7:1, under our 4.5:1 goal: the original look, kept on request.
   lime: {
-    light: { tint: '#65a30d', tintFill: '#84cc16', tintButton: '#cef096', tintFade: '#def0c2', code: '#e3efcd' },
-    dark: { tint: '#a3e635', tintFill: '#84cc16', tintButton: '#4d6a1d', tintFade: '#26351a', code: '#28331c' },
+    light: { tint: '#65a30d', tintFill: '#84cc16', tintButton: '#cef096', tintFade: '#def0c2', code: '#f0f0ee' },
+    dark: { tint: '#a3e635', tintFill: '#84cc16', tintButton: '#4d6a1d', tintFade: '#26351a', code: '#242424' },
   },
 };

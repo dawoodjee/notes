@@ -17,7 +17,7 @@ import * as NavigationBar from 'expo-navigation-bar';
 import { Citrus, Layers, Leaf, NotebookText, Sparkles, Sunrise } from 'lucide-react-native';
 import { guard } from '@/lib/errors/issueLog';
 import { VariableContextProvider } from 'nativewind';
-import { cssChannels, cssVariable, PALETTE } from '@/lib/theme/palette';
+import { cssChannels, cssVariable } from '@/lib/theme/palette';
 import {
   placeFor,
   shownChoice,
@@ -155,20 +155,6 @@ export const APP_THEMES: ThemeDescriptor[] = [
  * dark mode and theme are independent choices, and folding them together would
  * need a migration the first time either list changes.
  */
-
-/**
- * The label colour for anything sitting on a fixed accent fill -- the
- * red destructive buttons.
- *
- * A literal rather than a class because ActivityIndicator
- * takes a `color` prop, not a className, so `text-on-accent` cannot reach it.
- *
- * Deliberately NOT scheme-keyed. The accent fills underneath it are fixed
- * colours that do not flip with the theme, so a label that flipped would end up
- * near-black on red in dark mode.
- */
-export const ON_ACCENT = PALETTE.light.onAccent;
-
 
 /**
  * The launch screen's background, which is NOT the app's.

@@ -605,7 +605,7 @@
   return _checkboxUncheckedImage;
 }
 
-// A circle: a quiet ring to do, filled with the tick cut out when done. Cutting
+// A circle: a grey ring to do (one grey that reads on light and dark), filled with the tick cut out when done. Cutting
 // rather than painting the tick lets the note's own background show through it,
 // in either theme. The tick sits slightly below the middle, where it looks
 // centred.
@@ -621,21 +621,24 @@
     [[UIBezierPath bezierPathWithOvalInRect:localRect] fill];
 
     UIBezierPath *checkPath = [UIBezierPath bezierPath];
-    [checkPath moveToPoint:CGPointMake(boxSize * 0.29, boxSize * 0.54)];
-    [checkPath addLineToPoint:CGPointMake(boxSize * 0.44, boxSize * 0.69)];
-    [checkPath addLineToPoint:CGPointMake(boxSize * 0.71, boxSize * 0.38)];
-    [checkPath setLineWidth:boxSize * 0.1];
+    [checkPath moveToPoint:CGPointMake(boxSize * 0.27, boxSize * 0.52)];
+    [checkPath addLineToPoint:CGPointMake(boxSize * 0.43, boxSize * 0.68)];
+    [checkPath addLineToPoint:CGPointMake(boxSize * 0.73, boxSize * 0.34)];
+    [checkPath setLineWidth:boxSize * 0.13];
     [checkPath setLineCapStyle:kCGLineCapRound];
     [checkPath setLineJoinStyle:kCGLineJoinRound];
     [checkPath strokeWithBlendMode:kCGBlendModeClear alpha:1.0];
   } else {
-    CGFloat strokeWidth = boxSize * 0.08;
+    CGFloat strokeWidth = boxSize * 0.1;
     UIBezierPath *ring = [UIBezierPath
         bezierPathWithOvalInRect:CGRectInset(localRect, strokeWidth / 2.0,
                                              strokeWidth / 2.0)];
     [ring setLineWidth:strokeWidth];
-    [boxColor setStroke];
-    [ring strokeWithBlendMode:kCGBlendModeNormal alpha:0.6];
+    [[UIColor colorWithRed:0x88 / 255.0
+                     green:0x8B / 255.0
+                      blue:0x7F / 255.0
+                     alpha:1] setStroke];
+    [ring stroke];
   }
 
   UIImage *result = UIGraphicsGetImageFromCurrentImageContext();

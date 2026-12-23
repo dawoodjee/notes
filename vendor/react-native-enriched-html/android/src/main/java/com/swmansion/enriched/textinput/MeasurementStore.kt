@@ -172,16 +172,18 @@ object MeasurementStore {
     val rawText = getInitialText(defaultView, props)
     val fontSize = getInitialFontSize(defaultView, props)
     val lineHeight = props?.getDouble("lineHeight")?.toFloat() ?: 0f
+    val blockSpacing =
+      if (props?.hasKey("blockSpacing") == true) PixelUtil.toPixelFromDIP(props.getDouble("blockSpacing")).toInt() else 0
 
     val fontFamily = props?.getString("fontFamily")
     val fontStyle = parseFontStyle(props?.getString("fontStyle"))
     val fontWeight = parseFontWeight(props?.getString("fontWeight"))
 
     val text: CharSequence =
-      if (lineHeight > 0f) {
+      if (lineHeight > 0f || blockSpacing > 0) {
         val spannable = SpannableString(rawText)
         spannable.setSpan(
-          EnrichedLineHeightSpan(lineHeight, allowFontScaling),
+          EnrichedLineHeightSpan(lineHeight, allowFontScaling, blockSpacing),
           0,
           spannable.length,
           Spannable.SPAN_INCLUSIVE_INCLUSIVE,

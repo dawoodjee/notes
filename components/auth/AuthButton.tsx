@@ -1,7 +1,7 @@
 import React from 'react';
 import { ActivityIndicator, Text as RNText, View } from 'react-native';
 import { Pressable } from '@/components/ui/pressable';
-import { ON_ACCENT } from '@/contexts/ThemeContext';
+import { useTheme } from '@/contexts/ThemeContext';
 
 /**
  * The one button the sign-in flow and its key screens use.
@@ -46,13 +46,14 @@ export function AuthButton({
   /** Outer spacing only (margins); the look comes from the variant. */
   className?: string;
 }) {
+  const { colors } = useTheme();
   const inactive = disabled || busy;
 
   const shell =
     variant === 'primary'
       ? 'h-12 rounded-xl bg-tint-button active:opacity-80'
       : variant === 'destructive'
-        ? 'h-12 rounded-xl bg-red-500 active:bg-red-700'
+        ? 'h-12 rounded-xl bg-destructive active:opacity-80'
         : variant === 'secondary'
           ? 'h-12 rounded-xl border border-border bg-background active:bg-secondary'
           : 'min-h-11 rounded-xl active:opacity-60';
@@ -61,7 +62,7 @@ export function AuthButton({
     variant === 'primary'
       ? 'text-[17px] font-semibold text-foreground'
       : variant === 'destructive'
-      ? 'text-[17px] font-semibold text-on-accent'
+      ? 'text-[17px] font-semibold text-background'
       : variant === 'secondary'
         ? 'text-[17px] font-semibold text-foreground'
         : 'text-[15px] text-muted-foreground';
@@ -77,7 +78,7 @@ export function AuthButton({
     >
       {busy ? (
         <ActivityIndicator
-          color={variant === 'destructive' ? ON_ACCENT : undefined}
+          color={variant === 'destructive' ? colors.background : undefined}
         />
       ) : (
         <View className="flex-row items-center gap-2.5">

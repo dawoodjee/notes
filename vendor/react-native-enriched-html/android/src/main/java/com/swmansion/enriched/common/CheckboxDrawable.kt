@@ -29,7 +29,7 @@ class CheckboxDrawable(
     invalidateSelf()
   }
 
-  // A circle: a quiet ring to do, filled with the tick cut out when done. Cutting
+  // A circle: a grey ring to do (one grey that reads on light and dark), filled with the tick cut out when done. Cutting
   // rather than painting the tick lets the note's own background show through it,
   // in either theme. The tick sits slightly below the middle, where it looks
   // centred.
@@ -61,25 +61,29 @@ class CheckboxDrawable(
       canvas.drawCircle(side / 2f, side / 2f, side / 2f, paint)
 
       paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
-      paint.strokeWidth = side * 0.1f
+      paint.strokeWidth = side * 0.13f
       paint.style = Paint.Style.STROKE
       paint.strokeCap = Paint.Cap.ROUND
       paint.strokeJoin = Paint.Join.ROUND
 
       path.reset()
-      path.moveTo(side * 0.29f, side * 0.54f)
-      path.lineTo(side * 0.44f, side * 0.69f)
-      path.lineTo(side * 0.71f, side * 0.38f)
+      path.moveTo(side * 0.27f, side * 0.52f)
+      path.lineTo(side * 0.43f, side * 0.68f)
+      path.lineTo(side * 0.73f, side * 0.34f)
       canvas.drawPath(path, paint)
       paint.xfermode = null
     } else {
       paint.style = Paint.Style.STROKE
-      paint.strokeWidth = side * 0.08f
-      paint.alpha = (paint.alpha * 0.6f).toInt()
+      paint.strokeWidth = side * 0.1f
+      paint.color = RING
       canvas.drawCircle(side / 2f, side / 2f, (side - paint.strokeWidth) / 2f, paint)
     }
 
     canvas.restoreToCount(saveCount)
+  }
+
+  private companion object {
+    const val RING = 0xFF888B7F.toInt()
   }
 
   override fun setAlpha(alpha: Int) {

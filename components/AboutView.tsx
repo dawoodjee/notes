@@ -1,8 +1,9 @@
 import React from 'react';
 import { Image, Linking, ScrollView, Text as RNText, View } from 'react-native';
 import Constants from 'expo-constants';
-import { ExternalLink } from 'lucide-react-native';
-import { SettingsGroup, SettingsRow, SettingsSubHeader } from '@/components/ui/settings-group';
+import { ExternalLink, X } from 'lucide-react-native';
+import { IconButton } from './IconButton';
+import { SettingsGroup, SettingsRow, SettingsHeader } from '@/components/ui/settings-group';
 import { Icon } from '@/components/ui/icon';
 import { ABOUT, versionFrom } from '@/lib/about';
 import { useTheme } from '@/contexts/ThemeContext';
@@ -20,25 +21,33 @@ const SMILE = {
 const open = (url: string) =>
   void Linking.openURL(url).catch((err) => logIssue('app:open-link', "Couldn't open the link", err));
 
-/** The app's stage, in the same pill wherever it appears. */
-export function StagePill() {
+/** The app's stage, in the same pill wherever it appears; grey in a menu. */
+export function StagePill({ muted = false }: { muted?: boolean }) {
   return (
-    <View className="rounded-full bg-tint/15 px-2 py-0.5">
-      <RNText className="text-xs font-semibold text-tint">{ABOUT.stage}</RNText>
+    <View className={`rounded-full px-2 py-0.5 ${muted ? 'bg-foreground/10' : 'bg-tint/15'}`}>
+      <RNText
+        className={`text-xs ${muted ? 'font-medium text-muted-foreground' : 'font-semibold text-tint'}`}
+      >
+        {ABOUT.stage}
+      </RNText>
     </View>
   );
 }
 
 /**
- * Settings > About (Stage 7c). A page inside Settings, as Apple's General >
- * About is, rather than a pop-up over it: one sheet open at a time (Stage 3).
+ * About, opened from the version row in a menu. It shares Settings' sheet but
+ * isn't a page of it, so it closes with an X, back to where you were (Adam,
+ * 2026-12-23: "back shouldnt land in settings. we dont open it from settings").
  */
-export function AboutView({ onBack }: { onBack: () => void }) {
+export function AboutView({ onClose }: { onClose: () => void }) {
   const version = appVersion();
   const { scheme } = useTheme();
   return (
     <>
-      <SettingsSubHeader title="About" onBack={onBack} />
+      <SettingsHeader
+        title="About"
+        right={<IconButton icon={X} label="Close" onPress={onClose} />}
+      />
 
       <ScrollView className="flex-1 px-5 pt-6 bg-background">
         <View className="items-center mb-8 px-4">

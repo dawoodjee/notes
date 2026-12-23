@@ -67,7 +67,7 @@ function IdentityAction({
     <Pressable
       onPress={onPress}
       disabled={disabled}
-      className="px-3.5 py-1.5 rounded-full bg-secondary min-w-21 items-center active:opacity-60 disabled:opacity-40"
+      className="px-3.5 py-1.5 rounded-full bg-foreground/10 min-w-21 items-center active:opacity-60 disabled:opacity-40"
     >
       <RNText
         className={`text-sm font-medium ${destructive ? 'text-destructive' : 'text-foreground'}`}
@@ -580,11 +580,11 @@ export default function ManageAccountDialog({ isOpen, onClose }: ManageAccountDi
         ) : (
         <ScrollView keyboardShouldPersistTaps="handled" className="flex-1 px-5 pt-4 bg-background">
           {profileError && (
-            <HStack className="items-center justify-between bg-red-50 rounded-2xl px-4 py-3">
+            <HStack className="items-center justify-between bg-destructive/10 rounded-2xl px-4 py-3">
               <RNText className="text-xs text-destructive flex-1 pr-2">
                 Could not load your profile: {profileError}
               </RNText>
-              <Pressable onPress={refetch} className="py-1.5 px-3 rounded-xl bg-red-100">
+              <Pressable onPress={refetch} className="py-1.5 px-3 rounded-full bg-destructive/10 active:opacity-60">
                 <RNText className="text-xs font-medium text-destructive">Retry</RNText>
               </Pressable>
             </HStack>

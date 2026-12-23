@@ -74,6 +74,9 @@ public class EnrichedTextInputViewManagerDelegate<T extends View, U extends Base
       case "scrollInsetBottom":
         mViewManager.setScrollInsetBottom(view, value == null ? 0f : ((Double) value).floatValue());
         break;
+      case "blockSpacing":
+        mViewManager.setBlockSpacing(view, value == null ? 0f : ((Double) value).floatValue());
+        break;
       case "linkRegex":
         mViewManager.setLinkRegex(view, (ReadableMap) value);
         break;

@@ -75,6 +75,9 @@ class EnrichedSpanWatcher(
     val redraw = ForceRedrawSpan()
     text.setSpan(redraw, safeStart, safeEnd, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
     text.removeSpan(redraw)
+    // Vendored (0028): the line above may have just become, or stopped being,
+    // the end of its list.
+    if (what is EnrichedListSpan) view.relayoutParagraphBefore(safeStart)
   }
 
   private fun updateUnorderedListSpans(

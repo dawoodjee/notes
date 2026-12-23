@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Platform } from 'react-native';
+import { BackHandler, Platform } from 'react-native';
 
 import { claimOverlay } from './overlay';
 
@@ -28,5 +28,25 @@ export function useEscape(open: boolean, close: () => void) {
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
+  }, [open]);
+}
+
+/**
+ * Android's Back closes it, instead of leaving the app. For menus drawn in the
+ * app's own screen; sheets and dialogs already hear Back themselves. The latest
+ * listener is asked first, so an open menu goes before the screen under it.
+ */
+export function useBackButton(open: boolean, close: () => void) {
+  const closeRef = useRef(close);
+  useEffect(() => {
+    closeRef.current = close;
+  });
+  useEffect(() => {
+    if (!open || Platform.OS !== 'android') return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      closeRef.current();
+      return true;
+    });
+    return () => subscription.remove();
   }, [open]);
 }

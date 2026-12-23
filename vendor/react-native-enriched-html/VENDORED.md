@@ -134,7 +134,7 @@ Ours, in order:
   - **The edge is measured from the screen:** the iOS window and Android's `rawX`, not the editor's own left edge, so an editor that doesn't start at the screen edge (iPad, beside the list) swipes along its whole width.
   - **Android** needed no tap change: its padding belongs to the text field, which already places the caret from it. Android's own back gesture covers 30 dp from each edge on the test emulator, and it takes any swipe that starts there.
 
-- `0021`: **Heading spacing on web** (app branch `i4-writing-feel`, 2026-12-21). `EnrichedHeading.ts` gets an Enter shortcut: at the end of a heading, if each of the two headings before it is followed by an empty line, Enter adds an empty line and then the cursor line, in one transaction, so one Undo takes both back. iOS and Android do the same from the app (`lib/notes/headingSpacing.ts`, `RichEditor.tsx`), since their editors have no insert command.
+- `0021`: **removed by `0028`.** **Heading spacing on web** (app branch `i4-writing-feel`, 2026-12-21). `EnrichedHeading.ts` gets an Enter shortcut: at the end of a heading, if each of the two headings before it is followed by an empty line, Enter adds an empty line and then the cursor line, in one transaction, so one Undo takes both back. iOS and Android do the same from the app (`lib/notes/headingSpacing.ts`, `RichEditor.tsx`), since their editors have no insert command.
 - `0022`: **Copy and paste keep the formatting the app can show** (app branch `i4-writing-feel`, 2026-12-21).
   - **Paste filter:** a paste keeps a styled span's colours only when they are the app's highlight (text colour over the same colour, see-through); other apps' fonts, sizes and colours go. `src/web/normalization/pastedStyles.ts` for web, `filter_pasted_styles` / `normalize_pasted_html` in `GumboNormalizer.c` for iOS and Android, reached through `GumboParser::normalizePastedHtml`, `HtmlParser initiallyProcessHtml:…pasted:` and the JNI `normalizePastedHtml`. Loading a note is unchanged.
   - **Apple's class styles:** HTML from Apple's apps ("Cocoa HTML Writer") keeps its formatting in a `<style>` block of class rules. The normalizer copies simple `tag.class` rules onto the tags first (`inline_class_rules`; `inlineClassRules` on web), so bold, italic, underline and strikethrough survive.
@@ -156,6 +156,13 @@ Ours, in order:
   - Android handles `showFindMatch` and `clearFindMatch` (the checked-in codegen delegate and interface edited by hand to match the spec). It sets the selection without focusing and, after the text is drawn, paints the layout's selection outline solid yellow and draws the same text again inside it, drawn with its own paint borrowed in dark ink (plus a `SRC_IN` pass for span colours). Any text change clears it. The JS side now exposes the methods on every platform.
   - iOS replaces 0025's translucent views with the same idea in the layout manager: `findMatchRange` on `NSLayoutManager` (LayoutManagerExtension) and a swizzled `drawGlyphsForGlyphRange:atPoint:` that fills the match yellow and redraws its glyphs in a source-in transparency layer as dark ink.
   - Web: the highlight is solid `rgb(255, 214, 10)` with `#1d1d1f` text.
+- `0028`: **Space drawn under headings and lists, and clearer checkboxes** (app branch `i4-last-polish`, 2026-12-23).
+  - **New prop `blockSpacing`** (points, 0 by default): room under every heading and under the last item of a run of list items. It is drawn, never typed, so it isn't in the note, the copied text or the undo history. The note's last line gets none.
+  - **Web:** a CSS variable and bottom padding. **iOS:** the layout manager's paragraph spacing. **Android:** the line height span adds it to the line's descent.
+  - A list item's space depends on the line after it, so both phones lay out the line before an edit again.
+  - iOS and Android draw the cursor as tall as its line. Both take the added space off again.
+  - **Checkboxes:** a solid grey ring (`#888B7F`, 10% of the size), and a larger, heavier tick (13%). The same numbers in `EnrichedText.css`, `EnrichedConfig.mm` and `CheckboxDrawable.kt`.
+  - `0021`'s Enter shortcut in `EnrichedHeading.ts` is gone.
 
 - **Code:** `package.json` points `main` and `exports` at `src/`, so Metro compiles the TypeScript like the app's own code, with no JS build step.
 - **Types:** they come from `lib/typescript/`, declaration files generated in the clone with `npx tsc -p tsconfig.build.json --noEmit false --declaration --emitDeclarationOnly --outDir <dir>`.
@@ -177,7 +184,7 @@ Ours, in order:
 
 1. Clone upstream and check out the new tag.
 2. `git fetch origin pull/836/head:pr836 && git merge pr836`. Resolve conflicts with `0000` as the guide.
-3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply` the plain diffs `0007` to `0026` (not `git am` format).
+3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply` the plain diffs `0007` to `0028` (not `git am` format).
 4. Run the tests above, then copy `src android ios cpp Package.swift *.podspec react-native.config.js package.json LICENSE README.md` over this folder. Regenerate `lib/typescript` and the codegen output, and re-apply the `package.json` edits described above.
 
 ## Going back to npm

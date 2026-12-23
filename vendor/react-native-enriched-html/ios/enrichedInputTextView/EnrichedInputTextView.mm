@@ -60,8 +60,11 @@
   }
 
   // Non-empty paragraph gets its caret drawn the usual way.
+  // Vendored (patch 0028): minus any space drawn under the line, which would
+  // make the caret taller there than on every other line.
   if (paraRange.length != 0) {
-    return rect;
+    return [(EnrichedTextInputView *)_input caretRect:rect
+                                  withoutSpaceBelowAt:idx];
   }
 
   NSParagraphStyle *pStyle =

@@ -144,6 +144,7 @@ export const EnrichedTextInput = ({
   selectionColor,
   autoCapitalize = ENRICHED_TEXT_INPUT_DEFAULT_PROPS.autoCapitalize,
   scrollEnabled = ENRICHED_TEXT_INPUT_DEFAULT_PROPS.scrollEnabled,
+  blockSpacing = 0,
   mentionIndicators = ENRICHED_TEXT_INPUT_DEFAULT_PROPS.mentionIndicators.slice(),
   onFocus,
   style,
@@ -606,8 +607,9 @@ export const EnrichedTextInput = ({
       ...themingStyle,
       '--eti-padding-left': px(paddingLeft),
       '--eti-padding-right': px(paddingRight),
+      '--eti-block-spacing': px(blockSpacing),
     } as CSSProperties;
-  }, [editorStyle, cssVars, themingStyle]);
+  }, [editorStyle, cssVars, themingStyle, blockSpacing]);
 
   return (
     <>

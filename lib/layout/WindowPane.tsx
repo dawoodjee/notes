@@ -3,7 +3,9 @@ import { Platform, useWindowDimensions, View } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { editorChrome } from './editorChrome';
-import { NO_STRIP, stripFrom, windowEdges, type Pane, type WindowStrip } from './windowStrip';
+import { useTheme } from '@/contexts/ThemeContext';
+import { TOP_BAR_HEIGHT } from './chromeMetrics';
+import { besideNote, NO_STRIP, stripFrom, windowEdges, type Pane, type WindowStrip } from './windowStrip';
 
 const Strip = createContext<WindowStrip>(NO_STRIP);
 const Edge = createContext({ left: 0, right: 0 });
@@ -70,7 +72,18 @@ export const windowBar = (
   Platform.OS === 'web' ? { dataSet: { windowBar: 'true' } } : {}
 ) as object;
 
-/** Around a pane, so its bar can make room for the window's buttons. */
+/** How round the side panes' free top corner is. */
+const CORNER = 12;
+
+/**
+ * Around a pane, for the window's buttons.
+ *
+ * The browser paints ONE colour behind both top corners of the window, and the
+ * list and the note have different backgrounds, so one corner always showed a
+ * patch of the wrong colour. Now the top of the window is a single bar in the
+ * note's colour, which is what the browser is told (`theme-color`), and the
+ * folders and list start below it (Adam's choice, 2026-12-23).
+ */
 export function WindowPane({
   pane,
   folders,
@@ -87,7 +100,46 @@ export function WindowPane({
     const touches = windowEdges(pane, { folders, list });
     return { left: touches.left ? strip.left : 0, right: touches.right ? strip.right : 0 };
   }, [pane, folders, list, strip]);
-  return <Edge.Provider value={value}>{children}</Edge.Provider>;
+  // Folders floating over the list (not one of the panes) keep their own place.
+  const below = strip.height > 0 && (pane === 'list' || (pane === 'folders' && folders));
+  return (
+    <Edge.Provider value={value}>
+      {below ? (
+        <View style={{ height: '100%', flexDirection: 'row', paddingTop: TOP_BAR_HEIGHT }}>
+          {children}
+          <View
+            {...windowBar}
+            className="bg-background"
+            style={{ position: 'absolute', top: 0, left: 0, right: 0, height: TOP_BAR_HEIGHT }}
+          />
+          {besideNote({ folders, list }) === pane ? <RoundCorner /> : null}
+        </View>
+      ) : (
+        children
+      )}
+    </Edge.Provider>
+  );
+}
+
+/** Painted over the pane's square corner. Clipping the pane instead would also
+ *  cut the resize handle, which sticks out past its edge. */
+function RoundCorner() {
+  const { colors } = useTheme();
+  return (
+    <View
+      pointerEvents="none"
+      style={
+        {
+          position: 'absolute',
+          top: TOP_BAR_HEIGHT,
+          right: 0,
+          width: CORNER,
+          height: CORNER,
+          backgroundImage: `radial-gradient(circle at 0 100%, transparent ${CORNER - 0.5}px, ${colors.background} ${CORNER}px)`,
+        } as object
+      }
+    />
+  );
 }
 
 /** How much of this bar's sides the window's buttons cover; 0 everywhere else. */

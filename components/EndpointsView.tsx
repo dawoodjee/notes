@@ -117,7 +117,7 @@ function AddButton({ label, onPress }: { label: string; onPress: () => void }) {
   return (
     <Pressable
       onPress={onPress}
-      className="py-3 rounded-2xl bg-muted items-center active:bg-muted"
+      className="py-3 rounded-full bg-foreground/10 items-center active:opacity-60"
     >
       <RNText className="text-sm font-medium text-foreground">{label}</RNText>
     </Pressable>

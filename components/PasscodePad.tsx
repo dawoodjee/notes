@@ -78,7 +78,7 @@ export function PasscodePad({
             key={i}
             className={`w-3.5 h-3.5 rounded-full ${
               shake
-                ? 'bg-red-500'
+                ? 'bg-destructive'
                 : i < value.length
                   ? 'bg-tint'
                   : 'bg-foreground/20'

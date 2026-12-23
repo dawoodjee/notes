@@ -1,0 +1,860 @@
+diff --git a/android/generated/java/com/facebook/react/viewmanagers/EnrichedTextInputViewManagerDelegate.java b/android/generated/java/com/facebook/react/viewmanagers/EnrichedTextInputViewManagerDelegate.java
+index 82d4357..547bf3f 100644
+--- a/android/generated/java/com/facebook/react/viewmanagers/EnrichedTextInputViewManagerDelegate.java
++++ b/android/generated/java/com/facebook/react/viewmanagers/EnrichedTextInputViewManagerDelegate.java
+@@ -74,6 +74,9 @@ public class EnrichedTextInputViewManagerDelegate<T extends View, U extends Base
+       case "scrollInsetBottom":
+         mViewManager.setScrollInsetBottom(view, value == null ? 0f : ((Double) value).floatValue());
+         break;
++      case "blockSpacing":
++        mViewManager.setBlockSpacing(view, value == null ? 0f : ((Double) value).floatValue());
++        break;
+       case "linkRegex":
+         mViewManager.setLinkRegex(view, (ReadableMap) value);
+         break;
+diff --git a/android/generated/java/com/facebook/react/viewmanagers/EnrichedTextInputViewManagerInterface.java b/android/generated/java/com/facebook/react/viewmanagers/EnrichedTextInputViewManagerInterface.java
+index 2f38c38..a51f620 100644
+--- a/android/generated/java/com/facebook/react/viewmanagers/EnrichedTextInputViewManagerInterface.java
++++ b/android/generated/java/com/facebook/react/viewmanagers/EnrichedTextInputViewManagerInterface.java
+@@ -32,6 +32,7 @@ public interface EnrichedTextInputViewManagerInterface<T extends View> extends V
+   void setListSwipeNesting(T view, boolean value);
+   void setSoftKeyboardHidden(T view, boolean value);
+   void setScrollInsetBottom(T view, float value);
++  void setBlockSpacing(T view, float value);
+   void setLinkRegex(T view, @Nullable ReadableMap value);
+   void setContextMenuItems(T view, @Nullable ReadableArray value);
+   void setTextShortcuts(T view, @Nullable ReadableArray value);
+diff --git a/android/generated/jni/react/renderer/components/ReactNativeEnrichedSpec/Props.cpp b/android/generated/jni/react/renderer/components/ReactNativeEnrichedSpec/Props.cpp
+index 62893b4..d49115e 100644
+--- a/android/generated/jni/react/renderer/components/ReactNativeEnrichedSpec/Props.cpp
++++ b/android/generated/jni/react/renderer/components/ReactNativeEnrichedSpec/Props.cpp
+@@ -36,6 +36,7 @@ EnrichedTextInputViewProps::EnrichedTextInputViewProps(
+     listSwipeNesting(convertRawProp(context, rawProps, "listSwipeNesting", sourceProps.listSwipeNesting, {false})),
+     softKeyboardHidden(convertRawProp(context, rawProps, "softKeyboardHidden", sourceProps.softKeyboardHidden, {false})),
+     scrollInsetBottom(convertRawProp(context, rawProps, "scrollInsetBottom", sourceProps.scrollInsetBottom, {0.0})),
++    blockSpacing(convertRawProp(context, rawProps, "blockSpacing", sourceProps.blockSpacing, {0.0})),
+     linkRegex(convertRawProp(context, rawProps, "linkRegex", sourceProps.linkRegex, {})),
+     contextMenuItems(convertRawProp(context, rawProps, "contextMenuItems", sourceProps.contextMenuItems, {})),
+     textShortcuts(convertRawProp(context, rawProps, "textShortcuts", sourceProps.textShortcuts, {})),
+@@ -135,6 +136,10 @@ folly::dynamic EnrichedTextInputViewProps::getDiffProps(
+     result["scrollInsetBottom"] = scrollInsetBottom;
+   }
+     
++  if ((blockSpacing != oldProps->blockSpacing)) {
++    result["blockSpacing"] = blockSpacing;
++  }
++    
+   if (linkRegex != oldProps->linkRegex) {
+     result["linkRegex"] = toDynamic(linkRegex);
+   }
+diff --git a/android/generated/jni/react/renderer/components/ReactNativeEnrichedSpec/Props.h b/android/generated/jni/react/renderer/components/ReactNativeEnrichedSpec/Props.h
+index 8807355..7e6aacf 100644
+--- a/android/generated/jni/react/renderer/components/ReactNativeEnrichedSpec/Props.h
++++ b/android/generated/jni/react/renderer/components/ReactNativeEnrichedSpec/Props.h
+@@ -879,6 +879,7 @@ class EnrichedTextInputViewProps final : public ViewProps {
+   bool listSwipeNesting{false};
+   bool softKeyboardHidden{false};
+   Float scrollInsetBottom{0.0};
++  Float blockSpacing{0.0};
+   EnrichedTextInputViewLinkRegexStruct linkRegex{};
+   std::vector<EnrichedTextInputViewContextMenuItemsStruct> contextMenuItems{};
+   std::vector<EnrichedTextInputViewTextShortcutsStruct> textShortcuts{};
+diff --git a/android/src/main/java/com/swmansion/enriched/common/CheckboxDrawable.kt b/android/src/main/java/com/swmansion/enriched/common/CheckboxDrawable.kt
+index 18b52b9..39a63e5 100644
+--- a/android/src/main/java/com/swmansion/enriched/common/CheckboxDrawable.kt
++++ b/android/src/main/java/com/swmansion/enriched/common/CheckboxDrawable.kt
+@@ -29,7 +29,7 @@ class CheckboxDrawable(
+     invalidateSelf()
+   }
+ 
+-  // A circle: a quiet ring to do, filled with the tick cut out when done. Cutting
++  // A circle: a grey ring to do (one grey that reads on light and dark), filled with the tick cut out when done. Cutting
+   // rather than painting the tick lets the note's own background show through it,
+   // in either theme. The tick sits slightly below the middle, where it looks
+   // centred.
+@@ -61,27 +61,31 @@ class CheckboxDrawable(
+       canvas.drawCircle(side / 2f, side / 2f, side / 2f, paint)
+ 
+       paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
+-      paint.strokeWidth = side * 0.1f
++      paint.strokeWidth = side * 0.13f
+       paint.style = Paint.Style.STROKE
+       paint.strokeCap = Paint.Cap.ROUND
+       paint.strokeJoin = Paint.Join.ROUND
+ 
+       path.reset()
+-      path.moveTo(side * 0.29f, side * 0.54f)
+-      path.lineTo(side * 0.44f, side * 0.69f)
+-      path.lineTo(side * 0.71f, side * 0.38f)
++      path.moveTo(side * 0.27f, side * 0.52f)
++      path.lineTo(side * 0.43f, side * 0.68f)
++      path.lineTo(side * 0.73f, side * 0.34f)
+       canvas.drawPath(path, paint)
+       paint.xfermode = null
+     } else {
+       paint.style = Paint.Style.STROKE
+-      paint.strokeWidth = side * 0.08f
+-      paint.alpha = (paint.alpha * 0.6f).toInt()
++      paint.strokeWidth = side * 0.1f
++      paint.color = RING
+       canvas.drawCircle(side / 2f, side / 2f, (side - paint.strokeWidth) / 2f, paint)
+     }
+ 
+     canvas.restoreToCount(saveCount)
+   }
+ 
++  private companion object {
++    const val RING = 0xFF888B7F.toInt()
++  }
++
+   override fun setAlpha(alpha: Int) {
+     paint.alpha = alpha
+   }
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
+index 62cee3a..246594a 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
+@@ -13,6 +13,8 @@ import android.graphics.Path
+ import android.graphics.PorterDuff
+ import android.graphics.PorterDuffXfermode
+ import android.graphics.Rect
++import android.graphics.drawable.Drawable
++import android.graphics.drawable.DrawableWrapper
+ import android.graphics.RectF
+ import android.graphics.text.LineBreaker
+ import android.os.Build
+@@ -1020,7 +1022,8 @@ class EnrichedTextInputView :
+ 
+   fun setCursorColor(colorInt: Int?) {
+     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+-      val cursorDrawable = textCursorDrawable ?: return
++      val current = textCursorDrawable ?: return
++      val cursorDrawable = current as? CursorDrawable ?: CursorDrawable(current)
+ 
+       if (colorInt != null) {
+         cursorDrawable.colorFilter = BlendModeColorFilter(colorInt, BlendMode.SRC_IN)
+@@ -1032,6 +1035,32 @@ class EnrichedTextInputView :
+     }
+   }
+ 
++  /**
++   * Vendored (patch 0028): the cursor without the space drawn under its line.
++   * Android draws it as tall as the line, space included.
++   */
++  private inner class CursorDrawable(
++    drawable: Drawable,
++  ) : DrawableWrapper(drawable) {
++    override fun setBounds(
++      left: Int,
++      top: Int,
++      right: Int,
++      bottom: Int,
++    ) {
++      super.setBounds(left, top, right, maxOf(top, bottom - spaceBelowCursor()))
++    }
++  }
++
++  private fun spaceBelowCursor(): Int {
++    val textLayout = layout ?: return 0
++    val content = text ?: return 0
++    if (blockSpacingPx == 0 || selectionStart !in 0..content.length) return 0
++    val line = textLayout.getLineForOffset(selectionStart)
++    val span = content.getSpans(0, content.length, EnrichedLineHeightSpan::class.java).firstOrNull()
++    return span?.spaceBelow(content, textLayout.getLineStart(line), textLayout.getLineEnd(line)) ?: 0
++  }
++
+   fun setReturnKeyLabel(returnKeyLabel: String?) {
+     setImeActionLabel(returnKeyLabel, EditorInfo.IME_ACTION_UNSPECIFIED)
+   }
+@@ -1066,15 +1095,43 @@ class EnrichedTextInputView :
+     forceScrollToSelection()
+   }
+ 
++  // Vendored (patch 0028): space drawn under headings and lists. The line
++  // height span adds it, so it is never in the text.
++  private var blockSpacingPx = 0
++
++  fun setBlockSpacing(dip: Float) {
++    val px = PixelUtil.toPixelFromDIP(dip).toInt()
++    if (px == blockSpacingPx) return
++    blockSpacingPx = px
++    applyLineSpacing()
++    layoutManager.invalidateLayout()
++  }
++
++  /**
++   * Lays out the paragraph before the one at `offset` again. Whether a list
++   * item gets space under it depends on the next line, and Android only lays
++   * out the paragraph that changed.
++   */
++  fun relayoutParagraphBefore(offset: Int) {
++    if (blockSpacingPx == 0) return
++    val spannable = text as? Spannable ?: return
++    val lineStart = spannable.lastIndexOf('\n', offset.coerceIn(0, spannable.length) - 1) + 1
++    if (lineStart == 0) return
++    val previous = spannable.lastIndexOf('\n', lineStart - 2) + 1
++    val redraw = com.swmansion.enriched.common.ForceRedrawSpan()
++    spannable.setSpan(redraw, previous, lineStart, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
++    spannable.removeSpan(redraw)
++  }
++
+   private fun applyLineSpacing() {
+     val spannable = text as? Spannable ?: return
+     spannable
+       .getSpans(0, spannable.length, EnrichedLineHeightSpan::class.java)
+       .forEach { spannable.removeSpan(it) }
+ 
+-    val lh = lineHeight ?: return
++    if (lineHeight == null && blockSpacingPx == 0) return
+     spannable.setSpan(
+-      EnrichedLineHeightSpan(lh, allowFontScaling),
++      EnrichedLineHeightSpan(lineHeight ?: 0f, allowFontScaling, blockSpacingPx),
+       0,
+       spannable.length,
+       Spannable.SPAN_INCLUSIVE_INCLUSIVE,
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputViewManager.kt b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputViewManager.kt
+index 082e2a4..22a664c 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputViewManager.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputViewManager.kt
+@@ -254,6 +254,15 @@ class EnrichedTextInputViewManager :
+     view.setScrollInsetBottom(value)
+   }
+ 
++  // Vendored (patch 0028).
++  @ReactProp(name = "blockSpacing", defaultFloat = 0f)
++  override fun setBlockSpacing(
++    view: EnrichedTextInputView,
++    value: Float,
++  ) {
++    view.setBlockSpacing(value)
++  }
++
+   @ReactProp(name = "softKeyboardHidden")
+   override fun setSoftKeyboardHidden(
+     view: EnrichedTextInputView,
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/MeasurementStore.kt b/android/src/main/java/com/swmansion/enriched/textinput/MeasurementStore.kt
+index b3f868f..3f0bf93 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/MeasurementStore.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/MeasurementStore.kt
+@@ -172,16 +172,18 @@ object MeasurementStore {
+     val rawText = getInitialText(defaultView, props)
+     val fontSize = getInitialFontSize(defaultView, props)
+     val lineHeight = props?.getDouble("lineHeight")?.toFloat() ?: 0f
++    val blockSpacing =
++      if (props?.hasKey("blockSpacing") == true) PixelUtil.toPixelFromDIP(props.getDouble("blockSpacing")).toInt() else 0
+ 
+     val fontFamily = props?.getString("fontFamily")
+     val fontStyle = parseFontStyle(props?.getString("fontStyle"))
+     val fontWeight = parseFontWeight(props?.getString("fontWeight"))
+ 
+     val text: CharSequence =
+-      if (lineHeight > 0f) {
++      if (lineHeight > 0f || blockSpacing > 0) {
+         val spannable = SpannableString(rawText)
+         spannable.setSpan(
+-          EnrichedLineHeightSpan(lineHeight, allowFontScaling),
++          EnrichedLineHeightSpan(lineHeight, allowFontScaling, blockSpacing),
+           0,
+           spannable.length,
+           Spannable.SPAN_INCLUSIVE_INCLUSIVE,
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/spans/EnrichedLineHeightSpan.kt b/android/src/main/java/com/swmansion/enriched/textinput/spans/EnrichedLineHeightSpan.kt
+index 687cfce..e2c73b6 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/spans/EnrichedLineHeightSpan.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/spans/EnrichedLineHeightSpan.kt
+@@ -1,14 +1,17 @@
+ package com.swmansion.enriched.textinput.spans
+ 
+ import android.graphics.Paint
+-import android.text.Spannable
++import android.text.Spanned
+ import android.text.style.LineHeightSpan
+ import com.swmansion.enriched.common.pixelFromSpOrDp
+ import com.swmansion.enriched.common.spans.interfaces.EnrichedHeadingSpan
++import com.swmansion.enriched.common.spans.interfaces.EnrichedListSpan
+ 
+ class EnrichedLineHeightSpan(
+   val lineHeight: Float,
+   val allowFontScaling: Boolean,
++  // Vendored (0028): px of space under a heading and under a list's last item.
++  val blockSpacingPx: Int = 0,
+ ) : LineHeightSpan {
+   // Vendored (0017): not a MetricAffectingSpan. It covers the whole note, so
+   // as one, every key re-laid out the whole note twice. applyLineSpacing
+@@ -24,10 +27,37 @@ class EnrichedLineHeightSpan(
+   ) {
+     val lineHeightPx = pixelFromSpOrDp(lineHeight, allowFontScaling)
+     val currentHeight = (fm.descent - fm.ascent).toFloat()
+-    if (lineHeightPx <= currentHeight) return
++    if (lineHeightPx > currentHeight) {
++      val extra = (lineHeightPx - currentHeight).toInt()
++      fm.ascent -= extra
++      fm.top = minOf(fm.top, fm.ascent)
++    }
+ 
+-    val extra = (lineHeightPx - currentHeight).toInt()
+-    fm.ascent -= extra
+-    fm.top = minOf(fm.top, fm.ascent)
++    val below = spaceBelow(text, start, end)
++    fm.descent += below
++    fm.bottom += below
+   }
++
++  /** Space under the line `start..end`: only when it ends a block. */
++  fun spaceBelow(
++    text: CharSequence,
++    start: Int,
++    end: Int,
++  ): Int {
++    if (blockSpacingPx == 0 || text !is Spanned) return 0
++    // The last line of the note has nothing under it to be kept away from.
++    if (end <= start || text[end - 1] != '\n') return 0
++    val endsBlock =
++      if (hasSpan<EnrichedListSpan>(text, start)) {
++        !hasSpan<EnrichedListSpan>(text, end)
++      } else {
++        hasSpan<EnrichedHeadingSpan>(text, start)
++      }
++    return if (endsBlock) blockSpacingPx else 0
++  }
++
++  private inline fun <reified T : Any> hasSpan(
++    text: Spanned,
++    at: Int,
++  ): Boolean = at < text.length && text.getSpans(at, at + 1, T::class.java).isNotEmpty()
+ }
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/watchers/EnrichedSpanWatcher.kt b/android/src/main/java/com/swmansion/enriched/textinput/watchers/EnrichedSpanWatcher.kt
+index c388aa6..6b6d71c 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/watchers/EnrichedSpanWatcher.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/watchers/EnrichedSpanWatcher.kt
+@@ -75,6 +75,9 @@ class EnrichedSpanWatcher(
+     val redraw = ForceRedrawSpan()
+     text.setSpan(redraw, safeStart, safeEnd, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+     text.removeSpan(redraw)
++    // Vendored (0028): the line above may have just become, or stopped being,
++    // the end of its list.
++    if (what is EnrichedListSpan) view.relayoutParagraphBefore(safeStart)
+   }
+ 
+   private fun updateUnorderedListSpans(
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/watchers/EnrichedTextWatcher.kt b/android/src/main/java/com/swmansion/enriched/textinput/watchers/EnrichedTextWatcher.kt
+index 2d59262..e5a51b2 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/watchers/EnrichedTextWatcher.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/watchers/EnrichedTextWatcher.kt
+@@ -18,6 +18,7 @@ class EnrichedTextWatcher(
+   private var startCursorPosition: Int = 0
+   private var previousTextLength: Int = 0
+ 
++  private var linesChanged = false
+   private var deletedText: String = ""
+   private var anchorAlignmentToRestore: String? = null
+ 
+@@ -60,6 +61,7 @@ class EnrichedTextWatcher(
+   ) {
+     startCursorPosition = start
+     endCursorPosition = start + count
++    linesChanged = deletedText.contains('\n') || (s?.subSequence(start, start + count)?.contains('\n') ?: false)
+     view.layoutManager.invalidateLayout()
+     view.isRemovingMany = !view.isDuringTransaction && before > count + 1
+   }
+@@ -70,6 +72,8 @@ class EnrichedTextWatcher(
+ 
+     if (view.isDuringTransaction) return
+     applyStyles(s)
++    // Vendored (0028): lines joined or split, so the line above has a new neighbour.
++    if (linesChanged) view.relayoutParagraphBefore(startCursorPosition)
+     view.layoutManager.invalidateLayout()
+   }
+ 
+diff --git a/ios/EnrichedTextInputView.h b/ios/EnrichedTextInputView.h
+index cbf73f9..f89b488 100644
+--- a/ios/EnrichedTextInputView.h
++++ b/ios/EnrichedTextInputView.h
+@@ -16,7 +16,8 @@
+ NS_ASSUME_NONNULL_BEGIN
+ 
+ @interface EnrichedTextInputView
+-    : RCTViewComponentView <EnrichedViewHost, MediaAttachmentDelegate> {
++    : RCTViewComponentView <EnrichedViewHost, MediaAttachmentDelegate,
++                            NSLayoutManagerDelegate> {
+ @public
+   EnrichedInputTextView *textView;
+ @public
+@@ -52,6 +53,8 @@ NS_ASSUME_NONNULL_BEGIN
+ - (void)scheduleRelayoutIfNeeded;
+ // Vendored (patch 0023): Tab / Shift+Tab on the selected list lines.
+ - (BOOL)shiftSelectedListLines:(BOOL)increasing;
++// Vendored (patch 0028): the caret without the space drawn under its line.
++- (CGRect)caretRect:(CGRect)rect withoutSpaceBelowAt:(NSUInteger)index;
+ 
+ @end
+ 
+diff --git a/ios/EnrichedTextInputView.mm b/ios/EnrichedTextInputView.mm
+index 5554cfc..a861a28 100644
+--- a/ios/EnrichedTextInputView.mm
++++ b/ios/EnrichedTextInputView.mm
+@@ -85,6 +85,7 @@ @implementation EnrichedTextInputView {
+   NSString *_recentlyEmittedAlignment;
+   CustomStyleData *_recentlyEmittedCustomStyle;
+   NSMutableDictionary<NSNumber *, NSNumber *> *_recentlyEmittedListDepths;
++  CGFloat _blockSpacing;
+ }
+ 
+ @synthesize blockEmitting = blockEmitting;
+@@ -187,6 +188,7 @@ - (void)setupTextView {
+   textView.delegate = self;
+   textView.input = self;
+   textView.layoutManager.input = self;
++  textView.layoutManager.delegate = self;
+   textView.textStorage.delegate = self;
+ 
+   textView.adjustsFontForContentSizeCategory = YES;
+@@ -805,6 +807,13 @@ - (void)updateProps:(Props::Shared const &)props
+     textView.verticalScrollIndicatorInsets = bars;
+   }
+ 
++  // Vendored (patch 0028): space drawn under headings and lists.
++  if (newViewProps.blockSpacing != _blockSpacing) {
++    _blockSpacing = newViewProps.blockSpacing;
++    [self tryUpdatingHeight];
++    [self scheduleRelayoutIfNeeded];
++  }
++
+   // Vendored (patch 0010): an empty `inputView` stands in for the keyboard, so
+   // the text view stays first responder and keeps its selection.
+   if (newViewProps.softKeyboardHidden != (textView.inputView != nil)) {
+@@ -1194,7 +1203,7 @@ - (NSAttributedString *)measurementSnapshot {
+     }
+   }
+ 
+-  return [currentStr copy];
++  return [self withBlockSpacing:currentStr];
+ }
+ 
+ + (CGSize)measureSnapshot:(NSAttributedString *)snapshot
+@@ -2363,7 +2372,9 @@ - (void)anyTextMayHaveBeenModified {
+   [ListIntegrityUtils validateListsInDirtyRanges:self];
+   // all the visible (not meta) attributes handling in the ranges that could
+   // have changed
++  NSArray<NSValue *> *changedRanges = [[attributesManager getDirtyRanges] copy];
+   [attributesManager handleDirtyRangesStyling];
++  [self relayoutParagraphsBefore:changedRanges];
+   // update height on each character change
+   [self tryUpdatingHeight];
+   // update active styles as well
+@@ -2911,6 +2922,123 @@ - (void)textStorage:(NSTextStorage *)textStorage
+   }
+ }
+ 
++// MARK: - Space under headings and lists (vendored, patch 0028)
++
++// Whether the paragraph ends a block that gets space under it: a heading, or
++// the last item in a run of list items. The note's last line never does.
++static BOOL ParagraphEndsBlock(NSAttributedString *text, NSRange paragraph) {
++  NSUInteger end = NSMaxRange(paragraph);
++  if (paragraph.length == 0 ||
++      ![[NSCharacterSet newlineCharacterSet]
++          characterIsMember:[text.string characterAtIndex:end - 1]]) {
++    return NO;
++  }
++  NSString * (^formatAt)(NSUInteger) = ^NSString *(NSUInteger index) {
++    NSParagraphStyle *style = [text attribute:NSParagraphStyleAttributeName
++                                      atIndex:index
++                               effectiveRange:nil];
++    return [TextListsUtils deepestListMarkerFormatInArray:style.textLists];
++  };
++  NSString *format = formatAt(paragraph.location);
++  if ([TextListsUtils isListFormat:format]) {
++    return end >= text.length || ![TextListsUtils isListFormat:formatAt(end)];
++  }
++  return [format hasPrefix:@"EnrichedH"];
++}
++
++- (CGFloat)layoutManager:(NSLayoutManager *)layoutManager
++    paragraphSpacingAfterGlyphAtIndex:(NSUInteger)glyphIndex
++         withProposedLineFragmentRect:(CGRect)rect {
++  if (_blockSpacing <= 0) {
++    return 0;
++  }
++  NSTextStorage *text = textView.textStorage;
++  NSUInteger index = [layoutManager characterIndexForGlyphAtIndex:glyphIndex];
++  if (index >= text.length) {
++    return 0;
++  }
++  NSRange paragraph =
++      [text.string paragraphRangeForRange:NSMakeRange(index, 0)];
++  return ParagraphEndsBlock(text, paragraph) ? _blockSpacing : 0;
++}
++
++- (CGRect)caretRect:(CGRect)rect withoutSpaceBelowAt:(NSUInteger)index {
++  NSTextStorage *text = textView.textStorage;
++  if (_blockSpacing <= 0 || index > text.length) {
++    return rect;
++  }
++  NSRange paragraph =
++      [text.string paragraphRangeForRange:NSMakeRange(index, 0)];
++  if (!ParagraphEndsBlock(text, paragraph)) {
++    return rect;
++  }
++  // The space is under the paragraph's last line only.
++  NSLayoutManager *layoutManager = textView.layoutManager;
++  NSUInteger lastGlyph =
++      [layoutManager glyphIndexForCharacterAtIndex:NSMaxRange(paragraph) - 1];
++  CGRect lastLine = [layoutManager lineFragmentRectForGlyphAtIndex:lastGlyph
++                                                    effectiveRange:nil];
++  CGFloat top = CGRectGetMinY(lastLine) + textView.textContainerInset.top;
++  if (CGRectGetMidY(rect) > top) {
++    CGFloat bottom = CGRectGetMaxY(lastLine) +
++                     textView.textContainerInset.top - _blockSpacing;
++    rect.size.height =
++        MIN(CGRectGetHeight(rect), MAX(0, bottom - CGRectGetMinY(rect)));
++  }
++  return rect;
++}
++
++// Whether a list item gets space depends on the line after it, and only the
++// edited paragraph is laid out again by itself. The debounced full relayout
++// would catch up a moment later, which showed as a small jump.
++- (void)relayoutParagraphsBefore:(NSArray<NSValue *> *)ranges {
++  if (_blockSpacing <= 0) {
++    return;
++  }
++  NSString *string = textView.textStorage.string;
++  for (NSValue *value in ranges) {
++    NSUInteger at = value.rangeValue.location;
++    if (at > string.length) {
++      continue;
++    }
++    NSUInteger start =
++        [string paragraphRangeForRange:NSMakeRange(at, 0)].location;
++    if (start == 0) {
++      continue;
++    }
++    NSRange before =
++        [string paragraphRangeForRange:NSMakeRange(start - 1, 0)];
++    [textView.layoutManager invalidateLayoutForCharacterRange:before
++                                         actualCharacterRange:nil];
++  }
++}
++
++// The same space for a height measured from the text alone, which is what sets
++// how far the note scrolls.
++- (NSAttributedString *)withBlockSpacing:(NSAttributedString *)text {
++  if (_blockSpacing <= 0 || text.length == 0) {
++    return text;
++  }
++  NSMutableAttributedString *spaced = [text mutableCopy];
++  NSUInteger at = 0;
++  while (at < text.length) {
++    NSRange paragraph =
++        [text.string paragraphRangeForRange:NSMakeRange(at, 0)];
++    if (ParagraphEndsBlock(text, paragraph)) {
++      NSMutableParagraphStyle *style =
++          [[text attribute:NSParagraphStyleAttributeName
++                   atIndex:paragraph.location
++            effectiveRange:nil] mutableCopy];
++      style.paragraphSpacing = _blockSpacing;
++      [spaced addAttribute:NSParagraphStyleAttributeName
++                     value:style
++                     range:paragraph];
++    }
++    at = NSMaxRange(paragraph);
++  }
++  return [spaced copy];
++}
++
+ // MARK: - Media attachments delegate
+ 
+ - (void)mediaAttachmentDidUpdate:(MediaAttachment *)attachment {
+diff --git a/ios/config/EnrichedConfig.mm b/ios/config/EnrichedConfig.mm
+index 0c5c96c..9cece4b 100644
+--- a/ios/config/EnrichedConfig.mm
++++ b/ios/config/EnrichedConfig.mm
+@@ -605,7 +605,7 @@ - (UIImage *)checkboxUncheckedImage {
+   return _checkboxUncheckedImage;
+ }
+ 
+-// A circle: a quiet ring to do, filled with the tick cut out when done. Cutting
++// A circle: a grey ring to do (one grey that reads on light and dark), filled with the tick cut out when done. Cutting
+ // rather than painting the tick lets the note's own background show through it,
+ // in either theme. The tick sits slightly below the middle, where it looks
+ // centred.
+@@ -621,21 +621,24 @@ - (UIImage *)generateCheckboxImage:(BOOL)isChecked {
+     [[UIBezierPath bezierPathWithOvalInRect:localRect] fill];
+ 
+     UIBezierPath *checkPath = [UIBezierPath bezierPath];
+-    [checkPath moveToPoint:CGPointMake(boxSize * 0.29, boxSize * 0.54)];
+-    [checkPath addLineToPoint:CGPointMake(boxSize * 0.44, boxSize * 0.69)];
+-    [checkPath addLineToPoint:CGPointMake(boxSize * 0.71, boxSize * 0.38)];
+-    [checkPath setLineWidth:boxSize * 0.1];
++    [checkPath moveToPoint:CGPointMake(boxSize * 0.27, boxSize * 0.52)];
++    [checkPath addLineToPoint:CGPointMake(boxSize * 0.43, boxSize * 0.68)];
++    [checkPath addLineToPoint:CGPointMake(boxSize * 0.73, boxSize * 0.34)];
++    [checkPath setLineWidth:boxSize * 0.13];
+     [checkPath setLineCapStyle:kCGLineCapRound];
+     [checkPath setLineJoinStyle:kCGLineJoinRound];
+     [checkPath strokeWithBlendMode:kCGBlendModeClear alpha:1.0];
+   } else {
+-    CGFloat strokeWidth = boxSize * 0.08;
++    CGFloat strokeWidth = boxSize * 0.1;
+     UIBezierPath *ring = [UIBezierPath
+         bezierPathWithOvalInRect:CGRectInset(localRect, strokeWidth / 2.0,
+                                              strokeWidth / 2.0)];
+     [ring setLineWidth:strokeWidth];
+-    [boxColor setStroke];
+-    [ring strokeWithBlendMode:kCGBlendModeNormal alpha:0.6];
++    [[UIColor colorWithRed:0x88 / 255.0
++                     green:0x8B / 255.0
++                      blue:0x7F / 255.0
++                     alpha:1] setStroke];
++    [ring stroke];
+   }
+ 
+   UIImage *result = UIGraphicsGetImageFromCurrentImageContext();
+diff --git a/ios/enrichedInputTextView/EnrichedInputTextView.mm b/ios/enrichedInputTextView/EnrichedInputTextView.mm
+index 805ecaa..87e5154 100644
+--- a/ios/enrichedInputTextView/EnrichedInputTextView.mm
++++ b/ios/enrichedInputTextView/EnrichedInputTextView.mm
+@@ -60,8 +60,11 @@ - (CGRect)caretRectForPosition:(UITextPosition *)position {
+   }
+ 
+   // Non-empty paragraph gets its caret drawn the usual way.
++  // Vendored (patch 0028): minus any space drawn under the line, which would
++  // make the caret taller there than on every other line.
+   if (paraRange.length != 0) {
+-    return rect;
++    return [(EnrichedTextInputView *)_input caretRect:rect
++                                  withoutSpaceBelowAt:idx];
+   }
+ 
+   NSParagraphStyle *pStyle =
+diff --git a/ios/generated/ReactCodegen/ReactNativeEnrichedSpec/Props.cpp b/ios/generated/ReactCodegen/ReactNativeEnrichedSpec/Props.cpp
+index 62893b4..d49115e 100644
+--- a/ios/generated/ReactCodegen/ReactNativeEnrichedSpec/Props.cpp
++++ b/ios/generated/ReactCodegen/ReactNativeEnrichedSpec/Props.cpp
+@@ -36,6 +36,7 @@ EnrichedTextInputViewProps::EnrichedTextInputViewProps(
+     listSwipeNesting(convertRawProp(context, rawProps, "listSwipeNesting", sourceProps.listSwipeNesting, {false})),
+     softKeyboardHidden(convertRawProp(context, rawProps, "softKeyboardHidden", sourceProps.softKeyboardHidden, {false})),
+     scrollInsetBottom(convertRawProp(context, rawProps, "scrollInsetBottom", sourceProps.scrollInsetBottom, {0.0})),
++    blockSpacing(convertRawProp(context, rawProps, "blockSpacing", sourceProps.blockSpacing, {0.0})),
+     linkRegex(convertRawProp(context, rawProps, "linkRegex", sourceProps.linkRegex, {})),
+     contextMenuItems(convertRawProp(context, rawProps, "contextMenuItems", sourceProps.contextMenuItems, {})),
+     textShortcuts(convertRawProp(context, rawProps, "textShortcuts", sourceProps.textShortcuts, {})),
+@@ -135,6 +136,10 @@ folly::dynamic EnrichedTextInputViewProps::getDiffProps(
+     result["scrollInsetBottom"] = scrollInsetBottom;
+   }
+     
++  if ((blockSpacing != oldProps->blockSpacing)) {
++    result["blockSpacing"] = blockSpacing;
++  }
++    
+   if (linkRegex != oldProps->linkRegex) {
+     result["linkRegex"] = toDynamic(linkRegex);
+   }
+diff --git a/ios/generated/ReactCodegen/ReactNativeEnrichedSpec/Props.h b/ios/generated/ReactCodegen/ReactNativeEnrichedSpec/Props.h
+index 8807355..7e6aacf 100644
+--- a/ios/generated/ReactCodegen/ReactNativeEnrichedSpec/Props.h
++++ b/ios/generated/ReactCodegen/ReactNativeEnrichedSpec/Props.h
+@@ -879,6 +879,7 @@ class EnrichedTextInputViewProps final : public ViewProps {
+   bool listSwipeNesting{false};
+   bool softKeyboardHidden{false};
+   Float scrollInsetBottom{0.0};
++  Float blockSpacing{0.0};
+   EnrichedTextInputViewLinkRegexStruct linkRegex{};
+   std::vector<EnrichedTextInputViewContextMenuItemsStruct> contextMenuItems{};
+   std::vector<EnrichedTextInputViewTextShortcutsStruct> textShortcuts{};
+diff --git a/lib/typescript/src/spec/EnrichedTextInputNativeComponent.d.ts b/lib/typescript/src/spec/EnrichedTextInputNativeComponent.d.ts
+index 51aa92c..d020a9b 100644
+--- a/lib/typescript/src/spec/EnrichedTextInputNativeComponent.d.ts
++++ b/lib/typescript/src/spec/EnrichedTextInputNativeComponent.d.ts
+@@ -381,6 +381,7 @@ export interface NativeProps extends ViewProps {
+     listSwipeNesting?: boolean;
+     softKeyboardHidden?: boolean;
+     scrollInsetBottom?: CodegenTypes.WithDefault<CodegenTypes.Float, 0>;
++    blockSpacing?: CodegenTypes.WithDefault<CodegenTypes.Float, 0>;
+     linkRegex?: LinkNativeRegex;
+     contextMenuItems?: ReadonlyArray<Readonly<ContextMenuItemConfig>>;
+     textShortcuts: ReadonlyArray<Readonly<TextShortcut>>;
+diff --git a/lib/typescript/src/types.d.ts b/lib/typescript/src/types.d.ts
+index 6934ee4..dc9dd5a 100644
+--- a/lib/typescript/src/types.d.ts
++++ b/lib/typescript/src/types.d.ts
+@@ -701,6 +701,11 @@ export interface EnrichedTextInputProps extends Omit<ViewProps, 'children'> {
+      * @platform ios, android
+      */
+     scrollInsetBottom?: number;
++    /**
++     * Space drawn under every heading and under the last item of a list, in
++     * points. Only drawn: the text and its HTML don't change. Defaults to `0`.
++     */
++    blockSpacing?: number;
+     /**
+      * Regular expression used to auto-detect links as the user types. Set to
+      * `null` to disable automatic link detection. Defaults to a built-in URL
+diff --git a/src/spec/EnrichedTextInputNativeComponent.ts b/src/spec/EnrichedTextInputNativeComponent.ts
+index 23792fe..38317c0 100644
+--- a/src/spec/EnrichedTextInputNativeComponent.ts
++++ b/src/spec/EnrichedTextInputNativeComponent.ts
+@@ -418,6 +418,8 @@ export interface NativeProps extends ViewProps {
+   softKeyboardHidden?: boolean;
+   // Vendored (patch 0023): room under the last line for a bar floating over it.
+   scrollInsetBottom?: CodegenTypes.WithDefault<CodegenTypes.Float, 0>;
++  // Vendored (patch 0028): space drawn under headings and lists.
++  blockSpacing?: CodegenTypes.WithDefault<CodegenTypes.Float, 0>;
+   linkRegex?: LinkNativeRegex;
+   contextMenuItems?: ReadonlyArray<Readonly<ContextMenuItemConfig>>;
+   textShortcuts: ReadonlyArray<Readonly<TextShortcut>>;
+diff --git a/src/types.ts b/src/types.ts
+index 5002e55..1c23a6e 100644
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -838,6 +838,12 @@ export interface EnrichedTextInputProps extends Omit<ViewProps, 'children'> {
+    */
+   scrollInsetBottom?: number;
+ 
++  /**
++   * Space drawn under every heading and under the last item of a list, in
++   * points. Only drawn: the text and its HTML don't change. Defaults to `0`.
++   */
++  blockSpacing?: number;
++
+   /**
+    * Regular expression used to auto-detect links as the user types. Set to
+    * `null` to disable automatic link detection. Defaults to a built-in URL
+diff --git a/src/web/EnrichedText.css b/src/web/EnrichedText.css
+index 5c1aaa2..e27e0a4 100644
+--- a/src/web/EnrichedText.css
++++ b/src/web/EnrichedText.css
+@@ -108,6 +108,15 @@
+   color: inherit;
+ }
+ 
++/* Vendored (patch 0028): space under headings and lists, drawn and never typed.
++   A list means the whole run of list lines: none between a list and a list of
++   another kind right after it, and none under a nested one. Padding, so a
++   click in it still lands on the line above. */
++.eti-editor :is(h1, h2, h3, h4, h5, h6):not(li *),
++.eti-editor :is(ul, ol):not(li *):not(:has(+ :is(ul, ol))) {
++  padding-bottom: var(--eti-block-spacing, 0px);
++}
++
+ .eti-editor blockquote,
+ .et-view blockquote {
+   border-left: var(--et-blockquote-border-width) solid
+@@ -458,8 +467,9 @@
+   mask: var(--et-broken-image-glyph) no-repeat center / contain;
+ }
+ 
+-/* Checkboxes are circles: a quiet ring to do, filled with the tick cut out when
+-   done. The cut is a mask, so the note's own background shows through it in
++/* Checkboxes are circles: a grey ring to do, filled with the tick cut out when
++   done. The grey is one fixed colour that reads on light and dark; iOS
++   (EnrichedConfig.mm) and Android (CheckboxDrawable.kt) draw the same shapes. The cut is a mask, so the note's own background shows through it in
+    either theme. The tick sits slightly below the middle, where it looks
+    centred. */
+ .eti-editor ul[data-type='checkboxList'] > li > label input[type='checkbox'],
+@@ -468,8 +478,7 @@
+   -webkit-appearance: none;
+   box-sizing: border-box;
+   border-radius: 50%;
+-  border: calc(var(--et-checkbox-box-size, 24px) * 0.08) solid
+-    color-mix(in srgb, var(--et-checkbox-box-color, #0000ff) 60%, transparent);
++  border: calc(var(--et-checkbox-box-size, 24px) * 0.1) solid #888b7f;
+   /* The fill grows from the middle when it's ticked. A transition, not an
+      animation: opening a note full of ticks must not replay them all. */
+   background: radial-gradient(
+@@ -495,7 +504,7 @@
+ .et-view ul[data-type='checkbox'] > li > input[type='checkbox']:checked {
+   border-color: var(--et-checkbox-box-color, #0000ff);
+   background-size: 102% 102%;
+-  --et-checkbox-cut: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cmask id='m'%3E%3Crect width='100' height='100' fill='%23fff'/%3E%3Cpath d='M29 54L44 69L71 38' fill='none' stroke='%23000' stroke-width='10' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/mask%3E%3Crect width='100' height='100' mask='url(%23m)'/%3E%3C/svg%3E");
++  --et-checkbox-cut: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cmask id='m'%3E%3Crect width='100' height='100' fill='%23fff'/%3E%3Cpath d='M27 52L43 68L73 34' fill='none' stroke='%23000' stroke-width='13' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/mask%3E%3Crect width='100' height='100' mask='url(%23m)'/%3E%3C/svg%3E");
+   -webkit-mask: var(--et-checkbox-cut) center / 100% 100% no-repeat border-box;
+   mask: var(--et-checkbox-cut) center / 100% 100% no-repeat border-box;
+ }
+diff --git a/src/web/EnrichedTextInput.tsx b/src/web/EnrichedTextInput.tsx
+index 56a7282..849502b 100644
+--- a/src/web/EnrichedTextInput.tsx
++++ b/src/web/EnrichedTextInput.tsx
+@@ -144,6 +144,7 @@ export const EnrichedTextInput = ({
+   selectionColor,
+   autoCapitalize = ENRICHED_TEXT_INPUT_DEFAULT_PROPS.autoCapitalize,
+   scrollEnabled = ENRICHED_TEXT_INPUT_DEFAULT_PROPS.scrollEnabled,
++  blockSpacing = 0,
+   mentionIndicators = ENRICHED_TEXT_INPUT_DEFAULT_PROPS.mentionIndicators.slice(),
+   onFocus,
+   style,
+@@ -606,8 +607,9 @@ export const EnrichedTextInput = ({
+       ...themingStyle,
+       '--eti-padding-left': px(paddingLeft),
+       '--eti-padding-right': px(paddingRight),
++      '--eti-block-spacing': px(blockSpacing),
+     } as CSSProperties;
+-  }, [editorStyle, cssVars, themingStyle]);
++  }, [editorStyle, cssVars, themingStyle, blockSpacing]);
+ 
+   return (
+     <>
+diff --git a/src/web/formats/EnrichedHeading.ts b/src/web/formats/EnrichedHeading.ts
+index 0ad85f6..ebd6a01 100644
+--- a/src/web/formats/EnrichedHeading.ts
++++ b/src/web/formats/EnrichedHeading.ts
+@@ -1,49 +1,6 @@
+ import Heading from '@tiptap/extension-heading';
+-import type { Editor } from '@tiptap/core';
+-import type { Node as PMNode } from '@tiptap/pm/model';
+-import { TextSelection } from '@tiptap/pm/state';
+ import { toggleParagraphFormat } from './formatRules';
+ 
+-const isEmptyLine = (node: PMNode | null | undefined) =>
+-  node?.type.name === 'paragraph' && node.textContent.replace(/\u200B/g, '') === '' &&
+-  node.childCount === 0;
+-
+-/**
+- * Vendored (patch 0021): smart heading spacing. Return at the end of a
+- * heading leaves an empty line and then the cursor when each of the two
+- * headings before it is followed by an empty line -- the note keeps the
+- * spacing it already has. One transaction, so one Undo takes it all back.
+- *
+- * The app's lib/notes/headingSpacing.ts holds the same rule
+- * (`spacedHeadingsBefore`) for iOS and Android, with its tests; this package
+- * can't import the app, so the few lines are repeated here.
+- */
+-function spacedReturn(editor: Editor): boolean {
+-  const { state } = editor;
+-  const { selection } = state;
+-  const { $from } = selection;
+-  if (!selection.empty || $from.depth !== 1) return false;
+-  if ($from.parent.type.name !== 'heading') return false;
+-  if ($from.parentOffset !== $from.parent.content.size) return false;
+-  const doc = state.doc;
+-  const index = $from.index(0);
+-  if (isEmptyLine(doc.maybeChild(index + 1))) return false;
+-  let found = 0;
+-  for (let i = index - 1; i >= 0 && found < 2; i--) {
+-    if (doc.child(i).type.name !== 'heading') continue;
+-    if (!isEmptyLine(doc.maybeChild(i + 1))) return false;
+-    found++;
+-  }
+-  if (found < 2) return false;
+-  const paragraph = state.schema.nodes.paragraph!;
+-  const at = $from.after(1);
+-  const tr = state.tr.insert(at, [paragraph.create(), paragraph.create()]);
+-  // Inside the second new paragraph: past the first (2) and into the second (1).
+-  tr.setSelection(TextSelection.create(tr.doc, at + 3));
+-  editor.view.dispatch(tr.scrollIntoView());
+-  return true;
+-}
+-
+ export const HEADING_LEVELS = [1, 2, 3, 4, 5, 6] as const;
+ 
+ export type HeadingTag = `h${(typeof HEADING_LEVELS)[number]}`;
+@@ -55,9 +12,6 @@ export const HEADING_TAGS = HEADING_LEVELS.map(
+ export const EnrichedHeading = Heading.configure({
+   levels: [...HEADING_LEVELS],
+ }).extend({
+-  addKeyboardShortcuts() {
+-    return { Enter: ({ editor }) => spacedReturn(editor) };
+-  },
+   addInputRules() {
+     return [];
+   },

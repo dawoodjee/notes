@@ -28,11 +28,18 @@ export function stripFrom(
 
 export type Pane = 'folders' | 'list' | 'editor';
 
-/** Which sides of the window a pane touches. The editor always has the right. */
+/**
+ * Which of the window's top corners the note's bar has to keep clear of. The
+ * folders and the list start below the bar (WindowPane.tsx), so they never do;
+ * the note does on the right always, and on the left once it is the only pane.
+ */
 export function windowEdges(pane: Pane, open: { folders: boolean; list: boolean }) {
-  const leftmost: Pane = open.folders ? 'folders' : open.list ? 'list' : 'editor';
-  return { left: pane === leftmost, right: pane === 'editor' };
+  return { left: pane === 'editor' && !open.folders && !open.list, right: pane === 'editor' };
 }
+
+/** The side pane next to the note: the one whose top right corner shows. */
+export const besideNote = (open: { folders: boolean; list: boolean }): Pane | null =>
+  open.list ? 'list' : open.folders ? 'folders' : null;
 
 /** A bar's padding on a side: its own, or enough to clear the buttons. */
 export const clearOf = (buttons: number, own: number) =>

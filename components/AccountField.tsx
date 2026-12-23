@@ -136,7 +136,7 @@ export default function AccountField({
               onPress={onShuffle}
               accessibilityRole="button"
               accessibilityLabel="Pick another name"
-              className="w-9 h-9 rounded-xl items-center justify-center active:bg-foreground/10 web:hover:bg-foreground/5"
+              className="w-9 h-9 rounded-xl items-center justify-center active:bg-foreground/10 web:hover:bg-foreground/10"
             >
               <Icon as={Dices} className="w-[18px] h-[18px] text-muted-foreground" />
             </InputSlot>

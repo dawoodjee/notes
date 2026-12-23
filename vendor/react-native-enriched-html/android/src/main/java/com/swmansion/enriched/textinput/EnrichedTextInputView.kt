@@ -13,6 +13,8 @@ import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.DrawableWrapper
 import android.graphics.RectF
 import android.graphics.text.LineBreaker
 import android.os.Build
@@ -1020,7 +1022,8 @@ class EnrichedTextInputView :
 
   fun setCursorColor(colorInt: Int?) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-      val cursorDrawable = textCursorDrawable ?: return
+      val current = textCursorDrawable ?: return
+      val cursorDrawable = current as? CursorDrawable ?: CursorDrawable(current)
 
       if (colorInt != null) {
         cursorDrawable.colorFilter = BlendModeColorFilter(colorInt, BlendMode.SRC_IN)
@@ -1030,6 +1033,32 @@ class EnrichedTextInputView :
 
       textCursorDrawable = cursorDrawable
     }
+  }
+
+  /**
+   * Vendored (patch 0028): the cursor without the space drawn under its line.
+   * Android draws it as tall as the line, space included.
+   */
+  private inner class CursorDrawable(
+    drawable: Drawable,
+  ) : DrawableWrapper(drawable) {
+    override fun setBounds(
+      left: Int,
+      top: Int,
+      right: Int,
+      bottom: Int,
+    ) {
+      super.setBounds(left, top, right, maxOf(top, bottom - spaceBelowCursor()))
+    }
+  }
+
+  private fun spaceBelowCursor(): Int {
+    val textLayout = layout ?: return 0
+    val content = text ?: return 0
+    if (blockSpacingPx == 0 || selectionStart !in 0..content.length) return 0
+    val line = textLayout.getLineForOffset(selectionStart)
+    val span = content.getSpans(0, content.length, EnrichedLineHeightSpan::class.java).firstOrNull()
+    return span?.spaceBelow(content, textLayout.getLineStart(line), textLayout.getLineEnd(line)) ?: 0
   }
 
   fun setReturnKeyLabel(returnKeyLabel: String?) {
@@ -1066,15 +1095,43 @@ class EnrichedTextInputView :
     forceScrollToSelection()
   }
 
+  // Vendored (patch 0028): space drawn under headings and lists. The line
+  // height span adds it, so it is never in the text.
+  private var blockSpacingPx = 0
+
+  fun setBlockSpacing(dip: Float) {
+    val px = PixelUtil.toPixelFromDIP(dip).toInt()
+    if (px == blockSpacingPx) return
+    blockSpacingPx = px
+    applyLineSpacing()
+    layoutManager.invalidateLayout()
+  }
+
+  /**
+   * Lays out the paragraph before the one at `offset` again. Whether a list
+   * item gets space under it depends on the next line, and Android only lays
+   * out the paragraph that changed.
+   */
+  fun relayoutParagraphBefore(offset: Int) {
+    if (blockSpacingPx == 0) return
+    val spannable = text as? Spannable ?: return
+    val lineStart = spannable.lastIndexOf('\n', offset.coerceIn(0, spannable.length) - 1) + 1
+    if (lineStart == 0) return
+    val previous = spannable.lastIndexOf('\n', lineStart - 2) + 1
+    val redraw = com.swmansion.enriched.common.ForceRedrawSpan()
+    spannable.setSpan(redraw, previous, lineStart, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+    spannable.removeSpan(redraw)
+  }
+
   private fun applyLineSpacing() {
     val spannable = text as? Spannable ?: return
     spannable
       .getSpans(0, spannable.length, EnrichedLineHeightSpan::class.java)
       .forEach { spannable.removeSpan(it) }
 
-    val lh = lineHeight ?: return
+    if (lineHeight == null && blockSpacingPx == 0) return
     spannable.setSpan(
-      EnrichedLineHeightSpan(lh, allowFontScaling),
+      EnrichedLineHeightSpan(lineHeight ?: 0f, allowFontScaling, blockSpacingPx),
       0,
       spannable.length,
       Spannable.SPAN_INCLUSIVE_INCLUSIVE,

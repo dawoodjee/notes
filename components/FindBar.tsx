@@ -257,7 +257,7 @@ export function FindBar(props: FindBarProps) {
       disabled={filled && matchCount === 0}
       className={
         filled
-          ? 'px-3 rounded-full bg-foreground/10 items-center justify-center active:bg-foreground/20 disabled:opacity-50'
+          ? 'px-3 rounded-full bg-foreground/10 items-center justify-center active:opacity-60 disabled:opacity-50'
           : 'px-3 rounded-full items-center justify-center active:bg-foreground/10'
       }
       style={{ height: SURFACE }}

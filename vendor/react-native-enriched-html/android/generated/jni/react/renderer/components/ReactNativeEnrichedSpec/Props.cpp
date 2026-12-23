@@ -36,6 +36,7 @@ EnrichedTextInputViewProps::EnrichedTextInputViewProps(
     listSwipeNesting(convertRawProp(context, rawProps, "listSwipeNesting", sourceProps.listSwipeNesting, {false})),
     softKeyboardHidden(convertRawProp(context, rawProps, "softKeyboardHidden", sourceProps.softKeyboardHidden, {false})),
     scrollInsetBottom(convertRawProp(context, rawProps, "scrollInsetBottom", sourceProps.scrollInsetBottom, {0.0})),
+    blockSpacing(convertRawProp(context, rawProps, "blockSpacing", sourceProps.blockSpacing, {0.0})),
     linkRegex(convertRawProp(context, rawProps, "linkRegex", sourceProps.linkRegex, {})),
     contextMenuItems(convertRawProp(context, rawProps, "contextMenuItems", sourceProps.contextMenuItems, {})),
     textShortcuts(convertRawProp(context, rawProps, "textShortcuts", sourceProps.textShortcuts, {})),
@@ -133,6 +134,10 @@ folly::dynamic EnrichedTextInputViewProps::getDiffProps(
     
   if ((scrollInsetBottom != oldProps->scrollInsetBottom)) {
     result["scrollInsetBottom"] = scrollInsetBottom;
+  }
+    
+  if ((blockSpacing != oldProps->blockSpacing)) {
+    result["blockSpacing"] = blockSpacing;
   }
     
   if (linkRegex != oldProps->linkRegex) {

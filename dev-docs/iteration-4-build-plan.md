@@ -776,6 +776,8 @@ Tests: `tests/editorWrite.test.ts`, "a save is never merged into itself", has th
 - **Accepted:** a heading made some other way (turning an existing line into one, or pasting) gets no automatic line.
 - **Android, at the end of a note: no automatic line** (Adam, 2026-12-21: "Skip it on Android"). Android's editor drops every empty line at the end of a note when its content is set, so writing the line back there would delete the Return itself. The rule still works in the middle of a note on Android. Accepted: on Android, writing at the end of a note, the usual place, gets no automatic line. Fixing it means changing how Android loads every note.
 
+**Replaced 2026-12-23** by drawn space: see "Last polish".
+
 ### Stage 8b choices (2026-12-21, Adam)
 - **Sticky scrolling is the Android phone's.** Fixed and measured there; iOS and web unchanged unless the cause is shared.
 - **The iPad/web island after Aa shows what you last used,** not the two you use most (replaces 2026-12-20): one button for the last heading picked, then the last list type, then the last other tool. Stored beside the counts in the synced `format_use` setting. Accepted: an older app version that writes the setting drops the "last used" part, and the island falls back to Heading, Bulleted list, Bold.
@@ -827,6 +829,21 @@ Tests: `tests/editorWrite.test.ts`, "a save is never merged into itself", has th
 - **Each GitHub release will carry an unsigned IPA,** once the real app has renewed over Wi-Fi with its notes and sign-in intact. People can then install without Xcode.
 - **Accepted:** one more file to build and check per release, and that file only works with the hosted service. Self-hosters still build from source.
 - **Still open:** the website wording needs Adam's approval, after the steps are tested.
+
+### Last polish (2026-12-23, Adam; branch `i4-last-polish`)
+From previews of ten items (1 new, 2A, 3B, 4B, 5B, 6A, 7B, 8 new, 9 new):
+- **Space under headings and lists is drawn, not typed.** 6 points on web, 7 on iPad, 8 on a phone, under every heading and under the last item of a list. It replaces the automatic empty line after headings (2026-12-21), which is removed everywhere. **Why:** typed lines end up in the note, sync, and double up when someone adds their own. **Accepted:** notes that already have empty lines keep them, so those gaps are a little larger than before.
+- **It can be turned off** in a new page, Settings > Writing, where Fonts (coming soon) moved too. The choice syncs (`writing.v1`).
+- **About closes** back to where you were, not to Settings.
+- **The version row is all grey,** with a heavier smile drawn for that size. About keeps the pencil smile and the green pill.
+- **The badge keeps its size;** the icons under it are centred in a column as wide as it, so all the words line up.
+- **Heading buttons** are a light H with a small number; B is semibold.
+- **The installed web app has one bar across the top** in the note's colour, and the folders and list start below it. **Why:** the browser paints a single colour behind both top corners. **Accepted:** the list starts 56 points lower in that window.
+- **One set of colours:** one grey for plain buttons, one red, one highlight for menu and list rows.
+- **On a phone the count sits beside the folder's name,** as on iPad and web.
+- **Android's Back closes an open menu** instead of leaving the app.
+- **Monospace sits on the note list's grey** (1A), not a yellow-green. **Accepted:** a quieter block, so the palette test now asks for 1.08:1 against the note instead of 1.12:1. The text on it is still well over 4.5:1.
+- **Checkboxes** (2A): same size, a solid grey ring, a larger and heavier tick.
 
 ### The order of what's left (2026-12-20, Adam)
 - **UI and UX come first:** how a note looks, then how writing feels, then finding and moving around. Sync, renewal and sign-in follow.

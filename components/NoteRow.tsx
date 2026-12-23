@@ -114,7 +114,7 @@ function NoteRowInner({
       : `border border-transparent ${openFill}`
     : variant === 'card'
       ? 'bg-card'
-      : 'border border-transparent hover:bg-foreground/5';
+      : 'border border-transparent hover:bg-foreground/10';
 
   return (
     <PressableScale

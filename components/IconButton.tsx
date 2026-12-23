@@ -91,6 +91,8 @@ export type IconButtonProps = {
   icon?: React.ComponentType<any>;
   /** Letters in the system font in place of an icon: "Aa". */
   glyph?: string;
+  /** A small number after the letters, on the same baseline: "H" and 2. */
+  glyphNumber?: string;
   /** How the letters are set. A single letter is drawn a little larger than "Aa". */
   letterStyle?: TextStyle;
   /** Icon line weight. Lucide's own is 2. */
@@ -150,6 +152,7 @@ export type IconButtonProps = {
 export const IconButton = React.forwardRef<View, IconButtonProps>(function IconButton({
   icon,
   glyph: letters,
+  glyphNumber,
   letterStyle,
   strokeWidth,
   label,
@@ -262,6 +265,7 @@ export const IconButton = React.forwardRef<View, IconButtonProps>(function IconB
             ]}
           >
             {letters}
+            {glyphNumber ? <RNText style={{ fontSize: 11 }}>{glyphNumber}</RNText> : null}
           </RNText>
         ) : (
           <Icon

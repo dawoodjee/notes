@@ -199,7 +199,7 @@ function Suspended({ pending }: { pending: Pending }) {
           your mind. Cancelling brings everything back, here and on your other devices.
         </RNText>
 
-        {message ? <RNText className="text-[15px] leading-[21px] text-red-600 dark:text-red-400">{message}</RNText> : null}
+        {message ? <RNText className="text-[15px] leading-[21px] text-destructive">{message}</RNText> : null}
 
         <AuthButton label="Cancel deletion" onPress={() => void cancel()} busy={busy} className="mt-2" />
 
@@ -215,7 +215,7 @@ function Suspended({ pending }: { pending: Pending }) {
           accessibilityRole="button"
           accessibilityLabel={confirmErase ? 'Confirm: erase this device now' : 'Erase this device now'}
         >
-          <RNText className="text-base font-medium text-red-600 dark:text-red-400">
+          <RNText className="text-base font-medium text-destructive">
             {confirmErase ? 'Tap again to erase this device' : 'Erase this device now'}
           </RNText>
         </Pressable>

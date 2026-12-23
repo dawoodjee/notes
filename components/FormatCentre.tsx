@@ -22,12 +22,13 @@ export interface FormatCentreProps {
   onHues?: (anchor: Rect) => void;
 }
 
-/** Headings as short letters, in the system font like B, I, U and S. */
-const HEADING_GLYPHS: Partial<Record<ToolKey, string>> = {
-  heading: 'H1',
-  heading2: 'H2',
-  heading3: 'H3',
+/** Headings as a light H with a small number, set like the Aa beside them. */
+const HEADING_LEVEL: Partial<Record<ToolKey, string>> = {
+  heading: '1',
+  heading2: '2',
+  heading3: '3',
 };
+const HEADING_LETTER = { fontSize: 16, lineHeight: 20, fontWeight: '400' } as const;
 const styleLabel = (key: ToolKey) => STYLES.find((s) => s.key === key)?.label;
 
 /**
@@ -83,8 +84,8 @@ function BesideAa({
     <IconButton
       ref={ref}
       icon={TOOLS[tool]?.icon}
-      {...(HEADING_GLYPHS[tool]
-        ? { glyph: HEADING_GLYPHS[tool], letterStyle: { fontWeight: '700' as const } }
+      {...(HEADING_LEVEL[tool]
+        ? { glyph: 'H', glyphNumber: HEADING_LEVEL[tool], letterStyle: HEADING_LETTER }
         : FORMAT_LETTERS[tool])}
       label={TOOLS[tool]?.label ?? styleLabel(tool) ?? tool}
       selected={selected}

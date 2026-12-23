@@ -418,6 +418,8 @@ export interface NativeProps extends ViewProps {
   softKeyboardHidden?: boolean;
   // Vendored (patch 0023): room under the last line for a bar floating over it.
   scrollInsetBottom?: CodegenTypes.WithDefault<CodegenTypes.Float, 0>;
+  // Vendored (patch 0028): space drawn under headings and lists.
+  blockSpacing?: CodegenTypes.WithDefault<CodegenTypes.Float, 0>;
   linkRegex?: LinkNativeRegex;
   contextMenuItems?: ReadonlyArray<Readonly<ContextMenuItemConfig>>;
   textShortcuts: ReadonlyArray<Readonly<TextShortcut>>;

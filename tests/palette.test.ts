@@ -114,10 +114,11 @@ describe('tints', () => {
         expect([name, contrast(over(c.foreground, c.background, 0.68), c.background) >= 4.5]).toEqual([name, true]);
       }
     });
+    // A quiet block on purpose: Adam picked the note list's own grey (2026-12-23).
     it(`${scheme}: monospace text is readable, and its block stands out from the note`, () => {
       for (const name of Object.keys(TINTS) as AvailableTheme[]) {
         const c = colorsFor(name, scheme);
-        expect([name, contrast(c.foreground, c.code) >= 4.5, contrast(c.code, c.background) >= 1.12]).toEqual([name, true, true]);
+        expect([name, contrast(c.foreground, c.code) >= 4.5, contrast(c.code, c.background) >= 1.08]).toEqual([name, true, true]);
         expect(lum(c.code) > lum(c.background)).toBe(scheme === 'dark');
       }
     });
