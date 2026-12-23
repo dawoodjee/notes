@@ -42,7 +42,7 @@ export const TYPE_SCALE: Record<EditorChromeKind, TypeScale> = {
   phone: {
     title: 28, heading: 22, subheading: 18, body: 17, bodyLineHeight: 26,
     listTitle: 16, listMeta: 13, groupHeader: 20, folderRow: 17,
-    paneTitle: 30, paneCount: 13,
+    paneTitle: 30, paneCount: 20,
   },
 };
 
