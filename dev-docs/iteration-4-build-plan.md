@@ -552,6 +552,8 @@ After Stage 8, before 9. Each gets a short plan, with previews where the look ch
   3. **The black reload arrow** now sits far above the list, out of sight. The sayings still show.
   4. **Uneven hairlines.** Row edges landed on parts of a pixel and neighbours rounded them differently. It needs rows of whole pixels and a list that doesn't start on exactly half a pixel; either alone still failed (`lib/layout/pixels.ts`). Showed at density 420, not at 440. After the fix, evenly spaced at 420, 450, 480 and 540.
   5. **Clock and battery** now change with the theme while Settings is open. A sheet is its own Android window, and React Native only tells the main one, so a small Android module of ours tells them all (`modules/open-windows`). Android 11 and newer; on older ones they catch up when Settings is reopened.
+- **The pull-down saying on Android was a pill over the list; now it lies under it** (Adam, 2026-12-23: "tucked under the list as intended"). Android's pull control never moves the list, so the list now slides down by the saying's height, holds, and closes over it. Checked frame by frame on the emulator, with a second pull while the first was closing, and opening a note while the saying shows; iPhone simulator and web unchanged. Adam's phone still has to confirm it.
+- **Lines between notes** are even now, but Adam finds them a little too subtle ("dont mind it much"). Left as they are.
 - **Still for Adam:** double tap on the iPad, and the installed web app's title bar.
 
 ##### How it went (2026-12-20)
