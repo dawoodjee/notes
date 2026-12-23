@@ -840,7 +840,7 @@ From previews of ten items (1 new, 2A, 3B, 4B, 5B, 6A, 7B, 8 new, 9 new):
 - **Heading buttons** are a light H with a small number; B is semibold.
 - **The installed web app has one bar across the top** in the note's colour, and the folders and list start below it. **Why:** the browser paints a single colour behind both top corners. **Accepted:** the list starts 56 points lower in that window.
 - **One set of colours:** one grey for plain buttons, one red, one highlight for menu and list rows.
-- **On a phone the count sits beside the folder's name,** as on iPad and web.
+- **On a phone the count sits beside the folder's name,** as on iPad and web. It's 20 pt and light there (option A): at 13 pt it looked lost beside a 30 pt title.
 - **Android's Back closes an open menu** instead of leaving the app.
 - **Monospace sits on the note list's grey** (1A), not a yellow-green. **Accepted:** a quieter block, so the palette test now asks for 1.08:1 against the note instead of 1.12:1. The text on it is still well over 4.5:1.
 - **The browser tab icon is the smile alone** (3B, redrawn from the app icon's pen shape and thicker for its size): pen grey on light, cream on dark, following the computer's setting. The old tile stays for browsers that can't show an SVG icon. The website still needs the same icon.
