@@ -1,0 +1,15 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'casa.notes'
+version = '1.0.0'
+
+android {
+  namespace "casa.notes.openwindows"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}

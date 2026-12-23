@@ -546,12 +546,12 @@ After Stage 8, before 9. Each gets a short plan, with previews where the look ch
 
 **Device checks on Adam's phone** (0.3.3, Galaxy S21, Android 15, 2026-12-22)
 - **Pass:** numbered lists, four levels, getting back out, leaving a list; light mode in the list, note and format panel; the pull-down saying in light and dark; no blank rows after hard drags; Reduce Motion (keyboard and bar 11 frames to 1, format panel 6 to 3).
-- **Found, not fixed yet:**
-  1. **The notes list can stop answering taps.** Seen once, after flinging down and then hard to the top. Buttons outside the list still worked; one slow scroll cured it. Four attempts to repeat it failed. Likely cause, from React Native's source: `cancelPostTouchScrolling` in `ReactScrollView.java` drops the pending "momentum ended" event when a finger lands mid-glide, and `_isAnimating()` in `ScrollView.js` then stays true, so the list takes every tap for itself. Repeat it on the emulator before fixing.
-  2. **Two-digit list numbers lose their first digit:** "10." shows as "0.". The marker is centred on a margin sized for one digit (`lib/layout/listMetrics.ts`, `ol`).
-  3. **A black reload arrow shows during the pull.** `RefreshControl` is asked for transparent colours and Android draws black.
-  4. **Hairlines between notes are uneven:** some missing, one full width. Looks like sub-pixel rounding.
-  5. **Clock and battery vanish** when Dark Mode is changed inside Settings, until Settings is reopened.
+- **Found, and fixed on `i4-phone-fixes` (2026-12-23, merged).** Each was seen on the Android emulator before and after, except where noted. **Adam confirmed all five on their phone** (test build 0.3.3-1, 2026-12-23).
+  1. **The notes list could stop answering taps.** Repeated on the emulator: flick to the top, then touch again 0.26 s or 0.4 s later. React Native had announced "started gliding" and never "stopped", so the list treated every tap as "stop the glide". The pull-down control had taken the second touch. The Android list no longer asks for those two messages (`renderQuietScroll` in `components/NoteListPane.tsx`). With the fix, taps worked in all 12 timed rounds, and a note opened in all 3 full runs. Tapping to stop a glide behaves as before: Android does that itself.
+  2. **Long list numbers lost their first digit.** Android cut off drawing at the text's left edge, though the number was drawn in the right place. The editor now draws into the side margin (patch `0027`). Checked to 103, light and dark.
+  3. **The black reload arrow** now sits far above the list, out of sight. The sayings still show.
+  4. **Uneven hairlines.** Row edges landed on parts of a pixel and neighbours rounded them differently. It needs rows of whole pixels and a list that doesn't start on exactly half a pixel; either alone still failed (`lib/layout/pixels.ts`). Showed at density 420, not at 440. After the fix, evenly spaced at 420, 450, 480 and 540.
+  5. **Clock and battery** now change with the theme while Settings is open. A sheet is its own Android window, and React Native only tells the main one, so a small Android module of ours tells them all (`modules/open-windows`). Android 11 and newer; on older ones they catch up when Settings is reopened.
 - **Still for Adam:** double tap on the iPad, and the installed web app's title bar.
 
 ##### How it went (2026-12-20)

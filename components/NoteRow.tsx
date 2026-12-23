@@ -7,6 +7,7 @@ import { PressableScale } from './PressableScale';
 import { parseNoteContent, formatNoteDate, type Note } from '@/types/note';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useTypeScale } from '@/lib/theme/useTypeScale';
+import { wholePixels } from '@/lib/layout/pixels';
 
 /**
  * One note in the list.
@@ -160,8 +161,8 @@ function NoteRowInner({
             // 44pt FLOOR, not a fixed height -- paddingVertical is what lets
             // the row grow instead of clipping when Dynamic Type makes three
             // lines taller than the minimum.
-            minHeight: 44,
-            paddingVertical: variant === 'card' ? 10 : 11,
+            minHeight: wholePixels(44),
+            paddingVertical: wholePixels(variant === 'card' ? 10 : 11),
             borderBottomWidth: isLastInSection ? 0 : StyleSheet.hairlineWidth,
           }}
           // Transparent rather than gone, so selecting a note moves nothing.
@@ -181,7 +182,7 @@ function NoteRowInner({
             style={{
               flexDirection: 'row',
               alignItems: 'center',
-              marginTop: 2,
+              marginTop: wholePixels(2),
               width: '100%',
               minWidth: 0,
             }}
@@ -215,7 +216,7 @@ function NoteRowInner({
                 flexDirection: 'row',
                 alignItems: 'center',
                 gap: 4,
-                marginTop: 2,
+                marginTop: wholePixels(2),
                 minWidth: 0,
               }}
             >
