@@ -1,6 +1,6 @@
 import React from 'react';
 import { Text as RNText, TextInput, View } from 'react-native';
-import { PressableScale } from './PressableScale';
+import { DialogButton } from './DialogButton';
 import { useTheme } from '@/contexts/ThemeContext';
 import { DialogOverlay } from './DialogOverlay';
 
@@ -18,9 +18,8 @@ import { DialogOverlay } from './DialogOverlay';
  * NOT say is that the notes are destroyed, because they are not -- they land
  * in Recently Deleted. Overstating the damage would be its own kind of lie.
  *
- * Side-by-side buttons with Delete on the right, matching the screenshots.
- * Cancel is the visually heavier of the two on purpose: the safe choice should
- * not be the one you have to aim for.
+ * Side-by-side buttons with Delete on the right, in the red every other delete
+ * confirmation uses (Adam, 2026-12-23: one set of button colours).
  */
 export function DeleteFolderDialog({
   folderName,
@@ -56,24 +55,8 @@ export function DeleteFolderDialog({
         </RNText>
 
         <View style={{ flexDirection: 'row', gap: 12 }}>
-          <PressableScale
-            onPress={onCancel}
-            containerStyle={{ flex: 1 }}
-            style={{ minHeight: 48 }}
-            className="rounded-2xl items-center justify-center bg-secondary"
-            accessibilityRole="button"
-          >
-            <RNText className="text-foreground font-medium">Cancel</RNText>
-          </PressableScale>
-          <PressableScale
-            onPress={onConfirm}
-            containerStyle={{ flex: 1 }}
-            style={{ minHeight: 48 }}
-            className="rounded-2xl items-center justify-center bg-secondary"
-            accessibilityRole="button"
-          >
-            <RNText className="text-destructive font-semibold">Delete</RNText>
-          </PressableScale>
+          <DialogButton label="Cancel" onPress={onCancel} />
+          <DialogButton label="Delete" tone="destructive" onPress={onConfirm} />
         </View>
       </View>
     </DialogOverlay>
@@ -111,25 +94,13 @@ export function FolderNameDialog({
         <NameField value={value} onChangeText={setValue} onSubmit={() => trimmed && onConfirm(trimmed)} />
 
         <View style={{ flexDirection: 'row', gap: 12, marginTop: 20 }}>
-          <PressableScale
-            onPress={onCancel}
-            containerStyle={{ flex: 1 }}
-            style={{ minHeight: 48 }}
-            className="rounded-2xl items-center justify-center bg-secondary"
-            accessibilityRole="button"
-          >
-            <RNText className="text-foreground font-medium">Cancel</RNText>
-          </PressableScale>
-          <PressableScale
-            onPress={() => trimmed && onConfirm(trimmed)}
+          <DialogButton label="Cancel" onPress={onCancel} />
+          <DialogButton
+            label={confirmLabel}
+            tone="primary"
             disabled={!trimmed}
-            containerStyle={{ flex: 1, opacity: trimmed ? 1 : 0.5 }}
-            style={{ minHeight: 48 }}
-            className="rounded-2xl items-center justify-center bg-primary"
-            accessibilityRole="button"
-          >
-            <RNText className="text-primary-foreground font-semibold">{confirmLabel}</RNText>
-          </PressableScale>
+            onPress={() => trimmed && onConfirm(trimmed)}
+          />
         </View>
       </View>
     </DialogOverlay>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from './harness';
-import { clearOf, NO_STRIP, stripFrom, windowEdges } from '../lib/layout/windowStrip';
+import { besideNote, clearOf, NO_STRIP, stripFrom, windowEdges } from '../lib/layout/windowStrip';
 
 describe('the installed app without its title strip', () => {
   it('finds the buttons on the left on a Mac and on the right on Windows', () => {
@@ -11,12 +11,17 @@ describe('the installed app without its title strip', () => {
     );
     expect(stripFrom({ x: 0, width: 0, height: 0 }, 1440)).toBe(NO_STRIP);
   });
-  it('gives the left side to the first open pane, and only that one', () => {
+  it('only the note clears the left, and only when it is the one pane open', () => {
     const left = (open: { folders: boolean; list: boolean }) =>
       (['folders', 'list', 'editor'] as const).filter((p) => windowEdges(p, open).left).join();
-    expect(left({ folders: true, list: true })).toBe('folders');
-    expect(left({ folders: false, list: true })).toBe('list');
+    expect(left({ folders: true, list: true })).toBe('');
+    expect(left({ folders: false, list: true })).toBe('');
     expect(left({ folders: false, list: false })).toBe('editor');
+  });
+  it('rounds the corner of the pane beside the note', () => {
+    expect(besideNote({ folders: true, list: true })).toBe('list');
+    expect(besideNote({ folders: true, list: false })).toBe('folders');
+    expect(besideNote({ folders: false, list: false })).toBe(null);
   });
   it('always gives the right side to the editor', () => {
     expect(windowEdges('editor', { folders: true, list: true }).right).toBe(true);

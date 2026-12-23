@@ -7,7 +7,7 @@ import { useInstallPrompt } from '@/lib/pwa/install';
 import { Pressable } from '@/components/ui/pressable';
 import { HStack } from '@/components/ui/hstack';
 import { Icon } from '@/components/ui/icon';
-import { AlertTriangle, Database, Download, Palette, Settings as SettingsIcon, ShieldCheck, Wrench, X } from 'lucide-react-native';
+import { AlertTriangle, Database, Download, Palette, PenLine, Settings as SettingsIcon, ShieldCheck, Wrench, X } from 'lucide-react-native';
 import { getPowerSync, isPowerSyncReady } from '@/lib/powersync/db';
 import {
   SettingsGroup,
@@ -19,6 +19,7 @@ import { SecurityView } from '@/components/SecurityView';
 import { EndpointsView } from '@/components/EndpointsView';
 import { AppearanceView } from '@/components/AppearanceView';
 import { AboutView } from '@/components/AboutView';
+import { WritingView } from '@/components/WritingView';
 import { DataView, DeleteAccountView, ExportView, ImportView } from '@/components/DataView';
 import { useVault } from '@/contexts/VaultContext';
 import { useTheme } from '@/contexts/ThemeContext';
@@ -27,7 +28,7 @@ import { guard, logIssue } from '@/lib/errors/issueLog';
 export interface SettingsDialogProps {
   isOpen: boolean;
   onClose: () => void;
-  /** The page it opens on. About's Back still leads to Settings. */
+  /** The page it opens on. About closes, rather than leading back to Settings. */
   startAt?: 'root' | 'about';
 }
 
@@ -84,7 +85,7 @@ function AdvancedView({ onBack }: { onBack: () => void }) {
         {issues.length > 0 && (
           <Pressable
             onPress={handleClear}
-            className="py-3.5 rounded-2xl bg-muted items-center active:bg-muted"
+            className="py-3.5 rounded-full bg-foreground/10 items-center active:opacity-60"
           >
             <RNText className="text-sm font-medium text-foreground">Clear</RNText>
           </Pressable>
@@ -98,7 +99,7 @@ function AdvancedView({ onBack }: { onBack: () => void }) {
 
 export default function SettingsDialog({ isOpen, onClose, startAt = 'root' }: SettingsDialogProps) {
   const [picked, setView] = useState<
-    'root' | 'about' | 'advanced' | 'security' | 'endpoints' | 'appearance' | 'data' | 'export' | 'import' | 'deleteAccount' | null
+    'root' | 'about' | 'writing' | 'advanced' | 'security' | 'endpoints' | 'appearance' | 'data' | 'export' | 'import' | 'deleteAccount' | null
   >(null);
   const view = picked ?? startAt;
   /**
@@ -128,7 +129,8 @@ export default function SettingsDialog({ isOpen, onClose, startAt = 'root' }: Se
       onClose={handleClose}
       // Back steps out of a sub-view first, like the on-screen back arrow; from
       // the top level it closes Settings.
-      onRequestClose={() => (view === 'root' ? handleClose() : setView('root'))}
+      onRequestClose={() => (view === 'root' || view === 'about' ? handleClose() : setView('root'))}
+      fitContent
     >
       <View className="flex-1">
         {view === 'root' ? (
@@ -155,6 +157,7 @@ export default function SettingsDialog({ isOpen, onClose, startAt = 'root' }: Se
                   label="Appearance"
                   onPress={() => setView('appearance')}
                 />
+                <SettingsRow icon={PenLine} label="Writing" onPress={() => setView('writing')} />
                 <SettingsRow
                   icon={ShieldCheck}
                   label="Security"
@@ -192,7 +195,9 @@ export default function SettingsDialog({ isOpen, onClose, startAt = 'root' }: Se
             </ScrollView>
           </>
         ) : view === 'about' ? (
-          <AboutView onBack={() => setView('root')} />
+          <AboutView onClose={handleClose} />
+        ) : view === 'writing' ? (
+          <WritingView onBack={() => setView('root')} />
         ) : view === 'security' ? (
           <SecurityView
             onBack={() => setView('root')}

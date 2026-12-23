@@ -122,7 +122,7 @@ export function FormatPanel({
               disabled={off}
               onPress={() => onRun(s.key)}
               onLayout={on ? (e) => showPill(e.nativeEvent.layout.x) : undefined}
-              className={`px-3.5 rounded-full justify-center ${on ? 'bg-tint-fill/35' : 'active:bg-foreground/10 web:hover:bg-foreground/5'}`}
+              className={`px-3.5 rounded-full justify-center ${on ? 'bg-tint-fill/35' : 'active:bg-foreground/10 web:hover:bg-foreground/10'}`}
               style={{ height: ROW_HEIGHT }}
               accessibilityState={{ checked: on, disabled: off }}
               {...MENU_RADIO}

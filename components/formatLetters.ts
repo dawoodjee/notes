@@ -9,7 +9,7 @@ import type { ToolKey } from '@/lib/notes/toolbarContext';
 export type Letter = { glyph: string; letterStyle: TextStyle };
 
 export const FORMAT_LETTERS: Partial<Record<ToolKey, Letter>> = {
-  bold: { glyph: 'B', letterStyle: { fontWeight: '700' } },
+  bold: { glyph: 'B', letterStyle: { fontWeight: '600' } },
   italic: { glyph: 'I', letterStyle: { fontWeight: '500', fontStyle: 'italic' } },
   underline: { glyph: 'U', letterStyle: { fontWeight: '500', textDecorationLine: 'underline' } },
   strikethrough: {

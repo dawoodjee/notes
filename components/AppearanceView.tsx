@@ -1,6 +1,6 @@
 import React from 'react';
 import { ScrollView, View } from 'react-native';
-import { Check, Type } from 'lucide-react-native';
+import { Check } from 'lucide-react-native';
 import {
   SettingsGroup,
   SettingsRow,
@@ -80,7 +80,7 @@ export function AppearanceView({
           />
         </SettingsGroup>
 
-        <SettingsGroup caption="Theme" footnote={themeSummary(themeChoice)}>
+        <SettingsGroup caption="Theme">
           {APP_THEMES.filter((t) => t.available).map((t) => (
             <SettingsRow
               key={t.value}
@@ -103,6 +103,7 @@ export function AppearanceView({
           ))}
           <SettingsRow
             label="Apply"
+            sublabel={themeSummary(themeChoice)}
             right={
               <SettingsSegmented
                 options={SCOPE_OPTIONS}
@@ -118,11 +119,6 @@ export function AppearanceView({
           {APP_THEMES.filter((t) => !t.available).map((t) => (
             <SettingsRow key={t.value} icon={t.icon} label={t.label} sublabel={t.blurb} disabled />
           ))}
-        </SettingsGroup>
-
-        {/* Still a placeholder, and still honest about it. */}
-        <SettingsGroup caption="Text">
-          <SettingsRow icon={Type} label="Fonts" disabled />
         </SettingsGroup>
 
         <View className="h-8" />

@@ -3,7 +3,7 @@ import { Pressable, Text as RNText, useWindowDimensions, View } from 'react-nati
 import { ChevronRight, Copy, Folder as FolderIcon, Pin, PinOff, Share, Trash2 } from 'lucide-react-native';
 
 import { MenuSeparator } from '@/components/ui/menu';
-import { useOverlay } from '@/lib/layout/useOverlay';
+import { useBackButton, useOverlay } from '@/lib/layout/useOverlay';
 import { AppMenu, menuRow } from './AppMenu';
 import { Icon } from '@/components/ui/icon';
 import { PressableScale } from './PressableScale';
@@ -67,6 +67,7 @@ export function NoteContextMenu({
 
   // The touch card isn't an AppMenu, so it takes the open slot itself.
   useOverlay(target !== null && variant === 'touch', onClose);
+  useBackButton(target !== null && variant === 'touch', onClose);
 
   if (!target) return null;
 

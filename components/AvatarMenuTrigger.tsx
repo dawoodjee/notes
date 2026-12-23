@@ -34,9 +34,11 @@ export default function AvatarMenuTrigger({
 }: AvatarMenuTriggerProps) {
   const { session } = useAuth();
   const { profile } = useProfile();
-  const account = useAccountMenu();
-
   const isLoggedIn = !!session;
+  // Signed out there is no badge to line up with, so the icons sit as usual.
+  const badgeColumn = variant === 'avatar' && isLoggedIn;
+  const account = useAccountMenu(undefined, badgeColumn);
+
   const initials = isLoggedIn ? getInitials(profile?.full_name, profile?.username, session.user.email) : '';
   // The same fallback order as the initials, so the badge and the name agree.
   const displayName = profile?.full_name?.trim() || profile?.username || session?.user.email || '';
@@ -46,6 +48,7 @@ export default function AvatarMenuTrigger({
         key: 'select-notes',
         label: 'Select Notes',
         icon: CircleCheck,
+        badgeColumn,
         onPress: onSelectNotes,
       })
     : null;

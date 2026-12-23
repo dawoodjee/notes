@@ -10,7 +10,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AlertTriangle, ChevronDown, ChevronRight } from 'lucide-react-native';
 import { Icon } from '@/components/ui/icon';
-import { ON_ACCENT, useTheme } from '@/contexts/ThemeContext';
+import { useTheme } from '@/contexts/ThemeContext';
 
 /**
  * What the app shows when the vault or the database refuses to open.
@@ -127,7 +127,7 @@ export function BootFailureScreen({
         <Pressable
           onPress={handleRetry}
           disabled={retrying}
-          className="py-3.5 rounded-2xl bg-tint-fill/20 items-center active:opacity-80 disabled:opacity-50 mb-3"
+          className="py-3.5 rounded-full bg-tint-fill/20 items-center active:opacity-80 disabled:opacity-50 mb-3"
         >
           {retrying ? (
             <ActivityIndicator />
@@ -139,27 +139,27 @@ export function BootFailureScreen({
         {canReload ? (
           <Pressable
             onPress={() => window.location.reload()}
-            className="py-3.5 rounded-2xl bg-muted items-center active:bg-accent mb-3"
+            className="py-3.5 rounded-full bg-foreground/10 items-center active:opacity-60 mb-3"
           >
             <RNText className="text-sm font-medium text-foreground">Reload the page</RNText>
           </Pressable>
         ) : null}
 
         {confirming ? (
-          <View className="bg-red-50 dark:bg-red-950/40 rounded-2xl p-4 mb-4">
-            <RNText className="text-sm text-red-700 dark:text-red-300 leading-5 mb-4">
+          <View className="bg-destructive/10 rounded-2xl p-4 mb-4">
+            <RNText className="text-sm text-destructive leading-5 mb-4">
               This deletes every note stored on this device. Notes synced to your account will
               come back when you sign in. Notes written before you signed in will not.
             </RNText>
             <Pressable
               onPress={handleReset}
               disabled={resetting}
-              className="py-3 rounded-xl bg-red-500 items-center active:bg-red-600 disabled:opacity-50"
+              className="py-3 rounded-full bg-destructive items-center active:opacity-80 disabled:opacity-50"
             >
               {resetting ? (
-                <ActivityIndicator color={ON_ACCENT} />
+                <ActivityIndicator color={colors.background} />
               ) : (
-                <RNText className="text-sm font-semibold text-on-accent">
+                <RNText className="text-sm font-semibold text-background">
                   Delete local data and restart
                 </RNText>
               )}
@@ -171,7 +171,7 @@ export function BootFailureScreen({
         ) : (
           <Pressable
             onPress={() => setConfirming(true)}
-            className="py-3.5 rounded-2xl bg-muted items-center active:bg-accent"
+            className="py-3.5 rounded-full bg-foreground/10 items-center active:opacity-60"
           >
             <RNText className="text-sm font-medium text-foreground">Reset this device</RNText>
           </Pressable>

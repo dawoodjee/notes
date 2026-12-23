@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
+import { View } from 'react-native';
 
 import { Icon } from '@/components/ui/icon';
 import { Menu, MenuItem, MenuItemLabel } from '@/components/ui/menu';
-import { useEscape, useOverlay } from '@/lib/layout/useOverlay';
+import { useBackButton, useEscape, useOverlay } from '@/lib/layout/useOverlay';
 
 /**
  * Every menu in the app: one rounded card, rows its full width, hairlines
@@ -26,6 +27,7 @@ export function AppMenu({
   };
   useOverlay(open, close);
   useEscape(open, close);
+  useBackButton(open, close);
 
   return (
     <Menu
@@ -43,6 +45,21 @@ export function AppMenu({
 export const MENU_ROW = 'px-4 py-3 flex-row items-center gap-3';
 
 /**
+ * Holds a row's icon. In the phone's menu the first row starts with the 36pt
+ * account badge, so there the icons sit centred in a column as wide as it, and
+ * every row's words start on one line.
+ */
+export function MenuIcon({
+  badgeColumn = false,
+  children,
+}: {
+  badgeColumn?: boolean;
+  children: React.ReactNode;
+}) {
+  return badgeColumn ? <View className="w-9 items-center">{children}</View> : <>{children}</>;
+}
+
+/**
  * One row. A function and not a component: the menu reads its direct children
  * to build its list, so it has to find a MenuItem there, not a wrapper.
  */
@@ -54,6 +71,7 @@ export function menuRow({
   tone = 'plain',
   iconClassName,
   trailing,
+  badgeColumn,
 }: {
   key: string;
   label: string;
@@ -63,6 +81,8 @@ export function menuRow({
   /** Only for an icon whose colour says something: red for "not syncing". */
   iconClassName?: string;
   trailing?: React.ReactNode;
+  /** Line the icon up under the account badge: see MenuIcon. */
+  badgeColumn?: boolean;
 }) {
   const iconTone = tone === 'destructive' ? 'text-destructive' : 'text-muted-foreground';
   const text =
@@ -78,10 +98,12 @@ export function menuRow({
       onPress={tone === 'disabled' ? undefined : onPress}
       className={MENU_ROW}
     >
-      <Icon
-        as={icon}
-        className={`w-[18px] h-[18px] ${iconClassName ?? iconTone} ${tone === 'disabled' ? 'opacity-50' : ''}`}
-      />
+      <MenuIcon badgeColumn={badgeColumn}>
+        <Icon
+          as={icon}
+          className={`w-[18px] h-[18px] ${iconClassName ?? iconTone} ${tone === 'disabled' ? 'opacity-50' : ''}`}
+        />
+      </MenuIcon>
       <MenuItemLabel className={`text-base ${text} ${trailing ? 'flex-1' : ''}`}>{label}</MenuItemLabel>
       {trailing}
     </MenuItem>

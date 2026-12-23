@@ -31,6 +31,8 @@ export const OLD_APP_THEME_KEY = 'theme.v1';
 export const APP_THEME_KEY = 'theme.v2';
 /** How often each format is used, and the two on the top bar: lib/notes/formatUse.ts. */
 export const FORMAT_USE_KEY = 'formatuse.v1';
+/** Settings > Writing: lib/settings/writing.ts. */
+export const WRITING_KEY = 'writing.v1';
 /*
  * `bulletstyle.v1` was the fourth, until dashed lists became a per-list kind
  * in the editor. Removed rather than kept: existing rows on the server and in
@@ -45,6 +47,7 @@ export const ALL_SETTING_KEYS = [
   OLD_APP_THEME_KEY,
   APP_THEME_KEY,
   FORMAT_USE_KEY,
+  WRITING_KEY,
 ];
 
 /**

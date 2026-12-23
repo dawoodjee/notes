@@ -54,7 +54,7 @@ export function DataJobStatus({ only }: { only?: JobKind }) {
   const { lines, problems } = job.report;
   return (
     <View className="rounded-2xl bg-secondary px-4 py-4 gap-3 mb-6" accessibilityLiveRegion="polite">
-      <RNText className={`text-base font-medium ${job.ok ? 'text-foreground' : 'text-red-600 dark:text-red-400'}`}>
+      <RNText className={`text-base font-medium ${job.ok ? 'text-foreground' : 'text-destructive'}`}>
         {job.ok ? `${label} finished` : `${label} didn’t finish`}
       </RNText>
       {lines.map((line, i) => (

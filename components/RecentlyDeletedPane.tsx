@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { IconButton } from './IconButton';
-import { PaneHeader } from './PaneHeader';
+import { DialogButton } from './DialogButton';
+import { PaneHeader, PaneTitle } from './PaneHeader';
 import { FlatList, Text as RNText, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -108,25 +109,8 @@ export function RecentlyDeletedPane({
         ) : null}
 
         {useCompactHeader ? (
-          <View className="flex-row items-start justify-between">
-            <View className="flex-1 min-w-0">
-              <RNText
-                className="font-bold text-foreground"
-                style={{ fontSize: type.paneTitle }}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.8}
-                ellipsizeMode="tail"
-              >
-                Recently Deleted
-              </RNText>
-              <RNText
-                className="text-muted-foreground font-medium mt-0.5"
-                style={{ fontSize: type.paneCount }}
-              >
-                {count}
-              </RNText>
-            </View>
+          <View className="flex-row items-center justify-between">
+            <PaneTitle title="Recently Deleted" count={notes.length} countLabel={count} />
             {emptyButton}
           </View>
         ) : null}
@@ -221,27 +205,15 @@ export function RecentlyDeletedPane({
               permanently. This cannot be undone.
             </RNText>
             <View style={{ flexDirection: 'row', gap: 12 }}>
-              <PressableScale
-                onPress={() => setConfirmingEmpty(false)}
-                containerStyle={{ flex: 1 }}
-                style={{ minHeight: 48 }}
-                className="rounded-2xl items-center justify-center bg-secondary"
-                accessibilityRole="button"
-              >
-                <RNText className="text-foreground font-medium">Cancel</RNText>
-              </PressableScale>
-              <PressableScale
+              <DialogButton label="Cancel" onPress={() => setConfirmingEmpty(false)} />
+              <DialogButton
+                label="Delete All"
+                tone="destructive"
                 onPress={() => {
                   setConfirmingEmpty(false);
                   onEmptyTrash();
                 }}
-                containerStyle={{ flex: 1 }}
-                style={{ minHeight: 48 }}
-                className="rounded-2xl items-center justify-center bg-secondary"
-                accessibilityRole="button"
-              >
-                <RNText className="text-destructive font-semibold">Delete All</RNText>
-              </PressableScale>
+              />
             </View>
           </View>
         </DialogOverlay>

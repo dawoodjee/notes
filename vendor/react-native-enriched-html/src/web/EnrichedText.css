@@ -108,6 +108,15 @@
   color: inherit;
 }
 
+/* Vendored (patch 0028): space under headings and lists, drawn and never typed.
+   A list means the whole run of list lines: none between a list and a list of
+   another kind right after it, and none under a nested one. Padding, so a
+   click in it still lands on the line above. */
+.eti-editor :is(h1, h2, h3, h4, h5, h6):not(li *),
+.eti-editor :is(ul, ol):not(li *):not(:has(+ :is(ul, ol))) {
+  padding-bottom: var(--eti-block-spacing, 0px);
+}
+
 .eti-editor blockquote,
 .et-view blockquote {
   border-left: var(--et-blockquote-border-width) solid
@@ -458,8 +467,9 @@
   mask: var(--et-broken-image-glyph) no-repeat center / contain;
 }
 
-/* Checkboxes are circles: a quiet ring to do, filled with the tick cut out when
-   done. The cut is a mask, so the note's own background shows through it in
+/* Checkboxes are circles: a grey ring to do, filled with the tick cut out when
+   done. The grey is one fixed colour that reads on light and dark; iOS
+   (EnrichedConfig.mm) and Android (CheckboxDrawable.kt) draw the same shapes. The cut is a mask, so the note's own background shows through it in
    either theme. The tick sits slightly below the middle, where it looks
    centred. */
 .eti-editor ul[data-type='checkboxList'] > li > label input[type='checkbox'],
@@ -468,8 +478,7 @@
   -webkit-appearance: none;
   box-sizing: border-box;
   border-radius: 50%;
-  border: calc(var(--et-checkbox-box-size, 24px) * 0.08) solid
-    color-mix(in srgb, var(--et-checkbox-box-color, #0000ff) 60%, transparent);
+  border: calc(var(--et-checkbox-box-size, 24px) * 0.1) solid #888b7f;
   /* The fill grows from the middle when it's ticked. A transition, not an
      animation: opening a note full of ticks must not replay them all. */
   background: radial-gradient(
@@ -495,7 +504,7 @@
 .et-view ul[data-type='checkbox'] > li > input[type='checkbox']:checked {
   border-color: var(--et-checkbox-box-color, #0000ff);
   background-size: 102% 102%;
-  --et-checkbox-cut: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cmask id='m'%3E%3Crect width='100' height='100' fill='%23fff'/%3E%3Cpath d='M29 54L44 69L71 38' fill='none' stroke='%23000' stroke-width='10' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/mask%3E%3Crect width='100' height='100' mask='url(%23m)'/%3E%3C/svg%3E");
+  --et-checkbox-cut: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cmask id='m'%3E%3Crect width='100' height='100' fill='%23fff'/%3E%3Cpath d='M27 52L43 68L73 34' fill='none' stroke='%23000' stroke-width='13' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/mask%3E%3Crect width='100' height='100' mask='url(%23m)'/%3E%3C/svg%3E");
   -webkit-mask: var(--et-checkbox-cut) center / 100% 100% no-repeat border-box;
   mask: var(--et-checkbox-cut) center / 100% 100% no-repeat border-box;
 }

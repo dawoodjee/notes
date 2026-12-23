@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IconButton } from './IconButton';
-import { PaneHeader } from './PaneHeader';
+import { DialogButton } from './DialogButton';
+import { PaneHeader, PaneTitle } from './PaneHeader';
 import {
   Platform,
   RefreshControl,
@@ -382,7 +383,8 @@ export default function NoteListPane({
       ? 'Search'
       : folderTitle;
 
-  // The subtitle is ALWAYS the total, even while selecting -- both reference
+  // Spoken in full; on screen it is just the number beside the title.
+  // It is ALWAYS the total, even while selecting -- both reference
   // shots show "179 Notes" underneath, whether nothing or something is
   // selected. It is the size of the pile you are choosing from, and swapping
   // it for the selection count would say the same thing twice.
@@ -502,21 +504,8 @@ export default function NoteListPane({
         ) : null}
 
         {useCompactHeader ? (
-          <View>
-            <RNText
-              className="font-bold text-foreground"
-              style={{ fontSize: type.paneTitle }}
-              numberOfLines={1}
-              ellipsizeMode="tail"
-            >
-              {headline}
-            </RNText>
-            <RNText
-              className="text-muted-foreground font-medium mt-0.5"
-              style={{ fontSize: type.paneCount }}
-            >
-              {subtitle}
-            </RNText>
+          <View className="flex-row">
+            <PaneTitle title={headline} count={filteredNotes.length} countLabel={subtitle} />
           </View>
         ) : null}
 
@@ -921,26 +910,8 @@ function ConfirmBulkDelete({
           They move to Recently Deleted and are removed permanently after 30 days.
         </RNText>
         <View style={{ flexDirection: 'row', gap: 12 }}>
-          <PressableScale
-            onPress={onCancel}
-            containerStyle={{ flex: 1 }}
-            style={{ minHeight: 48 }}
-            className="rounded-2xl items-center justify-center bg-secondary"
-            accessibilityRole="button"
-            accessibilityLabel="Cancel"
-          >
-            <RNText className="text-foreground font-medium">Cancel</RNText>
-          </PressableScale>
-          <PressableScale
-            onPress={onConfirm}
-            containerStyle={{ flex: 1 }}
-            style={{ minHeight: 48 }}
-            className="rounded-2xl items-center justify-center bg-red-500"
-            accessibilityRole="button"
-            accessibilityLabel="Delete"
-          >
-            <RNText className="text-on-accent font-semibold">Delete</RNText>
-          </PressableScale>
+          <DialogButton label="Cancel" onPress={onCancel} />
+          <DialogButton label="Delete" tone="destructive" onPress={onConfirm} />
         </View>
       </View>
     </DialogOverlay>

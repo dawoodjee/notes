@@ -85,6 +85,7 @@ using namespace facebook::react;
   NSString *_recentlyEmittedAlignment;
   CustomStyleData *_recentlyEmittedCustomStyle;
   NSMutableDictionary<NSNumber *, NSNumber *> *_recentlyEmittedListDepths;
+  CGFloat _blockSpacing;
 }
 
 @synthesize blockEmitting = blockEmitting;
@@ -187,6 +188,7 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
   textView.delegate = self;
   textView.input = self;
   textView.layoutManager.input = self;
+  textView.layoutManager.delegate = self;
   textView.textStorage.delegate = self;
 
   textView.adjustsFontForContentSizeCategory = YES;
@@ -805,6 +807,13 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
     textView.verticalScrollIndicatorInsets = bars;
   }
 
+  // Vendored (patch 0028): space drawn under headings and lists.
+  if (newViewProps.blockSpacing != _blockSpacing) {
+    _blockSpacing = newViewProps.blockSpacing;
+    [self tryUpdatingHeight];
+    [self scheduleRelayoutIfNeeded];
+  }
+
   // Vendored (patch 0010): an empty `inputView` stands in for the keyboard, so
   // the text view stays first responder and keeps its selection.
   if (newViewProps.softKeyboardHidden != (textView.inputView != nil)) {
@@ -1194,7 +1203,7 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
     }
   }
 
-  return [currentStr copy];
+  return [self withBlockSpacing:currentStr];
 }
 
 + (CGSize)measureSnapshot:(NSAttributedString *)snapshot
@@ -2363,7 +2372,9 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
   [ListIntegrityUtils validateListsInDirtyRanges:self];
   // all the visible (not meta) attributes handling in the ranges that could
   // have changed
+  NSArray<NSValue *> *changedRanges = [[attributesManager getDirtyRanges] copy];
   [attributesManager handleDirtyRangesStyling];
+  [self relayoutParagraphsBefore:changedRanges];
   // update height on each character change
   [self tryUpdatingHeight];
   // update active styles as well
@@ -2909,6 +2920,123 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
     // for word modification-based changes.
     [attributesManager addDirtyRange:editedRange];
   }
+}
+
+// MARK: - Space under headings and lists (vendored, patch 0028)
+
+// Whether the paragraph ends a block that gets space under it: a heading, or
+// the last item in a run of list items. The note's last line never does.
+static BOOL ParagraphEndsBlock(NSAttributedString *text, NSRange paragraph) {
+  NSUInteger end = NSMaxRange(paragraph);
+  if (paragraph.length == 0 ||
+      ![[NSCharacterSet newlineCharacterSet]
+          characterIsMember:[text.string characterAtIndex:end - 1]]) {
+    return NO;
+  }
+  NSString * (^formatAt)(NSUInteger) = ^NSString *(NSUInteger index) {
+    NSParagraphStyle *style = [text attribute:NSParagraphStyleAttributeName
+                                      atIndex:index
+                               effectiveRange:nil];
+    return [TextListsUtils deepestListMarkerFormatInArray:style.textLists];
+  };
+  NSString *format = formatAt(paragraph.location);
+  if ([TextListsUtils isListFormat:format]) {
+    return end >= text.length || ![TextListsUtils isListFormat:formatAt(end)];
+  }
+  return [format hasPrefix:@"EnrichedH"];
+}
+
+- (CGFloat)layoutManager:(NSLayoutManager *)layoutManager
+    paragraphSpacingAfterGlyphAtIndex:(NSUInteger)glyphIndex
+         withProposedLineFragmentRect:(CGRect)rect {
+  if (_blockSpacing <= 0) {
+    return 0;
+  }
+  NSTextStorage *text = textView.textStorage;
+  NSUInteger index = [layoutManager characterIndexForGlyphAtIndex:glyphIndex];
+  if (index >= text.length) {
+    return 0;
+  }
+  NSRange paragraph =
+      [text.string paragraphRangeForRange:NSMakeRange(index, 0)];
+  return ParagraphEndsBlock(text, paragraph) ? _blockSpacing : 0;
+}
+
+- (CGRect)caretRect:(CGRect)rect withoutSpaceBelowAt:(NSUInteger)index {
+  NSTextStorage *text = textView.textStorage;
+  if (_blockSpacing <= 0 || index > text.length) {
+    return rect;
+  }
+  NSRange paragraph =
+      [text.string paragraphRangeForRange:NSMakeRange(index, 0)];
+  if (!ParagraphEndsBlock(text, paragraph)) {
+    return rect;
+  }
+  // The space is under the paragraph's last line only.
+  NSLayoutManager *layoutManager = textView.layoutManager;
+  NSUInteger lastGlyph =
+      [layoutManager glyphIndexForCharacterAtIndex:NSMaxRange(paragraph) - 1];
+  CGRect lastLine = [layoutManager lineFragmentRectForGlyphAtIndex:lastGlyph
+                                                    effectiveRange:nil];
+  CGFloat top = CGRectGetMinY(lastLine) + textView.textContainerInset.top;
+  if (CGRectGetMidY(rect) > top) {
+    CGFloat bottom = CGRectGetMaxY(lastLine) +
+                     textView.textContainerInset.top - _blockSpacing;
+    rect.size.height =
+        MIN(CGRectGetHeight(rect), MAX(0, bottom - CGRectGetMinY(rect)));
+  }
+  return rect;
+}
+
+// Whether a list item gets space depends on the line after it, and only the
+// edited paragraph is laid out again by itself. The debounced full relayout
+// would catch up a moment later, which showed as a small jump.
+- (void)relayoutParagraphsBefore:(NSArray<NSValue *> *)ranges {
+  if (_blockSpacing <= 0) {
+    return;
+  }
+  NSString *string = textView.textStorage.string;
+  for (NSValue *value in ranges) {
+    NSUInteger at = value.rangeValue.location;
+    if (at > string.length) {
+      continue;
+    }
+    NSUInteger start =
+        [string paragraphRangeForRange:NSMakeRange(at, 0)].location;
+    if (start == 0) {
+      continue;
+    }
+    NSRange before =
+        [string paragraphRangeForRange:NSMakeRange(start - 1, 0)];
+    [textView.layoutManager invalidateLayoutForCharacterRange:before
+                                         actualCharacterRange:nil];
+  }
+}
+
+// The same space for a height measured from the text alone, which is what sets
+// how far the note scrolls.
+- (NSAttributedString *)withBlockSpacing:(NSAttributedString *)text {
+  if (_blockSpacing <= 0 || text.length == 0) {
+    return text;
+  }
+  NSMutableAttributedString *spaced = [text mutableCopy];
+  NSUInteger at = 0;
+  while (at < text.length) {
+    NSRange paragraph =
+        [text.string paragraphRangeForRange:NSMakeRange(at, 0)];
+    if (ParagraphEndsBlock(text, paragraph)) {
+      NSMutableParagraphStyle *style =
+          [[text attribute:NSParagraphStyleAttributeName
+                   atIndex:paragraph.location
+            effectiveRange:nil] mutableCopy];
+      style.paragraphSpacing = _blockSpacing;
+      [spaced addAttribute:NSParagraphStyleAttributeName
+                     value:style
+                     range:paragraph];
+    }
+    at = NSMaxRange(paragraph);
+  }
+  return [spaced copy];
 }
 
 // MARK: - Media attachments delegate

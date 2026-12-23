@@ -381,6 +381,7 @@ export interface NativeProps extends ViewProps {
     listSwipeNesting?: boolean;
     softKeyboardHidden?: boolean;
     scrollInsetBottom?: CodegenTypes.WithDefault<CodegenTypes.Float, 0>;
+    blockSpacing?: CodegenTypes.WithDefault<CodegenTypes.Float, 0>;
     linkRegex?: LinkNativeRegex;
     contextMenuItems?: ReadonlyArray<Readonly<ContextMenuItemConfig>>;
     textShortcuts: ReadonlyArray<Readonly<TextShortcut>>;

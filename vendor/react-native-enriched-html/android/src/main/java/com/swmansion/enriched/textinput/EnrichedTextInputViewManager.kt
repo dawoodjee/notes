@@ -254,6 +254,15 @@ class EnrichedTextInputViewManager :
     view.setScrollInsetBottom(value)
   }
 
+  // Vendored (patch 0028).
+  @ReactProp(name = "blockSpacing", defaultFloat = 0f)
+  override fun setBlockSpacing(
+    view: EnrichedTextInputView,
+    value: Float,
+  ) {
+    view.setBlockSpacing(value)
+  }
+
   @ReactProp(name = "softKeyboardHidden")
   override fun setSoftKeyboardHidden(
     view: EnrichedTextInputView,

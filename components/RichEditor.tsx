@@ -54,7 +54,6 @@ import {
 import { getStoredHistory, loadSavedHistory, storeHistory } from '@/lib/notes/undoStore';
 import { installUndoTable } from '@/lib/notes/undoTable';
 import { mapCaretThroughEdit } from '@/lib/notes/caretMap';
-import { lineAt, lineStart, spaceAfterReturn } from '@/lib/notes/headingSpacing';
 import Animated, { useAnimatedKeyboard, useAnimatedStyle } from 'react-native-reanimated';
 import { Directions, Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { EDGE_RESERVED, hasCoarsePointer, swipeIndentEnabled } from '@/lib/notes/swipeIndent';
@@ -69,7 +68,10 @@ import { useKeyboardShown } from '@/hooks/useKeyboardShown';
 import type { ToolKey } from '@/lib/notes/toolbarContext';
 import { noteFormatUse } from '@/lib/notes/useFormatUse';
 import { guard, logIssue } from '@/lib/errors/issueLog';
+import { useEditorChrome } from '@/lib/layout/useEditorChrome';
 import { useTypeScale } from '@/lib/theme/useTypeScale';
+import { blockSpace } from '@/lib/settings/writing';
+import { useWriting } from '@/lib/settings/useWriting';
 import { listMetrics } from '@/lib/layout/listMetrics';
 import { KEY_TIMING, logRender } from '@/lib/perf/keyTiming';
 import { NOTE_MARGIN } from '@/lib/layout/noteMargin';
@@ -212,9 +214,6 @@ if (!IS_WEB) installUndoTable();
 function takeShown(h: UndoHistory, html: string): UndoHistory {
   return takeVersion(h, html, h.current !== null && sameWords(html, h.current.html));
 }
-
-/** How soon after a Return in a heading its new line must show up to count. */
-const HEADING_RETURN_MS = 500;
 
 function applySnapshot(editor: EnrichedTextInputInstance, snap: Snapshot) {
   editor.setValue(snap.html);
@@ -1032,23 +1031,10 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
 
   /** When Backspace was last pressed with the caret at the very start of the note. */
   const deleteAtStartRef = useRef(0);
-  /** The editor's last reported styles, for handlers that must not re-create on
-   *  every report. */
-  const styleStateRef = useRef<OnChangeStateEvent | null>(null);
-  /** Smart heading spacing (lib/notes/headingSpacing.ts), iOS and Android: a
-   *  Return just pressed in a heading, and the line that heading is on. */
-  const headingReturnRef = useRef<{ at: number; line: number } | null>(null);
   const handleKeyPress = useCallback((event: { nativeEvent: { key: string } }) => {
     renditionUntilRef.current = 0;
     personActedRef.current = true;
     const { start, end } = selectionRef.current;
-    const inHeading = (['h1', 'h2', 'h3', 'h4', 'h5', 'h6'] as const).some((k) =>
-      isActive(styleStateRef.current, k as StyleKey)
-    );
-    headingReturnRef.current =
-      !IS_WEB && event.nativeEvent.key === 'Enter' && start === end && inHeading
-        ? { at: Date.now(), line: lineAt(plainTextRef.current ?? '', start) }
-        : null;
     deleteAtStartRef.current =
       event.nativeEvent.key === 'Backspace' && start === 0 && end === 0 ? Date.now() : 0;
   }, []);
@@ -1057,7 +1043,6 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
   const handleChangeState = useCallback(
     (event: { nativeEvent: OnChangeStateEvent }) => {
       const next = event.nativeEvent;
-      styleStateRef.current = next;
       setStyleState(next);
       // The Title rule for Backspace (lib/notes/editingRules.ts). Only right
       // after that key, so choosing Body from the toolbar is left alone.
@@ -1280,38 +1265,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     (event: { nativeEvent: { value: string } }) => {
       const value = event.nativeEvent.value;
       onPlainTextChange?.(value);
-      const previous = plainTextRef.current;
       plainTextRef.current = value;
-
-      // Smart heading spacing on iOS and Android: the Return made one new line
-      // under the heading; the rule may want an empty line before the cursor.
-      // Written back with setValue at once, so Undo takes both as one step.
-      const headingReturn = headingReturnRef.current;
-      headingReturnRef.current = null;
-      if (
-        headingReturn &&
-        Date.now() - headingReturn.at < HEADING_RETURN_MS &&
-        previous !== null &&
-        value.split('\n').length === previous.split('\n').length + 1 &&
-        // Android drops every empty line at the end of a note whenever its
-        // content is set (trimEnd in EnrichedTextInputView.kt), so writing the
-        // spaced note back would delete this Return and any blank lines after
-        // it. Adam, 2026-12-21: skip the rule there rather than change it.
-        !(Platform.OS === 'android' && value.endsWith('\n'))
-      ) {
-        const line = headingReturn.line + 1;
-        void guard('app:editor-heading-space', "Couldn't space the new heading", async () => {
-          const html = await ref.current?.getHTML();
-          // Typing since the Return means the moment has passed.
-          if (!html || !ref.current || plainTextRef.current !== value) return;
-          const spaced = spaceAfterReturn(html, value, line);
-          if (!spaced) return;
-          const caret = lineStart(value, line) + (value.split('\n')[line]?.length ?? 0) + 1;
-          ref.current.setValue(spaced);
-          ref.current.setSelection(caret, caret);
-          selectionRef.current = { start: caret, end: caret };
-        });
-      }
 
       const pending = caretPendingRef.current;
       if (pending) {
@@ -1402,6 +1356,8 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
   }, []);
 
   const type = useTypeScale();
+  const { blockSpacing } = useWriting();
+  const chrome = useEditorChrome();
   const lists = listMetrics(type.bodyLineHeight, Platform.OS);
   // Not quite opaque, on purpose: the native editor thins any fully opaque
   // block colour to 40%, which left monospace hard to see.
@@ -1434,6 +1390,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
           listSwipeNesting={Platform.OS !== 'web'}
           softKeyboardHidden={panelOpen}
           {...(IS_WEB ? {} : { scrollInsetBottom: floatingBarInset })}
+          blockSpacing={blockSpace(blockSpacing, chrome)}
           onChangeHtml={KEY_TIMING ? timed('onChangeHtml', handleChangeHtml) : handleChangeHtml}
           // A key press is a person: it ends the remote-rendition window at
           // once, so the first keystroke after a remote apply still saves.

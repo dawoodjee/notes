@@ -702,6 +702,11 @@ export interface EnrichedTextInputProps extends Omit<ViewProps, 'children'> {
      */
     scrollInsetBottom?: number;
     /**
+     * Space drawn under every heading and under the last item of a list, in
+     * points. Only drawn: the text and its HTML don't change. Defaults to `0`.
+     */
+    blockSpacing?: number;
+    /**
      * Regular expression used to auto-detect links as the user types. Set to
      * `null` to disable automatic link detection. Defaults to a built-in URL
      * pattern.

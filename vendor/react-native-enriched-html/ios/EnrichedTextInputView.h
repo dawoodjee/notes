@@ -16,7 +16,8 @@
 NS_ASSUME_NONNULL_BEGIN
 
 @interface EnrichedTextInputView
-    : RCTViewComponentView <EnrichedViewHost, MediaAttachmentDelegate> {
+    : RCTViewComponentView <EnrichedViewHost, MediaAttachmentDelegate,
+                            NSLayoutManagerDelegate> {
 @public
   EnrichedInputTextView *textView;
 @public
@@ -52,6 +53,8 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)scheduleRelayoutIfNeeded;
 // Vendored (patch 0023): Tab / Shift+Tab on the selected list lines.
 - (BOOL)shiftSelectedListLines:(BOOL)increasing;
+// Vendored (patch 0028): the caret without the space drawn under its line.
+- (CGRect)caretRect:(CGRect)rect withoutSpaceBelowAt:(NSUInteger)index;
 
 @end
 

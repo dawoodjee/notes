@@ -370,7 +370,7 @@ function SlotSuggestions({
         <Pressable
           key={word}
           onPress={() => onPick(word)}
-          className="px-3 py-1 rounded-full bg-muted active:opacity-60"
+          className="px-3 py-1 rounded-full bg-foreground/10 active:opacity-60"
         >
           <Text className="text-xs text-foreground">{word}</Text>
         </Pressable>
