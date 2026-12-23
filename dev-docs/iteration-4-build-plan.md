@@ -843,8 +843,12 @@ From previews of ten items (1 new, 2A, 3B, 4B, 5B, 6A, 7B, 8 new, 9 new):
 - **On a phone the count sits beside the folder's name,** as on iPad and web. It's 20 pt and light there (option A): at 13 pt it looked lost beside a 30 pt title.
 - **Android's Back closes an open menu** instead of leaving the app.
 - **Monospace sits on the note list's grey** (1A), not a yellow-green. **Accepted:** a quieter block, so the palette test now asks for 1.08:1 against the note instead of 1.12:1. The text on it is still well over 4.5:1.
-- **The browser tab icon is the smile alone** (3B, redrawn from the app icon's pen shape and thicker for its size): pen grey on light, cream on dark, following the computer's setting. The old tile stays for browsers that can't show an SVG icon. The website still needs the same icon.
+- **The browser tab icon is the smile alone** (3B, redrawn from the app icon's pen shape and thicker for its size): pen grey on light, cream on dark, following the computer's setting. The old tile stays for browsers that can't show an SVG icon. The website has the same icon since 2026-12-23.
 - **Checkboxes** (2A): same size, a solid grey ring, a larger and heavier tick.
+
+**Release 0.3.4, prepared (2026-12-23, branch `release-0.3.4`), not public yet:**
+- **Files,** in `~/React/notes-apk`: `notes-0.3.4.apk` (SHA-256 `17b0e3ad...8c7851`), `notes-0.3.4.ipa` (`4749a178...7c3395`), `install-ios.sh`, `release-notes-0.3.4.md`. The web build is made from the same commit.
+- **Checked:** each file says 0.3.4 and holds only the live server's address. The Android file installed and opened on a blank emulator, and typing worked. The web build opened at desktop and phone width with no errors. The iPhone file can't run in the simulator, so the iPad is its first real run.
 
 ### The order of what's left (2026-12-20, Adam)
 - **UI and UX come first:** how a note looks, then how writing feels, then finding and moving around. Sync, renewal and sign-in follow.
