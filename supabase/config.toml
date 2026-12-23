@@ -484,3 +484,7 @@ redirect_uri = "http://127.0.0.1:54321/auth/v1/callback"
 # authorisation -- see supabase/functions/account-deletion/index.ts.
 [functions.account-deletion]
 verify_jwt = false
+
+# Asked by notes.casa with a shared secret and no user token. Checks it itself.
+[functions.product-totals]
+verify_jwt = false

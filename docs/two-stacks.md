@@ -251,3 +251,38 @@ auth error, because a purged account's refresh fails with
 `refresh_token_not_found`, the same error "sign out everywhere" produces. And
 supabase-js does not sign out on that failure: it keeps the dead session and
 fires no event, which is why the app checks at launch and on foreground.
+
+## Product totals
+
+The `product-totals` Edge Function answers one caller, the website's private
+`/numbers` page, with counts such as "12 accounts active this week". It never
+returns an email, an ID or anything from a note, and weekly groups under five
+people come back without a number. The counting is `public.product_totals()`,
+which only the server's own role may call. Optional: without it, the page says
+it has heard nothing.
+
+**Dev:** add a secret beside the purge one (`>>`, so that one survives), serve
+the functions as above, then check it:
+
+```bash
+printf 'NUMBERS_SECRET=%s\n' "$(openssl rand -hex 32)" >> supabase/functions/.env
+```
+
+```bash
+scripts/verify-product-totals.sh
+```
+
+**Live:** push the migration, deploy, then give the function and the website
+the same fresh secret.
+
+```bash
+supabase db push
+```
+
+```bash
+supabase functions deploy product-totals --project-ref svbrvtnldkjwtnppsugi --no-verify-jwt
+```
+
+`--no-verify-jwt` because the caller is a server with a secret, not a signed-in
+person. The secret is `NUMBERS_SECRET` on Supabase and `notes_totals_secret` in
+the website's site config, next to `notes_totals_url`.

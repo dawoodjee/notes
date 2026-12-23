@@ -260,7 +260,7 @@ then set `GOOGLE_ENABLED=true`, `SUPABASE_AUTH_GOOGLE_CLIENT_ID` and
 | **rest** | PostgREST. Accounts, usernames, wrapped keys. **Notes do not go through here** — they go through PowerSync. |
 | **kong** | The gateway. One port, routed by URL prefix, `apikey` header checked first. |
 | **powersync** | Sync. Reads Postgres's write-ahead log and hands each device only the rows its token allows. Never sees plaintext. |
-| **functions** | Supabase's Edge Runtime, running one function: `account-deletion`. It holds the service-role key, because deleting an account means deleting an auth user — something the app must never be able to do directly. |
+| **functions** | Supabase's Edge Runtime, running one function: `account-deletion`. It holds the service-role key, because deleting an account means deleting an auth user — something the app must never be able to do directly. The repo's other function, `product-totals`, only feeds our own website's numbers page and isn't run here. |
 | **migrator** | Runs once, applies any migrations not yet applied, arms the daily account purge, exits. Stopped is correct. |
 | **templates** | Serves the sign-in email template to GoTrue. A whole container for one HTML file, because GoTrue fetches templates over HTTP and cannot read them off disk. |
 | **studio** | Admin dashboard. Optional. |
