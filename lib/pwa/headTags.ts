@@ -58,6 +58,20 @@ export function pwaHeadTags(base: string = BASE_PATH): HeadTag[] {
     replaces: 'link[rel="manifest"]',
   },
   {
+    /** The browser tab's icon: the smile alone, dark on light tabs and cream on
+     *  dark ones. It's an SVG because only that can hold both colours. */
+    tag: 'link',
+    attrs: { rel: 'icon', type: 'image/svg+xml', href: withBase('/icons/favicon.svg', base) },
+    replaces: 'link[rel="icon"]',
+  },
+  {
+    /** Expo's own icon, for browsers that can't use an SVG here. Named
+     *  `alternate icon` so the two tags never replace each other. */
+    tag: 'link',
+    attrs: { rel: 'alternate icon', href: withBase('/favicon.ico', base) },
+    replaces: 'link[rel="alternate icon"]',
+  },
+  {
     tag: 'link',
     attrs: { rel: 'apple-touch-icon', href: withBase('/icons/apple-touch-icon.png', base) },
     replaces: 'link[rel="apple-touch-icon"]',
