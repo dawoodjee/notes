@@ -2,6 +2,8 @@
 
 Adam's list (2026-12-20), with what is already known. Each item gets its own short plan before any code.
 
+**Version numbers (Adam, 2026-12-23):** from here on, the version carries the iteration number. Iteration 5 is 0.5.0, 0.5.1 and so on; iteration 6 will start at 0.6.0. Iteration 4 shipped as 0.3.x, so 0.4 is skipped. Test builds keep their suffix (0.5.0-1).
+
 ## 1. Sync hardening (moved from iteration 4)
 - **New bug (Adam):** editing a note on web makes the iPad scroll about. Not looked into yet. The likely place is where an arriving edit is put into the open note (`applyRemote` and the caret restore in `components/RichEditor.tsx`).
 - **The rest** is in `iteration-4-build-plan.md`, backlog item 1: the remaining sync bugs, and long-offline edits merging as Apple does.
