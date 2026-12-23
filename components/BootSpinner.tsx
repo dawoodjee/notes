@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Image, Text, View } from 'react-native';
+import { ActivityIndicator, Animated, Text, View } from 'react-native';
 import Constants from 'expo-constants';
-import { SPLASH_BACKGROUND, useTheme } from '@/contexts/ThemeContext';
+import { BootLogo } from '@/components/BootLogo';
+import { useTheme } from '@/contexts/ThemeContext';
 import { versionFrom } from '@/lib/about';
+import { SPLASH_BACKGROUND } from '@/lib/theme/splash';
 
 /**
  * The one frame the app is allowed to show before it has anything real to
@@ -33,7 +35,8 @@ import { versionFrom } from '@/lib/about';
  *     ios/Notes/SplashScreen.storyboard); matching it here means matching both
  *     platforms, since Android scales the same 1024px source into the same box.
  *   - The source PNGs are the same two files app.json points at. Requiring them
- *     directly is what guarantees they cannot drift apart.
+ *     directly is what guarantees they cannot drift apart. (Web is different:
+ *     the page itself is its splash. See BootLogo.web.tsx.)
  *
  * The spinner is not decoration either. An empty View here is what once made a
  * hung boot look identical to a dead one, with no way to tell "still working"
@@ -45,14 +48,6 @@ import { versionFrom } from '@/lib/about';
  *  Short enough to still answer "is it working?", long enough that a warm start
  *  never flashes a spinner it did not need. */
 const SPINNER_DELAY_MS = 350;
-
-const SPLASH_LOGO = {
-  light: require('@/assets/images/splash-light.png'),
-  dark: require('@/assets/images/splash-dark.png'),
-};
-
-/** Matches `imageWidth` in app.json's expo-splash-screen block. */
-const LOGO_BOX = 288;
 
 /**
  * The version, while in beta (Stage 8b). The system splash is a fixed picture
@@ -105,11 +100,7 @@ export function BootSpinner() {
         backgroundColor: SPLASH_BACKGROUND[scheme],
       }}
     >
-      <Image
-        source={SPLASH_LOGO[scheme]}
-        style={{ width: LOGO_BOX, height: LOGO_BOX }}
-        resizeMode="contain"
-      />
+      <BootLogo scheme={scheme} />
 
       {/* Absolutely positioned so that its arrival cannot nudge the logo. A
           centred column would re-centre itself the moment the spinner faded

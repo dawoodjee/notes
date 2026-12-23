@@ -110,4 +110,4 @@ From Adam's Mac, signed out, clean headless Chrome against web.notes.casa, three
 
 - **Where it goes:** each round trip took about 0.3 s, then one 1.47 MB script took 2 to 8 s to download. After it arrived, about 3.5 s more passed before the app was usable; that part isn't broken down yet.
 - **Part of it is this connection:** GitHub also took 0.4 s just to connect. Measure from another network before judging the server.
-- **Proposed order:** 1. Put the splash in the page itself, so the smile shows at once instead of a blank page. 2. Break down the 3.5 s. 3. Smaller script: Brotli instead of gzip, and load rarely used screens later. 4. A CDN, only if it's still slow (new service, so Adam's call).
+- **Proposed order:** 1. ~~Put the splash in the page itself, so the smile shows at once instead of a blank page.~~ Built 2026-12-23: on a slow test connection the smile shows after 0.3 s instead of 7 s. The time until usable is unchanged. 2. Break down the 3.5 s. 3. Smaller script: Brotli instead of gzip, and load rarely used screens later. 4. A CDN, only if it's still slow (new service, so Adam's call).

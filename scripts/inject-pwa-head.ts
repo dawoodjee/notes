@@ -50,13 +50,26 @@ for (const spec of pwaHeadTags(BASE)) {
   );
 
   if (pattern.test(html)) {
-    html = html.replace(pattern, rendered);
+    html = html.replace(pattern, () => rendered);
     replaced += 1;
   } else {
-    html = html.replace('</head>', `  ${rendered}\n</head>`);
+    html = html.replace('</head>', () => `  ${rendered}\n</head>`);
     appended += 1;
   }
 }
+
+// A stylesheet in the head holds back EVERYTHING on the page until it arrives,
+// the smile included. After #root it only holds back the scripts below it, which
+// is the part that needs it. The preload links stay in the head, so nothing
+// downloads later than before.
+const ROOT = '<div id="root"></div>';
+const sheets = html.match(/<link\b[^>]*rel="stylesheet"[^>]*>/g) ?? [];
+if (sheets.length === 0 || !html.includes(ROOT)) {
+  console.error('No stylesheets or no #root in the page -- the template has changed.');
+  process.exit(1);
+}
+for (const sheet of sheets) html = html.replace(sheet, '');
+html = html.replace(ROOT, () => `${ROOT}\n  ${sheets.join('')}`);
 
 writeFileSync(FILE, html);
 

@@ -1,4 +1,5 @@
 import { PALETTE } from '../theme/palette';
+import { bootScreenCss } from '../theme/splash';
 import { BASE_PATH, withBase } from './basePath';
 /**
  * The `<head>` tags a PWA needs, defined once.
@@ -139,6 +140,13 @@ export function pwaHeadTags(base: string = BASE_PATH): HeadTag[] {
     attrs: { id: 'pwa-preload-background' },
     text: `html,body{background-color:${THEME_COLOR};}`,
     replaces: 'style#pwa-preload-background',
+  },
+  {
+    /** The smile, on screen before anything else has downloaded. */
+    tag: 'style',
+    attrs: { id: 'boot-screen' },
+    text: bootScreenCss(),
+    replaces: 'style#boot-screen',
   },
   ];
 }

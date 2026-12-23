@@ -1,5 +1,7 @@
 import { PALETTE } from '../lib/theme/palette';
 import { describe, it, expect } from './harness';
+import { readFileSync } from 'node:fs';
+import { LOGO_BOX, SPLASH_BACKGROUND, bootScreenCss } from '../lib/theme/splash';
 import { PWA_HEAD_TAGS, THEME_COLOR, renderHeadTag } from '../lib/pwa/headTags';
 
 describe('PWA head tags', () => {
@@ -43,5 +45,20 @@ describe('PWA head tags', () => {
     // Matches BACKGROUND.dark in contexts/ThemeContext.tsx. If that changes and
     // this does not, the browser chrome no longer matches the app it frames.
     expect(THEME_COLOR).toBe(PALETTE.dark.background);
+  });
+
+  it('draws the launch screen in the colours and size app.json gives the phones', () => {
+    const { plugins } = JSON.parse(readFileSync('app.json', 'utf8')).expo;
+    const splash = plugins.find((p: unknown) => Array.isArray(p) && p[0] === 'expo-splash-screen')[1];
+    expect(SPLASH_BACKGROUND.light).toBe(splash.backgroundColor);
+    expect(SPLASH_BACKGROUND.dark).toBe(splash.dark.backgroundColor);
+    expect(LOGO_BOX).toBe(splash.imageWidth);
+  });
+
+  it('keeps the launch screen small and free of anything that ends a style tag', () => {
+    const css = bootScreenCss();
+    expect(css.length < 1500).toBe(true);
+    expect(css.includes('<')).toBe(false);
+    expect(css).toContain('#root:empty');
   });
 });
