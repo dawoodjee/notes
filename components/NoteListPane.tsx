@@ -334,15 +334,17 @@ export default function NoteListPane({
   useEffect(() => () => {
     if (sayingTimer.current) clearTimeout(sayingTimer.current);
   }, []);
+  const closeSaying = () => {
+    if (sayingTimer.current) clearTimeout(sayingTimer.current);
+    setPulledSaying(null);
+    // Swap in the next one only once it is out of sight, so the words never
+    // change while they are being read.
+    sayingTimer.current = setTimeout(() => setSayingIndex((i) => nextSayingIndex(i)), 700);
+  };
   const onPullSaying = () => {
     if (sayingTimer.current) clearTimeout(sayingTimer.current);
     setPulledSaying(SAYINGS[sayingIndex]);
-    sayingTimer.current = setTimeout(() => {
-      setPulledSaying(null);
-      // Swap in the next one only once it is out of sight, so the words
-      // never change while they are being read.
-      sayingTimer.current = setTimeout(() => setSayingIndex((i) => nextSayingIndex(i)), 700);
-    }, 2500);
+    sayingTimer.current = setTimeout(closeSaying, 4000);
   };
   const showSayings = useCompactHeader && Platform.OS !== 'web' && !isSelectMode;
   const hasRestoredScroll = useRef<boolean>(false);
@@ -537,16 +539,6 @@ export default function NoteListPane({
       {/* Notes Scroll Area */}
       <ListMotionContext.Provider value={listMoves}>
       <ListFrame enabled={showSayings}>
-      {pulledSaying ? (
-        <Animated.View
-          entering={FadeIn.duration(400)}
-          exiting={FadeOut.duration(500)}
-          pointerEvents="none"
-          style={{ position: 'absolute', top: 0, left: 32, right: 32, minHeight: SAYING_SPACE }}
-        >
-          <SayingText saying={pulledSaying} />
-        </Animated.View>
-      ) : null}
       <SectionList
         refreshControl={
           showSayings && Platform.OS === 'ios' ? (
@@ -573,6 +565,15 @@ export default function NoteListPane({
           paddingBottom: isSelectMode ? 88 : 4,
         }}
         onScrollBeginDrag={() => setOpenSwipeId(null)}
+        // iPhone's saying sits above the rows, so it goes once they are pushed
+        // up under it. At rest beneath it the list is at -SAYING_SPACE.
+        onScroll={
+          pulledSaying
+            ? (e) => {
+                if (e.nativeEvent.contentOffset.y > -SAYING_SPACE / 2) closeSaying();
+              }
+            : undefined
+        }
         // NOT OPTIONAL, and it is a hard error rather than a warning:
         // scrollToLocation goes through scrollToIndex underneath, and a
         // virtualized list refuses to jump to a row it has never measured
@@ -678,6 +679,16 @@ export default function NoteListPane({
           );
         }}
       />
+      {/* Above the list, whose scroller would otherwise take the tap. */}
+      {pulledSaying ? (
+        <Animated.View
+          entering={FadeIn.duration(400)}
+          exiting={FadeOut.duration(500)}
+          style={{ position: 'absolute', top: 0, left: 32, right: 32, minHeight: SAYING_SPACE }}
+        >
+          <SayingText saying={pulledSaying} />
+        </Animated.View>
+      ) : null}
       </ListFrame>
       </ListMotionContext.Provider>
 
