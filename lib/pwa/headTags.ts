@@ -66,9 +66,10 @@ export function pwaHeadTags(base: string = BASE_PATH): HeadTag[] {
   },
   {
     /** Expo's own icon, for browsers that can't use an SVG here. Named
-     *  `alternate icon` so the two tags never replace each other. */
+     *  `alternate icon` so the two tags never replace each other. The size
+     *  matters: without one, Chrome picks this file over the SVG. */
     tag: 'link',
-    attrs: { rel: 'alternate icon', href: withBase('/favicon.ico', base) },
+    attrs: { rel: 'alternate icon', sizes: '32x32', href: withBase('/favicon.ico', base) },
     replaces: 'link[rel="alternate icon"]',
   },
   {
