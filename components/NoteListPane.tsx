@@ -43,7 +43,14 @@ import { NoteRow } from './NoteRow';
 import { isSecondTap, type LastTap } from '@/lib/notes/doubleTap';
 import { OFF_THE_HALF_PIXEL, wholePixels } from '@/lib/layout/pixels';
 import { SAYINGS, nextSayingIndex, type Saying } from '@/lib/notes/sayings';
-import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import Animated, {
+  FadeIn,
+  FadeOut,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
+import { EASE } from '@/lib/theme/motion';
 import { SwipeableNoteRow } from './SwipeableNoteRow';
 import { NoteContextMenu, type NoteMenuTarget } from './NoteContextMenu';
 import { FolderPickerSheet } from './FolderPickerSheet';
@@ -331,9 +338,10 @@ export default function NoteListPane({
    * enough" on both platforms; nothing refreshes and its spinner is invisible.
    *
    * The saying is drawn here, not as the control's caption: iOS draws that on
-   * one line in one colour, and the source wants its own quieter line. On iOS
-   * the control holds the pulled-open space while the saying shows in it;
-   * Android's control holds none, so there it floats over the top rows.
+   * one line in one colour, and the source wants its own quieter line. It
+   * lies UNDER the list, in the space above the first row. On iOS the control
+   * holds that space open; Android's control never moves the list, so there
+   * the list itself slides down by the saying's height, and back.
    */
   const [sayingIndex, setSayingIndex] = useState(() => nextSayingIndex(null));
   const [pulledSaying, setPulledSaying] = useState<Saying | null>(null);
@@ -342,19 +350,41 @@ export default function NoteListPane({
     if (sayingTimer.current) clearTimeout(sayingTimer.current);
   }, []);
   // iOS: the pulled-open space stays a moment after release, so a quick pull
-  // still leaves time to read. Android keeps no space; its saying floats.
+  // still leaves time to read.
   const [holdingSaying, setHoldingSaying] = useState(false);
+  // Android: how far the list has slid down to uncover the saying.
+  const listSlide = useSharedValue(0);
+  const listSlideStyle = useAnimatedStyle(() =>
+    Platform.OS === 'android' ? { transform: [{ translateY: listSlide.value }] } : {}
+  );
+  // Only the uncovered part of the saying shows, so the list's edge really
+  // does close over it.
+  const sayingClipStyle = useAnimatedStyle(() =>
+    Platform.OS === 'android' ? { height: listSlide.value, overflow: 'hidden' } : {}
+  );
+  const sayingHeight = useRef(0);
+  const slideList = (to: number) => {
+    if (Platform.OS !== 'android') return;
+    listSlide.value = withTiming(to, { duration: 380, easing: EASE.inOut });
+  };
   const onPullSaying = () => {
     if (sayingTimer.current) clearTimeout(sayingTimer.current);
     setPulledSaying(SAYINGS[sayingIndex]);
+    // Pulled again before the last one was gone: nothing new gets measured.
+    if (pulledSaying) slideList(sayingHeight.current);
     if (Platform.OS === 'ios') setHoldingSaying(true);
     sayingTimer.current = setTimeout(
       () => {
-        setPulledSaying(null);
+        // Android's stays until the list has closed over it.
+        if (Platform.OS !== 'android') setPulledSaying(null);
         setHoldingSaying(false);
+        slideList(0);
         // Swap in the next one only once it is out of sight, so the words
         // never change while they are being read.
-        sayingTimer.current = setTimeout(() => setSayingIndex((i) => nextSayingIndex(i)), 700);
+        sayingTimer.current = setTimeout(() => {
+          setPulledSaying(null);
+          setSayingIndex((i) => nextSayingIndex(i));
+        }, 700);
       },
       Platform.OS === 'android' ? 4500 : 2500
     );
@@ -553,7 +583,48 @@ export default function NoteListPane({
 
       {/* Notes Scroll Area */}
       <ListMotionContext.Provider value={listMoves}>
-      <View style={{ flex: 1 }}>
+      <View style={{ flex: 1, overflow: Platform.OS === 'android' ? 'hidden' : undefined }}>
+      {pulledSaying ? (
+        <Animated.View
+          entering={Platform.OS === 'android' ? undefined : FadeIn.duration(400)}
+          exiting={Platform.OS === 'android' ? undefined : FadeOut.duration(500)}
+          pointerEvents="none"
+          style={[{ position: 'absolute', top: 0, left: 32, right: 32, height: SAYING_SPACE }, sayingClipStyle]}
+        >
+          <View
+            onLayout={(e) => {
+              sayingHeight.current = e.nativeEvent.layout.height;
+              slideList(sayingHeight.current);
+            }}
+            style={{
+              // Out of the flow, so the clip around it can't squash it.
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              right: 0,
+              // The height of the space iOS holds open, centred in it.
+              minHeight: SAYING_SPACE,
+              justifyContent: 'center',
+              alignItems: 'center',
+              paddingHorizontal: 14,
+              paddingVertical: 8,
+            }}
+          >
+            <RNText className="text-muted-foreground" style={{ fontSize: 14, lineHeight: 19, textAlign: 'center' }}>
+              {pulledSaying.text}
+            </RNText>
+            {pulledSaying.from ? (
+              <RNText
+                className="text-muted-foreground"
+                style={{ fontSize: 12, lineHeight: 16, marginTop: 3, opacity: 0.6, textAlign: 'center' }}
+              >
+                {pulledSaying.from}
+              </RNText>
+            ) : null}
+          </View>
+        </Animated.View>
+      ) : null}
+      <Animated.View style={[{ flex: 1 }, listSlideStyle]}>
       <SectionList
         refreshControl={
           showSayings ? (
@@ -690,40 +761,7 @@ export default function NoteListPane({
           );
         }}
       />
-      {pulledSaying ? (
-        <Animated.View
-          entering={FadeIn.duration(400)}
-          exiting={FadeOut.duration(500)}
-          pointerEvents="none"
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: 32,
-            right: 32,
-            // iOS: the height of the space the pull holds open, centred in it.
-            minHeight: Platform.OS === 'ios' ? SAYING_SPACE : undefined,
-            justifyContent: 'center',
-            alignItems: 'center',
-          }}
-        >
-          <View
-            className={Platform.OS === 'ios' ? undefined : 'bg-muted rounded-2xl'}
-            style={{ alignItems: 'center', paddingHorizontal: 14, paddingVertical: 8, marginTop: Platform.OS === 'ios' ? 0 : 8 }}
-          >
-            <RNText className="text-muted-foreground" style={{ fontSize: 14, lineHeight: 19, textAlign: 'center' }}>
-              {pulledSaying.text}
-            </RNText>
-            {pulledSaying.from ? (
-              <RNText
-                className="text-muted-foreground"
-                style={{ fontSize: 12, lineHeight: 16, marginTop: 3, opacity: 0.6, textAlign: 'center' }}
-              >
-                {pulledSaying.from}
-              </RNText>
-            ) : null}
-          </View>
-        </Animated.View>
-      ) : null}
+      </Animated.View>
       </View>
       </ListMotionContext.Provider>
 
