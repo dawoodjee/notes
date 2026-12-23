@@ -8,6 +8,7 @@
 import './grouping.test';
 import './note.test';
 import './swipeMath.test';
+import './pull.test';
 import './htmlMigrate.test';
 import './paneChrome.test';
 import './toolbarContext.test';

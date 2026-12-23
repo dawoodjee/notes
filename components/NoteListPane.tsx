@@ -4,7 +4,6 @@ import { PaneHeader } from './PaneHeader';
 import {
   Platform,
   RefreshControl,
-  ScrollView,
   SectionList,
   Text as RNText,
   TextInput,
@@ -43,14 +42,8 @@ import { NoteRow } from './NoteRow';
 import { isSecondTap, type LastTap } from '@/lib/notes/doubleTap';
 import { OFF_THE_HALF_PIXEL, wholePixels } from '@/lib/layout/pixels';
 import { SAYINGS, nextSayingIndex, type Saying } from '@/lib/notes/sayings';
-import Animated, {
-  FadeIn,
-  FadeOut,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated';
-import { EASE } from '@/lib/theme/motion';
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import { PullForSaying, PullScroll, SAYING_SPACE, SayingText } from './PullForSaying';
 import { SwipeableNoteRow } from './SwipeableNoteRow';
 import { NoteContextMenu, type NoteMenuTarget } from './NoteContextMenu';
 import { FolderPickerSheet } from './FolderPickerSheet';
@@ -118,17 +111,14 @@ export interface NoteListPaneProps {
 /** The phone's search field, and the New note button that matches it. */
 const FIELD_HEIGHT = 40;
 
-/**
- * The list's scroller on Android, without its "started gliding" and "stopped
- * gliding" messages. React Native uses them to turn a tap on a gliding list
- * into "stop". But catch the glide at the very top, and the pull-down control
- * takes the finger over and "stopped" is never sent: the list then swallowed
- * every tap until it was scrolled again. Android stops a glide on touch by
- * itself, so nothing is lost.
- */
-const renderQuietScroll = (props: ScrollViewProps) => (
-  <ScrollView {...props} onMomentumScrollBegin={undefined} onMomentumScrollEnd={undefined} />
-);
+/** What the list sits in: on Android, the thing that lets it be pulled down. */
+function ListFrame({ enabled, children }: { enabled: boolean; children: React.ReactNode }) {
+  if (Platform.OS === 'android') return <PullForSaying enabled={enabled}>{children}</PullForSaying>;
+  return <View style={{ flex: 1 }}>{children}</View>;
+}
+
+/** Android's scroller, which shares the finger with the pull-down saying. */
+const renderPullScroll = (props: ScrollViewProps) => <PullScroll {...props} />;
 
 export default function NoteListPane({
   notes,
@@ -333,15 +323,10 @@ export default function NoteListPane({
   const lastTapRef = useRef<LastTap>(null);
 
   /**
-   * The pull-down saying (Stage 9 easter egg, phones only). It rides the
-   * list's pull-to-refresh control because that is what knows "pulled far
-   * enough" on both platforms; nothing refreshes and its spinner is invisible.
-   *
-   * The saying is drawn here, not as the control's caption: iOS draws that on
-   * one line in one colour, and the source wants its own quieter line. It
-   * lies UNDER the list, in the space above the first row. On iOS the control
-   * holds that space open; Android's control never moves the list, so there
-   * the list itself slides down by the saying's height, and back.
+   * The pull-down saying (Stage 9 easter egg, phones only). Android's is its
+   * own component, `PullForSaying`. This is the iPhone's: it rides the list's
+   * pull-to-refresh control, which already follows the finger and then holds
+   * the space open. Nothing refreshes, and its spinner is invisible.
    */
   const [sayingIndex, setSayingIndex] = useState(() => nextSayingIndex(null));
   const [pulledSaying, setPulledSaying] = useState<Saying | null>(null);
@@ -349,48 +334,16 @@ export default function NoteListPane({
   useEffect(() => () => {
     if (sayingTimer.current) clearTimeout(sayingTimer.current);
   }, []);
-  // iOS: the pulled-open space stays a moment after release, so a quick pull
-  // still leaves time to read.
-  const [holdingSaying, setHoldingSaying] = useState(false);
-  // Android: how far the list has slid down to uncover the saying.
-  const listSlide = useSharedValue(0);
-  const listSlideStyle = useAnimatedStyle(() =>
-    Platform.OS === 'android' ? { transform: [{ translateY: listSlide.value }] } : {}
-  );
-  // Only the uncovered part of the saying shows, so the list's edge really
-  // does close over it.
-  const sayingClipStyle = useAnimatedStyle(() =>
-    Platform.OS === 'android' ? { height: listSlide.value, overflow: 'hidden' } : {}
-  );
-  const sayingHeight = useRef(0);
-  const slideList = (to: number) => {
-    if (Platform.OS !== 'android') return;
-    listSlide.value = withTiming(to, { duration: 380, easing: EASE.inOut });
-  };
   const onPullSaying = () => {
     if (sayingTimer.current) clearTimeout(sayingTimer.current);
     setPulledSaying(SAYINGS[sayingIndex]);
-    // Pulled again before the last one was gone: nothing new gets measured.
-    if (pulledSaying) slideList(sayingHeight.current);
-    if (Platform.OS === 'ios') setHoldingSaying(true);
-    sayingTimer.current = setTimeout(
-      () => {
-        // Android's stays until the list has closed over it.
-        if (Platform.OS !== 'android') setPulledSaying(null);
-        setHoldingSaying(false);
-        slideList(0);
-        // Swap in the next one only once it is out of sight, so the words
-        // never change while they are being read.
-        sayingTimer.current = setTimeout(() => {
-          setPulledSaying(null);
-          setSayingIndex((i) => nextSayingIndex(i));
-        }, 700);
-      },
-      Platform.OS === 'android' ? 4500 : 2500
-    );
+    sayingTimer.current = setTimeout(() => {
+      setPulledSaying(null);
+      // Swap in the next one only once it is out of sight, so the words
+      // never change while they are being read.
+      sayingTimer.current = setTimeout(() => setSayingIndex((i) => nextSayingIndex(i)), 700);
+    }, 2500);
   };
-  // The space iOS's pull control holds open while refreshing.
-  const SAYING_SPACE = 64;
   const showSayings = useCompactHeader && Platform.OS !== 'web' && !isSelectMode;
   const hasRestoredScroll = useRef<boolean>(false);
 
@@ -583,65 +536,29 @@ export default function NoteListPane({
 
       {/* Notes Scroll Area */}
       <ListMotionContext.Provider value={listMoves}>
-      <View style={{ flex: 1, overflow: Platform.OS === 'android' ? 'hidden' : undefined }}>
+      <ListFrame enabled={showSayings}>
       {pulledSaying ? (
         <Animated.View
-          entering={Platform.OS === 'android' ? undefined : FadeIn.duration(400)}
-          exiting={Platform.OS === 'android' ? undefined : FadeOut.duration(500)}
+          entering={FadeIn.duration(400)}
+          exiting={FadeOut.duration(500)}
           pointerEvents="none"
-          style={[{ position: 'absolute', top: 0, left: 32, right: 32, height: SAYING_SPACE }, sayingClipStyle]}
+          style={{ position: 'absolute', top: 0, left: 32, right: 32, minHeight: SAYING_SPACE }}
         >
-          <View
-            onLayout={(e) => {
-              sayingHeight.current = e.nativeEvent.layout.height;
-              slideList(sayingHeight.current);
-            }}
-            style={{
-              // Out of the flow, so the clip around it can't squash it.
-              position: 'absolute',
-              top: 0,
-              left: 0,
-              right: 0,
-              // The height of the space iOS holds open, centred in it.
-              minHeight: SAYING_SPACE,
-              justifyContent: 'center',
-              alignItems: 'center',
-              paddingHorizontal: 14,
-              paddingVertical: 8,
-            }}
-          >
-            <RNText className="text-muted-foreground" style={{ fontSize: 14, lineHeight: 19, textAlign: 'center' }}>
-              {pulledSaying.text}
-            </RNText>
-            {pulledSaying.from ? (
-              <RNText
-                className="text-muted-foreground"
-                style={{ fontSize: 12, lineHeight: 16, marginTop: 3, opacity: 0.6, textAlign: 'center' }}
-              >
-                {pulledSaying.from}
-              </RNText>
-            ) : null}
-          </View>
+          <SayingText saying={pulledSaying} />
         </Animated.View>
       ) : null}
-      <Animated.View style={[{ flex: 1 }, listSlideStyle]}>
       <SectionList
         refreshControl={
-          showSayings ? (
+          showSayings && Platform.OS === 'ios' ? (
             <RefreshControl
-              refreshing={holdingSaying}
+              refreshing={pulledSaying !== null}
               onRefresh={onPullSaying}
-              // No spinner: there is nothing to wait for. Android ignores the
-              // transparency of its colours and draws the arrow black, so
-              // there it is kept out of sight above the list instead.
+              // No spinner: there is nothing to wait for.
               tintColor="transparent"
-              colors={['transparent']}
-              progressBackgroundColor="transparent"
-              progressViewOffset={Platform.OS === 'android' ? -1000 : undefined}
             />
           ) : undefined
         }
-        renderScrollComponent={Platform.OS === 'android' ? renderQuietScroll : undefined}
+        renderScrollComponent={Platform.OS === 'android' ? renderPullScroll : undefined}
         CellRendererComponent={MotionCell}
         ref={listRef}
         sections={sections}
@@ -761,8 +678,7 @@ export default function NoteListPane({
           );
         }}
       />
-      </Animated.View>
-      </View>
+      </ListFrame>
       </ListMotionContext.Provider>
 
       {/* Floating bulk actions. Docked over the list, laid out for TWO --

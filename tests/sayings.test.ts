@@ -14,6 +14,7 @@ describe('sayings', () => {
       expect(s.text.length <= 52).toBe(true);
       expect(formatSaying(s).length <= 90).toBe(true);
       expect(s.text.includes('\n')).toBe(false);
+      expect(s.from.length > 0).toBe(true);
     }
   });
 
