@@ -21,6 +21,11 @@ interface Options {
   allowConsole: RegExp | null;
 }
 
+interface Extras {
+  /** Another device: a second browser that shares nothing with `page`. */
+  otherDevice: Page;
+}
+
 const isOurs = (url: string) => {
   const { protocol, hostname } = new URL(url);
   if (!protocol.startsWith('http') && !protocol.startsWith('ws')) return true;
@@ -51,8 +56,17 @@ async function emptyStorage(context: BrowserContext) {
   await page.close();
 }
 
-export const test = base.extend<Options>({
+export const test = base.extend<Options & Extras>({
   allowConsole: [null, { option: true }],
+
+  otherDevice: async ({ browser, baseURL }, use) => {
+    const context = await browser.newContext({ baseURL });
+    const strangers: string[] = [];
+    watch(context, strangers, []);
+    await use(await context.newPage());
+    await context.close();
+    expect(strangers, 'requests to a real address').toEqual([]);
+  },
 
   baseURL: async ({ baseURL, browserName }, use, testInfo) => {
     await use(browserName === 'webkit' ? `http://safari-${testInfo.parallelIndex}.localhost:8103` : baseURL);
@@ -85,10 +99,11 @@ export const test = base.extend<Options>({
       await context.close();
       rmSync(profile, { recursive: true, force: true });
     }
-    expect(strangers, 'requests to a real address').toEqual([]);
+    // Soft, so one complaint doesn't hide the other.
+    expect.soft(strangers, 'requests to a real address').toEqual([]);
     const known = allowConsole ? [...KNOWN_CONSOLE, allowConsole] : KNOWN_CONSOLE;
     const unexpected = complaints.filter((text) => !known.some((pattern) => pattern.test(text)));
-    expect(unexpected, 'new console errors or warnings').toEqual([]);
+    expect.soft(unexpected, 'new console errors or warnings').toEqual([]);
   },
 });
 

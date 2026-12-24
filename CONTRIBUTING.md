@@ -86,6 +86,19 @@ Test:
 npm test
 ```
 
+Use the web app the way a person does, in Chrome and Safari's engine (once:
+`npx playwright install chromium webkit`):
+
+```bash
+npm run test:web
+```
+
+GitHub runs all four on every push and pull request.
+
+**Tests come first.** Write the test, watch it fail for the right reason, then
+write the code. A bug fix starts with a test that shows the bug. How something
+looks is judged by eye, so send screenshots instead.
+
 Then run the checks that apply to what you touched. They are plain Node scripts
 that exercise the real modules.
 
@@ -132,8 +145,8 @@ test setup for the key-distribution scenario, and it will take your notes with
 it if you run it against a stack you actually use. The `seed-*.ts` scripts
 mutate state similarly.
 
-There is no CI running any of this, so whatever you run locally is the whole
-check.
+GitHub runs none of the scripts above, so for those, whatever you run locally is
+the whole check.
 
 ## What makes a PR easy to review here
 

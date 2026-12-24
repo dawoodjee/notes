@@ -15,6 +15,7 @@ Closes #
 ## Checklist
 
 - [ ] One change, on its own branch off `main`
-- [ ] `npx tsc --noEmit`, `npm run lint` and `npm test` pass
+- [ ] `npx tsc --noEmit`, `npm run lint`, `npm test` and `npm run test:web` pass
+- [ ] A test that failed before this change passes now, or it's only about looks
 - [ ] No keys, passwords, recovery codes or real notes in the code or screenshots
 - [ ] It doesn't touch encryption, sync, sign-in or the database schema, **or** I've said which below and how I checked it

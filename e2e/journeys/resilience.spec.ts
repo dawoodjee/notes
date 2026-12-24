@@ -34,11 +34,18 @@ test('offline, the app opens, saves, and keeps it once back online', async ({ pa
   await expect(row(page, 'Written offline')).toBeVisible();
 });
 
-test('leaving for another page and pressing Back brings the notes back', async ({ page }) => {
-  await openNotes(page);
-  await write(page, 'Still here');
-  await page.goto('/sign-in-return.html?from=test');
-  await page.goBack();
-  await expect(row(page, 'Still here')).toBeVisible({ timeout: 30_000 });
-  await expect(editor(page)).toContainText('Still here');
+test.describe('Back', () => {
+  // Safari's engine brings the old page out of the freezer, and that page
+  // restarts itself (lib/powersync/openDatabase.web.ts), cutting off whatever
+  // it had just begun to load.
+  test.use({ allowConsole: /Importing a module script is canceled/ });
+
+  test('leaving for another page and pressing Back brings the notes back', async ({ page }) => {
+    await openNotes(page);
+    await write(page, 'Still here');
+    await page.goto('/sign-in-return.html?from=test');
+    await page.goBack();
+    await expect(row(page, 'Still here')).toBeVisible({ timeout: 30_000 });
+    await expect(editor(page)).toContainText('Still here');
+  });
 });
