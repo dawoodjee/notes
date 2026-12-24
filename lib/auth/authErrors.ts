@@ -30,7 +30,7 @@ export function friendlyAuthError(error: { message?: string; code?: string; stat
   if (code === 'otp_expired' || /expired or is invalid|invalid otp|token has expired/i.test(message)) {
     return "That code didn't work. It may be mistyped or expired. Check the latest email, or send a new one.";
   }
-  if (/network request failed|failed to fetch|network error|timed out/i.test(message)) {
+  if (/network request failed|failed to fetch|load failed|network error|timed out/i.test(message)) {
     return "Couldn't reach the server. Check your connection and try again.";
   }
   if (code === 'email_address_invalid' || /invalid.*email|email.*invalid/i.test(message)) {

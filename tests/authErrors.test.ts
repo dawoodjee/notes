@@ -19,7 +19,10 @@ describe('friendlyAuthError -- sign-in errors a person can act on', () => {
   });
 
   it('explains being offline', () => {
-    expect(friendlyAuthError({ message: 'Network request failed' })).toContain("Couldn't reach the server");
+    // Each platform words the same failure differently: the phones, Chrome, Safari.
+    for (const message of ['Network request failed', 'Failed to fetch', 'Load failed']) {
+      expect(friendlyAuthError({ message })).toContain("Couldn't reach the server");
+    }
   });
 
   it('keeps an unrecognised message as it is', () => {
