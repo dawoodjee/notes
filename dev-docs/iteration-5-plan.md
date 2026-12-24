@@ -151,6 +151,7 @@ The first version is `/numbers` on notes.casa (iteration 4 Decisions Log, "Know 
 - **Now:** the app asks up to three times in under a second. If that fails it shows "Notes couldn't start" and deletes nothing. "Try again" asks afresh and respects the lock. A second tab can't overwrite the first one's key. A refusal no longer throws away the saved sign-in.
 - *Accepted:* with keys that are truly damaged, the app stops at that page until the person chooses "Delete local data and restart". Before, it started empty without a word.
 - Unchanged: ten wrong PINs still delete this browser's notes, and so does a key that really is gone.
+- **Live on the web since 2026-12-24:** `20261224-8de5b9f`, with the lost-typing fix. Previous: `20261224-b613986`; to go back, point `~/web-apps/open-notes/current` at it. The phones get both in their next release.
 
 **The numbers stay private (Adam, 2026-12-23).** With 13 accounts, a total can point at one person, and post names show the marketing plans. *Accepted:* nobody outside can see that Notes is growing. Revisit at about 100 accounts.
 
