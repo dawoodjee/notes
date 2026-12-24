@@ -72,6 +72,37 @@ export type { OpenOptions };
 
 export const isSessionOnlyDatabase = false;
 
+/**
+ * The worker holding the database file, kept so this page can let go of it.
+ *
+ * ── WHY THE SDK DOES NOT START IT FOR US ──────────────────────────────────
+ *
+ * Only one page can hold the file. A page that wants it asks the holder, over
+ * a BroadcastChannel, and waits with no time limit. Safari FREEZES a page you
+ * leave, in case you press Back, and a frozen page still holds the file but
+ * can never answer. Signing in with Google is exactly that: leave, come back
+ * as a new page, wait forever ("Opening the local database timed out", Adam's
+ * Mac, 2026-12-24; Safari's log showed the old page suspended throughout).
+ *
+ * So the page stops its worker as it is left, which frees the file at once.
+ * SQLite treats that like a closed tab: a half-written change rolls back.
+ */
+let worker: Worker | null = null;
+
+/** Stop the worker, even one that never answered. Safe to call twice. */
+export function releaseDatabase(): void {
+  worker?.terminate();
+  worker = null;
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', releaseDatabase);
+  // Back brings the frozen page out again, without its database. Start afresh.
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) window.location.reload();
+  });
+}
+
 export function openDatabase({
   schema,
   dbFilename,
@@ -119,7 +150,14 @@ export function openDatabase({
       vfs: WASQLiteVFS.OPFSCoopSyncVFS,
       enableMultiTabs: false,
       // Served from public/@powersync -- see the README there.
-      worker: withBase('/@powersync/worker.js'),
+      worker: () => {
+        releaseDatabase();
+        worker = new Worker(withBase('/@powersync/worker.js'), {
+          name: `powersync-${dbFilename}`,
+          type: 'module',
+        });
+        return worker;
+      },
       encryptionKey,
     },
   });

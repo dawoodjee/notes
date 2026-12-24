@@ -3,6 +3,7 @@ import { Platform, useWindowDimensions, View } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { editorChrome } from './editorChrome';
+import { useEditorChrome } from './useEditorChrome';
 import { useTheme } from '@/contexts/ThemeContext';
 import { TOP_BAR_HEIGHT } from './chromeMetrics';
 import { besideNote, NO_STRIP, stripFrom, windowEdges, type Pane, type WindowStrip } from './windowStrip';
@@ -72,6 +73,15 @@ export const windowBar = (
   Platform.OS === 'web' ? { dataSet: { windowBar: 'true' } } : {}
 ) as object;
 
+/**
+ * The installed app with the browser's own title strip above it, which a new
+ * install starts with. The strip is painted in the note's colour too.
+ */
+const underTitleStrip = () =>
+  Platform.OS === 'web' &&
+  typeof window !== 'undefined' &&
+  !!window.matchMedia?.('(display-mode: standalone)').matches;
+
 /** How round the side panes' free top corner is. */
 const CORNER = 12;
 
@@ -102,17 +112,22 @@ export function WindowPane({
   }, [pane, folders, list, strip]);
   // Folders floating over the list (not one of the panes) keep their own place.
   const below = strip.height > 0 && (pane === 'list' || (pane === 'folders' && folders));
+  const desktop = useEditorChrome() === 'desktop';
+  const rounded = besideNote({ folders, list }) === pane;
+  const top = below ? TOP_BAR_HEIGHT : 0;
   return (
     <Edge.Provider value={value}>
-      {below ? (
-        <View style={{ height: '100%', flexDirection: 'row', paddingTop: TOP_BAR_HEIGHT }}>
+      {below || (rounded && desktop && underTitleStrip()) ? (
+        <View style={{ height: '100%', flexDirection: 'row', paddingTop: top }}>
           {children}
-          <View
-            {...windowBar}
-            className="bg-background"
-            style={{ position: 'absolute', top: 0, left: 0, right: 0, height: TOP_BAR_HEIGHT }}
-          />
-          {besideNote({ folders, list }) === pane ? <RoundCorner /> : null}
+          {below ? (
+            <View
+              {...windowBar}
+              className="bg-background"
+              style={{ position: 'absolute', top: 0, left: 0, right: 0, height: top }}
+            />
+          ) : null}
+          {rounded ? <RoundCorner top={top} /> : null}
         </View>
       ) : (
         children
@@ -123,7 +138,7 @@ export function WindowPane({
 
 /** Painted over the pane's square corner. Clipping the pane instead would also
  *  cut the resize handle, which sticks out past its edge. */
-function RoundCorner() {
+function RoundCorner({ top }: { top: number }) {
   const { colors } = useTheme();
   return (
     <View
@@ -131,7 +146,7 @@ function RoundCorner() {
       style={
         {
           position: 'absolute',
-          top: TOP_BAR_HEIGHT,
+          top,
           right: 0,
           width: CORNER,
           height: CORNER,

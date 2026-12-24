@@ -11,6 +11,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AlertTriangle, ChevronDown, ChevronRight } from 'lucide-react-native';
 import { Icon } from '@/components/ui/icon';
 import { useTheme } from '@/contexts/ThemeContext';
+import { SIGN_IN_WIDTH } from '@/lib/layout/sheetShape';
+import { useEditorChrome } from '@/lib/layout/useEditorChrome';
 
 /**
  * What the app shows when the vault or the database refuses to open.
@@ -57,6 +59,7 @@ export function BootFailureScreen({
   onReset: () => Promise<void>;
 }) {
   const { colors } = useTheme();
+  const phone = useEditorChrome() === 'phone';
   const [showDetail, setShowDetail] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [resetting, setResetting] = useState(false);
@@ -92,7 +95,20 @@ export function BootFailureScreen({
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
-      <ScrollView className="flex-1 px-6 pt-10">
+      {/* One readable column in the middle on iPad and web, as the sign-in
+          steps have. On a phone the limit never bites. */}
+      <ScrollView
+        className="flex-1"
+        contentContainerStyle={{
+          flexGrow: 1,
+          justifyContent: phone ? 'flex-start' : 'center',
+          width: '100%',
+          maxWidth: SIGN_IN_WIDTH + 48,
+          alignSelf: 'center',
+          paddingHorizontal: 24,
+          paddingVertical: 40,
+        }}
+      >
         <View className="flex-row items-center mb-4">
           <Icon as={AlertTriangle} className="text-amber-500 w-6 h-6 mr-2" />
           <RNText className="text-xl font-bold text-foreground">Notes couldn’t start</RNText>
@@ -176,8 +192,6 @@ export function BootFailureScreen({
             <RNText className="text-sm font-medium text-foreground">Reset this device</RNText>
           </Pressable>
         )}
-
-        <View className="h-10" />
       </ScrollView>
     </SafeAreaView>
   );

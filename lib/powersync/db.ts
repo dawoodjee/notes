@@ -11,7 +11,7 @@ import { encryptField, tryDecryptField } from '@/lib/crypto/noteCrypto';
 import { envelopeNonce } from '@/lib/crypto/envelope';
 import { encryptBodyWrittenHere } from '@/lib/notes/writtenHere';
 import { ENCRYPTED_DB_FILENAME, migrateToEncrypted } from './migrateToEncrypted';
-import { isSessionOnlyDatabase, openDatabase } from './openDatabase';
+import { isSessionOnlyDatabase, openDatabase, releaseDatabase } from './openDatabase';
 import { isSkillsFolder } from './folders';
 import {
   PENDING_KEY,
@@ -134,13 +134,15 @@ export async function closePowerSync(): Promise<void> {
   // this line, every retry would join the dead promise and the app could not
   // recover from a hang even though a fresh open would have worked.
   initInFlight = null;
-  if (!open) return;
   try {
-    await open.close();
+    await open?.close();
   } catch {
     // Best effort: the caller is about to delete the file regardless, and a
     // close that fails must not block the one escape route from a dead boot.
   }
+  // Also when nothing had opened: a hung open still holds, or is queueing for,
+  // the file, and would stand in the way of the next one.
+  releaseDatabase();
 }
 
 // Not called from initPowerSync -- connecting is an auth-state decision
