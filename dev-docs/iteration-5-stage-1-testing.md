@@ -1,6 +1,6 @@
 # Iteration 5, Stage 1: Testing
 
-**Status: waiting for Adam's yes.** Branch when it starts: `i5-stage1-testing`. No change to how the app looks or behaves, and nothing is released.
+**Status: started 2026-12-24 (Adam approved Playwright and port 8103).** Branch: `i5-stage1-testing`. No change to how the app looks or behaves, and nothing is released.
 
 ## What it gives us
 Today 727 tests check the app's logic in about 6 seconds. None of them opens the app. On 2026-12-24, sign-in failures were found by Adam and then checked by hand. After this stage a browser does that by itself on every push.

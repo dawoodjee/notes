@@ -68,3 +68,8 @@ dist/
 
 # Build output of our own native modules
 modules/*/android/build/
+
+# Browser tests: the built copy, and what a failed run leaves behind
+e2e/.build/
+e2e/.results/
+e2e/.report/
