@@ -38,7 +38,7 @@ The first version is `/numbers` on notes.casa (iteration 4 Decisions Log, "Know 
 - `public/sign-in-return.html` is the new fallback page: phones and tablets go on to the app, computers go to web Notes, which says the sign-in expired.
 - Tested by causing each failure: all four in Chrome, and the expired sign-in in the iPhone simulator, start to finish. On Android the page opened the app by itself from Chrome's sign-in window, twice. The message inside the Android app wasn't seen: the emulator's build was too old to run today's code.
 - **Live since 2026-12-24:** `20261224-b613986`. Previous: `20261224-c66701a`. Still to check: a real Google sign-in in the Safari app on Adam's Mac.
-- **Waiting for Adam:** live's Site URL from `notes://` to `https://web.notes.casa/sign-in-return.html`. Until then an expired sign-in on a Mac still opens Apple Notes. *The tradeoff to accept with it:* failed sign-ins on phones also go through this page, so they need the website to be up. Successful ones don't use it.
+- **Live's Site URL is now `https://web.notes.casa/sign-in-return.html`** (Adam, 2026-12-24; was `notes://`, which is how to undo it). Checked on live: an expired ticket goes to the page, and sign-ins started in the phone app or on the web still return straight to where they began. *Accepted:* expired sign-ins on phones go through this page, so they need the website to be up.
 
 **This Mac's test site now runs the live server's Frappe (16.67.1).** The older copy hid two faults: Insights could not be built, and Desk's side menu was in a format newer Frappe ignores. Building either app needs Node 24.
 
