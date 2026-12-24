@@ -87,7 +87,7 @@ One place in Settings, "Help & feedback", with two choices:
 
 **Rules that keep images safe**
 - Phones, tablets and installed apps keep every image by default, so there is normally more than one copy.
-- **A browser never counts as a safe copy,** because browsers may clear their storage. The server's copy can go only when a phone or tablet has the image; an image added on web says "Only in this browser" until one does.
+- **A browser never counts as a safe copy,** because browsers may clear their storage. An image added on web says "Only in this browser" until a phone or tablet has it, or a backup does. The server's copy still goes after 7 days, so someone who only uses the web needs a backup that includes images.
 - Freeing space on a device is offered only for images that another phone or tablet, or a backup, is known to hold.
 - Deleting a note for good deletes its images everywhere, through the same list.
 
