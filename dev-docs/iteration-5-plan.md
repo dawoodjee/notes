@@ -1,8 +1,95 @@
-# Iteration 5: a starting point, not yet a plan
+# Iteration 5
 
-Adam's list (2026-12-20), with what is already known. Each item gets its own short plan before any code.
+The theme and proposed stages come first. Below them: Adam's list (2026-12-20), with what is already known. Each item gets its own short plan before any code.
 
 **Version numbers (Adam, 2026-12-23):** from here on, the version carries the iteration number. Iteration 5 is 0.5.0, 0.5.1 and so on; iteration 6 will start at 0.6.0. Iteration 4 shipped as 0.3.x, so 0.4 is skipped. Test builds keep their suffix (0.5.0-1).
+
+## The theme: maturity and stability (Adam, 2026-12-24)
+"Iteration 5 should be about maturity and stability." **Proposed, waiting for Adam's yes.** Each stage still gets its own short plan and branch before any code.
+
+| Stage | What | Why here |
+|---|---|---|
+| 1 | Testing: Playwright, tests first, checks on every push | Everything after it is safer to change |
+| 2 | Nothing fails without a fallback (items 4, 5 and 6) | Find the failures before reporting them |
+| 3 | Crash reports | Needs stage 2's list of what can fail |
+| 4 | Feedback: problems, ideas, voting | Same receiver as stage 3 |
+| 5 | Sync hardening (item 1), sign-in upkeep (part of item 2), signed-out notes (item 8), the slow first visit | The known weak spots, now with tests under them |
+| 6 | Links with previews | First new feature, and the smaller editor change |
+| 7 | Images in your own drive (item 3) | Reuses stage 6's work inside the editor |
+
+**Proposed to move to iteration 6:** tables, themes and fonts (rest of item 2), personal AI (9), the Mac app (10), sharing (11).
+
+### Stage 1: Testing
+**Today:** 727 fast tests of the app's logic. Nothing opens the real app and clicks, and nothing runs by itself on GitHub.
+- **Playwright** opens the web app in a real browser and uses it like a person. It's a new development-only dependency.
+- **First journeys:** write a note and find it after a reload; edit, delete, restore; folders; search; lock and unlock; two tabs open; offline and back; every sign-in failure tested by hand on 2026-12-24; two signed-in browsers syncing the same note (dev server only, never live).
+- **Browsers:** Chrome's engine and Safari's (WebKit). **Check first** that Playwright's WebKit can open our database at all. It is Safari's engine, not the Safari app, so it would not have caught Safari's own crash on 2026-12-24.
+- **Tests first (TDD), as a rule in `CLAUDE.md`:** write the test, watch it fail for the right reason, then write the code. A bug gets a test that reproduces it before the fix. Look and layout are still judged by eye.
+- **On GitHub:** types, lint, the fast tests and the signed-out browser journeys on every push. The syncing ones run on the Mac, because they need the dev server.
+- **Not covered:** the phones' own editor and keychain. They stay checked in the simulator, by hand.
+- **Done when:** breaking a journey on purpose turns GitHub red.
+
+### Stage 2: Nothing fails without a fallback
+- **The red "Unable to load script" screen is development only.** Installed apps carry their code inside, so they can't show it.
+- **The real gap:** once the app is open, an error while drawing a screen can leave it blank until a restart. That was accepted on 2026-12-08 (`lib/errors/globalHandlers.ts`). Only start-up has a recovery screen.
+- **Build:** a boundary around the note, the list, the sheets and the whole app. A broken note shows "This note couldn't be shown" with Try again and Copy text, and the rest keeps working.
+- Then items 4, 5 and 6 below: the list of everything that can fail, the grouped issue log, a clean console.
+- **Done when:** each failure on the list has been caused on purpose and has a tested way out.
+
+### Stage 3: Crash reports
+**What the app promises today:** "no analytics and no tracking", and without an account "the app sends nothing anywhere" (notes.casa/privacy). Automatic reports change that, so the page changes before the release.
+- **Sent:** app version, device type and system version, the kind of error, and where in the code. **Never:** note text, titles, folder names, email, account or device ID.
+- **The error's own message is left out too.** It can quote what it choked on, and that can be a note. `NOTES.md` already forbids note text in reports.
+- **Where to:** a small receiver on notes.casa, grouped by error with a count. It accepts only the fields above, limits how often it can be called, and deletes after 90 days. Alternative: Sentry, which also catches crashes below our own code, but is another company receiving data from the app.
+- **Crashes below our code** (the native editor, the database): the receiver alone misses them. iOS (MetricKit) and Android (ApplicationExitInfo) can hand the app its last crash on the next start. A second step, if needed.
+- **Offline:** reports wait on the device, a few at most. Failing to send is never itself reported.
+- **Self-hosted copies** send nothing unless their owner sets an address.
+- **Done when:** a crash caused on purpose on iPhone, Android and web arrives once, and a test proves that a note's text can't get into a report.
+
+### Stage 4: Feedback
+One place in Settings, "Help & feedback", with two choices:
+1. **Report a problem.** What happened, plus the app's details, shown before sending. Private: only Adam sees it. An email address is optional, for a reply.
+2. **Ideas.** Read what others asked for, vote, or add your own.
+- **Where:** a page on notes.casa and a list in its Desk. GitHub's forms stay for people who have an account there.
+- **New ideas wait for Adam's OK** before anyone else sees them. This keeps out spam and anything private.
+- **States people can see:** Considering, Planned, Done, Not planned (with the reason).
+- **One vote per device,** using a random number made only for voting and not tied to the account. Someone determined can vote twice. Accepted, since it's a guide and not an election.
+
+### Stage 6: Links with previews
+**Today:** the editor can hold a link, but the app does nothing when you tap one.
+
+| You do | It does |
+|---|---|
+| Paste or type a link | It becomes a link, and a preview appears when it's ready |
+| Swipe it | Changes how it looks: plain link, small card, large card with picture |
+| Tap | Open, Copy, Share, Edit, Remove |
+| Double-tap | Opens it |
+
+"Type" in "swipe to change type" is read as the look of the link.
+- **Clashes to settle in the design:** a sideways swipe already indents a list, so on a link card the card wins. A tap has to wait about a quarter of a second to know it isn't a double-tap. On a computer: click for options, double-click to open, and a menu item to change the look.
+- **In the note it stays an ordinary link.** The preview and chosen look live in their own encrypted record. Older versions of the app and exports keep working, and a lost preview never costs the link.
+- **Who fetches the preview:** the device, straight from the site. The site then sees a visit, so Settings gets a switch. **Browsers aren't allowed to read other sites**, so web shows the site's name until a phone or tablet has made the preview and synced it. A fetcher on our server would fix that, but it would then see the links in people's notes.
+- **The risk:** drawing a card inside the phones' native editor, which is our own changed copy. Try that first, on both phones, before building the rest.
+- **Later:** "Share to Notes" from Safari and other apps.
+
+### Stage 7: Images in your own drive
+**The rule (Adam):** no image stays on the server. It lives on the device and in the person's own linked drive.
+- **How:** the image is encrypted on the device, saved there, then uploaded to their Google Drive. The server carries only a small encrypted note saying which file it is. Other devices fetch it from the drive and unlock it.
+- **Google Drive first,** because it works on iPhone, Android and web. iCloud can't be used from Android.
+- **Permission:** `drive.file`, which only reaches files Notes itself made. Google lists it as non-sensitive, so it avoids the heavy review ([Google's guide](https://developers.google.com/workspace/drive/api/guides/api-specific-auth)). It is asked for when linking a drive, never at sign-in.
+- **Without a linked drive:** the image stays on that device, marked "Only on this device", with a way to link a drive. Other devices show a placeholder.
+- **Never drop the only copy.** A device frees space only after the drive confirms it has the file.
+- **When it goes wrong:** drive full, unlinked, offline, or file deleted there. Each has its own plain message, and the note's text always opens.
+- **Check first:** whether the web app can stay linked to Drive without asking again every hour. That may need a small server function that keeps no images.
+- **New dependencies:** an image picker, and possibly an image viewer.
+
+### Decisions waiting for Adam
+1. The order above, and what moves to iteration 6.
+2. Crash reports: ask once, after the first crash, then send automatically (recommended), or on from the start with a switch.
+3. Crash reports go to our own receiver (recommended) or Sentry.
+4. Ideas and voting on notes.casa (recommended) or GitHub.
+5. Web link previews: wait for a phone to make them (recommended) or fetch through our server.
+6. Images without a linked drive: stay on that device (recommended) or can't be added until a drive is linked.
 
 ## First: the full numbers (Adam, 2026-12-23: "first thing in 5")
 The first version is `/numbers` on notes.casa (iteration 4 Decisions Log, "Know if Notes is working"). "Well organised, simple, but says everything needed at a glance."
