@@ -193,6 +193,7 @@ export function SecurityView({
             disabled={!canLock}
             right={
               <SettingsToggle
+                label="Require unlock"
                 value={lockSettings.enabled && canLock}
                 disabled={!canLock}
                 onChange={(next) => void guard('app:lock-settings', "Couldn't change the lock setting", () => handleLockToggle(next))}
@@ -241,7 +242,7 @@ export function SecurityView({
                 : 'Notes you create in Skills start hidden until you say otherwise.'
             }
             right={
-              <SettingsToggle value={skillsVisible} onChange={(next) => void updateSkills(next)} />
+              <SettingsToggle label="New skills visible to apps" value={skillsVisible} onChange={(next) => void updateSkills(next)} />
             }
           />
           <SettingsRow icon={Plug} label="Manage endpoints" onPress={onManageEndpoints} />
@@ -311,6 +312,7 @@ function GateRow({
         }
         right={
           <SettingsToggle
+            label={label}
             value={enabled}
             onChange={(next) => void guard('app:apps-access', "Couldn't change apps access", () => onToggle(next))}
           />

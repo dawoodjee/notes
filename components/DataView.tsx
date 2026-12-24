@@ -212,7 +212,7 @@ export function ImportView({ onBack }: { onBack: () => void }) {
         >
           <SettingsRow
             label="Overwrite same-titled notes"
-            right={<SettingsToggle value={overwrite} onChange={setOverwrite} disabled={busy} />}
+            right={<SettingsToggle label="Overwrite same-titled notes" value={overwrite} onChange={setOverwrite} disabled={busy} />}
           />
         </SettingsGroup>
 

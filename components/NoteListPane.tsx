@@ -409,6 +409,7 @@ export default function NoteListPane({
         // runtime is a TextInput, which is what `.focus()` needs.
         ref={searchRef as any}
         placeholder="Search"
+        accessibilityLabel="Search notes"
         value={searchQuery}
         onChangeText={onSearchChange}
         // Only when the person just asked for it -- not when the field comes
