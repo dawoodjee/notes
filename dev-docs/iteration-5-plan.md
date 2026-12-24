@@ -28,6 +28,7 @@ The first version is `/numbers` on notes.casa (iteration 4 Decisions Log, "Know 
 - Measured in Safari's engine, on another site after leaving Notes: the old version still held the file, the new one did not. The exact hang was not reproduced, so the frozen page is the likely cause, not a proven one.
 - Not covered: a second Notes tab that the browser has put to sleep still holds the file.
 - Also: the error page is one centred column on wide windows, and the installed app's curved list corner shows with the browser's title bar too.
+- **Live since 2026-12-24:** `20261224-c66701a`. Previous: `20261223-4b19c4f`; to go back, point `~/web-apps/open-notes/current` at it. Still to check: a real Google sign-in in the Safari app on Adam's Mac.
 - **For a Mac app (below):** Safari's engine keeps its key in the Mac keychain, and macOS asks again whenever the program's signature changes. Unsigned test builds did this. So a Mac app needs one steady signature before anyone else gets it.
 
 **This Mac's test site now runs the live server's Frappe (16.67.1).** The older copy hid two faults: Insights could not be built, and Desk's side menu was in a format newer Frappe ignores. Building either app needs Node 24.
