@@ -1,0 +1,54 @@
+<!doctype html>
+<!--
+  Where Supabase sends someone when it can't tell where they came from: a
+  sign-in that expired or was started twice. Meant for live's Site URL (see
+  dev-docs/iteration-5-plan.md): `notes://` on a Mac opens APPLE Notes and
+  leaves the Google page spinning (2026-12-24).
+
+  On a phone or tablet it passes the answer on to the app, as before. The app's
+  own sign-in window closes itself when it sees `notes://`. Everywhere else it
+  opens web Notes, which says what happened. Both ways the answer (after ? and
+  #) goes along untouched, and the buttons are there if neither happens.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Notes</title>
+<style>
+:root { color-scheme: light dark; --bg: #fafbf6; --text: #242620; --soft: #62645c; --main: #dfe3d1; --plain: #e5e6e0 }
+@media (prefers-color-scheme: dark) { :root { --bg: #151612; --text: #e8e9e2; --soft: #a3a59b; --main: #353a26; --plain: #2a2b27 } }
+body { margin: 0; min-height: 100vh; min-height: 100dvh; display: flex; align-items: center; justify-content: center; background: var(--bg); color: var(--text); font: 17px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif }
+main { width: 100%; max-width: 340px; padding: 24px; text-align: center }
+h1 { font-size: 22px; margin: 0 0 8px }
+p { margin: 0 0 28px; color: var(--soft) }
+a { display: block; padding: 13px; margin-top: 12px; border-radius: 999px; background: var(--plain); color: var(--text); text-decoration: none; font-weight: 500 }
+a.first { background: var(--main); font-weight: 600 }
+</style>
+</head>
+<body>
+<main>
+<h1>Back to Notes</h1>
+<p>That sign-in didn’t finish. Go back to Notes and try again.</p>
+<a id="app" href="notes://">Open the Notes app</a>
+<a id="web" href="./">Open Notes on the web</a>
+</main>
+<script>
+(function () {
+  var answer = location.search + location.hash;
+  var app = document.getElementById('app');
+  var web = document.getElementById('web');
+  app.href = 'notes://' + answer;
+  web.href = './' + answer;
+  // An iPad says it is a Mac; a Mac has no touch screen.
+  var device = /Android|iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  (device ? app : web).className = 'first';
+  if (!device) app.hidden = true, app.style.display = 'none';
+  location.replace(device ? app.href : web.href);
+})();
+</script>
+</body>
+</html>

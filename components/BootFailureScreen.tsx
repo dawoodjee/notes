@@ -82,6 +82,10 @@ export function BootFailureScreen({
    * likely web failure now that the database is wa-sqlite -- only the second
    * one can help.
    */
+  // Never answered, rather than failed: on web, nearly always another Notes
+  // window still holding the database (lib/powersync/openDatabase.web.ts).
+  const waiting = Platform.OS === 'web' && /timed out/i.test(error ?? '');
+
   const canReload = Platform.OS === 'web' && typeof window !== 'undefined';
 
   const handleReset = async () => {
@@ -114,30 +118,27 @@ export function BootFailureScreen({
           <RNText className="text-xl font-bold text-foreground">Notes couldn’t start</RNText>
         </View>
 
-        <RNText className="text-sm text-muted-foreground leading-5 mb-6">
-          The local database didn’t open. Your notes are still encrypted and the server still
-          can’t read them — this is a problem with the copy on this device.
-        </RNText>
-
-        <Pressable
-          onPress={() => setShowDetail((v) => !v)}
-          className="flex-row items-center py-2 active:opacity-60"
-        >
-          <Icon
-            as={showDetail ? ChevronDown : ChevronRight}
-            className="text-muted-foreground w-4 h-4 mr-1"
-          />
-          <RNText className="text-sm text-muted-foreground">Technical details</RNText>
-        </Pressable>
-
-        {showDetail ? (
-          <View className="bg-secondary rounded-xl p-3 mb-6">
-            <RNText className="text-xs text-muted-foreground font-mono leading-[17px]">
-              {error ?? 'No error message was captured.'}
+        {waiting ? (
+          <View className="mb-6 gap-2">
+            <RNText className="text-sm text-muted-foreground leading-5">
+              Another Notes window may still be using your notes. Nothing has been deleted.
             </RNText>
+            {[
+              'Close any other Notes tabs or windows.',
+              'Choose Try again.',
+              'Still stuck? Quit this app or browser completely, then open Notes again.',
+            ].map((step, i) => (
+              <View key={step} className="flex-row">
+                <RNText className="text-sm text-foreground leading-5 w-5">{i + 1}.</RNText>
+                <RNText className="text-sm text-foreground leading-5 flex-1">{step}</RNText>
+              </View>
+            ))}
           </View>
         ) : (
-          <View className="h-4" />
+          <RNText className="text-sm text-muted-foreground leading-5 mb-6">
+            The local database didn’t open. Your notes are still encrypted and the server still
+            can’t read them — this is a problem with the copy on this device.
+          </RNText>
         )}
 
         <Pressable
@@ -161,37 +162,62 @@ export function BootFailureScreen({
           </Pressable>
         ) : null}
 
-        {confirming ? (
-          <View className="bg-destructive/10 rounded-2xl p-4 mb-4">
-            <RNText className="text-sm text-destructive leading-5 mb-4">
-              This deletes every note stored on this device. Notes synced to your account will
-              come back when you sign in. Notes written before you signed in will not.
-            </RNText>
-            <Pressable
-              onPress={handleReset}
-              disabled={resetting}
-              className="py-3 rounded-full bg-destructive items-center active:opacity-80 disabled:opacity-50"
-            >
-              {resetting ? (
-                <ActivityIndicator color={colors.background} />
-              ) : (
-                <RNText className="text-sm font-semibold text-background">
-                  Delete local data and restart
+        {/* Reset is in here, not beside the others: it can delete notes, and it
+            is almost never the answer. */}
+        <Pressable
+          onPress={() => setShowDetail((v) => !v)}
+          className="flex-row items-center justify-center py-3 active:opacity-60"
+          accessibilityRole="button"
+          accessibilityState={{ expanded: showDetail }}
+        >
+          <Icon
+            as={showDetail ? ChevronDown : ChevronRight}
+            className="text-muted-foreground w-4 h-4 mr-1"
+          />
+          <RNText className="text-sm text-muted-foreground">More options</RNText>
+        </Pressable>
+
+        {showDetail ? (
+          <>
+            <View className="bg-secondary rounded-xl p-3 my-3">
+              <RNText className="text-xs text-muted-foreground font-mono leading-[17px]">
+                {error ?? 'No error message was captured.'}
+              </RNText>
+            </View>
+
+            {confirming ? (
+              <View className="bg-destructive/10 rounded-2xl p-4 mb-4">
+                <RNText className="text-sm text-destructive leading-5 mb-4">
+                  This deletes every note stored on this device. Notes synced to your account will
+                  come back when you sign in. Notes written before you signed in will not.
                 </RNText>
-              )}
-            </Pressable>
-            <Pressable onPress={() => setConfirming(false)} className="items-center py-3">
-              <RNText className="text-sm text-muted-foreground">Cancel</RNText>
-            </Pressable>
-          </View>
-        ) : (
-          <Pressable
-            onPress={() => setConfirming(true)}
-            className="py-3.5 rounded-full bg-foreground/10 items-center active:opacity-60"
-          >
-            <RNText className="text-sm font-medium text-foreground">Reset this device</RNText>
-          </Pressable>
-        )}
+                <Pressable
+                  onPress={handleReset}
+                  disabled={resetting}
+                  className="py-3 rounded-full bg-destructive items-center active:opacity-80 disabled:opacity-50"
+                >
+                  {resetting ? (
+                    <ActivityIndicator color={colors.background} />
+                  ) : (
+                    <RNText className="text-sm font-semibold text-background">
+                      Delete local data and restart
+                    </RNText>
+                  )}
+                </Pressable>
+                <Pressable onPress={() => setConfirming(false)} className="items-center py-3">
+                  <RNText className="text-sm text-muted-foreground">Cancel</RNText>
+                </Pressable>
+              </View>
+            ) : (
+              <Pressable
+                onPress={() => setConfirming(true)}
+                className="py-3.5 rounded-full bg-foreground/10 items-center active:opacity-60"
+              >
+                <RNText className="text-sm font-medium text-foreground">Reset this device</RNText>
+              </Pressable>
+            )}
+          </>
+        ) : null}
       </ScrollView>
     </SafeAreaView>
   );

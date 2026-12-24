@@ -104,6 +104,9 @@ self.addEventListener('fetch', (event) => {
   // Never touch the API. Be explicit so nobody later adds a rule that would.
   if (url.pathname.startsWith('/rest/') || url.pathname.startsWith('/auth/')) return;
 
+  // Not the app, so it must not be saved below as the app's page.
+  if (url.pathname === BASE + '/sign-in-return.html') return;
+
   if (request.mode === 'navigate') {
     // Network-first, so a deployed update is picked up rather than pinned
     // forever by a cached HTML entry.
