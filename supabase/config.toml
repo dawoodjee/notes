@@ -168,7 +168,11 @@ enabled = true
 # lib/auth/oauth.ts reads the error off the URL and says what happened.
 #
 # Not a loosening of the allow-list: notes:// is already an accepted redirect
-# on the line below. This app has no website to fall back to.
+# on the line below.
+#
+# Dev only. On a Mac, notes:// opens Apple Notes, so live is meant to use
+# https://web.notes.casa/sign-in-return.html (public/sign-in-return.html), which
+# passes phones on to the app and computers to web Notes.
 site_url = "notes://"
 # The public URL that Auth serves on. Defaults to the API external URL with `/auth/v1` appended.
 # external_url = ""

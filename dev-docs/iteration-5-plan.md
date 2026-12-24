@@ -31,6 +31,14 @@ The first version is `/numbers` on notes.casa (iteration 4 Decisions Log, "Know 
 - **Live since 2026-12-24:** `20261224-c66701a`. Previous: `20261223-4b19c4f`; to go back, point `~/web-apps/open-notes/current` at it. Still to check: a real Google sign-in in the Safari app on Adam's Mac.
 - **For a Mac app (below):** Safari's engine keeps its key in the Mac keychain, and macOS asks again whenever the program's signature changes. Unsigned test builds did this. So a Mac app needs one steady signature before anyone else gets it.
 
+**A way out at every step of sign-in (Adam, 2026-12-24: "provide a way out").** On Adam's Mac the first Google sign-in never opened (Safari's own page crashed), so the spinner ran forever. The second came back as "OAuth state not found or expired". Supabase then used its fallback address, `notes://`, which on a Mac opens Apple Notes and leaves the Google page loading.
+- Each attempt now uses a different link (`attempt=`). The logs suggest Safari reused an old one, but that is not proven.
+- If Google hasn't opened after 10 seconds, the spinner stops and says so.
+- If the database won't open, the error page gives steps. "Reset this device" is under "More options", on phones too.
+- `public/sign-in-return.html` is the new fallback page: phones and tablets go on to the app, computers go to web Notes, which says the sign-in expired.
+- Tested by causing each failure: all four in Chrome, and the expired sign-in in the iPhone simulator. **Not tested: Android**, where Chrome may want a tap on "Open the Notes app" instead of opening it by itself.
+- **Waiting for Adam:** the release, then live's Site URL from `notes://` to `https://web.notes.casa/sign-in-return.html` (release first, or the page isn't there). Until then an expired sign-in on a Mac still opens Apple Notes. *The tradeoff to accept with it:* failed sign-ins on phones also go through this page, so they need the website to be up. Successful ones don't use it.
+
 **This Mac's test site now runs the live server's Frappe (16.67.1).** The older copy hid two faults: Insights could not be built, and Desk's side menu was in a format newer Frappe ignores. Building either app needs Node 24.
 
 ## 1. Sync hardening (moved from iteration 4)

@@ -1,6 +1,6 @@
 import { supabase } from '@/lib/supabase/client';
 import { webRedirectTo } from '@/lib/auth/webRedirect';
-import { classifyOAuthError } from './oauthErrors';
+import { OAuthNotOpenedError, classifyOAuthError } from './oauthErrors';
 import { takeOAuthReturn } from './oauthReturn';
 
 /**
@@ -35,22 +35,40 @@ export const REDIRECT_TO = webRedirectTo(typeof window === 'undefined' ? undefin
 
 export const GOOGLE_PROMPT = { prompt: 'select_account' };
 
+/** How long to wait for the page to leave before saying it didn't. */
+const LEAVE_TIMEOUT_MS = 10_000;
+
 /**
- * Leave for the provider. The page navigates away, so the promise never
- * settles here -- the result arrives on the way back, via completeOAuthRedirect.
+ * Leave for the provider. The page normally navigates away, so the result
+ * arrives on the way back, via completeOAuthRedirect.
+ *
+ * If this page is still here after ten seconds, the browser never got there
+ * (Safari's page for Google crashed on opening, 2026-12-24) and tells nobody.
+ * So give up out loud, or the button spins for good. On a slow connection the
+ * page may still leave after that, which does no harm.
  */
 export async function openOAuthSession(
   url: string,
-  _provider: string
+  provider: string
 ): Promise<{ type: 'success' | 'cancel' | 'dismiss'; url: string | null }> {
   window.location.assign(url);
-  return new Promise(() => {});
+  return new Promise((_, reject) => {
+    setTimeout(() => reject(new OAuthNotOpenedError(provider)), LEAVE_TIMEOUT_MS);
+  });
 }
+
+/**
+ * Makes every attempt's address different. Supabase puts a one-time ticket in
+ * its redirect to Google. With the same address each time, Safari went to
+ * Google without asking Supabase again, so the ticket was an old one and the
+ * return was refused ("OAuth state not found or expired", 2026-12-24).
+ */
+const attemptId = () => Date.now().toString(36);
 
 export async function signInWithGoogle(): Promise<'success' | 'cancel' | 'dismiss'> {
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
-    options: { redirectTo: REDIRECT_TO, skipBrowserRedirect: true, queryParams: GOOGLE_PROMPT },
+    options: { redirectTo: REDIRECT_TO, skipBrowserRedirect: true, queryParams: { ...GOOGLE_PROMPT, attempt: attemptId() } },
   });
   if (error) throw error;
   if (!data.url) throw new Error('No OAuth URL returned');

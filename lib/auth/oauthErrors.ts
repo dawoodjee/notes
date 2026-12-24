@@ -25,6 +25,14 @@ export class OAuthExpiredError extends Error {
   }
 }
 
+/** Web: the browser was asked to go to the provider, and the page is still here. */
+export class OAuthNotOpenedError extends Error {
+  constructor(provider: string) {
+    super(`${provider} didn’t open. Please try again.`);
+    this.name = 'OAuthNotOpenedError';
+  }
+}
+
 export class OAuthIdentityAlreadyLinkedError extends Error {
   constructor(provider: string) {
     super(
