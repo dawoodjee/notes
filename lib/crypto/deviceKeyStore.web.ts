@@ -1,7 +1,7 @@
 import { bytesToHex } from '@noble/ciphers/utils.js';
 
 import * as SecureStore from './secureStorage';
-import { hasGate } from './webGate';
+import { clearGate, hasGate } from './webGate';
 
 /**
  * The web device-key store: in the clear when there is no lock, behind the gate
@@ -48,7 +48,7 @@ export async function readDeviceKey(): Promise<string | null> {
   if (unlocked) return unlocked;
   // Absent when a gate is enrolled -- that is the point. The caller then has to
   // go through the lock screen, which calls setUnlockedDeviceKey().
-  return SecureStore.getItemAsync(DEVICE_KEY_ITEM);
+  return SecureStore.getKeyItemAsync(DEVICE_KEY_ITEM);
 }
 
 export async function writeDeviceKey(hex: string): Promise<void> {
@@ -61,6 +61,8 @@ export async function writeDeviceKey(hex: string): Promise<void> {
 
 export async function clearDeviceKey(): Promise<void> {
   unlocked = null;
+  // The lock wraps this key. Left behind, it would hand back the old one.
+  await clearGate();
   await SecureStore.deleteItemAsync(DEVICE_KEY_ITEM);
 }
 

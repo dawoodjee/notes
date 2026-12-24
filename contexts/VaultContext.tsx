@@ -23,7 +23,8 @@ import {
   watchSettings,
 } from '@/lib/settings/syncedSettings';
 import { onLock } from '@/lib/auth/lockBehaviour';
-import { isDeviceKeyGated } from '@/lib/crypto/deviceKeyStore';
+import { clearDeviceKey, isDeviceKeyGated } from '@/lib/crypto/deviceKeyStore';
+import { discardIfUnreadable } from '@/lib/crypto/secureStorage';
 import { withTimeout } from '@/lib/auth/withTimeout';
 import { wipeLocalDatabase } from '@/lib/powersync/migrateToEncrypted';
 import { closePowerSync, initPowerSync } from '@/lib/powersync/db';
@@ -97,6 +98,10 @@ export function useVault() {
  *     longer collect. Unreadable by construction, so it and its database go.
  *   - a vault whose device key has vanished from the keychain. Nothing it
  *     references can be decrypted, so the same treatment applies.
+ *
+ * "Vanished" means looked for and not there. A key the browser won't hand over,
+ * or a damaged one, throws instead, and the failure screen shows with every
+ * note still on the device (lib/crypto/secureStorage.web.ts).
  */
 async function loadKeys(): Promise<boolean> {
   if (await hasLegacyVault()) {
@@ -302,6 +307,14 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
       // does not touch the files. Without it a retry after a HANG would join
       // the same stuck promise and time out again for the same reason.
       await closePowerSync();
+      // The lock is asked again: if reading it was what failed, launch never
+      // got as far as putting up the lock screen.
+      const settings = await getLockSettings();
+      setLockSettingsState(settings);
+      if (settings.enabled) {
+        setStatus('locked');
+        return;
+      }
       await bootVault();
       setHasBooted(true);
       setStatus('unlocked');
@@ -366,8 +379,10 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
       // deleted inode -- the reset would appear to work and then undo itself.
       clearUndoStore();
       await closePowerSync();
+      await discardIfUnreadable();
       await clearLegacyVault();
       await wipeLocalDatabase();
+      await clearDeviceKey();
       await createLocalVault();
       await initPowerSync();
       setHasBooted(true);

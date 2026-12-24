@@ -40,7 +40,10 @@ test.describe('Back', () => {
   // Safari's engine brings the old page out of the freezer, and that page
   // restarts itself (lib/powersync/openDatabase.web.ts), cutting off whatever
   // it had just begun to load.
-  test.use({ allowConsole: /Importing a module script is canceled/ });
+  test.use({
+    allowConsole:
+      /Importing a module script is canceled|wasm streaming compile failed: TypeError: Load failed|falling back to ArrayBuffer instantiation|NetworkError:\s+A network error occurred/,
+  });
 
   test('leaving for another page and pressing Back brings the notes back', async ({ page }) => {
     await openNotes(page);

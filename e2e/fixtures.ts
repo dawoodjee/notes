@@ -119,7 +119,13 @@ export const row = (page: Page, title: string) => page.getByRole('button', { nam
 /** Open the app and wait until it can be typed in. */
 export async function openNotes(page: Page) {
   await page.goto('/');
-  await expect(editor(page)).toBeVisible({ timeout: 30_000 });
+  const failed = page.getByText('Notes couldn’t start');
+  await expect(editor(page).or(failed)).toBeVisible({ timeout: 30_000 });
+  // Say why, not just "the editor never came".
+  if (await failed.isVisible()) {
+    await page.getByRole('button', { name: 'More options' }).click();
+    throw new Error(`Notes couldn't start. The page says:\n${await page.locator('body').innerText()}`);
+  }
 }
 
 /**
@@ -147,3 +153,18 @@ export async function fromMenu(page: Page, target: string | RegExp, item: string
   await page.getByRole('button', { name: target, exact: typeof target === 'string' }).click({ button: 'right' });
   await page.getByRole('menuitem', { name: item, exact: true }).click();
 }
+
+/** Prepare the browser to refuse the key to the notes. Call before openNotes. */
+export async function letTheBrowserRefuse(page: Page) {
+  await page.addInitScript(() => {
+    const real = IDBObjectStore.prototype.get;
+    (window as any).refusing = sessionStorage.getItem('refuseKeys') === 'yes';
+    IDBObjectStore.prototype.get = function (query) {
+      if ((window as any).refusing && this.name === 'keys') throw new DOMException('Refused', 'UnknownError');
+      return real.call(this, query);
+    };
+  });
+}
+
+export const refuseFromNextLoad = (page: Page) => page.evaluate(() => sessionStorage.setItem('refuseKeys', 'yes'));
+export const allowAgain = (page: Page) => page.evaluate(() => void ((window as any).refusing = false));

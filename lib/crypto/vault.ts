@@ -216,7 +216,7 @@ export function forgetDataKey(): void {
 // --- persistence ------------------------------------------------------------
 
 async function readVault(): Promise<StoredVault | null> {
-  const raw = await SecureStore.getItemAsync(VAULT_KEY, SECURE_STORE_OPTIONS);
+  const raw = await SecureStore.getKeyItemAsync(VAULT_KEY, SECURE_STORE_OPTIONS);
   return raw ? (JSON.parse(raw) as StoredVault) : null;
 }
 
