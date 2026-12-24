@@ -23,8 +23,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with: { node-version: 20, cache: npm }
       - run: npm ci
       # Writes expo-env.d.ts, which the type check needs and git ignores.
@@ -48,11 +48,11 @@ jobs:
           - { project: chrome, engine: chromium, os: ubuntu-latest }
           - { project: safari-engine, engine: webkit, os: macos-latest }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with: { node-version: 20, cache: npm }
       - run: npm ci
-      - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - run: npx playwright install --only-shell ${{ matrix.engine }}
       - run: npm run test:web:build
       - run: npx playwright test --project=${{ matrix.project }}
       # Public, like the repo. Tests only ever type made-up notes.

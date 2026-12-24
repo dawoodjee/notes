@@ -21,6 +21,8 @@ test('offline, the app opens, saves, and keeps it once back online', async ({ pa
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
   await page.reload();
   await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+  // Let this load finish: the next reload would cut it off half-way.
+  await expect(row(page, 'Written online')).toBeVisible({ timeout: 30_000 });
 
   await context.setOffline(true);
   await page.reload();
