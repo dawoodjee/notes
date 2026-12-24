@@ -162,6 +162,16 @@ Sessions are deliberately not preserved; sign in again after a reset.
   of date. It has not been exercised by a regression pass, so treat it as
   enabled-but-unverified rather than known-good.
 
+### Site URL differs between the stacks
+It's where Supabase sends someone whose sign-in expired, because it no longer
+knows where they started. Successful sign-ins don't use it.
+- **Live:** `https://web.notes.casa/sign-in-return.html`. The page sends phones
+  and tablets on to the app, and computers to the web app.
+- **Dev:** `notes://`, straight to the app.
+
+Release `public/sign-in-return.html` before pointing a project at it, and keep
+`notes://` in the Redirect URLs, which is what the phone app returns to.
+
 ## Account deletion
 
 The one piece of server code: the `account-deletion` Edge Function
