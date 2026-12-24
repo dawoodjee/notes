@@ -141,7 +141,7 @@ The first version is `/numbers` on notes.casa (iteration 4 Decisions Log, "Know 
 **The last second of typing is no longer lost (2026-12-24, found by the first browser tests).** Leaving a note within a second of the last key lost those words. A new note was deleted as "empty".
 - **Why:** the editor saves a second after you stop. On leaving, it handed over what it still held, but a cleanup from July cancelled that save, and the "remove empty notes" check ran before the handover.
 - **Now:** leaving saves instead of cancelling, and the check asks the editor first and waits for the save (`components/NotesLayout.tsx`, `components/RichEditor.tsx`).
-- The code is shared, so the phone apps have the same fault until their next release. Reproduced on web only.
+- The code is shared, so the phone apps have the same fault until their next release. Reproduced on web and on the iPhone simulator, and gone on both with the fix. Android not checked.
 - Fixed at the same time: Safari said only "Load failed" when signing in with no connection, and screen readers called every text box "Input Field" and gave switches no name.
 
 **The numbers stay private (Adam, 2026-12-23).** With 13 accounts, a total can point at one person, and post names show the marketing plans. *Accepted:* nobody outside can see that Notes is growing. Revisit at about 100 accounts.
