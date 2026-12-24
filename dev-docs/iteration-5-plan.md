@@ -32,6 +32,8 @@ The theme and proposed stages come first. Below them: Adam's list (2026-12-20), 
 - **Done when:** breaking a journey on purpose turns GitHub red.
 
 ### Stage 2: Nothing fails without a fallback
+**Detailed plan:** `iteration-5-stage-2-fallbacks.md` (proposed).
+
 - **The red "Unable to load script" screen is development only.** Installed apps carry their code inside, so they can't show it.
 - **The real gap:** once the app is open, an error while drawing a screen can leave it blank until a restart. That was accepted on 2026-12-08 (`lib/errors/globalHandlers.ts`). Only start-up has a recovery screen.
 - **Build:** a boundary around the note, the list, the sheets and the whole app. A broken note shows "This note couldn't be shown" with Try again and Copy text, and the rest keeps working.
