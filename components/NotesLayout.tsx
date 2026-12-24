@@ -552,6 +552,10 @@ export default function NotesLayout() {
   // instead of racing it -- see flushPendingWrite.
   const updateTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingWriteRef = useRef<{ id: string; html: string; known?: KnownVersion } | null>(null);
+  /** Every save already started. Settles when they all have; never rejects. */
+  const savingRef = useRef<Promise<unknown>>(Promise.resolve());
+  /** The open editor's "hand over what you haven't passed on yet". */
+  const handOverRef = useRef<(() => void) | null>(null);
 
   /**
    * Per note: the stored version the editor's text is built on -- the version
@@ -586,6 +590,9 @@ export default function NotesLayout() {
    * when it isn't, and it would be deleted out from under the text just
    * typed. Flushing first removes the race rather than widening a timeout and
    * hoping.
+   *
+   * Resolves once every save has finished, including ones an earlier call
+   * started: a caller about to read the note back must not overtake them.
    */
   const flushPendingWrite = useCallback(async () => {
     if (updateTimeoutRef.current) {
@@ -594,32 +601,36 @@ export default function NotesLayout() {
     }
     const pending = pendingWriteRef.current;
     pendingWriteRef.current = null;
-    if (!pending) return;
+    if (!pending) return savingRef.current;
 
-    // Advanced BEFORE the write is awaited, not after: a keystroke saved while
-    // this write is in flight must already count it as its base, or the next
-    // merge would replay this write's typing a second time. Skipped if a newer
-    // version was adopted since this write was queued.
-    const advanced = { raw: pending.html, base: pending.html };
-    const stillCurrent = knownVersionRef.current.get(pending.id) === pending.known;
-    if (stillCurrent) knownVersionRef.current.set(pending.id, advanced);
-    // Also set before the await, for the same reason. Safe if this write then
-    // fails or merges: the row will not equal this text, so it guards nothing.
-    const lastWritten = lastWrittenRef.current.get(pending.id);
-    lastWrittenRef.current.set(pending.id, pending.html);
-    try {
-      const saveStart = performance.now();
-      await updateNoteInDB(pending.id, pending.html, pending.known, lastWritten);
-      logSpan('save', saveStart, `${pending.html.length} chars`);
-      clearIssue('app:save-note');
-    } catch (err) {
-      // Nothing was written, so the editor's text is still built on the old base.
-      if (stillCurrent && knownVersionRef.current.get(pending.id) === advanced) {
-        if (pending.known) knownVersionRef.current.set(pending.id, pending.known);
-        else knownVersionRef.current.delete(pending.id);
+    const save = async () => {
+      // Advanced BEFORE the write is awaited, not after: a keystroke saved while
+      // this write is in flight must already count it as its base, or the next
+      // merge would replay this write's typing a second time. Skipped if a newer
+      // version was adopted since this write was queued.
+      const advanced = { raw: pending.html, base: pending.html };
+      const stillCurrent = knownVersionRef.current.get(pending.id) === pending.known;
+      if (stillCurrent) knownVersionRef.current.set(pending.id, advanced);
+      // Also set before the await, for the same reason. Safe if this write then
+      // fails or merges: the row will not equal this text, so it guards nothing.
+      const lastWritten = lastWrittenRef.current.get(pending.id);
+      lastWrittenRef.current.set(pending.id, pending.html);
+      try {
+        const saveStart = performance.now();
+        await updateNoteInDB(pending.id, pending.html, pending.known, lastWritten);
+        logSpan('save', saveStart, `${pending.html.length} chars`);
+        clearIssue('app:save-note');
+      } catch (err) {
+        // Nothing was written, so the editor's text is still built on the old base.
+        if (stillCurrent && knownVersionRef.current.get(pending.id) === advanced) {
+          if (pending.known) knownVersionRef.current.set(pending.id, pending.known);
+          else knownVersionRef.current.delete(pending.id);
+        }
+        logIssue('app:save-note', "Couldn't save a note", err);
       }
-      logIssue('app:save-note', "Couldn't save a note", err);
-    }
+    };
+    savingRef.current = Promise.all([savingRef.current, save()]);
+    return savingRef.current;
   }, []);
 
   // Debounced SQLite write to avoid disk thrashing on every keystroke
@@ -670,6 +681,10 @@ export default function NotesLayout() {
    */
   const discardIfEmpty = useCallback(
     async (noteId: string) => {
+      // The editor holds a second of typing of its own. Without asking for it,
+      // a new note left straight after typing still reads as empty here, and
+      // was deleted (2026-12-24).
+      handOverRef.current?.();
       await flushPendingWrite();
 
       try {
@@ -1166,11 +1181,11 @@ export default function NotesLayout() {
 
   useEffect(() => {
     return () => {
-      if (updateTimeoutRef.current) {
-        clearTimeout(updateTimeoutRef.current);
-      }
+      // Save, don't cancel. The editor has just handed over its last second of
+      // typing (its own cleanup runs first), and cancelling here threw it away.
+      void flushPendingWrite();
     };
-  }, [selectedNote?.id]);
+  }, [selectedNote?.id, flushPendingWrite]);
 
   useShortcuts({
     newNote: () => void handleCreateNotePressed(),
@@ -1376,6 +1391,7 @@ export default function NotesLayout() {
           onTrashNote={handleTrashNote}
           onSetHiddenFromApi={handleSetHiddenFromApi}
           onNoteChange={handleNoteChange}
+          handOverRef={handOverRef}
           onVersionAdopted={handleVersionAdopted}
           initialEditorScrollOffset={restoredEditorScrollRef.current}
           onEditorScrollOffsetChange={handleEditorScrollChange}

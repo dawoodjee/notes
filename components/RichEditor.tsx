@@ -117,6 +117,8 @@ export interface RichEditorProps {
    */
   contentRev?: string | null;
   onChange?: (html: string) => void;
+  /** Filled in with "hand over unsaved typing now", for whoever is about to leave the note. */
+  handOverRef?: { current: (() => void) | null };
   autoFocus?: boolean;
   initialScrollOffset?: number;
   /**
@@ -372,6 +374,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     initialContent = '',
     contentRev = null,
     onChange,
+    handOverRef,
     autoFocus = false,
     contentInsetTop = 0,
     formatAnchor = null,
@@ -881,31 +884,38 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
 
   /** Typing still inside the save debounce, saved at once if the editor goes. */
   const unsavedHtmlRef = useRef<string | null>(null);
+  /** Give the layout whatever is still waiting, now. Nothing waiting: nothing happens. */
+  const handOver = useCallback(() => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = null;
+    const unsaved = unsavedHtmlRef.current;
+    unsavedHtmlRef.current = null;
+    if (unsaved !== null) onChangeRef.current?.(unsaved);
+  }, []);
+  useEffect(() => {
+    if (!handOverRef) return;
+    handOverRef.current = handOver;
+    return () => {
+      if (handOverRef.current === handOver) handOverRef.current = null;
+    };
+  }, [handOverRef, handOver]);
   // Switching apps saves straight away: timers may not run in the background,
   // and the system can end the app there without warning.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (next) => {
       if (next !== 'background' && next !== 'inactive') return;
-      const unsaved = unsavedHtmlRef.current;
-      if (unsaved === null) return;
-      if (timerRef.current) clearTimeout(timerRef.current);
-      timerRef.current = null;
-      unsavedHtmlRef.current = null;
-      onChangeRef.current?.(unsaved);
+      handOver();
     });
     return () => sub.remove();
-  }, []);
+  }, [handOver]);
   useEffect(() => {
     return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
       if (pendingTimerRef.current) clearTimeout(pendingTimerRef.current);
       // Leaving the note (or the app tearing the editor down) used to drop
       // the last CHANGE_DEBOUNCE_MS of typing. Found in Stage 8.
-      const unsaved = unsavedHtmlRef.current;
-      unsavedHtmlRef.current = null;
-      if (unsaved !== null) onChangeRef.current?.(unsaved);
+      handOver();
     };
-  }, []);
+  }, [handOver]);
 
   const handleChangeHtml = useCallback(
     (event: { nativeEvent: { value: string } }) => {
