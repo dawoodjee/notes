@@ -1,8 +1,119 @@
-# Iteration 5: a starting point, not yet a plan
+# Iteration 5
 
-Adam's list (2026-12-20), with what is already known. Each item gets its own short plan before any code.
+The theme and proposed stages come first. Below them: Adam's list (2026-12-20), with what is already known. Each item gets its own short plan before any code.
 
 **Version numbers (Adam, 2026-12-23):** from here on, the version carries the iteration number. Iteration 5 is 0.5.0, 0.5.1 and so on; iteration 6 will start at 0.6.0. Iteration 4 shipped as 0.3.x, so 0.4 is skipped. Test builds keep their suffix (0.5.0-1).
+
+## The theme: maturity and stability (Adam, 2026-12-24)
+"Iteration 5 should be about maturity and stability." **Approved by Adam, 2026-12-24** (Decisions Log). Each stage still gets its own short plan and branch before any code.
+
+| Stage | What | Why here |
+|---|---|---|
+| 1 | Testing: Playwright, tests first, checks on every push | Everything after it is safer to change |
+| 2 | Nothing fails without a fallback (items 4, 5 and 6) | Find the failures before reporting them |
+| 3 | Crash reports | Needs stage 2's list of what can fail |
+| 4 | Feedback: problems, ideas, voting | Same receiver as stage 3 |
+| 5 | Sync hardening (item 1), sign-in upkeep (part of item 2), signed-out notes (item 8), the slow first visit | The known weak spots, now with tests under them |
+| 6 | Links with previews | First new feature, and the smaller editor change |
+| 7 | Images on your devices, and backup to your own drive (item 3) | Reuses stage 6's work inside the editor |
+
+**Moved to iteration 6:** tables, themes and fonts (rest of item 2), personal AI (9), the Mac app (10), sharing (11).
+
+### Stage 1: Testing
+**Detailed plan:** `iteration-5-stage-1-testing.md`.
+
+**Today:** 727 fast tests of the app's logic. Nothing opens the real app and clicks, and nothing runs by itself on GitHub.
+- **Playwright** opens the web app in a real browser and uses it like a person. It's a new development-only dependency.
+- **First journeys:** write a note and find it after a reload; edit, delete, restore; folders; search; lock and unlock; two tabs open; offline and back; every sign-in failure tested by hand on 2026-12-24; two signed-in browsers syncing the same note (dev server only, never live).
+- **Browsers:** Chrome's engine and Safari's (WebKit). **Check first** that Playwright's WebKit can open our database at all. It is Safari's engine, not the Safari app, so it would not have caught Safari's own crash on 2026-12-24.
+- **Tests first (TDD), as a rule in `CLAUDE.md`:** write the test, watch it fail for the right reason, then write the code. A bug gets a test that reproduces it before the fix. Look and layout are still judged by eye.
+- **On GitHub:** types, lint, the fast tests and the signed-out browser journeys on every push. The syncing ones run on the Mac, because they need the dev server.
+- **Not covered:** the phones' own editor and keychain. They stay checked in the simulator, by hand.
+- **Done when:** breaking a journey on purpose turns GitHub red.
+
+### Stage 2: Nothing fails without a fallback
+- **The red "Unable to load script" screen is development only.** Installed apps carry their code inside, so they can't show it.
+- **The real gap:** once the app is open, an error while drawing a screen can leave it blank until a restart. That was accepted on 2026-12-08 (`lib/errors/globalHandlers.ts`). Only start-up has a recovery screen.
+- **Build:** a boundary around the note, the list, the sheets and the whole app. A broken note shows "This note couldn't be shown" with Try again and Copy text, and the rest keeps working.
+- Then items 4, 5 and 6 below: the list of everything that can fail, the grouped issue log, a clean console.
+- **Done when:** each failure on the list has been caused on purpose and has a tested way out.
+
+### Stage 3: Crash reports
+**What the app promises today:** "no analytics and no tracking", and without an account "the app sends nothing anywhere" (notes.casa/privacy). Automatic reports change that, so the page changes before the release.
+- **Sent:** app version, device type and system version, the kind of error, and where in the code. **Never:** note text, titles, folder names, email, account or device ID.
+- **The error's own message is left out too.** It can quote what it choked on, and that can be a note. `NOTES.md` already forbids note text in reports.
+- **Where to:** a small receiver on notes.casa, grouped by error with a count. It accepts only the fields above, limits how often it can be called, and deletes after 90 days. Alternative: Sentry, which also catches crashes below our own code, but is another company receiving data from the app.
+- **Crashes below our code** (the native editor, the database): the receiver alone misses them. iOS (MetricKit) and Android (ApplicationExitInfo) can hand the app its last crash on the next start. A second step, if needed.
+- **Offline:** reports wait on the device, a few at most. Failing to send is never itself reported.
+- **Self-hosted copies** send nothing unless their owner sets an address.
+- **Done when:** a crash caused on purpose on iPhone, Android and web arrives once, and a test proves that a note's text can't get into a report.
+
+### Stage 4: Feedback
+One place in Settings, "Help & feedback", with two choices:
+1. **Report a problem.** What happened, plus the app's details, shown before sending. Private: only Adam sees it. An email address is optional, for a reply.
+2. **Ideas.** Read what others asked for, vote, or add your own.
+- **Where:** a page on notes.casa and a list in its Desk. GitHub's forms stay for people who have an account there.
+- **New ideas wait for Adam's OK** before anyone else sees them. This keeps out spam and anything private.
+- **States people can see:** Considering, Planned, Done, Not planned (with the reason).
+- **One vote per device,** using a random number made only for voting and not tied to the account. Someone determined can vote twice. Accepted, since it's a guide and not an election.
+
+### Stage 6: Links with previews
+**Today:** the editor can hold a link, but the app does nothing when you tap one.
+
+| You do | It does |
+|---|---|
+| Paste or type a link | It becomes a link, and a preview appears when it's ready |
+| Swipe it | Changes how it looks: plain link, small card, large card with picture |
+| Tap | Open, Copy, Share, Edit, Remove |
+| Double-tap | Opens it |
+
+"Type" in "swipe to change type" is read as the look of the link.
+- **Clashes to settle in the design:** a sideways swipe already indents a list, so on a link card the card wins. A tap has to wait about a quarter of a second to know it isn't a double-tap. On a computer: click for options, double-click to open, and a menu item to change the look.
+- **In the note it stays an ordinary link.** The preview and chosen look live in their own encrypted record. Older versions of the app and exports keep working, and a lost preview never costs the link.
+- **Who fetches the preview:** the device, straight from the site. The site then sees a visit, so Settings gets a switch. **Browsers aren't allowed to read other sites**, so web shows the site's name until a phone or tablet has made the preview and synced it. A fetcher on our server would fix that, but it would then see the links in people's notes.
+- **The risk:** drawing a card inside the phones' native editor, which is our own changed copy. Try that first, on both phones, before building the rest.
+- **Later:** "Share to Notes" from Safari and other apps.
+
+### Stage 7: Images on your devices, backup in your drive
+**Adam, 2026-12-24:** images don't stay on the server, but must still reach a person's other devices, now or later. Drive is for backup, not live storage. Backup asks whether to include media. Use as little server storage as possible. **The design below is Claude's proposal; it gets its own plan before any code.**
+
+**The idea: the server is a post office, not a cupboard.** An encrypted image waits there only until the person's other devices have collected it.
+
+1. **Add an image.** The device encrypts it and keeps its own copy. A tiny blurred preview, the size and a list of which devices have it sync with the note, so every device shows its place at once.
+2. **Drop off.** The encrypted image goes to the server's waiting area, only if the account has another device.
+3. **Collect.** Each device downloads it, checks it's complete, saves it, and says "I have it".
+4. **Clear.** Once every device has it, or after 7 days, the server's copy is deleted.
+5. **Needed later** (new device, or one that was off for a month): it asks. The next time a device that has the image is open, that device drops it off again, and steps 3 and 4 repeat.
+
+**Rules that keep images safe**
+- Phones, tablets and installed apps keep every image by default, so there is normally more than one copy.
+- **A browser never counts as a safe copy,** because browsers may clear their storage. An image added on web says "Only in this browser" until a phone or tablet has it, or a backup does. The server's copy still goes after 7 days, so someone who only uses the web needs a backup that includes images.
+- Freeing space on a device is offered only for images that another phone or tablet, or a backup, is known to hold.
+- Deleting a note for good deletes its images everywhere, through the same list.
+
+**Keeping the server small**
+- Large photos are made smaller before sending (the plan settles the size and whether originals can be kept).
+- A limit for each account and one for the whole waiting area. When it's full, images wait on the device and go later. Notes keep syncing.
+- What sits there is what's in transit, not what people own, so it grows with this week's new images and not with everyone's libraries.
+
+**Backup to Google Drive**
+- Turning it on asks: **"Include images?"** with the size of each choice, such as "Notes only, 2 MB" or "Notes and images, 1.4 GB". It can be changed later.
+- The backup is encrypted, and opens with the recovery code.
+- Restoring on a new device brings back the notes, and the images if they were included.
+- `drive.file` still fits: it only reaches files Notes itself made, and Google lists it as non-sensitive ([Google's guide](https://developers.google.com/workspace/drive/api/guides/api-specific-auth)).
+- **Check first:** whether the web app can stay linked without asking again every hour.
+
+**The limit, plainly:** after the 7 days, an image can only come from a device that's open, or from a backup. If the one device holding it is lost first, and images weren't in the backup, the image is gone. The app has to say so before that happens, not after.
+
+**Considered and not chosen**
+- *Drive as the live store* (the first proposal): ruled out by Adam.
+- *Straight from device to device:* both have to be open at the same moment, and phones rarely are. A possible speed-up later.
+- *Keeping images on the server, encrypted:* simplest and safest, but it's the storage we're avoiding.
+
+**For the stage plan to settle**
+- **Where the waiting area lives.** Supabase's free plan has [1 GB of files and a 5 GB monthly download allowance](https://supabase.com/docs/guides/storage/pricing), shared with note sync, so busy images could hold up notes. Cloudflare R2 has [10 GB free and doesn't charge for downloads](https://developers.cloudflare.com/r2/pricing/), but is another company to rely on, though it would only hold encrypted files. Leaning towards R2. Self-hosted copies need their own choice.
+- The 7 days, the limits, and other kinds of media (video, sound, files).
+- **New dependencies:** an image picker, something to shrink images, possibly an image viewer.
 
 ## First: the full numbers (Adam, 2026-12-23: "first thing in 5")
 The first version is `/numbers` on notes.casa (iteration 4 Decisions Log, "Know if Notes is working"). "Well organised, simple, but says everything needed at a glance."
@@ -13,6 +124,14 @@ The first version is `/numbers` on notes.casa (iteration 4 Decisions Log, "Know 
 - **Keep less.** The web server's visit log and Supabase's sign-in records both hold addresses.
 
 ## Decisions Log
+
+**Iteration 5 is about maturity and stability (Adam, 2026-12-24: "go with your recommendations").**
+- **Order:** the seven stages above. Tables, themes, fonts, personal AI, the Mac app and sharing move to iteration 6. *Accepted:* those wait.
+- **Crash reports ask once,** after the first crash, then send automatically. *Accepted:* fewer reports than if they were on from the start.
+- **They go to our own receiver,** not Sentry. *Accepted:* crashes below our own code are missed until a second step.
+- **Ideas and voting live on notes.casa,** not GitHub. *Accepted:* we build and moderate it.
+- **On web, a link preview waits for a phone or tablet to make it.** *Accepted:* someone who only uses the web sees the site's name and no preview.
+- **Images: no copy stays on the server, and Drive is backup only.** This replaces the earlier idea of Drive as the live store, here and in item 3. An image without a linked drive still reaches the person's other devices. The way to do it (Stage 7) is proposed, not yet approved.
 
 **The numbers stay private (Adam, 2026-12-23).** With 13 accounts, a total can point at one person, and post names show the marketing plans. *Accepted:* nobody outside can see that Notes is growing. Revisit at about 100 accounts.
 
@@ -55,6 +174,8 @@ The first version is `/numbers` on notes.casa (iteration 4 Decisions Log, "Know 
 - **Sign-in and upkeep** (was iteration 4, Stage 12): hands-free sign-in testing, Google sign-in polish, custom email sending, PKCE, then the Expo 58 upgrade. Also check that VoiceOver can reach the save and dice buttons inside the account fields. Moving this group here was Claude's reading of the list; Adam can pull it back.
 
 ## 3. Storage with almost nothing on the server
+**Replaced in part on 2026-12-24:** Drive is for backup, not live storage. Stage 7 above is the current design; the rest here is history.
+
 **The goal (Adam):** media lives in the person's own linked cloud drive. The server only passes changes between devices. A file missing on one device is fetched from another. Each device watches its free space and fetches only what's needed; the cloud account keeps the rest. Negligible or no server storage, even for 1,000 users, and very reliable.
 
 **To assess:** whether media should travel through the cloud drive rather than the server.
