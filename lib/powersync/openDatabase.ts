@@ -32,6 +32,9 @@ export interface OpenOptions {
  */
 export const isSessionOnlyDatabase = false;
 
+/** Web only, where a page must let go of the file. Closing is enough here. */
+export function releaseDatabase(): void {}
+
 export function openDatabase({
   schema,
   dbFilename,

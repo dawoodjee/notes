@@ -24,6 +24,12 @@ The first version is `/numbers` on notes.casa (iteration 4 Decisions Log, "Know 
 - Just after installing: 2.9 GB of memory and 13 GB of disk free, against limits of 1.5 GB and 8 GB. Memory will drop as Insights gets used.
 - How to install or update it is in the website's README. The build's `www/_insights.html` was missed the first time, so `/insights` was a 404 for a few minutes.
 
+**The web app lets go of its database whenever you leave the page (Adam, 2026-12-24).** After Google sign-in, the Safari app stopped on "Opening the local database timed out after 20000ms". Only one page can hold the file, and Safari keeps the page you left, frozen, for the Back button. Coming back with Back now reloads. "Try again" also stops the stuck attempt before starting another. *Accepted:* characters typed in the last moment before leaving may not be saved, as already happens when a page is closed.
+- Measured in Safari's engine, on another site after leaving Notes: the old version still held the file, the new one did not. The exact hang was not reproduced, so the frozen page is the likely cause, not a proven one.
+- Not covered: a second Notes tab that the browser has put to sleep still holds the file.
+- Also: the error page is one centred column on wide windows, and the installed app's curved list corner shows with the browser's title bar too.
+- **For a Mac app (below):** Safari's engine keeps its key in the Mac keychain, and macOS asks again whenever the program's signature changes. Unsigned test builds did this. So a Mac app needs one steady signature before anyone else gets it.
+
 **This Mac's test site now runs the live server's Frappe (16.67.1).** The older copy hid two faults: Insights could not be built, and Desk's side menu was in a format newer Frappe ignores. Building either app needs Node 24.
 
 ## 1. Sync hardening (moved from iteration 4)
