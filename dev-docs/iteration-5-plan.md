@@ -38,6 +38,11 @@ The theme and proposed stages come first. Below them: Adam's list (2026-12-20), 
 - Then items 4, 5 and 6 below: the list of everything that can fail, the grouped issue log, a clean console.
 - **Done when:** each failure on the list has been caused on purpose and has a tested way out.
 
+**Found by Stage 1's tests, for this stage to settle:**
+- **A private Safari window can't open Notes.** Seen in Playwright's Safari engine, not yet in Safari itself. The browser refuses the storage, and after 20 seconds the app says the local database didn't open and offers "Try again", which can't help. It should say at once that private windows aren't supported.
+- ~~An unreadable key is treated as a missing one.~~ Fixed in Stage 1, see the Decisions Log.
+- **The console's known messages** are listed in `e2e/knownConsole.ts`. This stage empties it.
+
 ### Stage 3: Crash reports
 **What the app promises today:** "no analytics and no tracking", and without an account "the app sends nothing anywhere" (notes.casa/privacy). Automatic reports change that, so the page changes before the release.
 - **Sent:** app version, device type and system version, the kind of error, and where in the code. **Never:** note text, titles, folder names, email, account or device ID.
@@ -132,6 +137,18 @@ The first version is `/numbers` on notes.casa (iteration 4 Decisions Log, "Know 
 - **Ideas and voting live on notes.casa,** not GitHub. *Accepted:* we build and moderate it.
 - **On web, a link preview waits for a phone or tablet to make it.** *Accepted:* someone who only uses the web sees the site's name and no preview.
 - **Images: no copy stays on the server, and Drive is backup only.** This replaces the earlier idea of Drive as the live store, here and in item 3. An image without a linked drive still reaches the person's other devices. The way to do it (Stage 7) is proposed, not yet approved.
+
+**The last second of typing is no longer lost (2026-12-24, found by the first browser tests).** Leaving a note within a second of the last key lost those words. A new note was deleted as "empty".
+- **Why:** the editor saves a second after you stop. On leaving, it handed over what it still held, but a cleanup from July cancelled that save, and the "remove empty notes" check ran before the handover.
+- **Now:** leaving saves instead of cancelling, and the check asks the editor first and waits for the save (`components/NotesLayout.tsx`, `components/RichEditor.tsx`).
+- The code is shared, so the phone apps have the same fault until their next release. Reproduced on web and on the iPhone simulator, and gone on both with the fix. Android not checked.
+- Fixed at the same time: Safari said only "Load failed" when signing in with no connection, and screen readers called every text box "Input Field" and gave switches no name.
+
+**Notes are only deleted when someone chooses it (Adam, 2026-12-24: "fix the Try again and notes wipe bugs too").** On the web, if the browser refused the key to the notes for a moment while opening, the app took it for "no key", deleted the notes on that device and couldn't recover with "Try again". Reproduced in both browsers.
+- **Seen for real:** the first start on a fresh Mac at GitHub, in Safari's engine: "The object can not be cloned". Safari locks stored keys with one from the Mac's keychain, and two windows making it at once leaves one refused.
+- **Now:** the app asks up to three times in under a second. If that fails it shows "Notes couldn't start" and deletes nothing. "Try again" asks afresh and respects the lock. A second tab can't overwrite the first one's key. A refusal no longer throws away the saved sign-in.
+- *Accepted:* with keys that are truly damaged, the app stops at that page until the person chooses "Delete local data and restart". Before, it started empty without a word.
+- Unchanged: ten wrong PINs still delete this browser's notes, and so does a key that really is gone.
 
 **The numbers stay private (Adam, 2026-12-23).** With 13 accounts, a total can point at one person, and post names show the marketing plans. *Accepted:* nobody outside can see that Notes is growing. Revisit at about 100 accounts.
 

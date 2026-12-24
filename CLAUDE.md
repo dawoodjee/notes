@@ -40,6 +40,23 @@ the next hour after a bug that isn't there.
 ## Verification
 Prove things rather than asserting them: use the terminal to run, boot, query, or test what you built, and show me the result.
 
+## Tests first
+Write the test, run it, and watch it fail for the right reason. Then write the
+code. A bug gets a test that reproduces it before the fix. Look, layout and
+motion are judged by eye.
+
+- **Logic:** `tests/`, `npm test` (seconds). The default; most tests belong here.
+- **What a person does in the web app:** `e2e/journeys/`, `npm run test:web`
+  (Chrome and Safari's engine). For anything that crosses screens, reloads,
+  storage or sign-in.
+- **Two devices:** `e2e/sync/`, `npm run test:sync`, with the dev backend up.
+- Find things by the name a screen reader says. If a control has none, name it.
+- No fixed pauses and no retries. A test that fails now and then is a bug.
+- The phones' editor, keychain and gestures aren't covered: check those by hand.
+
+GitHub runs all but the syncing ones on every push. No web release unless
+`main`'s checks are green.
+
 ## Compact Instructions
 
 When compacting — automatic or manual — write a state snapshot, not a narrative

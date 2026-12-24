@@ -47,6 +47,7 @@ import './envelope.test';
 import './issueLog.test';
 import './notesStore.test';
 import './search.test';
+import './secureStorageWeb.test';
 import './emailLink.test';
 import './deviceLink.test';
 import './coalesceCrud.test';

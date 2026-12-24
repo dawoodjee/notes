@@ -11,6 +11,9 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "test": "tsx tests/run.ts",
+    "test:web": "e2e/build.sh && playwright test",
+    "test:web:build": "e2e/build.sh",
+    "test:sync": "e2e/build.sh sync && E2E_SYNC=1 playwright test",
     "powersync:assets": "powersync-web copy-assets && find public/@powersync -name '*.map' -delete && find public/@powersync/assets \\( -name '*-async-*' -o -name 'wa-sqlite-*.wasm' \\) -delete",
     "build:web": "expo export --platform web && tsx scripts/inject-pwa-head.ts"
   },
@@ -77,6 +80,7 @@
   },
   "devDependencies": {
     "@babel/plugin-transform-class-static-block": "^7.29.7",
+    "@playwright/test": "^1.66.1",
     "@powersync/node": "^0.20.2",
     "@react-native-community/cli": "^20.2.0",
     "@tailwindcss/postcss": "^4.3.3",

@@ -82,6 +82,8 @@ export interface NoteEditorPaneProps {
   onTrashNote: (id: string) => void;
   onSetHiddenFromApi: (id: string, hidden: boolean) => void;
   onNoteChange: (html: string) => void;
+  /** See RichEditor: hands over typing that is still waiting to be saved. */
+  handOverRef?: { current: (() => void) | null };
   /** The editor is now showing a stored version of this note -- see RichEditor. */
   onVersionAdopted?: (noteId: string, version: { raw: string; rendition: string }) => void;
   initialEditorScrollOffset?: number;
@@ -110,6 +112,7 @@ export default function NoteEditorPane({
   onTrashNote,
   onSetHiddenFromApi,
   onNoteChange,
+  handOverRef,
   onVersionAdopted,
   initialEditorScrollOffset,
   onEditorScrollOffsetChange,
@@ -713,6 +716,7 @@ export default function NoteEditorPane({
               initialContent={selectedNote.body}
               contentRev={selectedNote.bodyRev}
               onChange={onNoteChange}
+              handOverRef={handOverRef}
               onVersionAdopted={(version) => onVersionAdopted?.(selectedNote.id, version)}
               noteId={selectedNote.id}
               onHistoryChange={setHistory}

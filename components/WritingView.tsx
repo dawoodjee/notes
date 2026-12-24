@@ -23,6 +23,7 @@ export function WritingView({ onBack }: { onBack: () => void }) {
             label="Space after headings and lists"
             right={
               <SettingsToggle
+                label="Space after headings and lists"
                 value={blockSpacing}
                 onChange={(next) => saveWriting({ blockSpacing: next })}
               />

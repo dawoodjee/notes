@@ -1,6 +1,12 @@
 # Iteration 5, Stage 1: Testing
 
-**Status: waiting for Adam's yes.** Branch when it starts: `i5-stage1-testing`. No change to how the app looks or behaves, and nothing is released.
+**Status: finished 2026-12-24.** Branch: `i5-stage1-testing`. It was meant to change nothing in the app, but the tests found real bugs, and those are fixed here too (Decisions Log in `iteration-5-plan.md`). Not released yet.
+
+## How it turned out
+- **26 journeys in each engine,** and a syncing one on this Mac. All but one check inside them (the undo half of "an edit is kept") have been seen to fail with their feature broken.
+- **GitHub went red and green again.** With the lost-typing bug put back, both engines failed; with it undone, all three jobs passed.
+- **Bugs found:** the last second of typing lost; notes wiped when the browser refused a key for a moment; "Try again" that couldn't; "Load failed" as a message; nameless text boxes and switches.
+- **GitHub can run short of Macs.** A Safari-engine job that waits 15 minutes for one is cancelled, not failed. Run it again: `gh run rerun <id> --failed`.
 
 ## What it gives us
 Today 727 tests check the app's logic in about 6 seconds. None of them opens the app. On 2026-12-24, sign-in failures were found by Adam and then checked by hand. After this stage a browser does that by itself on every push.

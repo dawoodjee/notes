@@ -140,10 +140,13 @@ export function SettingsRow({
  * Twenty lines of View is the cheaper way to keep that promise.
  */
 export function SettingsToggle({
+  label,
   value,
   onChange,
   disabled,
 }: {
+  /** Read out by screen readers; the row's text beside it is not. */
+  label: string;
   value: boolean;
   onChange: (next: boolean) => void;
   disabled?: boolean;
@@ -153,7 +156,10 @@ export function SettingsToggle({
       onPress={() => onChange(!value)}
       disabled={disabled}
       accessibilityRole="switch"
+      accessibilityLabel={label}
       accessibilityState={{ checked: value, disabled }}
+      // The web build ignores accessibilityState.
+      aria-checked={value}
       hitSlop={8}
       className={`w-[51px] h-[31px] rounded-full justify-center px-[2px] ${
         value ? 'bg-tint-fill' : 'bg-muted-foreground/40'

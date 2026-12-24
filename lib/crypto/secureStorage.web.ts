@@ -89,10 +89,14 @@ function run<T>(store: string, mode: IDBTransactionMode, body: (s: IDBObjectStor
     (db) =>
       new Promise<T>((resolve, reject) => {
         const tx = db.transaction(store, mode);
+        tx.oncomplete = () => db.close();
+        tx.onabort = () => {
+          db.close();
+          reject(tx.error);
+        };
         const request = body(tx.objectStore(store));
         request.onsuccess = () => resolve(request.result as T);
         request.onerror = () => reject(request.error);
-        tx.oncomplete = () => db.close();
       })
   );
 }
@@ -106,23 +110,61 @@ function run<T>(store: string, mode: IDBTransactionMode, body: (s: IDBObjectStor
  * concurrent first-callers cannot both generate a key and have one silently
  * overwrite the other -- which would leave every value written by the loser
  * permanently undecryptable.
+ *
+ * A FAILURE is not remembered, or "Try again" would only ever get the same one
+ * back until the page was reloaded.
  */
 let kekPromise: Promise<CryptoKey> | null = null;
 
 function getKek(): Promise<CryptoKey> {
   if (kekPromise) return kekPromise;
-  kekPromise = (async () => {
-    const existing = await run<CryptoKey | undefined>(KEYS, 'readonly', (s) => s.get(KEK_ID));
-    if (existing) return existing;
+  const attempt = loadKek();
+  kekPromise = attempt;
+  attempt.catch(() => {
+    if (kekPromise === attempt) kekPromise = null;
+  });
+  return attempt;
+}
 
-    const created = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, [
-      'encrypt',
-      'decrypt',
-    ]);
-    await run(KEYS, 'readwrite', (s) => s.put(created, KEK_ID));
-    return created;
-  })();
-  return kekPromise;
+/**
+ * Wait this long before asking the browser again.
+ *
+ * Seen on fresh Macs at GitHub (2026-12-24): Safari's engine locks stored keys
+ * with a master key in the Mac's keychain. Two windows creating that master key
+ * at once leaves one refused ("The object can not be cloned"), and a moment
+ * later it works.
+ */
+const RETRY_AFTER_MS = [150, 600];
+
+async function loadKek(): Promise<CryptoKey> {
+  for (const delay of RETRY_AFTER_MS) {
+    try {
+      return await findOrMakeKek();
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+  }
+  return findOrMakeKek();
+}
+
+async function findOrMakeKek(): Promise<CryptoKey> {
+  const existing = await run<CryptoKey | null | undefined>(KEYS, 'readonly', (s) => s.get(KEK_ID));
+  if (existing) return existing;
+
+  // There, but handed back empty: Safari can do this when the keychain won't
+  // open. Making a new key here would lock away everything under the old one.
+  if ((await run<number>(KEYS, 'readonly', (s) => s.count(KEK_ID))) > 0) {
+    throw new Error("The browser wouldn't unlock the key for this device's notes.");
+  }
+
+  const created = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, [
+    'encrypt',
+    'decrypt',
+  ]);
+  // `add`, not `put`: it fails if another tab saved one since we looked, and
+  // the next attempt then finds that one.
+  await run(KEYS, 'readwrite', (s) => s.add(created, KEK_ID));
+  return created;
 }
 
 /**
@@ -142,30 +184,50 @@ interface Envelope {
   data: ArrayBuffer;
 }
 
-export async function getItemAsync(key: string): Promise<string | null> {
+/**
+ * Null means one thing: nothing is stored. A browser that won't let us look
+ * throws, as the phones' keychain does, because the app wipes local notes when
+ * their key is truly gone (`loadKeys` in contexts/VaultContext.tsx). Until
+ * 2026-12-24 a refusal came back as null too, and one of them deleted every
+ * note on the device.
+ *
+ * `undecryptable` is for a value that is there but no longer opens, because the
+ * key changed under it. For a setting or a session "unset" is the kind answer.
+ * For the keys to the notes it isn't: see getKeyItemAsync.
+ */
+async function read(key: string, undecryptable: 'null' | 'throw'): Promise<string | null> {
   const stored = await run<Envelope | undefined>(ITEMS, 'readonly', (s) => s.get(key));
   if (!stored) return null;
 
+  const kek = await getKek();
   try {
-    const plain = await crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv: stored.iv },
-      await getKek(),
-      stored.data
-    );
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: stored.iv }, kek, stored.data);
     return new TextDecoder().decode(plain);
   } catch {
-    /**
-     * A value that will not decrypt is treated as absent, not as an error.
-     *
-     * It means the KEK changed under a value written by an older one -- a
-     * cleared-then-restored IndexedDB, or a profile copied between browsers.
-     * The callers above already handle "nothing stored": VaultContext's
-     * `loadKeys` wipes and recreates when the device key has vanished
-     * (`contexts/VaultContext.tsx`), which is precisely the right response
-     * here too. Throwing instead would surface as a boot failure with no way
-     * forward, which is the dead end the whole web seam exists to remove.
-     */
-    return null;
+    if (undecryptable === 'null') return null;
+    throw new Error(`The keys to this device's notes are damaged (${key}).`);
+  }
+}
+
+export function getItemAsync(key: string): Promise<string | null> {
+  return read(key, 'null');
+}
+
+/** For the keys to the notes: a damaged one is an error, never "none". */
+export function getKeyItemAsync(key: string): Promise<string | null> {
+  return read(key, 'throw');
+}
+
+/**
+ * Only for someone who has chosen "Delete local data and restart". If the
+ * browser will never give up the old key, clear it out so a new one can be made.
+ */
+export async function discardIfUnreadable(): Promise<void> {
+  try {
+    await getKek();
+  } catch {
+    await run(ITEMS, 'readwrite', (s) => s.clear());
+    await run(KEYS, 'readwrite', (s) => s.clear());
   }
 }
 

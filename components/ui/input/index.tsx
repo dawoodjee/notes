@@ -99,6 +99,8 @@ const InputField = React.forwardRef<
   return (
     <UIInput.Input
       ref={ref}
+      // Left out, Gluestack names every field "Input Field" for screen readers.
+      aria-label={props.accessibilityLabel ?? props.placeholder}
       {...props}
       className={inputFieldStyle({
         class: className,

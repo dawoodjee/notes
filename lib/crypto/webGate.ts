@@ -73,7 +73,7 @@ interface WebGateConfig {
 }
 
 async function readConfig(): Promise<WebGateConfig | null> {
-  const raw = await SecureStore.getItemAsync(GATE_KEY);
+  const raw = await SecureStore.getKeyItemAsync(GATE_KEY);
   if (!raw) return null;
   try {
     return JSON.parse(raw) as WebGateConfig;

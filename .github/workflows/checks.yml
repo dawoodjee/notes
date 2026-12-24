@@ -1,0 +1,67 @@
+# Runs on every push and pull request. No passwords or keys: these jobs need none, and the
+# browser tests use a copy of the app that can't reach a real server.
+name: Checks
+
+on:
+  push:
+  # For forks: their pushes run in their own copy, not here.
+  pull_request:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch makes the older run pointless.
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  code:
+    # A pull request from this repo's own branch already ran as a push.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    name: Types, lint, logic tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 20, cache: npm }
+      - run: npm ci
+      # Writes expo-env.d.ts, which the type check needs and git ignores.
+      - run: npx expo customize tsconfig.json
+      - run: npx tsc --noEmit
+      - run: npm run lint
+        if: ${{ !cancelled() }}
+      - run: npm test
+        if: ${{ !cancelled() }}
+
+  browser:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    name: Journeys (${{ matrix.project }})
+    # Safari's engine on a Mac: it is the closest to the real Safari.
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { project: chrome, engine: chromium, os: ubuntu-latest }
+          - { project: safari-engine, engine: webkit, os: macos-latest }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 20, cache: npm }
+      - run: npm ci
+      - run: npx playwright install --only-shell ${{ matrix.engine }}
+      - run: npm run test:web:build
+      - run: npx playwright test --project=${{ matrix.project }}
+      # Public, like the repo. Tests only ever type made-up notes.
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: failed-${{ matrix.project }}
+          path: |
+            e2e/.report
+            e2e/.results
+          include-hidden-files: true
+          retention-days: 7

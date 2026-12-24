@@ -36,6 +36,13 @@ export function getItemAsync(
   return SecureStore.getItemAsync(key, options);
 }
 
+/** Web tells a damaged key from a missing one (secureStorage.web.ts). Here the
+ *  keychain already throws when it can't read. */
+export const getKeyItemAsync = getItemAsync;
+
+/** Web only: the keychain has no key of its own that could be lost. */
+export async function discardIfUnreadable(): Promise<void> {}
+
 export function setItemAsync(
   key: string,
   value: string,

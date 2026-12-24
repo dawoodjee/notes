@@ -50,6 +50,10 @@ function getEncryptionKey(): Promise<string> {
       await SecureStore.setItemAsync(ENCRYPTION_KEY_NAME, created);
       return created;
     })();
+    // A failure isn't remembered, so the next call can succeed.
+    encryptionKeyPromise.catch(() => {
+      encryptionKeyPromise = null;
+    });
   }
   return encryptionKeyPromise;
 }
@@ -77,6 +81,13 @@ class LargeSecureStore {
     const encrypted = await AsyncStorage.getItem(key);
     if (!encrypted) {
       return encrypted;
+    }
+    try {
+      await getEncryptionKey();
+    } catch {
+      // The key can't be read right now. Signed out for this launch, but the
+      // session stays where it is: the next launch may well read it.
+      return null;
     }
     try {
       return await this._decrypt(encrypted);
