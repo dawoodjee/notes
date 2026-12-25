@@ -128,7 +128,7 @@ describe('counts: the message', () => {
       version: '0.5.0',
       sync: false,
       started: '1 week ago',
-      new_this_month: false,
+      first_this_month: false,
       back_after_a_break: false,
       notes: '1-4',
       last_week: { days: '1', time: 'under 5 min', used: ['search'] },
@@ -163,11 +163,11 @@ describe('counts: the message', () => {
   });
   it('the first message of a month says so, by the month the week began in', () => {
     let { diary, message } = visit(joined(), '2027-01-06');
-    expect(message?.new_this_month).toBe(true);
+    expect(message?.first_this_month).toBe(true);
     ({ diary, message } = visit(diary, '2027-01-25'));
-    expect(message?.new_this_month).toBe(false);
+    expect(message?.first_this_month).toBe(false);
     ({ diary, message } = visit(diary, '2027-02-01'));
-    expect(message?.new_this_month).toBe(true);
+    expect(message?.first_this_month).toBe(true);
   });
   it('notices four whole weeks away', () => {
     const { diary } = visit(joined(), '2027-01-06');

@@ -90,7 +90,7 @@ test('counts: a yes sends one message a week, the one shown, with nothing writte
     version: expect.stringMatching(/^\d+\.\d+\.\d+$/),
     sync: false,
     started: 'this week',
-    new_this_month: true,
+    first_this_month: true,
     back_after_a_break: false,
     notes: '1-4',
     last_week: null,
@@ -110,7 +110,7 @@ test('counts: a yes sends one message a week, the one shown, with nothing writte
   await expect.poll(() => got.length).toBe(2);
   expect(got[1].body).toMatchObject({
     started: '1 week ago',
-    new_this_month: false,
+    first_this_month: false,
     last_week: { days: '2-3', time: 'under 5 min', used: ['search'] },
   });
   expect(JSON.stringify(got)).not.toMatch(/zebra|lasagne|xylophone|example\.com/i);

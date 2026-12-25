@@ -62,7 +62,7 @@ export interface Message {
   version: string;
   sync: boolean;
   started: string;
-  new_this_month: boolean;
+  first_this_month: boolean;
   back_after_a_break: boolean;
   notes: string;
   last_week: { days: string; time: string; used: Feature[] } | null;
@@ -176,7 +176,7 @@ export function messageFor(diary: Diary, now: Date, facts: Facts): Message {
     sync: facts.sync,
     started: startedLabel(diary, week),
     // By the month its Monday is in, because the server files it under that day.
-    new_this_month: diary.sent?.slice(0, 7) !== week.slice(0, 7),
+    first_this_month: diary.sent?.slice(0, 7) !== week.slice(0, 7),
     back_after_a_break: before ? weeksBetween(before.week, week) > 4 : false,
     notes: range(facts.notes, [[1, '0'], [5, '1-4'], [20, '5-19'], [100, '20-99']], '100+'),
     last_week: before

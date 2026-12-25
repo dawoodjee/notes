@@ -18,7 +18,7 @@ export function CountsView({ onBack }: { onBack: () => void }) {
           footnote={
             isOn
               ? 'Turning this off erases what this device kept. Counts already added stay, because nobody can tell which were yours.'
-              : 'Shows whether Notes is any good, without showing who uses it. Only for this device.'
+              : 'Shows whether Notes works for people, without showing who they are. Only for this device.'
           }
         >
           <SettingsRow
