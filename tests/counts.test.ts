@@ -13,6 +13,7 @@ import {
   opened,
   readDiary,
   secondsToCount,
+  thisWeekHere,
   weekOf,
   type Diary,
 } from '../lib/counts/diary';
@@ -246,5 +247,34 @@ describe('counts: what was stored', () => {
     const { diary } = visit(joined(), '2027-01-06');
     expect(readDiary(JSON.stringify(diary))).toEqual(diary);
     for (const bad of [null, '', '{', '[]', '{"v":2}', '{"v":1,"choice":"maybe"}']) expect(readDiary(bad)).toBe(null);
+  });
+});
+
+describe('counts: this week on this device', () => {
+  const day = at('2027-01-06');
+  it('is exact, unlike the message', () => {
+    let diary = markUsed(markUsed(addTime(joined(), day, 4_350), day, 'folders'), day, 'search');
+    diary = opened(diary, at('2027-01-08'));
+    expect(thisWeekHere(diary, at('2027-01-08'))).toEqual({
+      days: '2 of 7',
+      time: '1 h 12 min',
+      used: 'Search, folders',
+    });
+  });
+  it('starts again on Monday', () => {
+    expect(thisWeekHere(addTime(joined(), day, 600), at('2027-01-11'))).toEqual({
+      days: '0 of 7',
+      time: 'Under a minute',
+      used: 'Nothing yet',
+    });
+  });
+  it('reads well for short and whole hours', () => {
+    expect(thisWeekHere(addTime(joined(), day, 59), day)?.time).toBe('Under a minute');
+    expect(thisWeekHere(addTime(joined(), day, 60), day)?.time).toBe('1 min');
+    expect(thisWeekHere(addTime(joined(), day, 7_200), day)?.time).toBe('2 h');
+  });
+  it('has nothing to show without a yes', () => {
+    expect(thisWeekHere(firstOpening(day, false), day)).toBe(null);
+    expect(thisWeekHere(choose(joined(), 'no', day), day)).toBe(null);
   });
 });

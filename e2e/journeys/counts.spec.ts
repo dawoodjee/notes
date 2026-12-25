@@ -127,8 +127,11 @@ test('counts: turned off in Settings, nothing more leaves', async ({ page }) => 
   await sent(page);
   const toggle = page.getByRole('switch', { name: 'Share weekly counts' });
   await expect(toggle).toBeChecked();
+  await expect(page.getByText('This week on this device')).toBeVisible();
+  await expect(page.getByText('1 of 7')).toBeVisible();
   await toggle.click();
   await expect(toggle).not.toBeChecked();
+  await expect(page.getByText('This week on this device')).toBeHidden();
   await expect(page.getByText('What would be sent')).toBeVisible();
   await comeBack(page, '2027-02-20');
   await page.clock.runFor(LONGER_THAN_THE_WAIT);

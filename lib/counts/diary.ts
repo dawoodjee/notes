@@ -213,6 +213,27 @@ function range(value: number, steps: [below: number, name: string][], rest: stri
   return steps.find(([below]) => value < below)?.[1] ?? rest;
 }
 
+// ─── For their own eyes ────────────────────────────────────────────────────
+
+/** This week, exactly, for Settings to show on this device. Never sent. */
+export function thisWeekHere(diary: Diary, now: Date): { days: string; time: string; used: string } | null {
+  if (diary.choice !== 'yes') return null;
+  const week = diary.now?.week === weekOf(now) ? diary.now : null;
+  const used = FEATURES.filter((f) => week?.used.includes(f)).join(', ');
+  return {
+    days: `${week?.days.length ?? 0} of 7`,
+    time: inWords(week?.seconds ?? 0),
+    used: used ? used[0].toUpperCase() + used.slice(1) : 'Nothing yet',
+  };
+}
+
+function inWords(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 1) return 'Under a minute';
+  const hours = Math.floor(minutes / 60);
+  return [hours && `${hours} h`, minutes % 60 && `${minutes % 60} min`].filter(Boolean).join(' ');
+}
+
 // ─── Stored as text ────────────────────────────────────────────────────────
 
 export function readDiary(text: string | null): Diary | null {
