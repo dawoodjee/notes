@@ -32,6 +32,8 @@ The theme and proposed stages come first. Below them: Adam's list (2026-12-20), 
 - **Done when:** breaking a journey on purpose turns GitHub red.
 
 ### Stage 2: Nothing fails without a fallback
+**Detailed plan:** `iteration-5-stage-2-fallbacks.md` (proposed).
+
 - **The red "Unable to load script" screen is development only.** Installed apps carry their code inside, so they can't show it.
 - **The real gap:** once the app is open, an error while drawing a screen can leave it blank until a restart. That was accepted on 2026-12-08 (`lib/errors/globalHandlers.ts`). Only start-up has a recovery screen.
 - **Build:** a boundary around the note, the list, the sheets and the whole app. A broken note shows "This note couldn't be shown" with Try again and Copy text, and the rest keeps working.
@@ -149,6 +151,12 @@ The first version is `/numbers` on notes.casa (iteration 4 Decisions Log, "Know 
 - **Now:** the app asks up to three times in under a second. If that fails it shows "Notes couldn't start" and deletes nothing. "Try again" asks afresh and respects the lock. A second tab can't overwrite the first one's key. A refusal no longer throws away the saved sign-in.
 - *Accepted:* with keys that are truly damaged, the app stops at that page until the person chooses "Delete local data and restart". Before, it started empty without a word.
 - Unchanged: ten wrong PINs still delete this browser's notes, and so does a key that really is gone.
+- **Live on the web since 2026-12-24:** `20261224-8de5b9f`, with the lost-typing fix. Previous: `20261224-b613986`; to go back, point `~/web-apps/open-notes/current` at it. The phones get both in their next release.
+
+**Stage 2, the smaller version first: protect words and trust (Adam, 2026-12-25).** Failed saves, lists that can't be read, and parts that can't be drawn. The rest of the stage waits; `iteration-5-stage-2-fallbacks.md` says what and where.
+- **Unsaved words wait in memory only**, and the app keeps trying. *Accepted:* force-quitting while storage is failing loses them. Seen on the iPhone simulator, as expected. On the web the browser asks "Leave this page?" first.
+- **A quiet "Not saved yet" on the note, never a pop-up**, after four seconds of failing. *Accepted:* easier to miss.
+- **While a note has unsaved words, another device's edit to it waits,** then the two are merged by the next save that works. Showing it at once would replace the words on screen.
 
 **The numbers stay private (Adam, 2026-12-23).** With 13 accounts, a total can point at one person, and post names show the marketing plans. *Accepted:* nobody outside can see that Notes is growing. Revisit at about 100 accounts.
 

@@ -1,6 +1,6 @@
 # Iteration 5, Stage 1: Testing
 
-**Status: finished 2026-12-24.** Branch: `i5-stage1-testing`. It was meant to change nothing in the app, but the tests found real bugs, and those are fixed here too (Decisions Log in `iteration-5-plan.md`). Not released yet.
+**Status: finished 2026-12-24.** Branch: `i5-stage1-testing`. It was meant to change nothing in the app, but the tests found real bugs, and those are fixed here too (Decisions Log in `iteration-5-plan.md`). Live on the web since the same day; the phones wait for their next release.
 
 ## How it turned out
 - **26 journeys in each engine,** and a syncing one on this Mac. All but one check inside them (the undo half of "an edit is kept") have been seen to fail with their feature broken.

@@ -75,6 +75,8 @@ const EDITOR_SHORTCUTS = SHORTCUTS.filter(
 
 export interface NoteEditorPaneProps {
   selectedNote: Note | undefined;
+  /** Saving has been failing for a few seconds. The app keeps trying. */
+  notSaved: boolean;
   selectedNoteId: string | null;
   isSidebarTucked: boolean;
   onToggleSidebar: () => void;
@@ -103,8 +105,21 @@ export interface NoteEditorPaneProps {
   onSearchChange: (next: string) => void;
 }
 
+/**
+ * A quiet line, never a pop-up (Decisions Log, 2026-12-25). It goes by itself
+ * when the save works, so there is nothing to press.
+ */
+function NotSavedYet() {
+  return (
+    <RNText accessibilityLiveRegion="polite" className="text-xs text-foreground" numberOfLines={1}>
+      Not saved yet
+    </RNText>
+  );
+}
+
 export default function NoteEditorPane({
   selectedNote,
+  notSaved,
   selectedNoteId,
   isSidebarTucked,
   onToggleSidebar,
@@ -652,6 +667,12 @@ export default function NoteEditorPane({
                 </View>
               </HStack>
 
+              {notSaved && useCompact ? (
+                <View className="flex-1 items-center px-1">
+                  <NotSavedYet />
+                </View>
+              ) : null}
+
               {/* Header Actions.
                   ONE capsule, not two adjacent circles. Share and the overflow
                   are both "act on this note", which is what merges controls --
@@ -753,6 +774,23 @@ export default function NoteEditorPane({
               onPanelChange={setPanelOpen}
             />
           </Box>
+
+          {/* A phone has it in the header, clear of the title. */}
+          {notSaved && !useCompact ? (
+            <View
+              pointerEvents="none"
+              className="absolute right-4 px-2.5 py-1 rounded-full bg-muted"
+              style={{
+                top:
+                  (usePadBar ? PAD_BAR_HEIGHT : BAR_HEIGHT) +
+                  insets.top +
+                  (findOpen ? inlineFindBarHeight(replaceOpen) : 0),
+                zIndex: 10,
+              }}
+            >
+              <NotSavedYet />
+            </View>
+          ) : null}
 
           <FindBar
             visible={findOpen}

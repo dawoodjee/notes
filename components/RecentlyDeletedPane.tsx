@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { IconButton } from './IconButton';
+import { NotesNotRead } from './Boundary';
 import { DialogButton } from './DialogButton';
 import { PaneHeader, PaneTitle } from './PaneHeader';
 import { FlatList, Text as RNText, View } from 'react-native';
@@ -29,6 +30,8 @@ import { useTypeScale } from '@/lib/theme/useTypeScale';
  */
 export function RecentlyDeletedPane({
   notes,
+  readState,
+  onReadAgain,
   selectedNoteId,
   onSelectNote,
   onRestoreNote,
@@ -39,6 +42,9 @@ export function RecentlyDeletedPane({
   useCompactHeader,
 }: {
   notes: Note[];
+  /** See NoteListPane. */
+  readState: 'waiting' | 'read' | 'failed';
+  onReadAgain: () => void;
   selectedNoteId: string | null;
   onSelectNote: (id: string) => void;
   onRestoreNote: (id: string) => void;
@@ -125,7 +131,9 @@ export function RecentlyDeletedPane({
         ) : null}
       </View>
 
-      {notes.length === 0 ? (
+      {readState === 'failed' && notes.length === 0 ? (
+        <NotesNotRead onReadAgain={onReadAgain} />
+      ) : notes.length === 0 ? (
         <View className="flex-1 items-center justify-center px-8">
           <RNText className="text-base text-muted-foreground text-center">
             Nothing here. Notes you delete stay for {TRASH_RETENTION_DAYS} days before they

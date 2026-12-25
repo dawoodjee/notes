@@ -168,3 +168,38 @@ export async function letTheBrowserRefuse(page: Page) {
 
 export const refuseFromNextLoad = (page: Page) => page.evaluate(() => sessionStorage.setItem('refuseKeys', 'yes'));
 export const allowAgain = (page: Page) => page.evaluate(() => void ((window as any).refusing = false));
+
+/**
+ * Prepare to make the database refuse. Call before openNotes, then failing()
+ * with a piece of SQL: any request holding it fails, as a full disk would make
+ * it, until failing(page, null). It works by refusing to pass the request to
+ * the database's worker.
+ */
+export async function letTheDatabaseFail(page: Page) {
+  await page.addInitScript(() => {
+    (window as any).failingSql = sessionStorage.getItem('failingSql');
+    const holds = (value: unknown, sql: string, depth = 0): boolean => {
+      if (typeof value === 'string') return value.includes(sql);
+      if (depth > 6 || typeof value !== 'object' || value === null || ArrayBuffer.isView(value)) return false;
+      return Object.values(value).some((inner) => holds(inner, sql, depth + 1));
+    };
+    for (const port of [Worker.prototype, MessagePort.prototype] as any[]) {
+      const real = port.postMessage;
+      port.postMessage = function (message: unknown, ...rest: unknown[]) {
+        const sql = (window as any).failingSql;
+        if (sql && holds(message, sql)) throw new Error('database or disk is full');
+        return real.call(this, message, ...rest);
+      };
+    }
+  });
+}
+
+export const failing = (page: Page, sql: string | null) =>
+  page.evaluate((s) => void ((window as any).failingSql = s), sql);
+/** The same, from the moment the page next loads. */
+export const failingFromNextLoad = (page: Page, sql: string) =>
+  page.evaluate((s) => sessionStorage.setItem('failingSql', s), sql);
+
+export const SAVING = 'UPDATE notes SET body';
+export const READING_NOTES = 'SELECT * FROM notes ORDER BY';
+export const READING_FOLDERS = 'FROM folders ORDER BY';

@@ -1,5 +1,6 @@
+import * as Clipboard from 'expo-clipboard';
 import { logRender, logSpan } from '@/lib/perf/keyTiming';
-import React, { useReducer, useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import React, { useReducer, useState, useRef, useEffect, useCallback, useMemo, useSyncExternalStore } from 'react';
 import {
   Platform,
   AppState,
@@ -28,7 +29,6 @@ import {
   createNoteInDB,
   permanentDeleteNoteInDB,
   setNoteHiddenFromApi,
-  updateNoteInDB,
   trashNoteInDB,
   trashNotesInDB,
   setNotePinned,
@@ -40,7 +40,9 @@ import {
   saveUiState,
   isPowerSyncReady,
 } from '@/lib/powersync/db';
-import type { KnownVersion } from '@/lib/notes/editorWrite';
+import { noteSaves } from '@/lib/notes/noteSaves';
+import { shownBody, type Shown } from '@/lib/notes/saveQueue';
+import { Boundary, PartFailed } from './Boundary';
 import {
   createFolderInDB,
   deleteFolderInDB,
@@ -65,7 +67,7 @@ import {
   collectSubtreeIds,
   findNode,
 } from '@/types/folder';
-import { isBlankNote, noteToPlainText, type Note } from '@/types/note';
+import { isBlankNote, noteToPlainText, parseNoteContent, type Note } from '@/types/note';
 import { BootSpinner } from '@/components/BootSpinner';
 import { useTheme } from '@/contexts/ThemeContext';
 import { paneChrome, toggleMaximised } from '@/lib/layout/paneChrome';
@@ -79,7 +81,7 @@ import { useEditorChrome } from '@/lib/layout/useEditorChrome';
 import { useAccountScreenShowing } from './AccountSuspendedOverlay';
 import { usePauseShortcuts, useShortcuts } from '@/lib/keyboard/useShortcuts';
 import { WindowPane } from '@/lib/layout/WindowPane';
-import { clearIssue, logIssue } from '@/lib/errors/issueLog';
+import { clearIssue, guard, logIssue } from '@/lib/errors/issueLog';
 
 // How long the launch gate below will wait before giving up and painting
 // whatever it has. Deliberately generous -- it is a failsafe for a path that
@@ -100,6 +102,8 @@ const IN_PLACE = { flexShrink: 0, height: '100%', flexDirection: 'row' } as cons
 const SLIDING = { position: 'absolute', top: 0, bottom: 0, flexDirection: 'row', zIndex: 1 } as const;
 const EDITOR = { flex: 1, minWidth: 0 } as const;
 
+type ReadState = 'waiting' | 'read' | 'failed';
+
 /** Everything a notes row holds, as one string: equal keys, equal Note. */
 function rowKey(row: Record<string, unknown>): string {
   return Object.keys(row)
@@ -113,7 +117,35 @@ export default function NotesLayout() {
   const { session, isLoading: authLoading } = useAuth();
   const { colors } = useTheme();
   const [state, dispatch] = useReducer(notesReducer, initialNotesState);
-  const { notes, selectedNoteId, searchQuery } = state;
+  const { selectedNoteId, searchQuery } = state;
+
+  /** Notes with words that couldn't be saved yet. Changes only on a failure and
+   *  when it is over, never on normal typing. */
+  const failingSaves = useSyncExternalStore(noteSaves.subscribe, noteSaves.failing);
+  // The list shows those words too, or leaving the note would look like losing them.
+  const notes = useMemo(
+    () =>
+      failingSaves.size === 0
+        ? state.notes
+        : state.notes.map((note) => {
+            const unsaved = failingSaves.get(note.id);
+            return unsaved
+              ? { ...note, body: unsaved.html, title: parseNoteContent(unsaved.html).title }
+              : note;
+          }),
+    [state.notes, failingSaves]
+  );
+
+  /** Whether each list has been read. Not yet, or not at all, is not "empty". */
+  const [notesRead, setNotesRead] = useState<ReadState>('waiting');
+  const [foldersRead, setFoldersRead] = useState<ReadState>('waiting');
+  /** Bumped by Try again: opens the database and reads the lists afresh. */
+  const [readAttempt, setReadAttempt] = useState(0);
+  const readAgain = useCallback(() => {
+    setNotesRead((was) => (was === 'failed' ? 'waiting' : was));
+    setFoldersRead((was) => (was === 'failed' ? 'waiting' : was));
+    setReadAttempt((n) => n + 1);
+  }, []);
 
   const [isSidebarTucked, setIsSidebarTucked] = useState<boolean>(false);
   /** Bumped to move focus into the list's search field. See NoteListPane. */
@@ -242,7 +274,21 @@ export default function NotesLayout() {
     setSidebarWidth(Math.max(240, Math.min(widest, e.clientX - listLeft)));
   };
 
-  const selectedNote = notes.find((n) => n.id === selectedNoteId);
+  const storedNote = state.notes.find((n) => n.id === selectedNoteId);
+  // What the editor is handed: the stored note, unless it has unsaved words.
+  const shownRef = useRef<Shown | null>(null);
+  shownRef.current = storedNote
+    ? shownBody(
+        shownRef.current,
+        storedNote,
+        failingSaves.has(storedNote.id) ? noteSaves.unsaved(storedNote.id) : undefined
+      )
+    : null;
+  const shown = shownRef.current;
+  const selectedNote =
+    storedNote && shown && shown.body !== storedNote.body
+      ? { ...storedNote, body: shown.body, bodyRev: shown.rev }
+      : storedNote;
 
   // Restored editor scroll offset, read once at startup. Held in a ref (not
   // state) so later scrolling doesn't re-render or re-trigger the restore.
@@ -470,8 +516,16 @@ export default function NotesLayout() {
           `SELECT ${FOLDER_COLUMNS} FROM folders ORDER BY sort_order ASC, created_at ASC`,
           [],
           {
-            onResult: (result) => setFolders(result.array.map(mapRowToFolder)),
-            onError: (err) => logIssue('app:folder-watch', "Couldn't read the folder list", err),
+            onResult: (result) => {
+              setFolders(result.array.map(mapRowToFolder));
+              setFoldersRead('read');
+              clearIssue('app:folder-watch');
+            },
+            onError: (err) => {
+              logIssue('app:folder-watch', "Couldn't read the folder list", err);
+              // Folders already on screen are better than a message.
+              setFoldersRead((was) => (was === 'read' ? was : 'failed'));
+            },
           },
           { signal: abortController.signal }
         );
@@ -497,6 +551,8 @@ export default function NotesLayout() {
               noteRowCacheRef.current = next;
               logSpan('watch', watchStart, `${notes.length} notes`);
               dispatch({ type: 'SET_NOTES', payload: { notes } });
+              setNotesRead('read');
+              clearIssue('app:notes-watch');
 
               // Landing on an empty database means landing on a blank list
               // with nothing to read and nothing to do. Open a note instead,
@@ -522,6 +578,7 @@ export default function NotesLayout() {
             },
             onError: (err) => {
               logIssue('app:notes-watch', "Couldn't read the notes list", err);
+              setNotesRead((was) => (was === 'read' ? was : 'failed'));
               setLaunchSettled(true);
             },
           },
@@ -529,6 +586,8 @@ export default function NotesLayout() {
         );
       } catch (err) {
         logIssue('app:database', "Couldn't open the notes database", err);
+        setNotesRead((was) => (was === 'read' ? was : 'failed'));
+        setFoldersRead((was) => (was === 'read' ? was : 'failed'));
         setLaunchSettled(true);
       }
     }
@@ -545,114 +604,29 @@ export default function NotesLayout() {
       clearTimeout(failsafe);
       abortController.abort();
     };
-  }, [autoCreateIfTrulyEmpty]);
+  }, [autoCreateIfTrulyEmpty, readAttempt]);
 
-  // Timer ref to hold pending SQLite writes, alongside the write it would
-  // have performed. Keeping the payload lets a blur flush it immediately
-  // instead of racing it -- see flushPendingWrite.
-  const updateTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingWriteRef = useRef<{ id: string; html: string; known?: KnownVersion } | null>(null);
-  /** Every save already started. Settles when they all have; never rejects. */
-  const savingRef = useRef<Promise<unknown>>(Promise.resolve());
   /** The open editor's "hand over what you haven't passed on yet". */
   const handOverRef = useRef<(() => void) | null>(null);
 
-  /**
-   * Per note: the stored version the editor's text is built on -- the version
-   * it was last shown (RichEditor's onVersionAdopted) or the text this layout
-   * last wrote for it, whichever came later. Snapshotted into each pending
-   * write at the moment of typing, so a write always carries the base it was
-   * actually built on, even if a remote edit is adopted before it flushes.
-   * Decisions Log, 2026-12-04, merge ancestor fix.
-   */
-  const knownVersionRef = useRef(new Map<string, KnownVersion>());
-  /**
-   * Per note: the text this layout last sent to updateNoteInDB. Unlike
-   * knownVersionRef, nothing outside this layout's own saves moves it, so a
-   * version report that goes back in time (a Fast Refresh re-ran RichEditor's
-   * mount report, 2026-12-21) cannot make the next save merge the editor's own
-   * previous save into itself. See lastWritten in lib/notes/editorWrite.ts.
-   */
-  const lastWrittenRef = useRef(new Map<string, string>());
-  const handleVersionAdopted = useCallback(
-    (noteId: string, version: { raw: string; rendition: string }) => {
-      knownVersionRef.current.set(noteId, { raw: version.raw, base: version.rendition });
-    },
-    []
-  );
-
-  /**
-   * Commit whatever the debounce is still holding, right now.
-   *
-   * Load-bearing for discardIfEmpty below. Leaving a note fires the discard
-   * check within milliseconds, while the last 300ms of typing may not have
-   * reached SQLite yet -- so the note in the database would still look empty
-   * when it isn't, and it would be deleted out from under the text just
-   * typed. Flushing first removes the race rather than widening a timeout and
-   * hoping.
-   *
-   * Resolves once every save has finished, including ones an earlier call
-   * started: a caller about to read the note back must not overtake them.
-   */
-  const flushPendingWrite = useCallback(async () => {
-    if (updateTimeoutRef.current) {
-      clearTimeout(updateTimeoutRef.current);
-      updateTimeoutRef.current = null;
-    }
-    const pending = pendingWriteRef.current;
-    pendingWriteRef.current = null;
-    if (!pending) return savingRef.current;
-
-    const save = async () => {
-      // Advanced BEFORE the write is awaited, not after: a keystroke saved while
-      // this write is in flight must already count it as its base, or the next
-      // merge would replay this write's typing a second time. Skipped if a newer
-      // version was adopted since this write was queued.
-      const advanced = { raw: pending.html, base: pending.html };
-      const stillCurrent = knownVersionRef.current.get(pending.id) === pending.known;
-      if (stillCurrent) knownVersionRef.current.set(pending.id, advanced);
-      // Also set before the await, for the same reason. Safe if this write then
-      // fails or merges: the row will not equal this text, so it guards nothing.
-      const lastWritten = lastWrittenRef.current.get(pending.id);
-      lastWrittenRef.current.set(pending.id, pending.html);
-      try {
-        const saveStart = performance.now();
-        await updateNoteInDB(pending.id, pending.html, pending.known, lastWritten);
-        logSpan('save', saveStart, `${pending.html.length} chars`);
-        clearIssue('app:save-note');
-      } catch (err) {
-        // Nothing was written, so the editor's text is still built on the old base.
-        if (stillCurrent && knownVersionRef.current.get(pending.id) === advanced) {
-          if (pending.known) knownVersionRef.current.set(pending.id, pending.known);
-          else knownVersionRef.current.delete(pending.id);
-        }
-        logIssue('app:save-note', "Couldn't save a note", err);
-      }
-    };
-    savingRef.current = Promise.all([savingRef.current, save()]);
-    return savingRef.current;
-  }, []);
-
-  // Debounced SQLite write to avoid disk thrashing on every keystroke
+  // Which stored version the text is built on, and everything about saving it,
+  // is lib/notes/saveQueue.ts.
+  const openId = selectedNote?.id;
   const handleNoteChange = useCallback(
     (html: string) => {
-      if (!selectedNote) return;
-
-      if (updateTimeoutRef.current) {
-        clearTimeout(updateTimeoutRef.current);
-      }
-      pendingWriteRef.current = {
-        id: selectedNote.id,
-        html,
-        known: knownVersionRef.current.get(selectedNote.id),
-      };
-
-      updateTimeoutRef.current = setTimeout(() => {
-        void flushPendingWrite();
-      }, 300);
+      if (openId) noteSaves.put(openId, html);
     },
-    [selectedNote, flushPendingWrite]
+    [openId]
   );
+
+  // Web: the browser's own "Leave this page?", only while words would be lost.
+  const wordsAtRisk = failingSaves.size > 0;
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !wordsAtRisk) return;
+    const ask = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', ask);
+    return () => window.removeEventListener('beforeunload', ask);
+  }, [wordsAtRisk]);
 
   /**
    * Delete the note being left behind, if there is nothing in it.
@@ -661,11 +635,13 @@ export default function NotesLayout() {
    * ever looks at the ONE note you are navigating away from. It is not a sweep
    * of every empty note in the database, so it cannot cascade.
    *
-   * Four guards, each preventing a distinct way this could destroy real data:
+   * Five guards, each preventing a distinct way this could destroy real data:
    *
    *   decryptFailed  An unreadable note reads as empty. Deleting it would turn
    *                  a temporary key problem into permanent data loss -- the
    *                  same reasoning updateNoteInDB uses to refuse writes.
+   *   unsaved words  Its save failed, so the stored copy is out of date and may
+   *                  read as empty when the note is not.
    *   isTrashed      Already handled by the trash flow; nothing to do.
    *   last note      Never leave the database empty. Otherwise this and the
    *                  auto-create below ping-pong forever: create, leave,
@@ -685,7 +661,8 @@ export default function NotesLayout() {
       // a new note left straight after typing still reads as empty here, and
       // was deleted (2026-12-24).
       handOverRef.current?.();
-      await flushPendingWrite();
+      await noteSaves.flush();
+      if (noteSaves.holds(noteId)) return;
 
       try {
         const row = await getPowerSync().getOptional<any>(
@@ -713,7 +690,7 @@ export default function NotesLayout() {
         logIssue('app:discard-empty', "Couldn't remove an empty note", err);
       }
     },
-    [flushPendingWrite]
+    []
   );
 
   /** Leave the current note, discarding it if it was never written in. */
@@ -1112,6 +1089,7 @@ export default function NotesLayout() {
     }
     if (wasSignedInRef.current) {
       wasSignedInRef.current = false;
+      noteSaves.clear();
       dispatch({ type: 'SELECT_NOTE', payload: { id: null } });
     }
   }, [session]);
@@ -1151,11 +1129,20 @@ export default function NotesLayout() {
       if (next !== 'background' && next !== 'inactive') return;
       // The editor hands over its unsaved typing as the app leaves; write it
       // now rather than after the usual pause, which may never come.
-      void flushPendingWrite();
+      void noteSaves.flush();
       if (selectedNoteId) void discardIfEmpty(selectedNoteId);
     });
     return () => subscription.remove();
-  }, [selectedNoteId, discardIfEmpty, flushPendingWrite]);
+  }, [selectedNoteId, discardIfEmpty]);
+
+  /** The way to your words when the note itself can't be drawn. */
+  const copySelectedText = () => {
+    if (!selectedNoteId) return;
+    const body = noteSaves.unsaved(selectedNoteId) ?? selectedNote?.body ?? '';
+    void guard('app:clipboard', "Couldn't copy to the clipboard", () =>
+      Clipboard.setStringAsync(noteToPlainText(body))
+    );
+  };
 
   const scrollSaveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -1183,9 +1170,9 @@ export default function NotesLayout() {
     return () => {
       // Save, don't cancel. The editor has just handed over its last second of
       // typing (its own cleanup runs first), and cancelling here threw it away.
-      void flushPendingWrite();
+      void noteSaves.flush();
     };
-  }, [selectedNote?.id, flushPendingWrite]);
+  }, [openId]);
 
   useShortcuts({
     newNote: () => void handleCreateNotePressed(),
@@ -1206,6 +1193,11 @@ export default function NotesLayout() {
       setFocusSearchSignal((n) => n + 1);
     },
   });
+
+  // On a phone an open note hides the list. The note we remember can't be shown
+  // before the notes are read, so until then show the list, which says what is
+  // happening. Otherwise there is an empty note with no way back.
+  const openNoteId = notesRead !== 'read' && !selectedNote ? null : selectedNoteId;
 
   // Every hook is above this line, and must stay there: the watch query, the
   // ui_state writes and the AppState handlers all have to keep running while
@@ -1261,16 +1253,34 @@ export default function NotesLayout() {
           onLayout={(event) => panes.measure('folders')(event.nativeEvent.layout.width)}
         >
         <WindowPane pane="folders" {...panesOpen}>
+        <Boundary
+          part="folder list"
+          fallback={(retry) => (
+            <View className="flex-1 bg-secondary" style={{ maxWidth: foldersArePersistent ? FOLDER_PANE_WIDTH : undefined }}>
+              <PartFailed
+                title="Your folders couldn’t be shown"
+                actions={[
+                  { label: 'Try again', onPress: retry },
+                  ...(foldersArePersistent
+                    ? []
+                    : [{ label: 'Close', onPress: () => { setIsFolderPaneOpen(false); retry(); } }]),
+                ]}
+              />
+            </View>
+          )}
+        >
         <FolderSidebar
+          readFailed={foldersRead === 'failed'}
+          onReadAgain={readAgain}
           tree={folderTree}
           selection={selection}
-          allNotesCount={allNotesCount}
-          trashCount={trashedNotes.length}
+          allNotesCount={notesRead === 'read' ? allNotesCount : undefined}
+          trashCount={notesRead === 'read' ? trashedNotes.length : undefined}
           expandedIds={expandedIds}
           isVisible={
             foldersArePersistent
               ? panes.render.folders
-              : isFolderPaneOpen && (!useCompactHeader || !selectedNoteId)
+              : isFolderPaneOpen && (!useCompactHeader || !openNoteId)
           }
           isPersistent={foldersArePersistent}
           isOverlay={foldersOverlay}
@@ -1294,6 +1304,7 @@ export default function NotesLayout() {
           onMoveFolder={handleMoveFolder}
           onMoveFolderToIndex={handleMoveFolderToIndex}
         />
+        </Boundary>
         </WindowPane>
         </Animated.View>
 
@@ -1307,16 +1318,33 @@ export default function NotesLayout() {
           onLayout={(event) => panes.measure('list')(event.nativeEvent.layout.width)}
         >
         <WindowPane pane="list" {...panesOpen}>
-        {isFolderPaneOpen && useCompactHeader && !selectedNoteId ? null : selection.kind ===
+        <Boundary
+          part="note list"
+          resetKey={selection}
+          fallback={(retry) =>
+            useCompactHeader && openNoteId ? null : (
+              <View className="h-full bg-secondary" style={{ width: useCompactHeader ? '100%' : sidebarWidth }}>
+                <PartFailed
+                  title="The list couldn’t be shown"
+                  detail="Your notes are still on this device."
+                  actions={[{ label: 'Try again', onPress: retry }]}
+                />
+              </View>
+            )
+          }
+        >
+        {isFolderPaneOpen && useCompactHeader && !openNoteId ? null : selection.kind ===
           'trash' ? (
           <View
             className={`border-r border-border/60 dark:border-border/50 shrink-0 ${
-              selectedNoteId ? 'hidden md:flex' : 'w-full'
+              openNoteId ? 'hidden md:flex' : 'w-full'
             } ${panes.render.list ? 'md:w-80' : 'md:hidden'}`}
           >
             <RecentlyDeletedPane
               notes={trashedNotes}
-              selectedNoteId={selectedNoteId}
+              selectedNoteId={openNoteId}
+              readState={notesRead}
+              onReadAgain={readAgain}
               onSelectNote={(id) => leaveNote(id)}
               onRestoreNote={handleRestoreNote}
               onEmptyTrash={handleEmptyTrash}
@@ -1331,11 +1359,13 @@ export default function NotesLayout() {
         ) : (
           <NoteListPane
             notes={notes}
+            readState={notesRead}
+            onReadAgain={readAgain}
             // iPad and web: a second tap opens the note maximised. A phone's
             // note already fills the screen. Only from the panes view: the
             // list is hidden once maximised, so this never un-maximises.
             onMaximiseNote={isWideLayout ? () => { if (!isSidebarTucked) toggleMaximisedPanes(); } : undefined}
-            selectedNoteId={selectedNoteId}
+            selectedNoteId={openNoteId}
             searchQuery={searchQuery}
             isSidebarTucked={!panes.render.list}
             sidebarWidth={sidebarWidth}
@@ -1371,9 +1401,10 @@ export default function NotesLayout() {
         {/* ========================================================= */}
         <DesktopResizeHandle
           isSidebarTucked={isSidebarTucked}
-          selectedNoteId={selectedNoteId}
+          selectedNoteId={openNoteId}
           onStartResizing={startResizing}
         />
+        </Boundary>
         </WindowPane>
         </Animated.View>
 
@@ -1382,9 +1413,33 @@ export default function NotesLayout() {
         {/* ========================================================= */}
         <Animated.View style={[useCompactHeader ? CONTENTS : EDITOR, panes.styles.editor]}>
         <WindowPane pane="editor" {...panesOpen}>
+        <Boundary
+          part="note"
+          resetKey={openNoteId}
+          fallback={(retry) => (
+            <View className="flex-1 w-full bg-background">
+              <PartFailed
+                title="This note couldn’t be shown"
+                detail={
+                  openNoteId && failingSaves.has(openNoteId)
+                    ? 'Copy its text to keep the last words. Your other notes still work.'
+                    : 'It is still saved, and your other notes still work.'
+                }
+                actions={[
+                  { label: 'Try again', onPress: retry },
+                  { label: 'Copy text', onPress: copySelectedText },
+                  ...(useCompactHeader
+                    ? [{ label: 'Back to list', onPress: () => leaveNote(null) }]
+                    : []),
+                ]}
+              />
+            </View>
+          )}
+        >
         <NoteEditorPane
+          notSaved={!!openNoteId && failingSaves.get(openNoteId)?.late === true}
           selectedNote={selectedNote}
-          selectedNoteId={selectedNoteId}
+          selectedNoteId={openNoteId}
           isSidebarTucked={isSidebarTucked}
           onToggleSidebar={() => setIsSidebarTucked(!isSidebarTucked)}
           onBackToList={() => leaveNote(null)}
@@ -1392,7 +1447,7 @@ export default function NotesLayout() {
           onSetHiddenFromApi={handleSetHiddenFromApi}
           onNoteChange={handleNoteChange}
           handOverRef={handOverRef}
-          onVersionAdopted={handleVersionAdopted}
+          onVersionAdopted={noteSaves.adopted}
           initialEditorScrollOffset={restoredEditorScrollRef.current}
           onEditorScrollOffsetChange={handleEditorScrollChange}
           folders={folders}
@@ -1419,6 +1474,7 @@ export default function NotesLayout() {
             dispatch({ type: 'SET_SEARCH_QUERY', payload: { query } })
           }
         />
+        </Boundary>
         </WindowPane>
         </Animated.View>
       </HStack>
