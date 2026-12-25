@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import { CloudOff, MonitorSmartphone, Settings } from 'lucide-react-native';
 
 import { useAuth } from '@/contexts/AuthContext';
+import { SheetBoundary } from './SheetBoundary';
 import ManageAccountDialog from './ManageAccountDialog';
 import { menuRow } from './AppMenu';
 import SettingsDialog from './SettingsDialog';
@@ -64,9 +65,13 @@ export function useAccountMenu(onOpen?: () => void, badgeColumn = false) {
 
   const dialogs = (
     <>
-      <SettingsDialog isOpen={showing === 'settings'} onClose={() => setShowing(null)} startAt={settingsPage} />
+      <SheetBoundary part="settings" title="Settings couldn’t be shown" isOpen={showing === 'settings'} onClose={() => setShowing(null)}>
+        <SettingsDialog isOpen={showing === 'settings'} onClose={() => setShowing(null)} startAt={settingsPage} />
+      </SheetBoundary>
       {isLoggedIn ? (
-        <ManageAccountDialog isOpen={showing === 'account'} onClose={() => setShowing(null)} />
+        <SheetBoundary part="account sheet" title="Sync & Devices couldn’t be shown" isOpen={showing === 'account'} onClose={() => setShowing(null)}>
+          <ManageAccountDialog isOpen={showing === 'account'} onClose={() => setShowing(null)} />
+        </SheetBoundary>
       ) : null}
     </>
   );
