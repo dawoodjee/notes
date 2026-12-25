@@ -72,13 +72,15 @@ test.describe('saving fails', () => {
     await page.keyboard.type('Quick thought');
     await row(page, 'Plan').click();
     await expect(editor(page)).toContainText('call the bank');
-    await failing(page, null);
     await expect(row(page, 'Quick thought')).toBeVisible();
-    // Saved for real, not only still in memory.
-    await expect(async () => {
-      await page.reload();
-      await expect(row(page, 'Quick thought')).toBeVisible({ timeout: 5_000 });
-    }).toPass({ timeout: 30_000 });
+    await row(page, 'Quick thought').click();
+    await expect(editor(page)).toHaveText('Quick thought');
+    await expect(page.getByText('Not saved yet')).toBeVisible();
+
+    await failing(page, null);
+    await expect(page.getByText('Not saved yet')).toBeHidden({ timeout: 20_000 });
+    await page.reload();
+    await expect(row(page, 'Quick thought')).toBeVisible();
   });
 
   test('closing the page with unsaved words asks first, and not otherwise', async ({ page }) => {

@@ -153,6 +153,11 @@ The first version is `/numbers` on notes.casa (iteration 4 Decisions Log, "Know 
 - Unchanged: ten wrong PINs still delete this browser's notes, and so does a key that really is gone.
 - **Live on the web since 2026-12-24:** `20261224-8de5b9f`, with the lost-typing fix. Previous: `20261224-b613986`; to go back, point `~/web-apps/open-notes/current` at it. The phones get both in their next release.
 
+**Stage 2, the smaller version first: protect words and trust (Adam, 2026-12-25).** Failed saves, lists that can't be read, and parts that can't be drawn. The rest of the stage waits; `iteration-5-stage-2-fallbacks.md` says what and where.
+- **Unsaved words wait in memory only**, and the app keeps trying. *Accepted:* force-quitting while storage is failing loses them. Seen on the iPhone simulator, as expected. On the web the browser asks "Leave this page?" first.
+- **A quiet "Not saved yet" on the note, never a pop-up**, after four seconds of failing. *Accepted:* easier to miss.
+- **While a note has unsaved words, another device's edit to it waits,** then the two are merged by the next save that works. Showing it at once would replace the words on screen.
+
 **The numbers stay private (Adam, 2026-12-23).** With 13 accounts, a total can point at one person, and post names show the marketing plans. *Accepted:* nobody outside can see that Notes is growing. Revisit at about 100 accounts.
 
 **Insights is part of this stage (Adam, 2026-12-23).** Desk's page answers the questions we thought of; Insights answers the next ones without code. *Accepted:* another app to update on a shared server, up to about 0.8 GB of its memory, and 10 more libraries (none of the existing ones change).

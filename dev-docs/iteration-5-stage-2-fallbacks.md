@@ -1,6 +1,29 @@
 # Iteration 5, Stage 2: Nothing fails without a fallback
 
-**Status: proposed 2026-12-24, waiting for Adam's yes.** Branch: `i5-stage2-fallbacks`. Covers items 4, 5 and 6 of `iteration-5-plan.md`.
+**Status: the smaller version is built and tested, 2026-12-25, not released.** Adam chose to protect words and trust first. Branch: `i5-stage2-fallbacks`. Covers part of items 4, 5 and 6 of `iteration-5-plan.md`.
+
+## Built
+| What fails | The way out | Proof |
+|---|---|---|
+| Saving a note | Kept in memory, tried again after 1, 2, 4, 8 then every 15 seconds, and as you type. "Not saved yet" after four seconds | `tests/saveQueue.test.ts`, `e2e/journeys/failures.spec.ts`, iPhone simulator |
+| Leaving a note with unsaved words | The list and the reopened note show those words. Never tidied away as empty | The same |
+| Closing the web page then | The browser's own "Leave this page?" | `failures.spec.ts` |
+| Reading the notes or folders | "Your notes couldn't be read", Try again. No "0" anywhere until they have been read | `failures.spec.ts`, phone-sized too |
+| Drawing the note, the list, Settings | Only that part is replaced. Try again; Copy text for a note | `failures.spec.ts`, the note also on the iPhone simulator |
+| Drawing the folders, Sync & Devices | The same | Same code as the ones above, not caused on purpose |
+| Drawing the app itself | "Notes ran into a problem", Try again | iPhone simulator, by a temporary break |
+
+**Found on the way:** on a phone the app reopens the last note, so when reading failed the message was behind an empty note with no way back. The list now shows until the notes have been read.
+
+**Not checked:** Android, and the phones' failures have no automatic test. The iPhone was checked by breaking the code temporarily.
+
+## Still to do, in this stage, after Adam says go
+- A line when delete, move, pin, restore or a new note fails. Today those only reach Issues.
+- "Your storage is full", said as such. Today it reads "Not saved yet".
+- Private windows (his call 3 stands: a clear message), Issues grouped, a clean console, and the full list of places that hide an error.
+
+The plan as proposed follows.
+
 
 ## What it gives us
 When something goes wrong, the app says so, keeps your words, and shows a way on. Today most failures are caught, but caught quietly: they become a row in Settings > Advanced > Issues that nobody opens.
