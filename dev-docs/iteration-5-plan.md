@@ -132,6 +132,13 @@ The first version is `/numbers` on notes.casa (iteration 4 Decisions Log, "Know 
 
 ## Decisions Log
 
+### 2026-12-25: Google Analytics and Clarity on every public website
+- **Live** on notes.casa, adam.dawoodjee.com, Road Rager's pages and mii.bantoo.app, from one script: `public/js/analytics.js` in the website repo. Adam: "website can have full analytics", "all analytics, inc clarity".
+- **Never in** the Notes app, the Mii till (it shows shops' customers and sales), Road Rager's Android app, or Fi (a private sign-in). Clarity is also off while the game is played.
+- **Asked first:** Europe, the UK, US Pacific time and unknown time zones. Everywhere else it is on by default. The time zone replaced a lookup of the visitor's address at ipapi.co.
+- *Accepted:* Google and Microsoft now hold data on website visitors, next to a page that says "private enough for your innermost secrets". A time zone is a rougher guess than an address, so someone travelling may be asked, or not asked.
+- **Next:** one shared app, `audience`, that collects all projects for comparison. It takes over this script and the weekly counts' doorway. The notes.casa website moves to one anonymous row per visit then, and its privacy page changes with it. *Accepted:* with few visitors, someone who knows a person might recognise their visit. The app stays totals only.
+
 ### Weekly counts with no ID (Adam, 2026-12-25)
 Branch `i5-app-counts`, here and in the website repo. For release as 0.5.0.
 - **Ask first.** Nothing is sent before a yes. *Accepted:* the numbers are a sample of people who said yes, probably the keener ones.
