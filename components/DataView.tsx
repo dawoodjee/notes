@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text as RNText, TextInput, View } from 'react-native';
-import { Check, Download, FolderInput, Upload, UserX } from 'lucide-react-native';
+import { ChartNoAxesColumn, Check, Download, FolderInput, Upload, UserX } from 'lucide-react-native';
 
 import { Icon } from '@/components/ui/icon';
 import {
@@ -10,6 +10,8 @@ import {
   SettingsSubHeader,
   SettingsToggle,
 } from '@/components/ui/settings-group';
+import { countsEnabled } from '@/lib/counts/keep';
+import { useDiary } from '@/lib/counts/store';
 import { DataJobStatus } from './DataJobStatus';
 import { useJobState } from '@/lib/dataio/dataJobs';
 import { startExport } from '@/lib/dataio/exportNotes';
@@ -33,16 +35,19 @@ export function DataView({
   onBack,
   onExport,
   onImport,
+  onCounts,
   onDeleteAccount,
 }: {
   onBack: () => void;
   onExport: () => void;
   onImport: () => void;
+  onCounts: () => void;
   onDeleteAccount: () => void;
 }) {
   // Deleting an ACCOUNT needs one. A signed-out device's notes are local only,
   // and erasing those is what sign-out already does.
   const { session } = useAuth();
+  const sharesCounts = useDiary()?.choice === 'yes';
   return (
     <>
       <SettingsSubHeader title="Data" onBack={onBack} />
@@ -62,6 +67,16 @@ export function DataView({
             onPress={onImport}
           />
         </SettingsGroup>
+        {countsEnabled ? (
+          <SettingsGroup>
+            <SettingsRow
+              icon={ChartNoAxesColumn}
+              label="Weekly counts"
+              value={sharesCounts ? 'On' : 'Off'}
+              onPress={onCounts}
+            />
+          </SettingsGroup>
+        ) : null}
         {session ? (
           <SettingsGroup footnote="Erases this account and everything in it after 30 days. You can cancel until then.">
             <SettingsRow icon={UserX} label="Delete account" destructive onPress={onDeleteAccount} />

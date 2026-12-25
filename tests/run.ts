@@ -5,6 +5,7 @@
  * run immediately), then reports once. Kept explicit rather than globbing, so
  * a new suite is a deliberate line in a diff.
  */
+import './counts.test';
 import './grouping.test';
 import './note.test';
 import './swipeMath.test';

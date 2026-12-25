@@ -4,6 +4,7 @@ import Animated, { useAnimatedKeyboard, useAnimatedStyle } from 'react-native-re
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Check, ChevronLeft, ChevronRight, Pencil, Search, X } from 'lucide-react-native';
 
+import { markUsed } from '@/lib/counts/store';
 import { IconButton, IconButtonGroup, SURFACE } from './IconButton';
 import { useTheme } from '@/contexts/ThemeContext';
 
@@ -101,6 +102,7 @@ export function FindBar(props: FindBarProps) {
   // Opening find, or Cmd+F while it is open, puts the cursor in the field.
   useEffect(() => {
     if (!visible) return;
+    markUsed('find');
     const id = setTimeout(() => findRef.current?.focus(), 0);
     return () => clearTimeout(id);
   }, [visible, focusSignal]);

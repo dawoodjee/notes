@@ -20,6 +20,9 @@ case "$kind" in
     export EXPO_PUBLIC_SUPABASE_URL=https://supabase.test
     export EXPO_PUBLIC_SUPABASE_ANON_KEY=made-up-key
     export EXPO_PUBLIC_POWERSYNC_URL=https://powersync.test
+    # Weekly counts: a path on the test server itself. e2e/journeys/counts.spec.ts
+    # answers it; nothing should ever call it without a yes.
+    export EXPO_PUBLIC_COUNTS_URL=/count
     ;;
   sync)
     set -a; source .env; set +a

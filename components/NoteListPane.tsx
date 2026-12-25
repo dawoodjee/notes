@@ -33,7 +33,7 @@ import type { PaneChrome } from '@/lib/layout/paneChrome';
 import { useEditorChrome } from '@/lib/layout/useEditorChrome';
 
 // Custom Types & Helpers
-import { Note, parseNoteContent } from '@/types/note';
+import { isBlankNote, Note, parseNoteContent } from '@/types/note';
 import AvatarMenuTrigger from './AvatarMenuTrigger';
 import { PressableScale } from './PressableScale';
 import { DialogOverlay } from './DialogOverlay';
@@ -44,6 +44,8 @@ import { isSecondTap, type LastTap } from '@/lib/notes/doubleTap';
 import { OFF_THE_HALF_PIXEL, wholePixels } from '@/lib/layout/pixels';
 import { SAYINGS, nextSayingIndex, type Saying } from '@/lib/notes/sayings';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import { CountsCard } from './CountsCard';
+import { markUsed } from '@/lib/counts/store';
 import { PullForSaying, PullScroll, SAYING_SPACE, SayingText } from './PullForSaying';
 import { SwipeableNoteRow } from './SwipeableNoteRow';
 import { NoteContextMenu, type NoteMenuTarget } from './NoteContextMenu';
@@ -175,6 +177,9 @@ export default function NoteListPane({
    * non-trashed note, wherever it lives.
    */
   const isSearching = searchQuery.trim().length > 0;
+  useEffect(() => {
+    if (isSearching) markUsed('search');
+  }, [isSearching]);
 
   // Memoised as a block in Stage 11. This used to run unmemoised on every
   // render, which was affordable when the result was fed straight to a
@@ -577,6 +582,12 @@ export default function NoteListPane({
             animated: false,
           });
         }}
+        ListFooterComponent={
+          <CountsCard
+            hasWritten={notes.some((n) => !n.isTrashed && !isBlankNote(n.body))}
+            hidden={isSearching || isSelectMode}
+          />
+        }
         ListEmptyComponent={
           <RNText
             className="text-center text-muted-foreground"

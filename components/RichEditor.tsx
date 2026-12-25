@@ -18,6 +18,7 @@ import {
 import { Box } from '@/components/ui/box';
 
 import { useTheme } from '@/contexts/ThemeContext';
+import { markUsed } from '@/lib/counts/store';
 import { toEnrichedHtml } from '@/lib/notes/htmlMigrate';
 import {
   INTERACTION_EVENTS,
@@ -1226,6 +1227,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
 
   /** Picking a hue applies it straight away and makes it current, as Apple does. */
   const pickHue = useCallback((key: HueKey) => {
+    markUsed('colours');
     rememberHue(key);
     setHue(key);
     const instance = ref.current;
