@@ -19,6 +19,7 @@ import { FolderPlus, MoreHorizontal, Scroll } from 'lucide-react-native';
 import { usePauseShortcuts } from '@/lib/keyboard/useShortcuts';
 import { Collapsible } from './Collapsible';
 import { FolderRow } from './FolderRow';
+import { PartFailed } from './Boundary';
 import { PaneFade } from './PaneFade';
 import { ReorderableFolderList } from './ReorderableFolderList';
 import { HeaderCircleButton } from './HeaderCircleButton';
@@ -50,10 +51,14 @@ import { PaneHeader } from './PaneHeader';
  */
 
 export interface FolderSidebarProps {
+  /** The folders couldn't be read: say so, rather than show none. */
+  readFailed: boolean;
+  onReadAgain: () => void;
   tree: FolderNode[];
   selection: FolderSelection;
-  allNotesCount: number;
-  trashCount: number;
+  /** Both undefined until the notes have been read. */
+  allNotesCount: number | undefined;
+  trashCount: number | undefined;
   expandedIds: Set<string>;
   isVisible: boolean;
   /**
@@ -107,6 +112,8 @@ type PendingDialog =
   | null;
 
 export function FolderSidebar({
+  readFailed,
+  onReadAgain,
   tree,
   selection,
   allNotesCount,
@@ -364,6 +371,13 @@ export function FolderSidebar({
             })
           }
         />
+
+        {readFailed ? (
+          <PartFailed
+            title="Your folders couldn’t be read"
+            actions={[{ label: 'Try again', onPress: onReadAgain }]}
+          />
+        ) : null}
 
         {/* Pinned: never reorderable, always directly under All Notes. */}
         {skillsNode ? (

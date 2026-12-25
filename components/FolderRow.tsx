@@ -53,7 +53,8 @@ export interface FolderRowProps {
   label: string;
   /** 0 for top level and for both virtual rows. */
   depth: number;
-  noteCount: number;
+  /** Undefined until the notes have been read. */
+  noteCount: number | undefined;
   isSelected: boolean;
   /** undefined = this row cannot have children (a leaf, or a virtual row). */
   isExpanded?: boolean;
@@ -181,7 +182,9 @@ export function FolderRow({
           isSelected ? (plain ? 'bg-muted' : 'bg-tint-fill/20') : 'bg-transparent hover:bg-foreground/10'
         }`}
         accessibilityRole="button"
-        accessibilityLabel={`${label}, ${noteCount} ${noteCount === 1 ? 'note' : 'notes'}`}
+        accessibilityLabel={
+          noteCount === undefined ? label : `${label}, ${noteCount} ${noteCount === 1 ? 'note' : 'notes'}`
+        }
         accessibilityState={{ selected: isSelected, expanded: isExpanded }}
         accessibilityActions={reorderActions}
         onAccessibilityAction={(event) => {

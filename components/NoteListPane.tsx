@@ -47,6 +47,7 @@ import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { CountsCard } from './CountsCard';
 import { markUsed } from '@/lib/counts/store';
 import { PullForSaying, PullScroll, SAYING_SPACE, SayingText } from './PullForSaying';
+import { NotesNotRead } from './Boundary';
 import { SwipeableNoteRow } from './SwipeableNoteRow';
 import { NoteContextMenu, type NoteMenuTarget } from './NoteContextMenu';
 import { FolderPickerSheet } from './FolderPickerSheet';
@@ -58,6 +59,9 @@ import { useTypeScale } from '@/lib/theme/useTypeScale';
 
 export interface NoteListPaneProps {
   notes: Note[];
+  /** Have the notes been read? Until they have, none is not "no notes". */
+  readState: 'waiting' | 'read' | 'failed';
+  onReadAgain: () => void;
   selectedNoteId: string | null;
   searchQuery: string;
   isSidebarTucked: boolean;
@@ -125,6 +129,8 @@ const renderPullScroll = (props: ScrollViewProps) => <PullScroll {...props} />;
 
 export default function NoteListPane({
   notes,
+  readState,
+  onReadAgain,
   selectedNoteId,
   searchQuery,
   isSidebarTucked,
@@ -393,6 +399,8 @@ export default function NoteListPane({
   // shots show "179 Notes" underneath, whether nothing or something is
   // selected. It is the size of the pile you are choosing from, and swapping
   // it for the selection count would say the same thing twice.
+  // No number until the notes have been read: 0 would say they are gone.
+  const shownCount = readState === 'read' ? filteredNotes.length : undefined;
   const subtitle = isSearching
     ? `${filteredNotes.length} ${filteredNotes.length === 1 ? 'Result' : 'Results'}`
     : `${filteredNotes.length} ${filteredNotes.length === 1 ? 'Note' : 'Notes'}`;
@@ -456,7 +464,7 @@ export default function NoteListPane({
       {useCompactHeader ? null : (
         <PaneHeader
           title={headline}
-          count={filteredNotes.length}
+          count={shownCount}
           countLabel={subtitle}
           topInset={insets.top}
           leading={
@@ -511,7 +519,7 @@ export default function NoteListPane({
 
         {useCompactHeader ? (
           <View className="flex-row">
-            <PaneTitle title={headline} count={filteredNotes.length} countLabel={subtitle} />
+            <PaneTitle title={headline} count={shownCount} countLabel={subtitle} />
           </View>
         ) : null}
 
@@ -589,12 +597,16 @@ export default function NoteListPane({
           />
         }
         ListEmptyComponent={
+          readState === 'failed' ? (
+            <NotesNotRead onReadAgain={onReadAgain} />
+          ) : (
           <RNText
             className="text-center text-muted-foreground"
             style={{ fontSize: type.listTitle, paddingTop: 48 }}
           >
-            {isSearching ? 'No results' : 'No notes'}
+            {readState === 'waiting' ? 'Opening your notes…' : isSearching ? 'No results' : 'No notes'}
           </RNText>
+          )
         }
         renderSectionHeader={({ section }) =>
           section.title ? (

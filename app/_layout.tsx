@@ -14,6 +14,8 @@ import { PauseShortcuts, usePauseShortcuts } from '@/lib/keyboard/useShortcuts';
 import { AdoptKeyScreen, usePendingAdoption } from '@/components/AdoptKeyScreen';
 import { SecureAccountScreen, usePendingKeySetup } from '@/components/SecureAccountScreen';
 import { PlaintextConsentDialog } from '@/components/PlaintextConsentDialog';
+import { AppFailed } from '@/components/AppFailed';
+import { Boundary } from '@/components/Boundary';
 import { BootFailureScreen } from '@/components/BootFailureScreen';
 import { BootSpinner } from '@/components/BootSpinner';
 import { AccountSuspendedOverlay } from '@/components/AccountSuspendedOverlay';
@@ -130,12 +132,16 @@ export default function RootLayout() {
   // whole app collapses to zero height.
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
+      {/* Smaller parts have their own boundary (NotesLayout, useAccountMenu).
+          This catches what is left, so the screen is never blank. */}
+      <Boundary part="app" fallback={(retry) => <AppFailed onRetry={retry} />}>
       {/* Every lucide icon below, including those in portalled sheets. */}
       <LucideProvider strokeWidth={ICON_STROKE}>
       <ThemeProvider>
         <ThemedRoot />
       </ThemeProvider>
       </LucideProvider>
+      </Boundary>
     </GestureHandlerRootView>
   );
 }

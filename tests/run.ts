@@ -23,6 +23,7 @@ import './undoHistory.test';
 import './undoPersist.test';
 import './caretMap.test';
 import './editorWrite.test';
+import './saveQueue.test';
 import './mergeBody.test';
 import './mergeGuard.test';
 import './syncSim.test';
