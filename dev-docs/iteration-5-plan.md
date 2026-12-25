@@ -130,6 +130,16 @@ The first version is `/numbers` on notes.casa (iteration 4 Decisions Log, "Know 
 
 ## Decisions Log
 
+### Weekly counts with no ID (Adam, 2026-12-25)
+Branch `i5-app-counts`, here and in the website repo. For release as 0.5.0.
+- **Ask first.** Nothing is sent before a yes. *Accepted:* the numbers are a sample of people who said yes, probably the keener ones.
+- **A quiet card after the last note,** on up to three days, then again a month later until answered. *Accepted:* with a long list it's only seen by scrolling to the end, so fewer people answer.
+- **What is counted:** kind of device, version, sync on or off, how long ago they started, how many notes, days, time and features. All in ranges, one message a week.
+- **Each device asks once.** The answer isn't synced, because then the server would know who said yes. *Accepted:* someone with three devices is asked three times.
+- **Small groups are hidden:** under five devices in a week.
+- **On the server** (Claude's call): totals carry the week's Monday instead of the time they changed. A real time would show which rows changed together, and so rebuild the last message.
+- **Order that matters:** the doorway and the privacy page go live before `EXPO_PUBLIC_COUNTS_URL` is put in `eas.json`. Otherwise the next web release would show the card too early.
+
 **Iteration 5 is about maturity and stability (Adam, 2026-12-24: "go with your recommendations").**
 - **Order:** the seven stages above. Tables, themes, fonts, personal AI, the Mac app and sharing move to iteration 6. *Accepted:* those wait.
 - **Crash reports ask once,** after the first crash, then send automatically. *Accepted:* fewer reports than if they were on from the start.
