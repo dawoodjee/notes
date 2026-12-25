@@ -3,6 +3,7 @@ import {
   expect,
   failing,
   failingFromNextLoad,
+  fromMenu,
   letTheDatabaseFail,
   newNote,
   openNotes,
@@ -99,6 +100,65 @@ test.describe('saving fails', () => {
     await expect(page.getByText('Not saved yet')).toBeVisible();
     await page.reload();
     expect(asked).toEqual(['beforeunload']);
+  });
+});
+
+/** Anything that changes a stored note or folder. */
+const CHANGING_NOTES = 'UPDATE notes SET';
+
+test.describe('an action fails', () => {
+  test.beforeEach(async ({ page }) => {
+    await letTheDatabaseFail(page);
+    await openNotes(page);
+    await write(page, 'Plan', 'call the bank');
+  });
+
+  test('deleting, pinning: says it did not happen, and works afterwards', async ({ page }) => {
+    await newNote(page, 'Other');
+    await failing(page, CHANGING_NOTES);
+    await fromMenu(page, 'Plan', 'Pin Note');
+    await expect(page.getByRole('alert')).toContainText('The note wasn’t pinned. Your storage is full.');
+    await fromMenu(page, 'Plan', 'Delete');
+    await expect(page.getByRole('alert')).toContainText('The note wasn’t deleted.');
+    await expect(row(page, 'Plan')).toBeVisible();
+
+    await failing(page, null);
+    await fromMenu(page, 'Plan', 'Delete');
+    await expect(row(page, 'Plan')).toBeHidden();
+    // The line leaves by itself.
+    await expect(page.getByRole('alert')).toBeHidden({ timeout: 12_000 });
+  });
+
+  test('a new note that cannot be made says so, and the open note stays', async ({ page }) => {
+    await failing(page, 'INSERT INTO notes');
+    await page.getByRole('button', { name: 'New note', exact: true }).click();
+    await expect(page.getByRole('alert')).toContainText('A new note couldn’t be made.');
+    await expect(editor(page)).toContainText('call the bank');
+  });
+
+  test('a duplicate is whole or not there at all', async ({ page }) => {
+    await failing(page, SAVING);
+    await fromMenu(page, 'Plan', 'Duplicate Note');
+    // Made in one step, so there is no second step left to fail.
+    await expect(row(page, 'Plan')).toHaveCount(2);
+    await expect(page.getByRole('button', { name: 'New Note', exact: true })).toHaveCount(0);
+  });
+
+  test('Settings lists what went wrong by kind, and can clear it', async ({ page }) => {
+    await failing(page, CHANGING_NOTES);
+    await fromMenu(page, 'Plan', 'Pin Note');
+    await expect(page.getByRole('alert')).toBeVisible();
+    await failing(page, null);
+    await page.getByRole('button', { name: 'More options' }).first().click();
+    await page.getByRole('menuitem', { name: 'Settings' }).click();
+    await page.getByRole('button', { name: 'Advanced' }).click();
+    const kind = page.getByRole('button', { name: /^Other, 1 issue$/ });
+    await expect(kind).toBeVisible();
+    await expect(page.getByText(/Couldn't pin/)).toBeHidden();
+    await kind.click();
+    await expect(page.getByText(/Couldn't pin/)).toBeVisible();
+    await page.getByRole('button', { name: 'Clear' }).click();
+    await expect(page.getByText('Everything looks good')).toBeVisible();
   });
 });
 

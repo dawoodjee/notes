@@ -41,8 +41,9 @@ import {
   isPowerSyncReady,
 } from '@/lib/powersync/db';
 import { noteSaves } from '@/lib/notes/noteSaves';
-import { shownBody, type Shown } from '@/lib/notes/saveQueue';
+import { shownBody, type Shown, type Unsaved } from '@/lib/notes/saveQueue';
 import { Boundary, PartFailed } from './Boundary';
+import { NoticeLine } from './NoticeLine';
 import {
   createFolderInDB,
   deleteFolderInDB,
@@ -82,6 +83,7 @@ import { useAccountScreenShowing } from './AccountSuspendedOverlay';
 import { usePauseShortcuts, useShortcuts } from '@/lib/keyboard/useShortcuts';
 import { WindowPane } from '@/lib/layout/WindowPane';
 import { clearIssue, guard, logIssue } from '@/lib/errors/issueLog';
+import { didNotHappen } from '@/lib/errors/notice';
 
 // How long the launch gate below will wait before giving up and painting
 // whatever it has. Deliberately generous -- it is a failsafe for a path that
@@ -103,6 +105,10 @@ const SLIDING = { position: 'absolute', top: 0, bottom: 0, flexDirection: 'row',
 const EDITOR = { flex: 1, minWidth: 0 } as const;
 
 type ReadState = 'waiting' | 'read' | 'failed';
+
+/** What to say about a note whose saves have been failing for a while. */
+const notSavedReason = (unsaved: Unsaved | undefined) =>
+  !unsaved?.late ? null : unsaved.full ? 'Storage full, not saved' : 'Not saved yet';
 
 /** Everything a notes row holds, as one string: equal keys, equal Note. */
 function rowKey(row: Record<string, unknown>): string {
@@ -334,7 +340,8 @@ export default function NotesLayout() {
   // throws until then, and the effect can otherwise land on either side of it.
   const [dbReady, setDbReady] = useState(false);
 
-  const handleCreateNote = useCallback(async () => {
+  /** `asked` is false when the app makes the first note by itself. */
+  const handleCreateNote = useCallback(async (asked = false) => {
     try {
       // A new note is filed where you are. From All Notes or Recently Deleted
       // -- neither of which is a container -- it is unfiled, which is exactly
@@ -347,6 +354,7 @@ export default function NotesLayout() {
       return newNote;
     } catch (err) {
       logIssue('app:create-note', "Couldn't create a note", err);
+      if (asked) didNotHappen('A new note couldn’t be made.', err);
       return null;
     }
   }, []);
@@ -710,7 +718,7 @@ export default function NotesLayout() {
    */
   const handleCreateNotePressed = useCallback(async () => {
     const leaving = selectedNoteId;
-    const created = await handleCreateNote();
+    const created = await handleCreateNote(true);
     if (leaving && created && leaving !== created.id) void discardIfEmpty(leaving);
   }, [selectedNoteId, handleCreateNote, discardIfEmpty]);
 
@@ -794,6 +802,7 @@ export default function NotesLayout() {
       clearIssue('app:pin');
     } catch (err) {
       logIssue('app:pin', "Couldn't pin or unpin a note", err);
+      didNotHappen(pinned ? 'The note wasn’t pinned.' : 'The note wasn’t unpinned.', err);
     }
   }, []);
 
@@ -807,6 +816,7 @@ export default function NotesLayout() {
       clearIssue('app:move');
     } catch (err) {
       logIssue('app:move', "Couldn't move notes", err);
+      didNotHappen(ids.length === 1 ? 'The note wasn’t moved.' : 'The notes weren’t moved.', err);
     }
   }, []);
 
@@ -814,6 +824,7 @@ export default function NotesLayout() {
     async (ids: string[]) => {
       try {
         await trashNotesInDB(ids);
+        clearIssue('app:trash');
         // Trashing the note that is currently open has to close it too, or the
         // editor keeps editing a note that is no longer in the list.
         //
@@ -828,6 +839,7 @@ export default function NotesLayout() {
         }
       } catch (err) {
         logIssue('app:trash', "Couldn't delete notes", err);
+        didNotHappen(ids.length === 1 ? 'The note wasn’t deleted.' : 'The notes weren’t deleted.', err);
       }
     },
     [selectedNoteId]
@@ -842,6 +854,7 @@ export default function NotesLayout() {
         clearIssue('app:duplicate');
       } catch (err) {
         logIssue('app:duplicate', "Couldn't duplicate a note", err);
+        didNotHappen('The note wasn’t duplicated.', err);
       }
     },
     [notes]
@@ -900,11 +913,13 @@ export default function NotesLayout() {
     async (parentId: string | null, name: string) => {
       try {
         await createFolderInDB({ name, parentId });
+        clearIssue('app:folder-create');
         // Open the parent so the new folder is visible rather than created
         // into a collapsed branch, where it looks like nothing happened.
         if (parentId) setExpandedIds((prev) => new Set(prev).add(parentId));
       } catch (err) {
         logIssue('app:folder-create', "Couldn't create a folder", err);
+        didNotHappen('The folder wasn’t created.', err);
       }
     },
     []
@@ -916,6 +931,7 @@ export default function NotesLayout() {
       clearIssue('app:folder-rename');
     } catch (err) {
       logIssue('app:folder-rename', "Couldn't rename a folder", err);
+      didNotHappen('The folder wasn’t renamed.', err);
     }
   }, []);
 
@@ -923,6 +939,7 @@ export default function NotesLayout() {
     async (folderId: string) => {
       try {
         await deleteFolderInDB(folderId);
+        clearIssue('app:folder-delete');
         // The effect above would catch this once the watch ticks, but doing it
         // here too means the list pane never paints a frame showing a folder
         // that no longer exists.
@@ -931,6 +948,7 @@ export default function NotesLayout() {
         }
       } catch (err) {
         logIssue('app:folder-delete', "Couldn't delete a folder", err);
+        didNotHappen('The folder wasn’t deleted.', err);
       }
     },
     [selection]
@@ -942,6 +960,7 @@ export default function NotesLayout() {
       clearIssue('app:folder-settings');
     } catch (err) {
       logIssue('app:folder-settings', "Couldn't change a folder's settings", err);
+      didNotHappen('That change wasn’t saved.', err);
     }
   }, []);
 
@@ -951,6 +970,7 @@ export default function NotesLayout() {
       clearIssue('app:folder-settings');
     } catch (err) {
       logIssue('app:folder-settings', "Couldn't change a folder's settings", err);
+      didNotHappen('That change wasn’t saved.', err);
     }
   }, []);
 
@@ -982,6 +1002,7 @@ export default function NotesLayout() {
     async (folderId: string, enabled: boolean) => {
       try {
         await setFolderEnabled(folderId, enabled);
+        clearIssue('app:folder-settings');
         // A disabled folder leaves the sidebar, so a selection pointing into it
         // would strand the list pane on a folder the user can no longer see.
         if (!enabled && selection.kind === 'folder') {
@@ -990,6 +1011,7 @@ export default function NotesLayout() {
         }
       } catch (err) {
         logIssue('app:folder-settings', "Couldn't change a folder's settings", err);
+        didNotHappen('That change wasn’t saved.', err);
       }
     },
     [selection, folderTree]
@@ -1002,6 +1024,7 @@ export default function NotesLayout() {
         clearIssue('app:folder-settings');
       } catch (err) {
         logIssue('app:folder-settings', "Couldn't change a folder's settings", err);
+        didNotHappen('That change wasn’t saved.', err);
       }
     },
     []
@@ -1013,6 +1036,7 @@ export default function NotesLayout() {
       clearIssue('app:folder-reorder');
     } catch (err) {
       logIssue('app:folder-reorder', "Couldn't reorder folders", err);
+      didNotHappen('The folder wasn’t moved.', err);
     }
   }, []);
 
@@ -1022,6 +1046,7 @@ export default function NotesLayout() {
       clearIssue('app:folder-reorder');
     } catch (err) {
       logIssue('app:folder-reorder', "Couldn't reorder folders", err);
+      didNotHappen('The folder wasn’t moved.', err);
     }
   }, []);
 
@@ -1031,6 +1056,7 @@ export default function NotesLayout() {
       clearIssue('app:restore');
     } catch (err) {
       logIssue('app:restore', "Couldn't restore a note", err);
+      didNotHappen('The note wasn’t restored.', err);
     }
   }, []);
 
@@ -1040,6 +1066,7 @@ export default function NotesLayout() {
       clearIssue('app:empty-trash');
     } catch (err) {
       logIssue('app:empty-trash', "Couldn't empty Recently Deleted", err);
+      didNotHappen('Recently Deleted wasn’t emptied.', err);
     }
   }, []);
 
@@ -1049,15 +1076,18 @@ export default function NotesLayout() {
       clearIssue('app:hide-from-apps');
     } catch (err) {
       logIssue('app:hide-from-apps', "Couldn't change whether a note is visible to apps", err);
+      didNotHappen('That change wasn’t saved.', err);
     }
   }, []);
 
   const handleTrashNote = useCallback(async (id: string) => {
     try {
       await trashNoteInDB(id);
+      clearIssue('app:trash');
       dispatch({ type: 'SELECT_NOTE', payload: { id: null } });
     } catch (err) {
       logIssue('app:trash', "Couldn't delete a note", err);
+      didNotHappen('The note wasn’t deleted.', err);
     }
   }, []);
 
@@ -1139,8 +1169,12 @@ export default function NotesLayout() {
   const copySelectedText = () => {
     if (!selectedNoteId) return;
     const body = noteSaves.unsaved(selectedNoteId) ?? selectedNote?.body ?? '';
-    void guard('app:clipboard', "Couldn't copy to the clipboard", () =>
-      Clipboard.setStringAsync(noteToPlainText(body))
+    void Clipboard.setStringAsync(noteToPlainText(body)).then(
+      () => clearIssue('app:clipboard'),
+      (err) => {
+        logIssue('app:clipboard', "Couldn't copy to the clipboard", err);
+        didNotHappen('The text wasn’t copied.', err);
+      }
     );
   };
 
@@ -1437,7 +1471,7 @@ export default function NotesLayout() {
           )}
         >
         <NoteEditorPane
-          notSaved={!!openNoteId && failingSaves.get(openNoteId)?.late === true}
+          notSaved={openNoteId ? notSavedReason(failingSaves.get(openNoteId)) : null}
           selectedNote={selectedNote}
           selectedNoteId={openNoteId}
           isSidebarTucked={isSidebarTucked}
@@ -1478,6 +1512,7 @@ export default function NotesLayout() {
         </WindowPane>
         </Animated.View>
       </HStack>
+      <NoticeLine phone={useCompactHeader} />
     </View>
   );
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Text, View } from 'react-native';
+import { ActivityIndicator, Animated, Platform, Text, View } from 'react-native';
 import Constants from 'expo-constants';
 import { BootLogo } from '@/components/BootLogo';
 import { useTheme } from '@/contexts/ThemeContext';
@@ -75,7 +75,7 @@ export function BootSpinner() {
     Animated.timing(versionOpacity, {
       toValue: 1,
       duration: VERSION_FADE_MS,
-      useNativeDriver: true,
+      useNativeDriver: Platform.OS !== 'web',
     }).start();
   }, [versionOpacity]);
 
@@ -84,7 +84,7 @@ export function BootSpinner() {
       Animated.timing(spinnerOpacity, {
         toValue: 1,
         duration: 250,
-        useNativeDriver: true,
+        useNativeDriver: Platform.OS !== 'web',
       }).start();
     }, SPINNER_DELAY_MS);
 

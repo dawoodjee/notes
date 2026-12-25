@@ -75,6 +75,7 @@ import './shortcuts.test';
 import './windowStrip.test';
 import './listLines.test';
 import './pastedStyles.test';
+import './failures.test';
 import { report } from './harness';
 
 report();

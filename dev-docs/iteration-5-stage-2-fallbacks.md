@@ -1,6 +1,6 @@
 # Iteration 5, Stage 2: Nothing fails without a fallback
 
-**Status: the smaller version is built and tested, 2026-12-25, not released.** Adam chose to protect words and trust first. Branch: `i5-stage2-fallbacks`. Covers part of items 4, 5 and 6 of `iteration-5-plan.md`.
+**Status: the smaller version is live on the web since 2026-12-25** (`20261225-167a044`; previous `20261224-8de5b9f`, to go back point `~/web-apps/open-notes/current` at it). The phones get it in their next release. **The rest is half built on `i5-stage2-rest`, see below.** Adam chose to protect words and trust first. Branch: `i5-stage2-fallbacks`. Covers part of items 4, 5 and 6 of `iteration-5-plan.md`.
 
 ## Built
 | What fails | The way out | Proof |
@@ -17,10 +17,24 @@
 
 **Not checked:** Android, and the phones' failures have no automatic test. The iPhone was checked by breaking the code temporarily.
 
-## Still to do, in this stage, after Adam says go
-- A line when delete, move, pin, restore or a new note fails. Today those only reach Issues.
-- "Your storage is full", said as such. Today it reads "Not saved yet".
-- Private windows (his call 3 stands: a clear message), Issues grouped, a clean console, and the full list of places that hide an error.
+## The rest: where it stands (branch `i5-stage2-rest`, NOT ready to merge)
+**Written, types clean, not run yet:**
+- The line when an action fails (`lib/errors/notice.ts`, `components/NoticeLine.tsx`, `NotesLayout.tsx`).
+- "Storage full, not saved" (`lib/errors/storageFull.ts`, `saveQueue.ts`).
+- Duplicating a note in one write (`lib/powersync/db.ts`). It used to leave an empty note behind when the second write failed.
+- Console: no keyboard or native-animation warnings from our own code on the web (`lib/layout/useKeyboardHeight*`, `BootSpinner`, `AccountField`).
+
+**Written, not connected:**
+- `lib/pwa/requireStorage*`: call it in `bootVault()` (`VaultContext.tsx`) before `loadKeys()`. `BootFailureScreen` must recognise `NO_STORAGE` and say "This window can’t keep notes", "Open Notes in a normal window", with no "More options".
+- `lib/errors/issueGroups.ts`: use it in `AdvancedView` (`SettingsDialog.tsx`), one expandable row per kind, named like "Other, 1 issue".
+
+**Not started: a real way to lose notes, found by reading every hidden error.** When a device joins an account, `adoptWithKey` (`AuthContext.tsx`) replaces the vault's key first and converts the notes after. `reEncryptLocalNotes` skips a note whose WRITE fails, as if it were unreadable, and the old key is then wiped. Fix: `reEncryptLocalNotes(db, oldKey, newKey)` in one transaction where a failed write throws; only then replace the key; if replacing it fails, convert back. Until then `tests/failures.test.ts` doesn't compile, so `npm test` fails on this branch.
+
+**Then:** empty `e2e/knownConsole.ts` and see what is left (the menus' library may still warn; the "Attempt 1 of 3" line comes from PowerSync's own worker), run all suites and the sync test, look at the line on a phone.
+
+**Tests:** ten new journeys, all seen failing on the old build for the right reasons (`failures.spec.ts` "an action fails", `private.spec.ts`).
+
+**The other hidden errors, all read:** the rest are deliberate (vibration, unreadable old settings, clean-up of files already gone, messages shown another way).
 
 The plan as proposed follows.
 

@@ -75,8 +75,8 @@ const EDITOR_SHORTCUTS = SHORTCUTS.filter(
 
 export interface NoteEditorPaneProps {
   selectedNote: Note | undefined;
-  /** Saving has been failing for a few seconds. The app keeps trying. */
-  notSaved: boolean;
+  /** What to say when saving has been failing for a few seconds. The app keeps trying. */
+  notSaved: string | null;
   selectedNoteId: string | null;
   isSidebarTucked: boolean;
   onToggleSidebar: () => void;
@@ -109,10 +109,10 @@ export interface NoteEditorPaneProps {
  * A quiet line, never a pop-up (Decisions Log, 2026-12-25). It goes by itself
  * when the save works, so there is nothing to press.
  */
-function NotSavedYet() {
+function NotSavedYet({ text }: { text: string }) {
   return (
     <RNText accessibilityLiveRegion="polite" className="text-xs text-foreground" numberOfLines={1}>
-      Not saved yet
+      {text}
     </RNText>
   );
 }
@@ -669,7 +669,7 @@ export default function NoteEditorPane({
 
               {notSaved && useCompact ? (
                 <View className="flex-1 items-center px-1">
-                  <NotSavedYet />
+                  <NotSavedYet text={notSaved} />
                 </View>
               ) : null}
 
@@ -788,7 +788,7 @@ export default function NoteEditorPane({
                 zIndex: 10,
               }}
             >
-              <NotSavedYet />
+              <NotSavedYet text={notSaved} />
             </View>
           ) : null}
 

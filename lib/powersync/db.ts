@@ -667,23 +667,19 @@ export async function trashNotesInDB(ids: string[]): Promise<void> {
 /**
  * Duplicate a note into the same folder.
  *
- * Composed from createNoteInDB + updateNoteInDB rather than an INSERT..SELECT,
- * and that is the whole point: the body is CIPHERTEXT at rest, so copying the
- * row would copy an envelope encrypted under whatever key wrote it. Going
- * through the two existing functions decrypts and re-encrypts under the
- * current key, and inherits updateNoteInDB's refusal to write over content it
- * could not decrypt -- so duplicating an unreadable note fails loudly instead
- * of silently producing an empty one.
+ * Not an INSERT..SELECT, because the body is CIPHERTEXT at rest: copying the
+ * row would copy an envelope encrypted under whatever key wrote it. This
+ * encrypts the text afresh under the current key. An unreadable note is
+ * refused, instead of silently producing an empty one.
+ *
+ * One write, so a failure leaves no copy at all. It used to be two, and when
+ * the second failed an empty note stayed behind (Iteration 5, Stage 2).
  */
 export async function duplicateNoteInDB(source: Note): Promise<Note> {
   if (source.decryptFailed) {
     throw new Error('Refusing to duplicate a note whose contents could not be decrypted.');
   }
-  const copy = await createNoteInDB(source.folderId);
-  if (source.body.length > 0) {
-    await updateNoteInDB(copy.id, source.body);
-  }
-  return { ...copy, body: source.body, title: source.title };
+  return insertNoteInDB({ folderId: source.folderId, body: source.body });
 }
 
 export async function restoreNoteInDB(id: string): Promise<void> {
