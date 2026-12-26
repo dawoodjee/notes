@@ -157,6 +157,12 @@ Branch `i5-app-counts`, here and in the website repo. For release as 0.5.0.
 - **On web, a link preview waits for a phone or tablet to make it.** *Accepted:* someone who only uses the web sees the site's name and no preview.
 - **Images: no copy stays on the server, and Drive is backup only.** This replaces the earlier idea of Drive as the live store, here and in item 3. An image without a linked drive still reaches the person's other devices. The way to do it (Stage 7) is proposed, not yet approved.
 
+**Nothing lives only on the server (Adam, plan approved 2026-12-25; live 2026-12-26).** The nginx piece for web.notes.casa was filled in by hand and would have been lost in a server move.
+- **Now:** every project on the bench is an app with its own GitHub repo, and nginx pieces ship inside the app. `bench doorways` compares them with the live files; `bench checkup` lists anything that exists only on the server.
+- **The template moved** in the website repo, from `deploy/web-app.nginx.conf` to `deploy/nginx/web-app.conf`. Its domain and certificate are in the site's `site_config.json`.
+- *Accepted:* nginx still needs one pasted `sudo` line, because an app can't change it. And an edit made in Builder on a live site has to be saved to the repo, or the next update replaces it.
+- **The rules and the steps for moving servers** are in the README of the private `audience` repo.
+
 **The last second of typing is no longer lost (2026-12-24, found by the first browser tests).** Leaving a note within a second of the last key lost those words. A new note was deleted as "empty".
 - **Why:** the editor saves a second after you stop. On leaving, it handed over what it still held, but a cleanup from July cancelled that save, and the "remove empty notes" check ran before the handover.
 - **Now:** leaving saves instead of cancelling, and the check asks the editor first and waits for the save (`components/NotesLayout.tsx`, `components/RichEditor.tsx`).
@@ -202,6 +208,17 @@ Branch `i5-app-counts`, here and in the website repo. For release as 0.5.0.
 - **Live's Site URL is now `https://web.notes.casa/sign-in-return.html`** (Adam, 2026-12-24; was `notes://`, which is how to undo it). Checked on live: an expired ticket goes to the page, and sign-ins started in the phone app or on the web still return straight to where they began. *Accepted:* expired sign-ins on phones go through this page, so they need the website to be up.
 
 **This Mac's test site now runs the live server's Frappe (16.67.1).** The older copy hid two faults: Insights could not be built, and Desk's side menu was in a format newer Frappe ignores. Building either app needs Node 24.
+
+### One place to see and compare every project (Adam, 2026-12-25; live 2026-12-26)
+The `audience` app counts Notes, Road Rager, Mii and the home page, and adam.dawoodjee.com/audience compares them. How it works: `README.md` in `dawoodjee/audience`.
+- **Each site keeps its own visits, and the main site collects them hourly.** Visitors only talk to the site they are on, and a site can move servers without breaking this. *Cost:* the comparison can be an hour behind.
+- **The Notes website keeps one row per visit**, with no name, address or ID, instead of daily totals. After 13 months a row becomes part of that day's totals and is deleted. *Accepted:* on a day with very few visitors, someone who knows a person's country, phone and time of visit might recognise their row. Visits older than that can't be drilled into. **The Notes app is unchanged: totals only.**
+- **No Google or Clarity in the Mii till; Road Rager's Android app is counted only by us; Fi stays out.**
+- **Only the first opening of the Mii till on each phone can be counted** (found while building). Later ones come from the phone's own copy. More would mean changing Mii.
+- **The privacy wording gained "which pages you open"** (Claude's addition to the approved text, live on the Notes page, pointed out to Adam on 2026-12-26).
+- **Counting on Mii is off** until Mii's own privacy page mentions it.
+- **`dawoodjee/audience` and `dawoodjee/adam_website` stay private** (Adam, 2026-12-26). *Cost:* someone running their own Notes website gets no visit counts.
+- **Following one person across projects is ruled out:** it would need an ID.
 
 ## 1. Sync hardening (moved from iteration 4)
 - **New bug (Adam):** editing a note on web makes the iPad scroll about. Not looked into yet. The likely place is where an arriving edit is put into the open note (`applyRemote` and the caret restore in `components/RichEditor.tsx`).
