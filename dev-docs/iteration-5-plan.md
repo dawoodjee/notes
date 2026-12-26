@@ -225,7 +225,8 @@ The `audience` app counts Notes, Road Rager, Mii and the home page, and adam.daw
 - **No Google or Clarity in the Mii till; Road Rager's Android app is counted only by us; Fi stays out.**
 - **Only the first opening of the Mii till on each phone can be counted** (found while building). Later ones come from the phone's own copy. More would mean changing Mii.
 - **The privacy wording gained "which pages you open"** (Claude's addition to the approved text, live on the Notes page, pointed out to Adam on 2026-12-26).
-- **Counting on Mii is off** until Mii's own privacy page mentions it.
+- **Counting on Mii is on** since 2026-12-26, after Mii's own privacy page named the counter. A full test sale in the live till sent only "opened it".
+- **Mii's shop totals are on the comparison page** (Adam, 2026-12-26: "we must respect our privacy policy"). Only shops whose plan allows it, by Mii's own rule (`mii.plans.analysed`). The totals are a picture of now, replaced every hour, so a shop that changes to Private takes its past sales out too. *Accepted:* no history of these totals, so no "against last month". Money needs five shops selling in one currency. Until "Ask shops to choose a plan" is ticked in Mii, the answer is none.
 - **`dawoodjee/audience` and `dawoodjee/adam_website` stay private** (Adam, 2026-12-26). *Cost:* someone running their own Notes website gets no visit counts.
 - **Following one person across projects is ruled out:** it would need an ID.
 
