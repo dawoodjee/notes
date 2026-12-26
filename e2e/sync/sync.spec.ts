@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { editor, expect, failing, letTheDatabaseFail, openNotes, row, SAVING, test, write, type Page } from '../fixtures';
+import { editor, expect, failing, fromMenu, letTheDatabaseFail, makeFolder, openNotes, row, SAVING, showFolders, test, write, type Page } from '../fixtures';
 
 /**
  * Two browsers, one throwaway account, this Mac's own dev server.
@@ -7,7 +7,12 @@ import { editor, expect, failing, letTheDatabaseFail, openNotes, row, SAVING, te
  * e2e/build.sh refuses to build this unless .env points at this Mac.
  */
 const MAIL = 'http://127.0.0.1:54324/api/v1';
-const address = `e2e-${Date.now().toString(36)}@example.test`;
+const run = Date.now().toString(36);
+/** One account per test, so no test sees another's notes. */
+let address = '';
+test.beforeEach(({}, info) => {
+  address = `e2e-${run}-${info.line}@example.test`;
+});
 
 test.setTimeout(150_000);
 // Signing in and going offline on purpose both make the browser grumble.
@@ -17,7 +22,7 @@ test.afterAll(() => {
   // Only ever this run's own made-up address, in the dev database.
   execFileSync('docker', [
     'exec', 'supabase_db_notes', 'psql', '-U', 'supabase_admin', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-qc',
-    `delete from auth.users where email = '${address}'`,
+    `delete from auth.users where email like 'e2e-${run}-%@example.test'`,
   ]);
 });
 
@@ -141,5 +146,128 @@ test('an edit reaches the other device, and offline edits on both survive', asyn
       const text = await editor(device).innerText();
       for (const once of ['eggs from one', 'tea from two']) expect(text.split(once)).toHaveLength(2);
     }
+  });
+});
+
+/** Sign both devices in to a new account holding one note, "Plan: first". */
+async function twoDevices(page: Page, other: Page) {
+  await openNotes(page);
+  await write(page, 'Plan', 'first');
+  await signIn(page);
+  const words = await saveRecoveryCode(page);
+  await signIn(other);
+  await expect(other.getByText('Unlock your notes here')).toBeVisible({ timeout: 30_000 });
+  await typeWords(other, words);
+  await other.getByRole('button', { name: 'Unlock', exact: true }).click();
+  await expect(row(other, 'Plan')).toContainText('first', { timeout: 45_000 });
+}
+
+async function addWords(page: Page, text: string) {
+  await row(page, 'Plan').click();
+  await editor(page).click();
+  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.type(text);
+  await expect(row(page, 'Plan')).toContainText(text.trim());
+}
+
+/** What the dev server holds for this test's one note or folder. */
+const onServer = (sql: string) =>
+  execFileSync('docker', ['exec', 'supabase_db_notes', 'psql', '-U', 'supabase_admin', '-d', 'postgres', '-tAc', sql])
+    .toString()
+    .trim();
+const mine = () => `user_id = (select id from auth.users where email = '${address}')`;
+/** Wait until a change made on a connected device is on the server. */
+const reached = (sql: string, value: string) => expect.poll(() => onServer(sql), { timeout: 20_000 }).toBe(value);
+const pinned = (page: Page) => page.getByText('Pinned', { exact: true });
+
+test.describe('one device is offline while the other changes the same note', () => {
+  test('pinning offline does not erase what the other wrote, nor does typing after it', async ({ page, otherDevice }) => {
+    await twoDevices(page, otherDevice);
+    const offline = otherDevice.context();
+    const before = onServer(`select updated_at from notes where ${mine()}`);
+
+    await offline.setOffline(true);
+    await fromMenu(otherDevice, 'Plan', 'Pin Note');
+    await expect(pinned(otherDevice)).toBeVisible();
+    await addWords(page, ' elsewhere');
+    await expect.poll(() => onServer(`select updated_at from notes where ${mine()}`), { timeout: 20_000 }).not.toBe(before);
+    await offline.setOffline(false);
+    await reached(`select is_pinned from notes where ${mine()}`, 't');
+    for (const device of [page, otherDevice]) {
+      await expect(row(device, 'Plan')).toContainText('first elsewhere', { timeout: 30_000 });
+      await expect(pinned(device)).toBeVisible({ timeout: 30_000 });
+    }
+
+    // Unpin first, type second: the waiting unpin must not hide what the
+    // typing was built on.
+    const again = onServer(`select updated_at from notes where ${mine()}`);
+    await offline.setOffline(true);
+    await fromMenu(otherDevice, 'Plan', 'Unpin Note');
+    await addWords(otherDevice, ' offline');
+    await addWords(page, ' twice');
+    await expect.poll(() => onServer(`select updated_at from notes where ${mine()}`), { timeout: 20_000 }).not.toBe(again);
+    await offline.setOffline(false);
+    for (const device of [page, otherDevice]) {
+      for (const words of ['first elsewhere', 'offline', 'twice']) {
+        await expect(row(device, 'Plan')).toContainText(words, { timeout: 45_000 });
+        expect((await row(device, 'Plan').innerText()).split(words)).toHaveLength(2);
+      }
+      await expect(pinned(device)).toBeHidden({ timeout: 30_000 });
+    }
+  });
+
+  test('writing offline undoes neither an unpin nor a move nor a delete', async ({ page, otherDevice }) => {
+    await twoDevices(page, otherDevice);
+    const offline = otherDevice.context();
+    await showFolders(page);
+    await makeFolder(page, 'Travel');
+    await fromMenu(page, 'Plan', 'Pin Note');
+    await expect(pinned(otherDevice)).toBeVisible({ timeout: 30_000 });
+
+    await test.step('unpin and move', async () => {
+      await offline.setOffline(true);
+      await addWords(otherDevice, ' offline');
+      await fromMenu(page, 'Plan', 'Unpin Note');
+      await fromMenu(page, 'Plan', 'Move to');
+      await page.getByRole('menuitem', { name: 'Travel', exact: true }).click();
+      await reached(`select is_pinned, folder_id is not null from notes where ${mine()}`, 'f|t');
+      await offline.setOffline(false);
+      await expect(row(page, 'Plan')).toContainText('first offline', { timeout: 45_000 });
+      await reached(`select is_pinned, folder_id is not null from notes where ${mine()}`, 'f|t');
+      await expect(pinned(otherDevice)).toBeHidden({ timeout: 30_000 });
+      await expect(page.getByRole('button', { name: 'Travel, 1 note' })).toBeVisible();
+    });
+
+    await test.step('delete: it stays in Recently Deleted, with the new words in it', async () => {
+      await offline.setOffline(true);
+      await addWords(otherDevice, ' later');
+      await fromMenu(page, 'Plan', 'Delete');
+      await reached(`select is_trashed from notes where ${mine()}`, 't');
+      await offline.setOffline(false);
+      await expect(row(otherDevice, 'Plan')).toBeHidden({ timeout: 45_000 });
+      await reached(`select is_trashed from notes where ${mine()}`, 't');
+      await page.getByRole('button', { name: 'Recently Deleted, 1 note' }).click();
+      await expect(page.getByText('first offline later').first()).toBeVisible({ timeout: 30_000 });
+    });
+  });
+
+  test('renaming a folder offline keeps the setting the other device changed', async ({ page, otherDevice }) => {
+    await twoDevices(page, otherDevice);
+    await showFolders(page);
+    await makeFolder(page, 'Travel');
+    await showFolders(otherDevice);
+    await expect(otherDevice.getByRole('button', { name: 'Travel, 0 notes' })).toBeVisible({ timeout: 30_000 });
+    const folder = `${mine()} and kind <> 'skills'`;
+    const setting = onServer(`select group_by_date from folders where ${folder}`);
+
+    await otherDevice.context().setOffline(true);
+    await fromMenu(otherDevice, 'Travel, 0 notes', 'Rename');
+    await otherDevice.getByRole('textbox', { name: 'Folder name' }).fill('Trips');
+    await otherDevice.getByRole('button', { name: 'Rename' }).click();
+    // The other device's change, made straight on the server.
+    onServer(`update folders set group_by_date = not group_by_date where ${folder}`);
+    await otherDevice.context().setOffline(false);
+    await expect(page.getByRole('button', { name: 'Trips, 0 notes' })).toBeVisible({ timeout: 45_000 });
+    expect(onServer(`select group_by_date from folders where ${folder}`)).not.toBe(setting);
   });
 });

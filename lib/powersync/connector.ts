@@ -10,7 +10,8 @@ import { withTimeout } from '@/lib/auth/withTimeout';
 import { isTokenStale } from '@/lib/auth/tokenFreshness';
 import { getCurrentSession } from '@/lib/auth/currentUser';
 import { planUpload, writeBackLocal } from '@/lib/sync/noteMerge';
-import { coalesceCrud } from '@/lib/sync/coalesceCrud';
+import { coalesceCrud, type RowUpload } from '@/lib/sync/coalesceCrud';
+import { columnsToSend } from '@/lib/sync/changedColumns';
 import { encryptField, tryDecryptField } from '@/lib/crypto/noteCrypto';
 import { encryptBodyWrittenHere } from '@/lib/notes/writtenHere';
 import { parseNoteContent } from '@/types/note';
@@ -232,7 +233,7 @@ async function clearSyncBase(database: AbstractPowerSyncDatabase, noteId: string
  * table added later gets a loud dev warning here instead of silently
  * uploading itself into `notes`.
  */
-async function uploadEntry(database: AbstractPowerSyncDatabase, entry: CrudEntry) {
+async function uploadEntry(database: AbstractPowerSyncDatabase, entry: RowUpload<CrudEntry>) {
   switch (entry.table) {
     case NOTES_TABLE:
       return uploadNoteEntry(database, entry);
@@ -251,6 +252,26 @@ async function uploadEntry(database: AbstractPowerSyncDatabase, entry: CrudEntry
 }
 
 /**
+ * Send only what changed here (lib/sync/changedColumns.ts). False when the
+ * whole row has to go up instead: it was made here, or the server doesn't have
+ * it yet -- a note from before sign-in is refused until it has an owner, so its
+ * first successful upload can be a plain change.
+ */
+async function updatedOnServer(
+  table: typeof NOTES_TABLE | typeof FOLDERS_TABLE,
+  entry: RowUpload<CrudEntry>,
+  whole: Record<string, any>
+): Promise<boolean> {
+  if (entry.columns === 'all') return false;
+  const changed = columnsToSend(whole, entry.columns);
+  // Only columns the server doesn't have, from an old version's queue.
+  if (Object.keys(changed).length === 0) return true;
+  const { data, error } = await supabase.from(table).update(changed).eq('id', entry.id).select('id');
+  if (error) throw error;
+  return data.length > 0;
+}
+
+/**
  * Folders upload plainly: no merge, no ancestor, no note_sync_base.
  *
  * That asymmetry with notes is deliberate rather than unfinished. The 3-way
@@ -266,7 +287,7 @@ async function uploadEntry(database: AbstractPowerSyncDatabase, entry: CrudEntry
  * user_id, and replaying that verbatim fails the RLS check forever while
  * blocking every op behind it.
  */
-async function uploadFolderEntry(database: AbstractPowerSyncDatabase, entry: CrudEntry) {
+async function uploadFolderEntry(database: AbstractPowerSyncDatabase, entry: RowUpload<CrudEntry>) {
   const table = supabase.from(FOLDERS_TABLE);
 
   switch (entry.op) {
@@ -280,7 +301,9 @@ async function uploadFolderEntry(database: AbstractPowerSyncDatabase, entry: Cru
       // authoritative instruction. Skip rather than resurrect it server-side.
       if (!row) break;
 
-      const { error } = await table.upsert({ id: entry.id, ...pickFoldersColumns(row) });
+      const whole = pickFoldersColumns(row);
+      if (await updatedOnServer(FOLDERS_TABLE, entry, whole)) break;
+      const { error } = await table.upsert({ id: entry.id, ...whole });
       if (error) throw error;
       break;
     }
@@ -383,7 +406,7 @@ async function writeBackLocalRow(
   }
 }
 
-async function uploadNoteEntry(database: AbstractPowerSyncDatabase, entry: CrudEntry) {
+async function uploadNoteEntry(database: AbstractPowerSyncDatabase, entry: RowUpload<CrudEntry>) {
   const table = supabase.from(NOTES_TABLE);
 
   switch (entry.op) {
@@ -434,6 +457,11 @@ async function uploadNoteEntry(database: AbstractPowerSyncDatabase, entry: CrudE
       // concurrentUploads case in tests/syncSim.test.ts. On a conflict
       // nothing is written; read again and merge again.
       // Decisions Log, 2026-12-04, merge ancestor fix.
+      // The text didn't change here, so it isn't sent. This device's copy may be
+      // old, and there would be no ancestor to merge it with.
+      if (entry.columns !== 'all' && !entry.columns.has('body') && (await updatedOnServer(NOTES_TABLE, entry, payload))) {
+        break;
+      }
       if (typeof payload.body !== 'string') {
         const { error } = await table.upsert(payload);
         if (error) throw error;
@@ -474,7 +502,12 @@ async function uploadNoteEntry(database: AbstractPowerSyncDatabase, entry: CrudE
         const base = await getSyncBase(database, entry.id);
         const plan = planUpload({ ancestor: base, local: localPlain.text, server: remotePlain.text });
 
-        const write: Record<string, any> = { ...payload };
+        // The text and its title, plus whatever else changed here.
+        const write: Record<string, any> = {
+          ...columnsToSend(payload, entry.columns),
+          body: payload.body,
+          title: payload.title,
+        };
         if (plan.body !== localPlain.text) {
           write.body = encryptBodyWrittenHere(plan.body);
           // title is derived from body; ship them consistent.
@@ -482,7 +515,7 @@ async function uploadNoteEntry(database: AbstractPowerSyncDatabase, entry: CrudE
         }
         // Every write that changes the text must move the token, or a second
         // writer holding the same token could also pass the condition.
-        if (plan.body !== remotePlain.text && write.updated_at === remote.updated_at) {
+        if (plan.body !== remotePlain.text && (write.updated_at ?? remote.updated_at) === remote.updated_at) {
           write.updated_at = new Date().toISOString();
         }
 
