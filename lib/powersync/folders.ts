@@ -1,6 +1,7 @@
 import * as Crypto from 'expo-crypto';
 import type { AbstractPowerSyncDatabase } from '@powersync/common';
 import { getPowerSync } from './db';
+import { markUsed } from '@/lib/counts/store';
 import { getCurrentUserId } from '@/lib/auth/currentUser';
 import { moveToIndex } from '@/lib/notes/reorder';
 import { encryptField, tryDecryptField } from '@/lib/crypto/noteCrypto';
@@ -163,6 +164,7 @@ export interface CreateFolderOptions {
  */
 export async function createFolderInDB(options: CreateFolderOptions): Promise<Folder> {
   const { name, parentId = null, kind = 'user', includeInNotes = true } = options;
+  if (kind === 'user') markUsed('folders');
 
   let depth = 0;
   if (parentId) {

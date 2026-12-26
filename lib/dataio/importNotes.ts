@@ -1,5 +1,6 @@
 import { strFromU8, unzipSync } from 'fflate';
 
+import { markUsed } from '@/lib/counts/store';
 import { insertNoteInDB, listAllNotes, updateNoteInDB } from '@/lib/powersync/db';
 import { createFolderInDB, listFolders } from '@/lib/powersync/folders';
 import { MAX_FOLDER_DEPTH, type Folder } from '@/types/folder';
@@ -46,6 +47,7 @@ const MAX_TOTAL_BYTES = 500 * 1024 * 1024;
 
 /** Pick a zip and import it. Returns without starting a job if the user cancels. */
 export async function startImport(options: ImportOptions): Promise<void> {
+  markUsed('files');
   // The picker runs BEFORE the job, so cancelling it never starts one. Its
   // failures -- a build without the file modules, a picker error -- would then
   // be an unhandled rejection with nothing on screen, so they are routed into a

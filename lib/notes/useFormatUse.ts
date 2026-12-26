@@ -1,5 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 
+import { markUsed } from '@/lib/counts/store';
+import { featureOfTool } from '@/lib/counts/toolFeature';
 import { guard } from '@/lib/errors/issueLog';
 import {
   FORMAT_USE_KEY,
@@ -55,6 +57,7 @@ function save() {
 
 /** A tool was used, from any bar or panel on any device size. */
 export function noteFormatUse(key: ToolKey) {
+  markUsed(featureOfTool(key));
   if (!loaded) return;
   // Counted too, for an older app on another device that still reads the pair.
   const next = updatePair(noteLast(countUse(current, key), key));

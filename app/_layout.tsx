@@ -19,6 +19,7 @@ import { Boundary } from '@/components/Boundary';
 import { BootFailureScreen } from '@/components/BootFailureScreen';
 import { BootSpinner } from '@/components/BootSpinner';
 import { AccountSuspendedOverlay } from '@/components/AccountSuspendedOverlay';
+import { CountsKeeper } from '@/components/CountsKeeper';
 import { ThemeProvider, useTheme } from '@/contexts/ThemeContext';
 import { StatusBar } from 'expo-status-bar';
 import { matchOpenWindows } from '@/lib/theme/openWindows';
@@ -261,6 +262,7 @@ function VaultGate() {
               AuthProvider so it renders BEFORE the lock overlay below, which
               must stay on top of it. */}
           <AccountSuspendedOverlay />
+          <CountsKeeper />
         </AuthProvider>
       ) : null}
 

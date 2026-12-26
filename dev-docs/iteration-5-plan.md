@@ -132,6 +132,25 @@ The first version is `/numbers` on notes.casa (iteration 4 Decisions Log, "Know 
 
 ## Decisions Log
 
+### 2026-12-25: Google Analytics and Clarity on every public website
+- **Live** on notes.casa, adam.dawoodjee.com, Road Rager's pages and mii.bantoo.app, from one script: `public/js/analytics.js` in the website repo. Adam: "website can have full analytics", "all analytics, inc clarity".
+- **Never in** the Notes app, the Mii till (it shows shops' customers and sales), Road Rager's Android app, or Fi (a private sign-in). Clarity is also off while the game is played.
+- **Asked first:** Europe, the UK, US Pacific time and unknown time zones. Everywhere else it is on by default. The time zone replaced a lookup of the visitor's address at ipapi.co.
+- *Accepted:* Google and Microsoft now hold data on website visitors, next to a page that says "private enough for your innermost secrets". A time zone is a rougher guess than an address, so someone travelling may be asked, or not asked.
+- **Next:** one shared app, `audience`, that collects all projects for comparison. It takes over this script and the weekly counts' doorway. The notes.casa website moves to one anonymous row per visit then, and its privacy page changes with it. *Accepted:* with few visitors, someone who knows a person might recognise their visit. The app stays totals only.
+
+### Weekly counts with no ID (Adam, 2026-12-25)
+Branch `i5-app-counts`, here and in the website repo. For release as 0.5.0.
+- **Ask first.** Nothing is sent before a yes. *Accepted:* the numbers are a sample of people who said yes, probably the keener ones.
+- **A quiet card after the last note,** on up to three days, then again a month later until answered. *Accepted:* with a long list it's only seen by scrolling to the end, so fewer people answer.
+- **What is counted:** kind of device, version, sync on or off, how long ago they started, how many notes, days, time and features. All in ranges, one message a week.
+- **Each device asks once.** The answer isn't synced, because then the server would know who said yes. *Accepted:* someone with three devices is asked three times.
+- **Small groups are hidden:** under five devices in a week.
+- **On the server** (Claude's call): totals carry the week's Monday instead of the time they changed. A real time would show which rows changed together, and so rebuild the last message.
+- **"This week on this device"** (Adam: "yes, add this week on this device"): Settings > Weekly counts shows your own week exactly. It never leaves the device.
+- *Accepted:* Adam's own devices are in the totals if they say yes, because nothing in a message could tell them apart.
+- **Order that matters:** the doorway and the privacy page go live before `EXPO_PUBLIC_COUNTS_URL` is put in `eas.json`. Otherwise the next web release would show the card too early.
+
 **Iteration 5 is about maturity and stability (Adam, 2026-12-24: "go with your recommendations").**
 - **Order:** the seven stages above. Tables, themes, fonts, personal AI, the Mac app and sharing move to iteration 6. *Accepted:* those wait.
 - **Crash reports ask once,** after the first crash, then send automatically. *Accepted:* fewer reports than if they were on from the start.

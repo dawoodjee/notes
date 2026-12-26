@@ -199,6 +199,9 @@ build time, so changing them needs a rebuild, not a reload. That prefix means
 anon key is public by design; row-level security is what protects data) and must
 never hold a secret.
 
+A copy you build yourself never sends weekly counts, and never asks about them:
+that needs `EXPO_PUBLIC_COUNTS_URL`, which only the official builds set.
+
 ### 5. Real email
 
 Without working SMTP nobody can sign in, including you on a new device. Set

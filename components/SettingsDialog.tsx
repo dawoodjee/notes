@@ -20,6 +20,7 @@ import { EndpointsView } from '@/components/EndpointsView';
 import { AppearanceView } from '@/components/AppearanceView';
 import { AboutView } from '@/components/AboutView';
 import { WritingView } from '@/components/WritingView';
+import { CountsView } from '@/components/CountsView';
 import { DataView, DeleteAccountView, ExportView, ImportView } from '@/components/DataView';
 import { useVault } from '@/contexts/VaultContext';
 import { useTheme } from '@/contexts/ThemeContext';
@@ -99,7 +100,7 @@ function AdvancedView({ onBack }: { onBack: () => void }) {
 
 export default function SettingsDialog({ isOpen, onClose, startAt = 'root' }: SettingsDialogProps) {
   const [picked, setView] = useState<
-    'root' | 'about' | 'writing' | 'advanced' | 'security' | 'endpoints' | 'appearance' | 'data' | 'export' | 'import' | 'deleteAccount' | null
+    'root' | 'about' | 'writing' | 'advanced' | 'security' | 'endpoints' | 'appearance' | 'data' | 'export' | 'import' | 'counts' | 'deleteAccount' | null
   >(null);
   const view = picked ?? startAt;
   /**
@@ -210,6 +211,7 @@ export default function SettingsDialog({ isOpen, onClose, startAt = 'root' }: Se
             onBack={() => setView('root')}
             onExport={() => setView('export')}
             onImport={() => setView('import')}
+            onCounts={() => setView('counts')}
             onDeleteAccount={() => setView('deleteAccount')}
           />
         ) : view === 'deleteAccount' ? (
@@ -220,6 +222,8 @@ export default function SettingsDialog({ isOpen, onClose, startAt = 'root' }: Se
           />
         ) : view === 'export' ? (
           <ExportView onBack={() => setView('data')} />
+        ) : view === 'counts' ? (
+          <CountsView onBack={() => setView('data')} />
         ) : view === 'import' ? (
           <ImportView onBack={() => setView('data')} />
         ) : view === 'endpoints' ? (

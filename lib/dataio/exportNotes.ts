@@ -1,5 +1,6 @@
 import { strToU8, zipSync } from 'fflate';
 
+import { markUsed } from '@/lib/counts/store';
 import { listAllNotes } from '@/lib/powersync/db';
 import { listFolders } from '@/lib/powersync/folders';
 import { escapeInline, htmlToMarkdown, type MarkdownResult } from './htmlToMarkdown';
@@ -17,6 +18,7 @@ import { saveZip } from './fileIO';
  * ever holds ciphertext, and nothing here asks it for anything.
  */
 export function startExport(scope: ExportScope): Promise<void> {
+  markUsed('files');
   return runJob('export', async ({ progress, yieldToUi }) => {
     progress('Reading notes', 0, 0);
     const [folders, notes] = await Promise.all([listFolders(), listAllNotes()]);
