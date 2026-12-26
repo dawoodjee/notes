@@ -4,7 +4,7 @@ import { ChevronRight, Copy, Folder as FolderIcon, Pin, PinOff, Share, Trash2 } 
 
 import { MenuSeparator } from '@/components/ui/menu';
 import { useBackButton, useOverlay } from '@/lib/layout/useOverlay';
-import { AppMenu, menuRow } from './AppMenu';
+import { AppMenu, MenuAnchor, menuRow } from './AppMenu';
 import { Icon } from '@/components/ui/icon';
 import { PressableScale } from './PressableScale';
 
@@ -85,18 +85,7 @@ export function NoteContextMenu({
         isOpen
         onClose={onClose}
         placement="bottom left"
-        trigger={({ ...triggerProps }) => (
-          <View
-            {...triggerProps}
-            style={{
-              position: 'absolute',
-              left: target.anchor.x,
-              top: target.anchor.y,
-              width: 1,
-              height: 1,
-            }}
-          />
-        )}
+        trigger={(triggerProps) => <MenuAnchor {...triggerProps} at={target.anchor} />}
       >
         {menuRow({
           key: 'pin',

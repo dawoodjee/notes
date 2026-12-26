@@ -1,8 +1,7 @@
 import React from 'react';
-import { View } from 'react-native';
 
 import { MenuSeparator } from '@/components/ui/menu';
-import { AppMenu, menuRow } from './AppMenu';
+import { AppMenu, MenuAnchor, menuRow } from './AppMenu';
 import { Icon } from '@/components/ui/icon';
 import {
   Calendar,
@@ -95,21 +94,7 @@ export function FolderContextMenu({
       isOpen
       onClose={onClose}
       placement="bottom left"
-      trigger={({ ...triggerProps }) => (
-        // A zero-size anchor at the gesture's coordinates. The menu positions
-        // itself against this, which is how a context menu ends up under the
-        // pointer rather than under the row.
-        <View
-          {...triggerProps}
-          style={{
-            position: 'absolute',
-            left: target.anchor.x,
-            top: target.anchor.y,
-            width: 1,
-            height: 1,
-          }}
-        />
-      )}
+      trigger={(triggerProps) => <MenuAnchor {...triggerProps} at={target.anchor} />}
     >
       {/* Real folders only: the two built-in surfaces aren't rows, so there is
           nothing to include or exclude. */}

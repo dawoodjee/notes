@@ -41,8 +41,12 @@ test.describe('with a slow engine download', () => {
 
   test('a download that stops says so, and Try again works', async ({ page }) => {
     const letGo = await openWithEngineHeld(page);
-    await page.clock.fastForward(61_000);
-    await expect(couldNotStart(page)).toBeVisible();
+    // Another engine file may land just after the clock moves, and starts the
+    // wait again, as it should. So: let the silence pass until it counts.
+    await expect(async () => {
+      await page.clock.fastForward(61_000);
+      await expect(couldNotStart(page)).toBeVisible({ timeout: 1_000 });
+    }).toPass({ timeout: 15_000 });
     await expect(page.getByText('Part of Notes didn’t download')).toBeVisible();
     await expect(page.getByText('Another Notes window')).toBeHidden();
     letGo();

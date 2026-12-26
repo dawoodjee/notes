@@ -18,7 +18,7 @@ import { HStack } from '@/components/ui/hstack';
 import { VStack } from '@/components/ui/vstack';
 import { Input, InputField, InputSlot, InputIcon } from '@/components/ui/input';
 import { MenuItem, MenuItemLabel } from '@/components/ui/menu';
-import { AppMenu } from './AppMenu';
+import { AppMenu, MenuAnchor } from './AppMenu';
 
 // Lucide Icons
 import {
@@ -983,12 +983,7 @@ function DesktopMoveFlyout({
       isOpen
       onClose={onClose}
       placement="bottom left"
-      trigger={({ ...triggerProps }) => (
-        <View
-          {...triggerProps}
-          style={{ position: 'absolute', left: anchor.x, top: anchor.y, width: 1, height: 1 }}
-        />
-      )}
+      trigger={(triggerProps) => <MenuAnchor {...triggerProps} at={anchor} />}
     >
       {/* All Notes: the way back out of a folder. Same reasoning as the
           sheet's row -- see FolderPickerSheet. */}
