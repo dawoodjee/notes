@@ -375,6 +375,13 @@ From Adam's Mac, signed out, clean headless Chrome against web.notes.casa, three
 - **Where it goes:** each round trip took about 0.3 s, then one 1.47 MB script took 2 to 8 s to download. After it arrived, about 3.5 s more passed before the app was usable; that part isn't broken down yet.
 - **Part of it is this connection:** GitHub also took 0.4 s just to connect. Measure from another network before judging the server.
 - **Proposed order:** 1. ~~Put the splash in the page itself, so the smile shows at once instead of a blank page.~~ Live since 2026-12-23 (`20261223-4b19c4f`): on a first visit the smile shows after 1.1 to 1.4 s, where the page was blank for 6.7 to 8.5 s. The time until usable is about the same, 8 to 9 s. 2. Break down the 3.5 s. 3. Smaller script: Brotli instead of gzip, and load rarely used screens later. 4. A CDN, only if it's still slow (new service, so Adam's call).
+- **0.5.2 is out (2026-12-26):** web `20261226-a10e2ca` (previous `20261226-3d09339`), Android and iOS on GitHub (`v0.5.2`), website label. Contents: stage 5a part 1, and stage 2's second half.
+  - **Proven on the phone apps too:** with downloads paused, a browser added words and the phone, unaware, pinned the note. The server's text kept the same fingerprint, and both ended with all the words. iPhone simulator and Android emulator.
+  - **Found by GitHub's Safari run, fixed in 0.5.2:** a menu press could do nothing. Safari sends a stray page scroll when it settles the view around the cursor; the menu library closed on it and the press was lost. Menus also opened a folder column too far right while the folders were showing. `components/AppMenu.tsx`, `e2e/journeys/menus.spec.ts`.
+- **For stage 5b, seen while testing 0.5.2:**
+  - VoiceOver hears the account menu on iPhone as one item, so its rows can't be picked one by one.
+  - If the account no longer exists, Sync & Devices shows raw text: "Cannot coerce the result to a single JSON object".
+  - Android: the keyboard stays open over "Save your recovery code".
 - **Fixed in 0.5.1: "Notes couldn't start" when it was only slow (2026-12-26).** The 20-second limit on opening the database also covered downloading its engine (about 600 KB), and the offline copy was downloading the whole app a second time at the same moment.
   - **Now:** the engine downloads first and the clock starts after it (`lib/powersync/engine.web.ts`). A download fails only when nothing arrives for 60 seconds, and then the screen says "Part of Notes didn't download". The offline copy waits until the notes are open.
   - **Proven:** at 45 KB/s, 0.5.0 gave up after 56 s; 0.5.1 opened after 52 s. At 400 KB/s both take 8.5 s, so this isn't a speed-up. Tests: `e2e/journeys/slowstart.spec.ts`, `tests/engineDownload.test.ts`.
