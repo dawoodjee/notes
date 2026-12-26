@@ -14,6 +14,7 @@ import { useTheme } from '@/contexts/ThemeContext';
 import { SIGN_IN_WIDTH } from '@/lib/layout/sheetShape';
 import { useEditorChrome } from '@/lib/layout/useEditorChrome';
 import { DOWNLOAD_FAILED } from '@/lib/powersync/download';
+import { NO_STORAGE } from '@/lib/pwa/noStorage';
 
 /**
  * What the app shows when the vault or the database refuses to open.
@@ -87,13 +88,16 @@ export function BootFailureScreen({
   // window still holding the database (lib/powersync/openDatabase.web.ts).
   const waiting = Platform.OS === 'web' && /timed out/i.test(error ?? '');
   const notDownloaded = (error ?? '').startsWith(DOWNLOAD_FAILED);
-  const steps = notDownloaded
-    ? ['Check your internet connection.', 'Choose Try again.']
-    : [
-        'Close any other Notes tabs or windows.',
-        'Choose Try again.',
-        'Still stuck? Quit this app or browser completely, then open Notes again.',
-      ];
+  const noStorage = (error ?? '').startsWith(NO_STORAGE);
+  const steps = noStorage
+    ? ['Open Notes in a normal window, not a private one.']
+    : notDownloaded
+      ? ['Check your internet connection.', 'Choose Try again.']
+      : [
+          'Close any other Notes tabs or windows.',
+          'Choose Try again.',
+          'Still stuck? Quit this app or browser completely, then open Notes again.',
+        ];
 
   const canReload = Platform.OS === 'web' && typeof window !== 'undefined';
 
@@ -124,14 +128,17 @@ export function BootFailureScreen({
       >
         <View className="flex-row items-center mb-4">
           <Icon as={AlertTriangle} className="text-amber-500 w-6 h-6 mr-2" />
-          <RNText className="text-xl font-bold text-foreground">Notes couldn’t start</RNText>
+          <RNText className="text-xl font-bold text-foreground">{noStorage ? 'This window can’t keep notes' : 'Notes couldn’t start'}</RNText>
         </View>
 
-        {waiting || notDownloaded ? (
+        {waiting || notDownloaded || noStorage ? (
           <View className="mb-6 gap-2">
             <RNText className="text-sm text-muted-foreground leading-5">
-              {notDownloaded ? `${DOWNLOAD_FAILED}.` : 'Another Notes window may still be using your notes.'}{' '}
-              Nothing has been deleted.
+              {noStorage
+                ? 'Private windows don’t let websites store anything, so your notes would have nowhere to go.'
+                : notDownloaded
+                  ? `${DOWNLOAD_FAILED}. Nothing has been deleted.`
+                  : 'Another Notes window may still be using your notes. Nothing has been deleted.'}
             </RNText>
             {steps.map((step, i) => (
               <View key={step} className="flex-row">
@@ -170,18 +177,20 @@ export function BootFailureScreen({
 
         {/* Reset is in here, not beside the others: it can delete notes, and it
             is almost never the answer. */}
-        <Pressable
-          onPress={() => setShowDetail((v) => !v)}
-          className="flex-row items-center justify-center py-3 active:opacity-60"
-          accessibilityRole="button"
-          accessibilityState={{ expanded: showDetail }}
-        >
-          <Icon
-            as={showDetail ? ChevronDown : ChevronRight}
-            className="text-muted-foreground w-4 h-4 mr-1"
-          />
-          <RNText className="text-sm text-muted-foreground">More options</RNText>
-        </Pressable>
+        {noStorage ? null : (
+          <Pressable
+            onPress={() => setShowDetail((v) => !v)}
+            className="flex-row items-center justify-center py-3 active:opacity-60"
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showDetail }}
+          >
+            <Icon
+              as={showDetail ? ChevronDown : ChevronRight}
+              className="text-muted-foreground w-4 h-4 mr-1"
+            />
+            <RNText className="text-sm text-muted-foreground">More options</RNText>
+          </Pressable>
+        )}
 
         {showDetail ? (
           <>

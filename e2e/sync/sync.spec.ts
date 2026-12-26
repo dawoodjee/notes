@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { editor, expect, openNotes, row, test, write, type Page } from '../fixtures';
+import { editor, expect, failing, letTheDatabaseFail, openNotes, row, SAVING, test, write, type Page } from '../fixtures';
 
 /**
  * Two browsers, one throwaway account, this Mac's own dev server.
@@ -11,7 +11,7 @@ const address = `e2e-${Date.now().toString(36)}@example.test`;
 
 test.setTimeout(150_000);
 // Signing in and going offline on purpose both make the browser grumble.
-test.use({ allowConsole: /Failed to load resource|net::ERR|Failed to fetch|WebSocket|\[PowerSync|sync/i });
+test.use({ allowConsole: /Failed to load resource|net::ERR|Failed to fetch|WebSocket|\[PowerSync|sync|`useNativeDriver` is not supported/i });
 
 test.afterAll(() => {
   // Only ever this run's own made-up address, in the dev database.
@@ -81,10 +81,26 @@ test('an edit reaches the other device, and offline edits on both survive', asyn
   await signIn(page);
   const words = await saveRecoveryCode(page);
 
+  // The second device has a note of its own, from before it had an account.
+  await letTheDatabaseFail(otherDevice);
+  await openNotes(otherDevice);
+  await write(otherDevice, 'Written before joining', 'keep me');
   await signIn(otherDevice);
   await expect(otherDevice.getByText('Unlock your notes here')).toBeVisible({ timeout: 30_000 });
-  await typeWords(otherDevice, words);
-  await otherDevice.getByRole('button', { name: 'Unlock', exact: true }).click();
+
+  await test.step('storage fills up while joining: nothing is lost, and joining again works', async () => {
+    const unlock = otherDevice.getByRole('button', { name: 'Unlock', exact: true });
+    await failing(otherDevice, SAVING);
+    await typeWords(otherDevice, words);
+    await unlock.click();
+    await expect(otherDevice.getByText('Your storage is full.')).toBeVisible({ timeout: 30_000 });
+    await failing(otherDevice, null);
+    await unlock.click();
+    await expect(row(otherDevice, 'Written before joining')).toContainText('keep me', { timeout: 45_000 });
+    // And under the account's key: the first device can read it.
+    await expect(row(page, 'Written before joining')).toContainText('keep me', { timeout: 45_000 });
+  });
+
   await expect(row(otherDevice, 'Shared list')).toContainText('milk', { timeout: 45_000 });
 
   await test.step('there and back', async () => {

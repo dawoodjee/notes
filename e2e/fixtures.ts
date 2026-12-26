@@ -178,6 +178,7 @@ export const allowAgain = (page: Page) => page.evaluate(() => void ((window as a
 export async function letTheDatabaseFail(page: Page) {
   await page.addInitScript(() => {
     (window as any).failingSql = sessionStorage.getItem('failingSql');
+    (window as any).failingWith = 'database or disk is full';
     const holds = (value: unknown, sql: string, depth = 0): boolean => {
       if (typeof value === 'string') return value.includes(sql);
       if (depth > 6 || typeof value !== 'object' || value === null || ArrayBuffer.isView(value)) return false;
@@ -187,15 +188,21 @@ export async function letTheDatabaseFail(page: Page) {
       const real = port.postMessage;
       port.postMessage = function (message: unknown, ...rest: unknown[]) {
         const sql = (window as any).failingSql;
-        if (sql && holds(message, sql)) throw new Error('database or disk is full');
+        if (sql && holds(message, sql)) throw new Error((window as any).failingWith);
         return real.call(this, message, ...rest);
       };
     }
   });
 }
 
-export const failing = (page: Page, sql: string | null) =>
-  page.evaluate((s) => void ((window as any).failingSql = s), sql);
+export const failing = (page: Page, sql: string | null, message = 'database or disk is full') =>
+  page.evaluate(
+    ([s, m]) => {
+      (window as any).failingSql = s;
+      (window as any).failingWith = m;
+    },
+    [sql, message]
+  );
 /** The same, from the moment the page next loads. */
 export const failingFromNextLoad = (page: Page, sql: string) =>
   page.evaluate((s) => sessionStorage.setItem('failingSql', s), sql);

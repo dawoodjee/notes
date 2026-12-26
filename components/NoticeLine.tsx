@@ -16,8 +16,12 @@ export function NoticeLine({ phone }: { phone: boolean }) {
   const lift = useAnimatedStyle(() => ({ transform: [{ translateY: -keyboard.value }] }));
 
   return (
+    // The announcement belongs to the place, not to each line: while one line
+    // fades out and the next fades in, there are two lines but one place.
     <Animated.View
       pointerEvents="none"
+      accessibilityRole="alert"
+      accessibilityLiveRegion="polite"
       style={[
         { position: 'absolute', left: 16, right: 16, bottom: insets.bottom + (phone ? ABOVE_BARS : 24), alignItems: 'center', zIndex: 20 },
         lift,
@@ -28,8 +32,6 @@ export function NoticeLine({ phone }: { phone: boolean }) {
           key={notice.id}
           entering={FadeIn.duration(200)}
           exiting={FadeOut.duration(300)}
-          accessibilityRole="alert"
-          accessibilityLiveRegion="polite"
           style={{ maxWidth: 420 }}
         >
           <RNText className="px-4 py-2.5 rounded-2xl overflow-hidden bg-foreground text-background text-sm text-center">

@@ -27,8 +27,9 @@ test.describe('saving fails', () => {
   });
 
   test('the note says so, and is saved by itself once it can be', async ({ page }) => {
+    // Any reason but a full storage: that one has words of its own, below.
     const notSaved = page.getByText('Not saved yet');
-    await failing(page, SAVING);
+    await failing(page, SAVING, 'disk I/O error');
     await page.keyboard.type(' before noon');
     await expect(notSaved).toBeVisible();
     await expect(editor(page)).toContainText('call the bank before noon');
@@ -56,10 +57,10 @@ test.describe('saving fails', () => {
     await page.getByText('call the bank before noon').last().click();
     await page.keyboard.press('End');
     await page.keyboard.type(' today');
-    await expect(page.getByText('Not saved yet')).toBeVisible();
+    await expect(page.getByText('Storage full, not saved')).toBeVisible();
 
     await failing(page, null);
-    await expect(page.getByText('Not saved yet')).toBeHidden({ timeout: 20_000 });
+    await expect(page.getByText('Storage full, not saved')).toBeHidden({ timeout: 20_000 });
     await expect(editor(page)).toContainText('call the bank before noon today');
     await page.reload();
     await expect(row(page, 'Plan')).toContainText('call the bank before noon today');
@@ -76,10 +77,10 @@ test.describe('saving fails', () => {
     await expect(row(page, 'Quick thought')).toBeVisible();
     await row(page, 'Quick thought').click();
     await expect(editor(page)).toHaveText('Quick thought');
-    await expect(page.getByText('Not saved yet')).toBeVisible();
+    await expect(page.getByText('Storage full, not saved')).toBeVisible();
 
     await failing(page, null);
-    await expect(page.getByText('Not saved yet')).toBeHidden({ timeout: 20_000 });
+    await expect(page.getByText('Storage full, not saved')).toBeHidden({ timeout: 20_000 });
     await page.reload();
     await expect(row(page, 'Quick thought')).toBeVisible();
   });
@@ -97,7 +98,7 @@ test.describe('saving fails', () => {
     await editor(page).click();
     await failing(page, SAVING);
     await page.keyboard.type('more');
-    await expect(page.getByText('Not saved yet')).toBeVisible();
+    await expect(page.getByText('Storage full, not saved')).toBeVisible();
     await page.reload();
     expect(asked).toEqual(['beforeunload']);
   });
@@ -301,12 +302,12 @@ test.describe('on a phone', () => {
     await editor(page).tap();
     await page.keyboard.press('End');
     await page.keyboard.type(' for later');
-    await expect(page.getByText('Not saved yet')).toBeVisible();
+    await expect(page.getByText('Storage full, not saved')).toBeVisible();
     await page.getByRole('button', { name: 'Back to list' }).tap();
     await expect(row(page, 'Pocket note for later')).toBeVisible();
     await row(page, 'Pocket note for later').tap();
     await expect(editor(page)).toContainText('Pocket note for later');
     await failing(page, null);
-    await expect(page.getByText('Not saved yet')).toBeHidden({ timeout: 20_000 });
+    await expect(page.getByText('Storage full, not saved')).toBeHidden({ timeout: 20_000 });
   });
 });

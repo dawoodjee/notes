@@ -121,7 +121,14 @@ export function SettingsRow({
   if (!onPress) return body;
 
   return (
-    <Pressable onPress={onPress} disabled={disabled} className="active:bg-foreground/10 web:hover:bg-foreground/10">
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      className="active:bg-foreground/10 web:hover:bg-foreground/10"
+      // So a screen reader says it can be pressed, in one go rather than in pieces.
+      accessibilityRole="button"
+      accessibilityLabel={[label, value, sublabel].filter(Boolean).join(', ')}
+    >
       {body}
     </Pressable>
   );
