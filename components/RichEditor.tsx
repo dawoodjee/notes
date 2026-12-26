@@ -18,6 +18,7 @@ import {
 import { Box } from '@/components/ui/box';
 
 import { useTheme } from '@/contexts/ThemeContext';
+import { useKeyboardHeight } from '@/lib/layout/useKeyboardHeight';
 import { markUsed } from '@/lib/counts/store';
 import { toEnrichedHtml } from '@/lib/notes/htmlMigrate';
 import {
@@ -55,7 +56,7 @@ import {
 import { getStoredHistory, loadSavedHistory, storeHistory } from '@/lib/notes/undoStore';
 import { installUndoTable } from '@/lib/notes/undoTable';
 import { mapCaretThroughEdit } from '@/lib/notes/caretMap';
-import Animated, { useAnimatedKeyboard, useAnimatedStyle } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { Directions, Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { EDGE_RESERVED, hasCoarsePointer, swipeIndentEnabled } from '@/lib/notes/swipeIndent';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -1303,7 +1304,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
    * floating over it, so with the editor running full height a new line typed
    * just above the bar went underneath it. This spacer takes the keyboard's
    * height plus the bar's out of the column, so `flex: 1` shrinks the editor
-   * to end at the bar's top edge. It reads the same `useAnimatedKeyboard`
+   * to end at the bar's top edge. It reads the same `useKeyboardHeight`
    * value the bar rides, so the edge moves with the keyboard instead of
    * snapping after it.
    *
@@ -1327,10 +1328,10 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     formatBar && !suppressFormatBar && styleState !== null && (keyboardShown || hasSelection);
   const [barHeight, setBarHeight] = useState(0);
   const [panelHeight, setPanelHeight] = useState(0);
-  const keyboard = useAnimatedKeyboard();
+  const keyboardHeight = useKeyboardHeight();
   const insets = useSafeAreaInsets();
   const barSpacer = useAnimatedStyle(() => {
-    const kb = keyboard.height.value;
+    const kb = keyboardHeight.value;
     // No bar (iPad): the editor still has to end above the keyboard.
     if (!formatBar) return { height: keyboardShown ? kb : 0 };
     // The panel stands where the keyboard was; whichever is taller while they

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Animated, Easing, StyleSheet, Text as RNText, View } from 'react-native';
+import { Animated, Easing, Platform, StyleSheet, Text as RNText, View } from 'react-native';
 import { Input, InputField, InputSlot } from '@/components/ui/input';
 import { VStack } from '@/components/ui/vstack';
 import { Icon } from '@/components/ui/icon';
@@ -92,7 +92,7 @@ export default function AccountField({
         toValue,
         duration,
         easing: Easing.inOut(Easing.ease),
-        useNativeDriver: true,
+        useNativeDriver: Platform.OS !== 'web',
       });
 
     // Two pulses, ~1.1s total, with a longer tail on the last fade so it

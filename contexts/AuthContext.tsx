@@ -24,9 +24,8 @@ import {
 } from '@/lib/crypto/keyBackup';
 import { keyFingerprint, resolveRecoveryFormat, unwrapDataKeyWithRecoveryCode } from '@/lib/crypto/keys';
 import { LinkKeyMismatchError } from '@/lib/crypto/deviceLink';
-import { reEncryptLocalNotes } from '@/lib/crypto/reEncrypt';
+import { joinAccountKey } from '@/lib/crypto/joinAccount';
 import {
-  adoptAccountDataKey,
   getDataKeyFingerprint,
   getKeyBackupPayload,
   hasRecoveryCode,
@@ -197,19 +196,16 @@ function beginAdoption(
    * (whose fingerprint deviceLink.openLinkedKey has already checked).
    */
   async function adoptWithKey(accountKey: Uint8Array): Promise<void> {
-    const { previousKey } = await adoptAccountDataKey(
+    // Before connecting, or this device's notes would upload still encrypted
+    // under a key the account cannot read. If it fails, nothing has changed.
+    await joinAccountKey(
+      getPowerSync(),
       accountKey,
       userId,
       record.recoveryWrappedKey,
       record.recoverySalt,
       record.kdfParams
     );
-
-    // Both keys are in hand only here, so the local notes have to be
-    // converted now -- and before connecting, or they would upload still
-    // encrypted under a key the account cannot read.
-    await reEncryptLocalNotes(previousKey, accountKey);
-    previousKey.fill(0);
 
     setPendingAdoption(null);
     // Re-read the session and check it is still the SAME account, rather

@@ -14,6 +14,7 @@
  * the save and the timers handed in. The app's one queue is noteSaves.ts.
  */
 import type { KnownVersion } from './editorWrite';
+import { isStorageFull } from '../errors/storageFull';
 
 /** A pause this long in the typing starts a save. */
 const PAUSE_MS = 300;
@@ -26,6 +27,8 @@ export interface Unsaved {
   html: string;
   /** Failing long enough to say so. */
   late: boolean;
+  /** Because there is no room left, which only the person can fix. */
+  full: boolean;
 }
 
 interface Timers<T> {
@@ -84,9 +87,9 @@ export function createSaveQueue({
     listeners.forEach((tell) => tell());
   }
 
-  function markFailed(id: string) {
+  function markFailed(id: string, err: unknown) {
     const html = waiting.get(id)!.html;
-    setFailing(id, { html, late: failing.get(id)?.late ?? false });
+    setFailing(id, { html, late: failing.get(id)?.late ?? false, full: isStorageFull(err) });
     if (lateTimers.has(id)) return;
     lateTimers.set(
       id,
@@ -118,7 +121,7 @@ export function createSaveQueue({
     try {
       await save(id, write.html, write.known, wroteBefore);
       if (era === startedIn && !waiting.has(id)) markSaved(id);
-    } catch {
+    } catch (err) {
       if (era !== startedIn) return;
       // Nothing was written, so everything still builds on the old version --
       // including words typed while this was in flight.
@@ -131,7 +134,7 @@ export function createSaveQueue({
       const newer = waiting.get(id);
       if (!newer) waiting.set(id, write);
       else if (newer.known === advanced) newer.known = write.known;
-      markFailed(id);
+      markFailed(id, err);
     } finally {
       writing = null;
     }

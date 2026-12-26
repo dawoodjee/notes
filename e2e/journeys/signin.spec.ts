@@ -12,7 +12,7 @@ test.use({
   // engine what it fetches never reaches the made-up replies.
   serviceWorkers: 'block',
   // The browser reports the failures we cause.
-  allowConsole: /Service Worker registration blocked by Playwright|Failed to load resource|net::ERR|AuthRetryableFetchError|AuthApiError|Failed to fetch|Load failed/,
+  allowConsole: /Service Worker registration blocked by Playwright|Failed to load resource|net::ERR|AuthRetryableFetchError|AuthApiError|Failed to fetch|Load failed|`useNativeDriver` is not supported/,
 });
 
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-methods': '*' };

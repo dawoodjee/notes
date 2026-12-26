@@ -515,9 +515,8 @@ export async function commitNewRecoveryCode(
  * just notes that won't decrypt. Meanwhile dbSeed must NOT change, or the open
  * database file stops opening.
  *
- * Re-encrypting the notes already on this device is the caller's job (see
- * lib/crypto/reEncrypt.ts) and must happen while BOTH keys are available --
- * hence the old key is returned rather than discarded.
+ * Not to be called on its own: joinAccount.ts converts this device's notes
+ * around it, while both keys are available.
  */
 export async function adoptAccountDataKey(
   accountKey: Uint8Array,
@@ -534,12 +533,11 @@ export async function adoptAccountDataKey(
   // codes existed would make this device normalise its owner's perfectly good
   // character code the wrong way and refuse it on the next restore.
   accountKdfParams?: KdfParams
-): Promise<{ previousKey: Uint8Array }> {
+): Promise<void> {
   const vault = await readVault();
   if (!vault) throw new Error('No vault on this device.');
   if (!deviceKey) throw new Error('The vault is locked -- cannot adopt an account key.');
 
-  const previousKey = unwrapWith(vault.wrappedByDevice, deviceKey);
   const seed = unwrapWith(vault.wrappedDbSeedByDevice, deviceKey);
 
   await writeVault({
@@ -561,7 +559,6 @@ export async function adoptAccountDataKey(
 
   dataKey = accountKey;
   dbSeed = seed;
-  return { previousKey };
 }
 
 /**

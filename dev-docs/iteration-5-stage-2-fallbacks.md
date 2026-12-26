@@ -1,6 +1,6 @@
 # Iteration 5, Stage 2: Nothing fails without a fallback
 
-**Status: the smaller version is built and tested, 2026-12-25, not released.** Adam chose to protect words and trust first. Branch: `i5-stage2-fallbacks`. Covers part of items 4, 5 and 6 of `iteration-5-plan.md`.
+**Status: complete, 2026-12-26.** The first half is live on the web since 2026-12-25 (`20261225-167a044`) and on phones in 0.5.0. The second half (branch `i5-stage2-finish`) goes out with the next release. Adam chose to protect words and trust first. Covers items 4, 5 and part of 6 of `iteration-5-plan.md`.
 
 ## Built
 | What fails | The way out | Proof |
@@ -17,10 +17,23 @@
 
 **Not checked:** Android, and the phones' failures have no automatic test. The iPhone was checked by breaking the code temporarily.
 
-## Still to do, in this stage, after Adam says go
-- A line when delete, move, pin, restore or a new note fails. Today those only reach Issues.
-- "Your storage is full", said as such. Today it reads "Not saved yet".
-- Private windows (his call 3 stands: a clear message), Issues grouped, a clean console, and the full list of places that hide an error.
+## Built in the second half
+| What fails | The way out | Proof |
+|---|---|---|
+| **Joining an account when a note can't be saved** | Every note is converted or none; the old key is replaced only after that, and the notes go back if replacing it fails. "Your storage is full. Free some space, then try again." | `tests/failures.test.ts`, `e2e/sync/sync.spec.ts` (fails with the old behaviour put back), iPhone simulator with seven notes |
+| Delete, pin, move, new note, folders | One line: "The note wasn't pinned. Your storage is full." Gone after six seconds | `failures.spec.ts`, iPhone simulator |
+| Duplicating a note | One write, so a failure can't leave an empty copy | `failures.spec.ts` |
+| Storage full while writing | "Storage full, not saved" in place of "Not saved yet" | `failures.spec.ts` |
+| A private window that can't store anything | Says so within 8 seconds and says what to do. No Try again, no Reset | `private.spec.ts` |
+| Finding out what went wrong | Settings > Advanced > Issues, grouped by kind with a count | `failures.spec.ts` |
+
+**The lost-note bug:** joining used to replace the key first and convert after. A note whose write failed was counted as unreadable, and the only key that opened it was wiped. Found by reading the code; no real case known.
+
+**Found on the way:** settings rows weren't announced as buttons. Fixed for those. **51 other pressable parts still have no role**: a job for stage 5, with VoiceOver and TalkBack.
+
+**Console:** our own warnings are gone. Two are left, both from libraries: the code box's blinking line, and PowerSync's first retry in Safari's engine.
+
+**Not checked:** Android; a real Safari private window (Safari's engine only).
 
 The plan as proposed follows.
 

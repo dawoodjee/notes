@@ -15,6 +15,7 @@ import {
   resolveRecoveryFormat,
 } from '@/lib/crypto/keys';
 import { logIssue } from '@/lib/errors/issueLog';
+import { isStorageFull } from '@/lib/errors/storageFull';
 
 export function usePendingAdoption() {
   return useSyncExternalStore(subscribePendingAdoption, getPendingAdoption, getPendingAdoption);
@@ -68,7 +69,9 @@ export function AdoptKeyScreen() {
       setError(
         err instanceof WrongRecoveryCodeError
           ? "That recovery code doesn't match this account."
-          : 'Could not unlock this account on this device.'
+          : isStorageFull(err)
+            ? 'Your storage is full. Free some space, then try again.'
+            : 'Could not unlock this account on this device.'
       );
     } finally {
       setBusy(false);

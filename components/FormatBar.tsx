@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { ScrollView, Text as RNText, View } from 'react-native';
 import Animated, {
-  useAnimatedKeyboard,
   useAnimatedStyle,
   useDerivedValue,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useKeyboardHeight } from '@/lib/layout/useKeyboardHeight';
 import {
   ChevronLeft,
   Code,
@@ -91,16 +91,16 @@ export function FormatBar({
   }, [barShown]);
 
   const insets = useSafeAreaInsets();
-  const keyboard = useAnimatedKeyboard();
+  const keyboardHeight = useKeyboardHeight();
   // Clear of the home indicator for the moment the bar outlives the keyboard.
-  const bottomPad = useDerivedValue(() => (keyboard.height.value > 0 ? 0 : insets.bottom));
+  const bottomPad = useDerivedValue(() => (keyboardHeight.value > 0 ? 0 : insets.bottom));
 
   // Riding the keyboard and appearing are two entries in ONE transform. Two
   // styles would replace each other, and the bar would stop following.
   const barStyle = useAnimatedStyle(() => ({
     opacity: spring(barShown ? 1 : 0, SPRING_EXPAND),
     transform: [
-      { translateY: -keyboard.height.value },
+      { translateY: -keyboardHeight.value },
       { translateY: spring(barShown ? 0 : BAR.height + BAR.aboveKeyboard, SPRING_EXPAND) },
     ],
     paddingBottom: bottomPad.value + BAR.aboveKeyboard,

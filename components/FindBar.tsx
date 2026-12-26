@@ -1,7 +1,8 @@
 import React, { useEffect, useRef } from 'react';
 import { Platform, Pressable, Text as RNText, TextInput, View } from 'react-native';
-import Animated, { useAnimatedKeyboard, useAnimatedStyle } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useKeyboardHeight } from '@/lib/layout/useKeyboardHeight';
 import { Check, ChevronLeft, ChevronRight, Pencil, Search, X } from 'lucide-react-native';
 
 import { markUsed } from '@/lib/counts/store';
@@ -21,7 +22,7 @@ import { useTheme } from '@/contexts/ThemeContext';
  * to make room for the other.
  *
  * This bar then takes the formatting bar's place, riding the keyboard the same
- * way — `useAnimatedKeyboard`, same as FormatBar, so the two are
+ * way — `useKeyboardHeight`, same as FormatBar, so the two are
  * interchangeable rather than merely similar.
  *
  * ── TWO LAYOUTS, AND WHY THEY ARE ONE COMPONENT ───────────────────────────
@@ -91,12 +92,12 @@ export function FindBar(props: FindBarProps) {
 
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
-  const keyboard = useAnimatedKeyboard();
+  const keyboardHeight = useKeyboardHeight();
   const findRef = useRef<TextInput>(null);
 
   const dock = useAnimatedStyle(() => ({
-    transform: [{ translateY: -keyboard.height.value }],
-    paddingBottom: (keyboard.height.value > 0 ? 0 : insets.bottom) + 8,
+    transform: [{ translateY: -keyboardHeight.value }],
+    paddingBottom: (keyboardHeight.value > 0 ? 0 : insets.bottom) + 8,
   }));
 
   // Opening find, or Cmd+F while it is open, puts the cursor in the field.

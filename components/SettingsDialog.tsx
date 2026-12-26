@@ -5,9 +5,8 @@ import { useOverlay } from '@/lib/layout/useOverlay';
 import { AppSheet } from './AppSheet';
 import { useInstallPrompt } from '@/lib/pwa/install';
 import { Pressable } from '@/components/ui/pressable';
-import { HStack } from '@/components/ui/hstack';
 import { Icon } from '@/components/ui/icon';
-import { AlertTriangle, Database, Download, Palette, PenLine, Settings as SettingsIcon, ShieldCheck, Wrench, X } from 'lucide-react-native';
+import { ChevronDown, ChevronRight, Database, Download, Palette, PenLine, Settings as SettingsIcon, ShieldCheck, Wrench, X } from 'lucide-react-native';
 import { getPowerSync, isPowerSyncReady } from '@/lib/powersync/db';
 import {
   SettingsGroup,
@@ -25,6 +24,7 @@ import { DataView, DeleteAccountView, ExportView, ImportView } from '@/component
 import { useVault } from '@/contexts/VaultContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { guard, logIssue } from '@/lib/errors/issueLog';
+import { groupIssues } from '@/lib/errors/issueGroups';
 
 export interface SettingsDialogProps {
   isOpen: boolean;
@@ -38,6 +38,33 @@ interface SyncIssueRow {
   note_id: string;
   message: string;
   occurred_at: string;
+}
+
+/** One kind of issue: its name and how many, and the messages once opened. */
+function IssueKind({ title, issues }: { title: string; issues: SyncIssueRow[] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <View>
+      <Pressable
+        onPress={() => setOpen((was) => !was)}
+        className="flex-row items-center px-4 min-h-12 active:opacity-60"
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        accessibilityLabel={`${title}, ${issues.length} ${issues.length === 1 ? 'issue' : 'issues'}`}
+      >
+        <RNText className="text-base text-foreground flex-1">{title}</RNText>
+        <RNText className="text-base text-muted-foreground mr-2">{issues.length}</RNText>
+        <Icon as={open ? ChevronDown : ChevronRight} className="text-muted-foreground w-4 h-4" />
+      </Pressable>
+      {open
+        ? issues.map((issue) => (
+            <RNText key={issue.id} className="text-sm text-muted-foreground px-4 pb-3">
+              {issue.message}
+            </RNText>
+          ))
+        : null}
+    </View>
+  );
 }
 
 function AdvancedView({ onBack }: { onBack: () => void }) {
@@ -74,18 +101,14 @@ function AdvancedView({ onBack }: { onBack: () => void }) {
           {issues.length === 0 ? (
             <SettingsRow label="Everything looks good" />
           ) : (
-            issues.map((issue) => (
-              <HStack key={issue.id} className="items-start gap-2 px-4 py-3">
-                <Icon as={AlertTriangle} className="text-amber-500 w-4 h-4 mt-0.5" />
-                <RNText className="text-sm text-foreground flex-1">{issue.message}</RNText>
-              </HStack>
-            ))
+            groupIssues(issues).map((group) => <IssueKind key={group.title} {...group} />)
           )}
         </SettingsGroup>
 
         {issues.length > 0 && (
           <Pressable
             onPress={handleClear}
+            accessibilityRole="button"
             className="py-3.5 rounded-full bg-foreground/10 items-center active:opacity-60"
           >
             <RNText className="text-sm font-medium text-foreground">Clear</RNText>
