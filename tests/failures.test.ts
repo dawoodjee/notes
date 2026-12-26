@@ -1,7 +1,7 @@
 import { describe, it, expect } from './harness';
 import { randomBytes } from '@noble/ciphers/utils.js';
 import { decrypt, encrypt } from '../lib/crypto/envelope';
-import { reEncryptLocalNotes } from '../lib/crypto/reEncrypt';
+import { moveToKey, reEncryptLocalNotes } from '../lib/crypto/reEncrypt';
 import { isStorageFull } from '../lib/errors/storageFull';
 import { currentNotice, didNotHappen, dismissNotice, subscribeNotice } from '../lib/errors/notice';
 import { groupIssues } from '../lib/errors/issueGroups';
@@ -128,5 +128,27 @@ describe('changing the key this device encrypts with', () => {
     expect(await reEncryptLocalNotes(db, oldKey, newKey)).toEqual({ converted: 0, skipped: 2 });
     expect(decrypt(db.rows[0].body, newKey)).toBe('body 1');
     expect(db.rows[1].body).toBe(stranger.body);
+  });
+
+  it('the stored key is only replaced once every note is converted', async () => {
+    const db = fakeDb([note('1'), note('2')], 2);
+    let replaced = false;
+    const said = await moveToKey(db, oldKey, newKey, async () => (replaced = true)).then(() => 'done', (e) => e.message);
+    expect(said).toBe('database or disk is full');
+    expect(replaced).toBe(false);
+    expect(db.rows.map((r) => decrypt(r.body, oldKey))).toEqual(['body 1', 'body 2']);
+  });
+
+  it('if the key cannot be replaced, the notes go back to the old one', async () => {
+    const db = fakeDb([note('1')]);
+    const said = await moveToKey(db, oldKey, newKey, async () => { throw new Error('keychain'); }).then(() => 'done', (e) => e.message);
+    expect(said).toBe('keychain');
+    expect(decrypt(db.rows[0].body, oldKey)).toBe('body 1');
+  });
+
+  it('a save that lands while the key is being replaced is converted too', async () => {
+    const db = fakeDb([note('1')]);
+    await moveToKey(db, oldKey, newKey, async () => void db.rows.push(note('late')));
+    expect(db.rows.map((r) => decrypt(r.body, newKey))).toEqual(['body 1', 'body late']);
   });
 });
