@@ -90,7 +90,7 @@ export function BootFailureScreen({
   const notDownloaded = (error ?? '').startsWith(DOWNLOAD_FAILED);
   const noStorage = (error ?? '').startsWith(NO_STORAGE);
   const steps = noStorage
-    ? ['Open Notes in a normal window, not a private one.']
+    ? []
     : notDownloaded
       ? ['Check your internet connection.', 'Choose Try again.']
       : [
@@ -135,7 +135,7 @@ export function BootFailureScreen({
           <View className="mb-6 gap-2">
             <RNText className="text-sm text-muted-foreground leading-5">
               {noStorage
-                ? 'Private windows don’t let websites store anything, so your notes would have nowhere to go.'
+                ? 'Private windows don’t let websites store anything. Open Notes in a normal window instead.'
                 : notDownloaded
                   ? `${DOWNLOAD_FAILED}. Nothing has been deleted.`
                   : 'Another Notes window may still be using your notes. Nothing has been deleted.'}
@@ -154,17 +154,21 @@ export function BootFailureScreen({
           </RNText>
         )}
 
-        <Pressable
-          onPress={handleRetry}
-          disabled={retrying}
-          className="py-3.5 rounded-full bg-tint-fill/20 items-center active:opacity-80 disabled:opacity-50 mb-3"
-        >
-          {retrying ? (
-            <ActivityIndicator />
-          ) : (
-            <RNText className="text-sm font-semibold text-foreground">Try again</RNText>
-          )}
-        </Pressable>
+        {/* A second try can't give a private window storage. Reloading is still
+            there for a browser that refused by accident. */}
+        {noStorage ? null : (
+          <Pressable
+            onPress={handleRetry}
+            disabled={retrying}
+            className="py-3.5 rounded-full bg-tint-fill/20 items-center active:opacity-80 disabled:opacity-50 mb-3"
+          >
+            {retrying ? (
+              <ActivityIndicator />
+            ) : (
+              <RNText className="text-sm font-semibold text-foreground">Try again</RNText>
+            )}
+          </Pressable>
+        )}
 
         {canReload ? (
           <Pressable

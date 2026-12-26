@@ -16,4 +16,5 @@ test('a private window says straight away that it cannot keep notes', async ({ p
   await expect(page.getByText('Open Notes in a normal window')).toBeVisible();
   // Deleting everything can't help here, so it isn't offered.
   await expect(page.getByText('More options')).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeHidden();
 });

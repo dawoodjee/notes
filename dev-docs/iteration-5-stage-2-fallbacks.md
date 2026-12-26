@@ -1,6 +1,6 @@
 # Iteration 5, Stage 2: Nothing fails without a fallback
 
-**Status: the smaller version is live on the web since 2026-12-25** (`20261225-167a044`; previous `20261224-8de5b9f`, to go back point `~/web-apps/open-notes/current` at it). The phones get it in their next release. **The rest is half built on `i5-stage2-rest`, see below.** Adam chose to protect words and trust first. Branch: `i5-stage2-fallbacks`. Covers part of items 4, 5 and 6 of `iteration-5-plan.md`.
+**Status: complete, 2026-12-26.** The first half is live on the web since 2026-12-25 (`20261225-167a044`) and on phones in 0.5.0. The second half (branch `i5-stage2-finish`) goes out with the next release. Adam chose to protect words and trust first. Covers items 4, 5 and part of 6 of `iteration-5-plan.md`.
 
 ## Built
 | What fails | The way out | Proof |
@@ -17,24 +17,23 @@
 
 **Not checked:** Android, and the phones' failures have no automatic test. The iPhone was checked by breaking the code temporarily.
 
-## The rest: where it stands (branch `i5-stage2-rest`, NOT ready to merge)
-**Written, types clean, not run yet:**
-- The line when an action fails (`lib/errors/notice.ts`, `components/NoticeLine.tsx`, `NotesLayout.tsx`).
-- "Storage full, not saved" (`lib/errors/storageFull.ts`, `saveQueue.ts`).
-- Duplicating a note in one write (`lib/powersync/db.ts`). It used to leave an empty note behind when the second write failed.
-- Console: no keyboard or native-animation warnings from our own code on the web (`lib/layout/useKeyboardHeight*`, `BootSpinner`, `AccountField`).
+## Built in the second half
+| What fails | The way out | Proof |
+|---|---|---|
+| **Joining an account when a note can't be saved** | Every note is converted or none; the old key is replaced only after that, and the notes go back if replacing it fails. "Your storage is full. Free some space, then try again." | `tests/failures.test.ts`, `e2e/sync/sync.spec.ts` (fails with the old behaviour put back), iPhone simulator with seven notes |
+| Delete, pin, move, new note, folders | One line: "The note wasn't pinned. Your storage is full." Gone after six seconds | `failures.spec.ts`, iPhone simulator |
+| Duplicating a note | One write, so a failure can't leave an empty copy | `failures.spec.ts` |
+| Storage full while writing | "Storage full, not saved" in place of "Not saved yet" | `failures.spec.ts` |
+| A private window that can't store anything | Says so within 8 seconds and says what to do. No Try again, no Reset | `private.spec.ts` |
+| Finding out what went wrong | Settings > Advanced > Issues, grouped by kind with a count | `failures.spec.ts` |
 
-**Written, not connected:**
-- `lib/pwa/requireStorage*`: call it in `bootVault()` (`VaultContext.tsx`) before `loadKeys()`. `BootFailureScreen` must recognise `NO_STORAGE` and say "This window can’t keep notes", "Open Notes in a normal window", with no "More options".
-- `lib/errors/issueGroups.ts`: use it in `AdvancedView` (`SettingsDialog.tsx`), one expandable row per kind, named like "Other, 1 issue".
+**The lost-note bug:** joining used to replace the key first and convert after. A note whose write failed was counted as unreadable, and the only key that opened it was wiped. Found by reading the code; no real case known.
 
-**Not started: a real way to lose notes, found by reading every hidden error.** When a device joins an account, `adoptWithKey` (`AuthContext.tsx`) replaces the vault's key first and converts the notes after. `reEncryptLocalNotes` skips a note whose WRITE fails, as if it were unreadable, and the old key is then wiped. Fix: `reEncryptLocalNotes(db, oldKey, newKey)` in one transaction where a failed write throws; only then replace the key; if replacing it fails, convert back. Until then `tests/failures.test.ts` doesn't compile, so `npm test` fails on this branch.
+**Found on the way:** settings rows weren't announced as buttons. Fixed for those. **51 other pressable parts still have no role**: a job for stage 5, with VoiceOver and TalkBack.
 
-**Then:** empty `e2e/knownConsole.ts` and see what is left (the menus' library may still warn; the "Attempt 1 of 3" line comes from PowerSync's own worker), run all suites and the sync test, look at the line on a phone.
+**Console:** our own warnings are gone. Two are left, both from libraries: the code box's blinking line, and PowerSync's first retry in Safari's engine.
 
-**Tests:** ten new journeys, all seen failing on the old build for the right reasons (`failures.spec.ts` "an action fails", `private.spec.ts`).
-
-**The other hidden errors, all read:** the rest are deliberate (vibration, unreadable old settings, clean-up of files already gone, messages shown another way).
+**Not checked:** Android; a real Safari private window (Safari's engine only).
 
 The plan as proposed follows.
 

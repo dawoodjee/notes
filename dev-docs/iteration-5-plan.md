@@ -17,6 +17,10 @@ The theme and proposed stages come first. Below them: Adam's list (2026-12-20), 
 | 6 | Links with previews | First new feature, and the smaller editor change |
 | 7 | Images on your devices, and backup to your own drive (item 3) | Reuses stage 6's work inside the editor |
 
+**Order changed (Adam, 2026-12-26):** stage 5 comes before stages 3 and 4, because sync is where notes are most at risk. *Cost:* until crash reports exist, a crash on someone's device stays unknown unless they tell us.
+
+**Done:** stage 1 (2026-12-24), stage 2 (2026-12-26).
+
 **Moved to iteration 6:** tables, themes and fonts (rest of item 2), personal AI (9), the Mac app (10), sharing (11).
 
 ### Stage 1: Testing
@@ -353,4 +357,5 @@ From Adam's Mac, signed out, clean headless Chrome against web.notes.casa, three
   - **Proven:** at 45 KB/s, 0.5.0 gave up after 56 s; 0.5.1 opened after 52 s. At 400 KB/s both take 8.5 s, so this isn't a speed-up. Tests: `e2e/journeys/slowstart.spec.ts`, `tests/engineDownload.test.ts`.
   - *Accepted:* on a dead connection the message comes after 60 seconds of silence, not 20. And someone who closes the page before the notes open has no offline copy yet.
   - The phone apps carry their engine inside, so they don't need this release.
+  - **Live on the web since 2026-12-26** (`20261226-3d09339`; previous `20261226-e0e8aed`). Served files identical to the build, checked at both sizes.
   - **How it was found was a false alarm.** The two failures seen on live that morning were most likely made by the checking script: Puppeteer's request interception sometimes loses a request from the database's worker (4 of 28 opens hung with it, 0 of 28 without, always on the same small file). Looking into them led to the real bug above, which was reproduced without interception. Release checks must only watch requests, never intercept them.
