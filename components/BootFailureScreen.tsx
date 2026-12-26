@@ -13,6 +13,7 @@ import { Icon } from '@/components/ui/icon';
 import { useTheme } from '@/contexts/ThemeContext';
 import { SIGN_IN_WIDTH } from '@/lib/layout/sheetShape';
 import { useEditorChrome } from '@/lib/layout/useEditorChrome';
+import { DOWNLOAD_FAILED } from '@/lib/powersync/download';
 
 /**
  * What the app shows when the vault or the database refuses to open.
@@ -85,6 +86,14 @@ export function BootFailureScreen({
   // Never answered, rather than failed: on web, nearly always another Notes
   // window still holding the database (lib/powersync/openDatabase.web.ts).
   const waiting = Platform.OS === 'web' && /timed out/i.test(error ?? '');
+  const notDownloaded = (error ?? '').startsWith(DOWNLOAD_FAILED);
+  const steps = notDownloaded
+    ? ['Check your internet connection.', 'Choose Try again.']
+    : [
+        'Close any other Notes tabs or windows.',
+        'Choose Try again.',
+        'Still stuck? Quit this app or browser completely, then open Notes again.',
+      ];
 
   const canReload = Platform.OS === 'web' && typeof window !== 'undefined';
 
@@ -118,16 +127,13 @@ export function BootFailureScreen({
           <RNText className="text-xl font-bold text-foreground">Notes couldn’t start</RNText>
         </View>
 
-        {waiting ? (
+        {waiting || notDownloaded ? (
           <View className="mb-6 gap-2">
             <RNText className="text-sm text-muted-foreground leading-5">
-              Another Notes window may still be using your notes. Nothing has been deleted.
+              {notDownloaded ? `${DOWNLOAD_FAILED}.` : 'Another Notes window may still be using your notes.'}{' '}
+              Nothing has been deleted.
             </RNText>
-            {[
-              'Close any other Notes tabs or windows.',
-              'Choose Try again.',
-              'Still stuck? Quit this app or browser completely, then open Notes again.',
-            ].map((step, i) => (
+            {steps.map((step, i) => (
               <View key={step} className="flex-row">
                 <RNText className="text-sm text-foreground leading-5 w-5">{i + 1}.</RNText>
                 <RNText className="text-sm text-foreground leading-5 flex-1">{step}</RNText>
