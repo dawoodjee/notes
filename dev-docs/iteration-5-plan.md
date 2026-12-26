@@ -192,6 +192,17 @@ The first version is `/numbers` on notes.casa (iteration 4 Decisions Log, "Know 
 
 **This Mac's test site now runs the live server's Frappe (16.67.1).** The older copy hid two faults: Insights could not be built, and Desk's side menu was in a format newer Frappe ignores. Building either app needs Node 24.
 
+### One place to see and compare every project (Adam, 2026-12-25; live 2026-12-26)
+The `audience` app counts Notes, Road Rager, Mii and the home page, and adam.dawoodjee.com/audience compares them. How it works: `README.md` in `dawoodjee/audience`.
+- **Each site keeps its own visits, and the main site collects them hourly.** Visitors only talk to the site they are on, and a site can move servers without breaking this. *Cost:* the comparison can be an hour behind.
+- **The Notes website keeps one row per visit**, with no name, address or ID, instead of daily totals. After 13 months a row becomes part of that day's totals and is deleted. *Accepted:* on a day with very few visitors, someone who knows a person's country, phone and time of visit might recognise their row. Visits older than that can't be drilled into. **The Notes app is unchanged: totals only.**
+- **No Google or Clarity in the Mii till; Road Rager's Android app is counted only by us; Fi stays out.**
+- **Only the first opening of the Mii till on each phone can be counted** (found while building). Later ones come from the phone's own copy. More would mean changing Mii.
+- **The privacy wording gained "which pages you open"** (Claude's addition to the approved text, live on the Notes page, pointed out to Adam on 2026-12-26).
+- **Counting on Mii is off** until Mii's own privacy page mentions it.
+- **`dawoodjee/audience` and `dawoodjee/adam_website` stay private** (Adam, 2026-12-26). *Cost:* someone running their own Notes website gets no visit counts.
+- **Following one person across projects is ruled out:** it would need an ID.
+
 ## 1. Sync hardening (moved from iteration 4)
 - **New bug (Adam):** editing a note on web makes the iPad scroll about. Not looked into yet. The likely place is where an arriving edit is put into the open note (`applyRemote` and the caret restore in `components/RichEditor.tsx`).
 - **The rest** is in `iteration-4-build-plan.md`, backlog item 1: the remaining sync bugs, and long-offline edits merging as Apple does.
