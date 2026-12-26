@@ -151,6 +151,13 @@ Branch `i5-app-counts`, here and in the website repo. For release as 0.5.0.
 - *Accepted:* Adam's own devices are in the totals if they say yes, because nothing in a message could tell them apart.
 - **Order that matters:** the doorway and the privacy page go live before `EXPO_PUBLIC_COUNTS_URL` is put in `eas.json`. Otherwise the next web release would show the card too early.
 
+**Release 0.5.0, how it went (2026-12-26, tag `v0.5.0`, `e0e8aed`; Adam: "release"):**
+- **GitHub:** public, with all three files. `notes-0.5.0.apk` (SHA-256 `24305516...e7408a98`), `notes-0.5.0.ipa` (`f11338e2...6f2b71cd`), `install-ios.sh`.
+- **Web app:** `20261226-e0e8aed` is live. Previous: `20261225-167a044`; to go back, point `~/web-apps/open-notes/current` at it.
+- **Website:** "Beta 0.5.0", nothing else changed.
+- **Checked by Adam** on the phone and iPad with test build 0.5.0-1: notes there, last words kept, the card, the settings page. Sync between those two wasn't checked by hand; the two-device browser test passed.
+- **Checked here:** updating from 0.3.4 on an Android emulator keeps the notes, typing and leaving at once keeps the words, "No thanks" is remembered. iPhone and iPad simulators passed. The final iPhone file can't run in the simulator.
+
 **Iteration 5 is about maturity and stability (Adam, 2026-12-24: "go with your recommendations").**
 - **Order:** the seven stages above. Tables, themes, fonts, personal AI, the Mac app and sharing move to iteration 6. *Accepted:* those wait.
 - **Crash reports ask once,** after the first crash, then send automatically. *Accepted:* fewer reports than if they were on from the start.
@@ -340,3 +347,4 @@ From Adam's Mac, signed out, clean headless Chrome against web.notes.casa, three
 - **Where it goes:** each round trip took about 0.3 s, then one 1.47 MB script took 2 to 8 s to download. After it arrived, about 3.5 s more passed before the app was usable; that part isn't broken down yet.
 - **Part of it is this connection:** GitHub also took 0.4 s just to connect. Measure from another network before judging the server.
 - **Proposed order:** 1. ~~Put the splash in the page itself, so the smile shows at once instead of a blank page.~~ Live since 2026-12-23 (`20261223-4b19c4f`): on a first visit the smile shows after 1.1 to 1.4 s, where the page was blank for 6.7 to 8.5 s. The time until usable is about the same, 8 to 9 s. 2. Break down the 3.5 s. 3. Smaller script: Brotli instead of gzip, and load rarely used screens later. 4. A CDN, only if it's still slow (new service, so Adam's call).
+- **It can say "Notes couldn't start" when it is only slow (seen 2026-12-26, twice, while the Mac was busy building).** `BOOT_TIMEOUT_MS` in `contexts/VaultContext.tsx` allows 20 seconds for opening the database. On the web that likely includes downloading the database engine, so a slow connection or a busy computer can use it up. The screen then blames another Notes window. Not proven: 42 later opens on a quieter Mac all worked, on 0.5.0 and the version before, which has the same limit. Fix with this item: download first, then start the clock; and a test with a slow engine download.
