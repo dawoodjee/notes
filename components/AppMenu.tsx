@@ -1,9 +1,21 @@
 import React, { useState } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 
 import { Icon } from '@/components/ui/icon';
 import { Menu, MenuItem, MenuItemLabel } from '@/components/ui/menu';
 import { useBackButton, useEscape, useOverlay } from '@/lib/layout/useOverlay';
+
+/**
+ * True while the browser is reporting a scroll of the page itself. The library
+ * closes a menu on any scroll around it, but our page never scrolls: Safari
+ * sends these when it settles the view around the text cursor. One arriving
+ * mid-press closed the menu and lost the press, without a word.
+ */
+function isStrayPageScroll(): boolean {
+  if (Platform.OS !== 'web') return false;
+  const event = window.event;
+  return event?.type === 'scroll' && event.target === document;
+}
 
 /**
  * Every menu in the app: one rounded card, rows its full width, hairlines
@@ -35,9 +47,23 @@ export function AppMenu({
       {...props}
       isOpen={open}
       onOpen={() => setSelfOpen(true)}
-      onClose={close}
+      onClose={() => {
+        if (!isStrayPageScroll()) close();
+      }}
       className="rounded-2xl p-0 overflow-hidden min-w-[220px]"
     />
+  );
+}
+
+/**
+ * What a menu raised by a right-click hangs from: a point where the click was.
+ * `at` is measured from the window, so on web it is placed in the window too;
+ * placed in its pane, the menu opened a folder column's width to the right.
+ */
+export function MenuAnchor({ at, ...triggerProps }: { at: { x: number; y: number } } & Record<string, unknown>) {
+  const position = (Platform.OS === 'web' ? 'fixed' : 'absolute') as 'absolute';
+  return (
+    <View {...triggerProps} style={{ position, left: at.x, top: at.y, width: 1, height: 1 }} />
   );
 }
 
