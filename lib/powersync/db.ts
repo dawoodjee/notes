@@ -11,6 +11,7 @@ import { getDatabaseKey } from '@/lib/crypto/vault';
 import { encryptField, tryDecryptField } from '@/lib/crypto/noteCrypto';
 import { envelopeNonce } from '@/lib/crypto/envelope';
 import { encryptBodyWrittenHere } from '@/lib/notes/writtenHere';
+import { changesText } from '@/lib/sync/changedColumns';
 import { ENCRYPTED_DB_FILENAME, migrateToEncrypted } from './migrateToEncrypted';
 import { isSessionOnlyDatabase, openDatabase, releaseDatabase } from './openDatabase';
 import { isSkillsFolder } from './folders';
@@ -516,7 +517,7 @@ export async function updateNoteInDB(
     //    write is built on. With an upload already pending, the ancestor was
     //    set by the write that started it (or by the last upload) and stays.
     //    Decisions Log, 2026-12-04, merge ancestor fix.
-    if (rowText !== null && !(await hasPendingNoteWrite(tx, id))) {
+    if (rowText !== null && !(await hasPendingTextWrite(tx, id))) {
       await tx.execute('DELETE FROM note_sync_base WHERE note_id = ?', [id]);
       await tx.execute(
         'INSERT INTO note_sync_base (id, note_id, body, updated_at) VALUES (?, ?, ?, ?)',
@@ -554,12 +555,14 @@ export async function updateNoteInDB(
 }
 
 /**
- * Whether the upload queue already holds a write for this note. Parses the
+ * Whether the upload queue already holds a TEXT change for this note. A waiting
+ * pin or move doesn't count: taken for one, it kept the ancestor from being set,
+ * and the typing that followed replaced the other device's words. Parses the
  * queue's JSON in JS, accepting `type` or `table` for the table name -- the
  * same defence lib/auth/logout.ts documents, where trusting one key once made
  * every lookup silently miss.
  */
-async function hasPendingNoteWrite(
+async function hasPendingTextWrite(
   tx: { getAll: <T>(sql: string, params?: unknown[]) => Promise<T[]> },
   noteId: string
 ): Promise<boolean> {
@@ -567,7 +570,7 @@ async function hasPendingNoteWrite(
   for (const row of rows) {
     try {
       const entry = JSON.parse(row.data);
-      if ((entry.type ?? entry.table) === 'notes' && entry.id === noteId) return true;
+      if ((entry.type ?? entry.table) === 'notes' && entry.id === noteId && changesText(entry)) return true;
     } catch {
       // Unreadable entry: assume it might be ours, so the ancestor is kept.
       return true;

@@ -136,6 +136,29 @@ The first version is `/numbers` on notes.casa (iteration 4 Decisions Log, "Know 
 
 ## Decisions Log
 
+### 2026-12-26: Stage 5 split, and what sync does when two devices disagree
+**Split:** 5a sync; 5b notes written signed out, the install offer, sign-in upkeep, names for the 51 unnamed buttons; 5c the slow first visit.
+
+**Found with two real browsers:** uploads sent the whole note, with this device's old copy of everything it hadn't touched.
+- Pinning (or moving) a note while offline **erased** what another device had written in it, on both, without a word.
+- Writing in a note while offline undid a pin, a move or a delete made elsewhere. Renaming a folder undid its settings.
+- A waiting pin also kept the "last agreed" text from being recorded, so typing after it erased the other device's words too.
+- With an outdated "last agreed" text, a pin **repeated** words: "f1 f2 f3 f4 f2 f3". The same pattern as the unexplained Android duplicates of 2026-12-04. That it was this very case can't be proven.
+
+**Fixed in 0.5.2:** an upload carries only the columns that changed here (`lib/sync/changedColumns.ts`). Proven in `e2e/sync/sync.spec.ts`; each case failed on the old code first.
+
+**Decided (Adam):**
+- **0.5.2 goes out first, by itself.** *Cost:* one extra install.
+- **The same words changed on two devices: keep both,** one line under the other. Replaces "this device wins" (iteration 3 log, 2026-12-10). Comes with the new merge in 0.5.3. *Cost:* now and then a line is there twice and has to be tidied by hand.
+- **Deleted on one device, written in on another:** it stays in Recently Deleted, with the new words in it. *Cost:* someone still writing in it sees it leave their list.
+
+*Accepted:* a device on 0.5.1 or older keeps sending whole notes, so everyone is protected only once every device is updated.
+
+**Why a new merge is needed:** on 4,000 random notes, today's merge lost nothing with one edit per device, but lost words in 39% with five and in all with twenty.
+
+### Still open on the server
+Around 2 January 2027, once the apps have served everything for a week: move the five loose scripts and old copies to a dated folder outside `sites/`. **Ask Adam first; delete nothing.**
+
 ### 2026-12-25: Google Analytics and Clarity on every public website
 - **Live** on notes.casa, adam.dawoodjee.com, Road Rager's pages and mii.bantoo.app, from one script: `public/js/analytics.js` in the website repo. Adam: "website can have full analytics", "all analytics, inc clarity".
 - **Never in** the Notes app, the Mii till (it shows shops' customers and sales), Road Rager's Android app, or Fi (a private sign-in). Clarity is also off while the game is played.

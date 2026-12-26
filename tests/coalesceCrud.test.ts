@@ -1,5 +1,6 @@
 import { describe, it, expect } from './harness';
 import { coalesceCrud, QueuedChange } from '../lib/sync/coalesceCrud';
+import { changesText, columnsToSend } from '../lib/sync/changedColumns';
 
 const c = (table: string, op: string, id: string): QueuedChange => ({ table, op, id });
 const ids = (list: QueuedChange[]) => list.map((e) => `${e.table}:${e.op}:${e.id}`);
@@ -74,5 +75,51 @@ describe('coalesceCrud -- order the server foreign keys accept', () => {
 
   it('returns nothing for an empty batch', () => {
     expect(coalesceCrud([]).length).toBe(0);
+  });
+});
+
+describe('which columns an upload sends', () => {
+  const change = (op: string, opData?: Record<string, unknown>, id = 'n1') => ({ table: 'notes', op, id, opData });
+  const changed = (...queue: ReturnType<typeof change>[]) => {
+    const [only] = coalesceCrud(queue);
+    return only.columns === 'all' ? 'all' : [...only.columns].sort();
+  };
+  const row = { user_id: 'u', body: 'b', title: 't', is_pinned: true, folder_id: 'f' };
+
+  it('a pin is only a pin', () => {
+    expect(changed(change('PATCH', { is_pinned: 1 }))).toEqual(['is_pinned']);
+  });
+
+  it('several changes to one note: every column any of them touched, and no other', () => {
+    expect(
+      changed(change('PATCH', { body: 'a', title: 'x' }), change('PATCH', { is_pinned: 1 }), change('PATCH', { body: 'b' }))
+    ).toEqual(['body', 'is_pinned', 'title']);
+  });
+
+  it('a column set back to nothing still counts (taking a note out of a folder)', () => {
+    expect(changed(change('PATCH', { folder_id: null }))).toEqual(['folder_id']);
+  });
+
+  it('a note made here goes up whole, whatever happened to it afterwards', () => {
+    expect(changed(change('PUT', { body: 'a' }), change('PATCH', { is_pinned: 1 }))).toBe('all');
+    expect(changed(change('PATCH', { is_pinned: 1 }), change('DELETE'), change('PUT', { body: 'a' }))).toBe('all');
+  });
+
+  it('a queue entry that does not say what changed goes up whole', () => {
+    expect(changed(change('PATCH'))).toBe('all');
+  });
+
+  it('picks just those from the row', () => {
+    expect(columnsToSend(row, new Set(['is_pinned']))).toEqual({ is_pinned: true });
+    expect(columnsToSend(row, 'all')).toEqual(row);
+    expect(columnsToSend(row, new Set(['depth']))).toEqual({});
+  });
+
+  it('a pending pin is not a pending text change', () => {
+    expect(changesText({ op: 'PATCH', data: { is_pinned: 1 } })).toBe(false);
+    expect(changesText({ op: 'PATCH', data: { body: 'x' } })).toBe(true);
+    expect(changesText({ op: 'PUT', data: { user_id: 'u' } })).toBe(true);
+    // Unsure: assume it is, as before.
+    expect(changesText({})).toBe(true);
   });
 });

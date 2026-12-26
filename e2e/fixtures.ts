@@ -154,6 +154,21 @@ export async function fromMenu(page: Page, target: string | RegExp, item: string
   await page.getByRole('menuitem', { name: item, exact: true }).click();
 }
 
+export async function makeFolder(page: Page, name: string) {
+  await page.getByRole('button', { name: 'Folder options' }).click();
+  await page.getByRole('menuitem', { name: 'New Folder' }).click();
+  await page.getByRole('textbox', { name: 'Folder name' }).fill(name);
+  await page.getByRole('button', { name: 'Create' }).click();
+  await expect(page.getByRole('button', { name: `${name}, 0 notes` })).toBeVisible();
+}
+
+/** Folders open by themselves on some widths and not on others. */
+export async function showFolders(page: Page) {
+  const show = page.getByRole('button', { name: 'Show folders' });
+  await show.or(page.getByRole('button', { name: 'Hide folders' })).first().waitFor();
+  if (await show.isVisible()) await show.click();
+}
+
 /** Prepare the browser to refuse the key to the notes. Call before openNotes. */
 export async function letTheBrowserRefuse(page: Page) {
   await page.addInitScript(() => {

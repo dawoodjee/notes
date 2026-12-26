@@ -28,12 +28,18 @@
  * Pure -- no PowerSync import -- so it runs under the Node test harness.
  */
 
+import { bothChanges, changedBy, type ChangedColumns } from './changedColumns';
+
 /** The parts of a PowerSync CrudEntry this needs. */
 export interface QueuedChange {
   table: string;
   op: string; // 'PUT' | 'PATCH' | 'DELETE'
   id: string;
+  opData?: Record<string, unknown> | null;
 }
+
+/** One row's upload: its last queued change, and every column any of them touched. */
+export type RowUpload<T> = T & { columns: ChangedColumns };
 
 const FOLDERS = 'folders';
 const NOTES = 'notes';
@@ -48,19 +54,26 @@ const SETTINGS = 'user_settings';
 export function coalesceCrud<T extends QueuedChange>(
   entries: T[],
   folderDepth: ReadonlyMap<string, number> = new Map()
-): T[] {
+): RowUpload<T>[] {
   // Last change per row wins, remembering where the row FIRST appeared: queue
   // order within a group follows when a row first changed, which for creation
   // is the order the user made things.
-  const latest = new Map<string, { entry: T; firstSeen: number }>();
+  const latest = new Map<string, { entry: T; firstSeen: number; columns: ChangedColumns }>();
   entries.forEach((entry, index) => {
     const key = `${entry.table}\u0000${entry.id}`;
     const seen = latest.get(key);
-    latest.set(key, { entry, firstSeen: seen ? seen.firstSeen : index });
+    latest.set(key, {
+      entry,
+      firstSeen: seen ? seen.firstSeen : index,
+      columns: seen ? bothChanges(seen.columns, changedBy(entry)) : changedBy(entry),
+    });
   });
 
-  const rows = [...latest.values()].sort((a, b) => a.firstSeen - b.firstSeen);
-  const isDelete = (e: T) => e.op === 'DELETE';
+  const rows = [...latest.values()]
+    .sort((a, b) => a.firstSeen - b.firstSeen)
+    // The entry itself, not a copy: PowerSync's is a class with methods.
+    .map(({ entry, firstSeen, columns }) => ({ firstSeen, entry: Object.assign(entry, { columns }) as RowUpload<T> }));
+  const isDelete = (e: QueuedChange) => e.op === 'DELETE';
   const pick = (table: string, deletes: boolean) =>
     rows.filter((r) => r.entry.table === table && isDelete(r.entry) === deletes).map((r) => r.entry);
 

@@ -1,12 +1,4 @@
-import { expect, fromMenu, newNote, openNotes, row, test, write, type Page } from '../fixtures';
-
-async function makeFolder(page: Page, name: string) {
-  await page.getByRole('button', { name: 'Folder options' }).click();
-  await page.getByRole('menuitem', { name: 'New Folder' }).click();
-  await page.getByRole('textbox', { name: 'Folder name' }).fill(name);
-  await page.getByRole('button', { name: 'Create' }).click();
-  await expect(page.getByRole('button', { name: `${name}, 0 notes` })).toBeVisible();
-}
+import { expect, fromMenu, makeFolder, newNote, openNotes, row, test, write } from '../fixtures';
 
 test('make a folder, move a note into it, and find it there after a reload', async ({ page }) => {
   await openNotes(page);
