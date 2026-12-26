@@ -3,6 +3,7 @@ import type { CommonPowerSyncDatabase } from '@powersync/common';
 import * as Crypto from 'expo-crypto';
 import { AppSchema } from './schema';
 import { connector, OVERWROTE_ISSUE, recordSyncIssue } from './connector';
+import { markUsed } from '@/lib/counts/store';
 import { clearIssue, setIssueDatabase } from '@/lib/errors/issueLog';
 import { resolveEditorWrite, type EditorWrite, type KnownVersion } from '@/lib/notes/editorWrite';
 import { getCurrentUserId } from '@/lib/auth/currentUser';
@@ -455,6 +456,7 @@ export async function listAllNotes(): Promise<Note[]> {
  * re-deciding it here would mean moving a note could silently expose it.
  */
 export async function setNoteFolder(id: string, folderId: string | null): Promise<void> {
+  markUsed('folders');
   await getPowerSync().execute(`UPDATE notes SET folder_id = ? WHERE id = ?`, [folderId, id]);
 }
 
@@ -627,6 +629,7 @@ export async function setNoteHiddenFromApi(id: string, hidden: boolean): Promise
  * strange thing for a pin to do.
  */
 export async function setNotePinned(id: string, pinned: boolean): Promise<void> {
+  markUsed('pins');
   await getPowerSync().execute(`UPDATE notes SET is_pinned = ? WHERE id = ?`, [
     pinned ? 1 : 0,
     id,
@@ -643,6 +646,7 @@ export async function setNotePinned(id: string, pinned: boolean): Promise<void> 
  */
 export async function setNotesFolder(ids: string[], folderId: string | null): Promise<void> {
   if (ids.length === 0) return;
+  markUsed('folders');
   await getPowerSync().writeTransaction(async (tx) => {
     for (const id of ids) {
       await tx.execute(`UPDATE notes SET folder_id = ? WHERE id = ?`, [folderId, id]);

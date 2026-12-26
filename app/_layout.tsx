@@ -19,11 +19,12 @@ import { Boundary } from '@/components/Boundary';
 import { BootFailureScreen } from '@/components/BootFailureScreen';
 import { BootSpinner } from '@/components/BootSpinner';
 import { AccountSuspendedOverlay } from '@/components/AccountSuspendedOverlay';
+import { CountsKeeper } from '@/components/CountsKeeper';
 import { ThemeProvider, useTheme } from '@/contexts/ThemeContext';
 import { StatusBar } from 'expo-status-bar';
 import { matchOpenWindows } from '@/lib/theme/openWindows';
 
-import { injectPwaHead, registerServiceWorker } from '@/lib/pwa/install';
+import { injectPwaHead } from '@/lib/pwa/install';
 import { installGlobalErrorHandlers } from '@/lib/errors/globalHandlers';
 import { installEmailLinkSignIn } from '@/lib/auth/emailLinkSignIn';
 import { allowDevViewReRegistration } from '@/lib/errors/devViewRegistry';
@@ -102,19 +103,12 @@ function KeyStepOverlay() {
 }
 
 /**
- * Offline support, registered once at launch.
- *
- * Module scope rather than an effect, for the same reason the splash hold above
- * is: by the time an effect runs the first paint has already happened, and the
- * worker's own `load` listener inside this call is what keeps it off the
- * critical path. A no-op on native -- see lib/pwa/install.ts.
- *
  * `injectPwaHead()` is the dev-server equivalent of what
  * scripts/inject-pwa-head.ts writes into the exported HTML: Expo's SPA output
  * emits a fixed template and ignores `app/+html.tsx`, so the manifest link has
- * to arrive one of those two ways. See lib/pwa/headTags.ts.
+ * to arrive one of those two ways. See lib/pwa/headTags.ts. Offline support starts later,
+ * once the notes are open: contexts/VaultContext.tsx.
  */
-registerServiceWorker();
 injectPwaHead();
 
 export default function RootLayout() {
@@ -261,6 +255,7 @@ function VaultGate() {
               AuthProvider so it renders BEFORE the lock overlay below, which
               must stay on top of it. */}
           <AccountSuspendedOverlay />
+          <CountsKeeper />
         </AuthProvider>
       ) : null}
 

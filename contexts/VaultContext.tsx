@@ -28,6 +28,8 @@ import { discardIfUnreadable } from '@/lib/crypto/secureStorage';
 import { withTimeout } from '@/lib/auth/withTimeout';
 import { wipeLocalDatabase } from '@/lib/powersync/migrateToEncrypted';
 import { closePowerSync, initPowerSync } from '@/lib/powersync/db';
+import { downloadEngine } from '@/lib/powersync/engine';
+import { registerServiceWorker } from '@/lib/pwa/install';
 import { logIssue } from '@/lib/errors/issueLog';
 import { clearUndoStore } from '@/lib/notes/undoStore';
 
@@ -166,7 +168,9 @@ const BOOT_TIMEOUT_MS = 20000;
 /** Everything between "app launched" and "note UI can mount", in one place so
  *  the cold-launch path and the unlock path can't drift apart. */
 async function bootVault(): Promise<void> {
-  await loadKeys();
+  // Before the clock starts, not inside it: on a slow connection the download
+  // alone can take longer than any honest limit on opening a database.
+  await Promise.all([loadKeys(), downloadEngine()]);
   await withTimeout(
     initPowerSync(),
     BOOT_TIMEOUT_MS,
@@ -194,6 +198,13 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
   // Read by the AppState listener, which is registered once and would
   // otherwise capture the settings as they were at mount.
   const lockRef = useRef(lockSettings);
+
+  // Web: the offline copy downloads the whole app a second time, so it waits
+  // until this first start no longer needs the connection.
+  const starting = status === 'loading';
+  useEffect(() => {
+    if (!starting) registerServiceWorker();
+  }, [starting]);
   lockRef.current = lockSettings;
 
   // EVERY await in here is inside the try, and that is the entire point.

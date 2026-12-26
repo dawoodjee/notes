@@ -132,6 +132,32 @@ The first version is `/numbers` on notes.casa (iteration 4 Decisions Log, "Know 
 
 ## Decisions Log
 
+### 2026-12-25: Google Analytics and Clarity on every public website
+- **Live** on notes.casa, adam.dawoodjee.com, Road Rager's pages and mii.bantoo.app, from one script: `public/js/analytics.js` in the website repo. Adam: "website can have full analytics", "all analytics, inc clarity".
+- **Never in** the Notes app, the Mii till (it shows shops' customers and sales), Road Rager's Android app, or Fi (a private sign-in). Clarity is also off while the game is played.
+- **Asked first:** Europe, the UK, US Pacific time and unknown time zones. Everywhere else it is on by default. The time zone replaced a lookup of the visitor's address at ipapi.co.
+- *Accepted:* Google and Microsoft now hold data on website visitors, next to a page that says "private enough for your innermost secrets". A time zone is a rougher guess than an address, so someone travelling may be asked, or not asked.
+- **Next:** one shared app, `audience`, that collects all projects for comparison. It takes over this script and the weekly counts' doorway. The notes.casa website moves to one anonymous row per visit then, and its privacy page changes with it. *Accepted:* with few visitors, someone who knows a person might recognise their visit. The app stays totals only.
+
+### Weekly counts with no ID (Adam, 2026-12-25)
+Branch `i5-app-counts`, here and in the website repo. For release as 0.5.0.
+- **Ask first.** Nothing is sent before a yes. *Accepted:* the numbers are a sample of people who said yes, probably the keener ones.
+- **A quiet card after the last note,** on up to three days, then again a month later until answered. *Accepted:* with a long list it's only seen by scrolling to the end, so fewer people answer.
+- **What is counted:** kind of device, version, sync on or off, how long ago they started, how many notes, days, time and features. All in ranges, one message a week.
+- **Each device asks once.** The answer isn't synced, because then the server would know who said yes. *Accepted:* someone with three devices is asked three times.
+- **Small groups are hidden:** under five devices in a week.
+- **On the server** (Claude's call): totals carry the week's Monday instead of the time they changed. A real time would show which rows changed together, and so rebuild the last message.
+- **"This week on this device"** (Adam: "yes, add this week on this device"): Settings > Weekly counts shows your own week exactly. It never leaves the device.
+- *Accepted:* Adam's own devices are in the totals if they say yes, because nothing in a message could tell them apart.
+- **Order that matters:** the doorway and the privacy page go live before `EXPO_PUBLIC_COUNTS_URL` is put in `eas.json`. Otherwise the next web release would show the card too early.
+
+**Release 0.5.0, how it went (2026-12-26, tag `v0.5.0`, `e0e8aed`; Adam: "release"):**
+- **GitHub:** public, with all three files. `notes-0.5.0.apk` (SHA-256 `24305516...e7408a98`), `notes-0.5.0.ipa` (`f11338e2...6f2b71cd`), `install-ios.sh`.
+- **Web app:** `20261226-e0e8aed` is live. Previous: `20261225-167a044`; to go back, point `~/web-apps/open-notes/current` at it.
+- **Website:** "Beta 0.5.0", nothing else changed.
+- **Checked by Adam** on the phone and iPad with test build 0.5.0-1: notes there, last words kept, the card, the settings page. Sync between those two wasn't checked by hand; the two-device browser test passed.
+- **Checked here:** updating from 0.3.4 on an Android emulator keeps the notes, typing and leaving at once keeps the words, "No thanks" is remembered. iPhone and iPad simulators passed. The final iPhone file can't run in the simulator.
+
 **Iteration 5 is about maturity and stability (Adam, 2026-12-24: "go with your recommendations").**
 - **Order:** the seven stages above. Tables, themes, fonts, personal AI, the Mac app and sharing move to iteration 6. *Accepted:* those wait.
 - **Crash reports ask once,** after the first crash, then send automatically. *Accepted:* fewer reports than if they were on from the start.
@@ -139,6 +165,12 @@ The first version is `/numbers` on notes.casa (iteration 4 Decisions Log, "Know 
 - **Ideas and voting live on notes.casa,** not GitHub. *Accepted:* we build and moderate it.
 - **On web, a link preview waits for a phone or tablet to make it.** *Accepted:* someone who only uses the web sees the site's name and no preview.
 - **Images: no copy stays on the server, and Drive is backup only.** This replaces the earlier idea of Drive as the live store, here and in item 3. An image without a linked drive still reaches the person's other devices. The way to do it (Stage 7) is proposed, not yet approved.
+
+**Nothing lives only on the server (Adam, plan approved 2026-12-25; live 2026-12-26).** The nginx piece for web.notes.casa was filled in by hand and would have been lost in a server move.
+- **Now:** every project on the bench is an app with its own GitHub repo, and nginx pieces ship inside the app. `bench doorways` compares them with the live files; `bench checkup` lists anything that exists only on the server.
+- **The template moved** in the website repo, from `deploy/web-app.nginx.conf` to `deploy/nginx/web-app.conf`. Its domain and certificate are in the site's `site_config.json`.
+- *Accepted:* nginx still needs one pasted `sudo` line, because an app can't change it. And an edit made in Builder on a live site has to be saved to the repo, or the next update replaces it.
+- **The rules and the steps for moving servers** are in the README of the private `audience` repo.
 
 **The last second of typing is no longer lost (2026-12-24, found by the first browser tests).** Leaving a note within a second of the last key lost those words. A new note was deleted as "empty".
 - **Why:** the editor saves a second after you stop. On leaving, it handed over what it still held, but a cleanup from July cancelled that save, and the "remove empty notes" check ran before the handover.
@@ -185,6 +217,18 @@ The first version is `/numbers` on notes.casa (iteration 4 Decisions Log, "Know 
 - **Live's Site URL is now `https://web.notes.casa/sign-in-return.html`** (Adam, 2026-12-24; was `notes://`, which is how to undo it). Checked on live: an expired ticket goes to the page, and sign-ins started in the phone app or on the web still return straight to where they began. *Accepted:* expired sign-ins on phones go through this page, so they need the website to be up.
 
 **This Mac's test site now runs the live server's Frappe (16.67.1).** The older copy hid two faults: Insights could not be built, and Desk's side menu was in a format newer Frappe ignores. Building either app needs Node 24.
+
+### One place to see and compare every project (Adam, 2026-12-25; live 2026-12-26)
+The `audience` app counts Notes, Road Rager, Mii and the home page, and adam.dawoodjee.com/audience compares them. How it works: `README.md` in `dawoodjee/audience`.
+- **Each site keeps its own visits, and the main site collects them hourly.** Visitors only talk to the site they are on, and a site can move servers without breaking this. *Cost:* the comparison can be an hour behind.
+- **The Notes website keeps one row per visit**, with no name, address or ID, instead of daily totals. After 13 months a row becomes part of that day's totals and is deleted. *Accepted:* on a day with very few visitors, someone who knows a person's country, phone and time of visit might recognise their row. Visits older than that can't be drilled into. **The Notes app is unchanged: totals only.**
+- **No Google or Clarity in the Mii till; Road Rager's Android app is counted only by us; Fi stays out.**
+- **Only the first opening of the Mii till on each phone can be counted** (found while building). Later ones come from the phone's own copy. More would mean changing Mii.
+- **The privacy wording gained "which pages you open"** (Claude's addition to the approved text, live on the Notes page, pointed out to Adam on 2026-12-26).
+- **Counting on Mii is on** since 2026-12-26, after Mii's own privacy page named the counter. A full test sale in the live till sent only "opened it".
+- **Mii's shop totals are on the comparison page** (Adam, 2026-12-26: "we must respect our privacy policy"). Only shops whose plan allows it, by Mii's own rule (`mii.plans.analysed`). The totals are a picture of now, replaced every hour, so a shop that changes to Private takes its past sales out too. *Accepted:* no history of these totals, so no "against last month". Money needs five shops selling in one currency. Until "Ask shops to choose a plan" is ticked in Mii, the answer is none.
+- **`dawoodjee/audience` and `dawoodjee/adam_website` stay private** (Adam, 2026-12-26). *Cost:* someone running their own Notes website gets no visit counts.
+- **Following one person across projects is ruled out:** it would need an ID.
 
 ## 1. Sync hardening (moved from iteration 4)
 - **New bug (Adam):** editing a note on web makes the iPad scroll about. Not looked into yet. The likely place is where an arriving edit is put into the open note (`applyRemote` and the caret restore in `components/RichEditor.tsx`).
@@ -304,3 +348,9 @@ From Adam's Mac, signed out, clean headless Chrome against web.notes.casa, three
 - **Where it goes:** each round trip took about 0.3 s, then one 1.47 MB script took 2 to 8 s to download. After it arrived, about 3.5 s more passed before the app was usable; that part isn't broken down yet.
 - **Part of it is this connection:** GitHub also took 0.4 s just to connect. Measure from another network before judging the server.
 - **Proposed order:** 1. ~~Put the splash in the page itself, so the smile shows at once instead of a blank page.~~ Live since 2026-12-23 (`20261223-4b19c4f`): on a first visit the smile shows after 1.1 to 1.4 s, where the page was blank for 6.7 to 8.5 s. The time until usable is about the same, 8 to 9 s. 2. Break down the 3.5 s. 3. Smaller script: Brotli instead of gzip, and load rarely used screens later. 4. A CDN, only if it's still slow (new service, so Adam's call).
+- **Fixed in 0.5.1: "Notes couldn't start" when it was only slow (2026-12-26).** The 20-second limit on opening the database also covered downloading its engine (about 600 KB), and the offline copy was downloading the whole app a second time at the same moment.
+  - **Now:** the engine downloads first and the clock starts after it (`lib/powersync/engine.web.ts`). A download fails only when nothing arrives for 60 seconds, and then the screen says "Part of Notes didn't download". The offline copy waits until the notes are open.
+  - **Proven:** at 45 KB/s, 0.5.0 gave up after 56 s; 0.5.1 opened after 52 s. At 400 KB/s both take 8.5 s, so this isn't a speed-up. Tests: `e2e/journeys/slowstart.spec.ts`, `tests/engineDownload.test.ts`.
+  - *Accepted:* on a dead connection the message comes after 60 seconds of silence, not 20. And someone who closes the page before the notes open has no offline copy yet.
+  - The phone apps carry their engine inside, so they don't need this release.
+  - **How it was found was a false alarm.** The two failures seen on live that morning were most likely made by the checking script: Puppeteer's request interception sometimes loses a request from the database's worker (4 of 28 opens hung with it, 0 of 28 without, always on the same small file). Looking into them led to the real bug above, which was reproduced without interception. Release checks must only watch requests, never intercept them.
