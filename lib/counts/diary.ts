@@ -159,6 +159,12 @@ export function secondsToCount(lastLook: number, now: number, inUse: boolean): n
 
 // ─── The message ───────────────────────────────────────────────────────────
 
+/** Test builds show the card and the settings, so they can be checked, but their
+ *  counts would be made up, so nothing leaves the device. */
+export function whatThisBuildDoes(address: string | undefined, testBuild: string | undefined) {
+  return { asks: Boolean(address), sendsTo: (!testBuild && address) || null };
+}
+
 export function due(diary: Diary, now: Date): boolean {
   if (diary.choice !== 'yes') return false;
   if (!diary.sent) return true;

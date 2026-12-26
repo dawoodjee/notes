@@ -10,13 +10,16 @@ import Constants from 'expo-constants';
 
 import { getCurrentUserId } from '@/lib/auth/currentUser';
 import { getPowerSync, isPowerSyncReady } from '@/lib/powersync/db';
-import { choose, due, firstOpening, markSent, messageFor, type Diary, type Message } from './diary';
+import { choose, due, firstOpening, markSent, messageFor, whatThisBuildDoes, type Diary, type Message } from './diary';
 import { changeDiary, getDiary, loadDiary } from './store';
 
-const ADDRESS = process.env.EXPO_PUBLIC_TEST_BUILD ? undefined : process.env.EXPO_PUBLIC_COUNTS_URL;
+const { asks, sendsTo: ADDRESS } = whatThisBuildDoes(
+  process.env.EXPO_PUBLIC_COUNTS_URL,
+  process.env.EXPO_PUBLIC_TEST_BUILD
+);
 const GIVE_UP_MS = 15_000;
 
-export const countsEnabled = Boolean(ADDRESS);
+export const countsEnabled = asks;
 
 let loading: Promise<void> | null = null;
 

@@ -15,6 +15,7 @@ import {
   secondsToCount,
   thisWeekHere,
   weekOf,
+  whatThisBuildDoes,
   type Diary,
 } from '../lib/counts/diary';
 
@@ -276,5 +277,19 @@ describe('counts: this week on this device', () => {
   it('has nothing to show without a yes', () => {
     expect(thisWeekHere(firstOpening(day, false), day)).toBe(null);
     expect(thisWeekHere(choose(joined(), 'no', day), day)).toBe(null);
+  });
+});
+
+describe('which builds ask, and which ones send', () => {
+  const url = 'https://example.test/count';
+  it('a release asks and sends', () => {
+    expect(whatThisBuildDoes(url, undefined)).toEqual({ asks: true, sendsTo: url });
+  });
+  it('a test build shows everything and sends nothing', () => {
+    expect(whatThisBuildDoes(url, '1')).toEqual({ asks: true, sendsTo: null });
+  });
+  it('without an address, as in every self-hosted copy, nothing is asked', () => {
+    expect(whatThisBuildDoes(undefined, undefined)).toEqual({ asks: false, sendsTo: null });
+    expect(whatThisBuildDoes('', '1')).toEqual({ asks: false, sendsTo: null });
   });
 });
