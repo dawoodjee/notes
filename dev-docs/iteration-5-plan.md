@@ -147,6 +147,8 @@ Branch `i5-app-counts`, here and in the website repo. For release as 0.5.0.
 - **Each device asks once.** The answer isn't synced, because then the server would know who said yes. *Accepted:* someone with three devices is asked three times.
 - **Small groups are hidden:** under five devices in a week.
 - **On the server** (Claude's call): totals carry the week's Monday instead of the time they changed. A real time would show which rows changed together, and so rebuild the last message.
+- **"This week on this device"** (Adam: "yes, add this week on this device"): Settings > Weekly counts shows your own week exactly. It never leaves the device.
+- *Accepted:* Adam's own devices are in the totals if they say yes, because nothing in a message could tell them apart.
 - **Order that matters:** the doorway and the privacy page go live before `EXPO_PUBLIC_COUNTS_URL` is put in `eas.json`. Otherwise the next web release would show the card too early.
 
 **Iteration 5 is about maturity and stability (Adam, 2026-12-24: "go with your recommendations").**
