@@ -140,6 +140,12 @@ The first version is `/numbers` on notes.casa (iteration 4 Decisions Log, "Know 
 - **On web, a link preview waits for a phone or tablet to make it.** *Accepted:* someone who only uses the web sees the site's name and no preview.
 - **Images: no copy stays on the server, and Drive is backup only.** This replaces the earlier idea of Drive as the live store, here and in item 3. An image without a linked drive still reaches the person's other devices. The way to do it (Stage 7) is proposed, not yet approved.
 
+**Nothing lives only on the server (Adam, plan approved 2026-12-25; live 2026-12-26).** The nginx piece for web.notes.casa was filled in by hand and would have been lost in a server move.
+- **Now:** every project on the bench is an app with its own GitHub repo, and nginx pieces ship inside the app. `bench doorways` compares them with the live files; `bench checkup` lists anything that exists only on the server.
+- **The template moved** in the website repo, from `deploy/web-app.nginx.conf` to `deploy/nginx/web-app.conf`. Its domain and certificate are in the site's `site_config.json`.
+- *Accepted:* nginx still needs one pasted `sudo` line, because an app can't change it. And an edit made in Builder on a live site has to be saved to the repo, or the next update replaces it.
+- **The rules and the steps for moving servers** are in the README of the private `audience` repo.
+
 **The last second of typing is no longer lost (2026-12-24, found by the first browser tests).** Leaving a note within a second of the last key lost those words. A new note was deleted as "empty".
 - **Why:** the editor saves a second after you stop. On leaving, it handed over what it still held, but a cleanup from July cancelled that save, and the "remove empty notes" check ran before the handover.
 - **Now:** leaving saves instead of cancelling, and the check asks the editor first and waits for the save (`components/NotesLayout.tsx`, `components/RichEditor.tsx`).
