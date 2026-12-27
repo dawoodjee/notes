@@ -9,8 +9,8 @@ import { BAR } from '@/lib/layout/formatPanel';
 import { useKeyboardHeight } from '@/lib/layout/useKeyboardHeight';
 import { spring, SPRING_EXPAND } from '@/lib/theme/motion';
 
-/** Wide enough for the longest message, and calm on a big screen. */
-const WIDEST = 360;
+/** Edge to edge on any phone, and calm on a bigger screen. */
+const WIDEST = 420;
 /** How much of the note's end it covers, so the last line can scroll clear. */
 export const VOICE_DOCK_ROOM = BAR.height + 2 * BAR.side;
 
