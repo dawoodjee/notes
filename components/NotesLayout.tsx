@@ -20,7 +20,6 @@ import { RecentlyDeletedPane } from './RecentlyDeletedPane';
 import { HStack } from '@/components/ui/hstack';
 
 // Custom Store & Types
-import { voicePhase } from '@/lib/voice/dictation';
 import { canRestoreLastOpened, initialNotesState, notesReducer } from '@/types/notesStore';
 import { useAuth } from '@/contexts/AuthContext';
 import {
@@ -283,6 +282,9 @@ export default function NotesLayout() {
   };
 
   const storedNote = state.notes.find((n) => n.id === selectedNoteId);
+  /** The last open note that was really there. See `openNoteId`. */
+  const [seenId, setSeenId] = useState<string | null>(null);
+  if (storedNote && seenId !== storedNote.id) setSeenId(storedNote.id);
   // What the editor is handed: the stored note, unless it has unsaved words.
   const shownRef = useRef<Shown | null>(null);
   shownRef.current = storedNote
@@ -1154,24 +1156,18 @@ export default function NotesLayout() {
     return () => subscription.remove();
   }, [selectedNoteId, leaveNote, isFolderPaneOpen, foldersArePersistent]);
 
-  // Sending the app to the background is leaving the note too -- otherwise an
-  // untouched new note survives simply because you switched apps instead of
-  // tapping back, and comes back as clutter at the top of the list.
-  //
-  // Deliberately does NOT clear the selection: you should return to what you
-  // had open. Only the discard runs, and only if the note is genuinely blank.
+  // Switching apps is not leaving the note. An empty one used to be deleted here,
+  // which left a phone on a blank screen with no way back. It is still tidied
+  // away on leaving it for the list or another note.
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (next) => {
       if (next !== 'background' && next !== 'inactive') return;
       // The editor hands over its unsaved typing as the app leaves; write it
       // now rather than after the usual pause, which may never come.
       void noteSaves.flush();
-      // The microphone question also looks like leaving. The note is about to
-      // get its first words.
-      if (selectedNoteId && voicePhase() === 'off') void discardIfEmpty(selectedNoteId);
     });
     return () => subscription.remove();
-  }, [selectedNoteId, discardIfEmpty]);
+  }, []);
 
   /** The way to your words when the note itself can't be drawn. */
   const copySelectedText = () => {
@@ -1239,7 +1235,9 @@ export default function NotesLayout() {
   // On a phone an open note hides the list. The note we remember can't be shown
   // before the notes are read, so until then show the list, which says what is
   // happening. Otherwise there is an empty note with no way back.
-  const openNoteId = notesRead !== 'read' && !selectedNote ? null : selectedNoteId;
+  // The same when the open note is gone, because another device deleted it for
+  // good. A note just made isn't in the list yet either, so only one that WAS.
+  const openNoteId = !selectedNote && (notesRead !== 'read' || seenId === selectedNoteId) ? null : selectedNoteId;
 
   // Every hook is above this line, and must stay there: the watch query, the
   // ui_state writes and the AppState handlers all have to keep running while

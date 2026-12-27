@@ -162,6 +162,7 @@ Adam, from the "Notes" note in the app: "give me images and a light but accurate
 - **Typing while it listens** keeps the words and stops listening. Another device's edit waits until it stops.
 - **The phone's own microphone question isn't "leaving".** The first try used to be dropped by it, and an empty new note was thrown away as well. Leaving for real still stops the microphone and keeps the words.
 - **Android shows it is listening only once the recogniser says it is ready.** One that hasn't said so after 8 seconds gives "Dictation stopped. Try again."
+- **Found on the way, already live since August:** on a phone, a new note left empty was deleted when you switched apps, and you came back to a blank screen with no way back (Android's back gesture got out, an iPhone couldn't). Now it stays open, as in Apple Notes, and is tidied away when you leave it for the list. *Cost:* if the app is closed while it's open, the empty note is still there next time. A note deleted for good on another device now takes a phone back to the list too.
 - **Found on the way, already live:** in Safari on a computer, the first line of a new note wasn't a title. Safari focuses the editor before its content is in, so the title check turned the real title off. Fixed; goes live with the next web release.
 
 ### 2026-12-26: Stage 5 split, and what sync does when two devices disagree
