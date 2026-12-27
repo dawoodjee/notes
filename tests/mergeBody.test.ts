@@ -16,10 +16,14 @@ describe('mergeBody — outcomes', () => {
     expect(mergeBody(null, 'ours', 'theirs')).toEqual({ body: 'ours', outcome: 'no-base' });
   });
 
-  it("'partial' when an edit's text is gone from the server entirely", () => {
+  // 'partial' (our edit dropped) until 2026-12-27: Adam chose "keep both".
+  it("an edited line stays when the other device rewrote the whole note", () => {
     const local = doc([line(1), line(2, ' mine'), line(3)]);
     const server = '<html>\n<h1>a completely different note now</h1>\n</html>';
-    expect(mergeBody(base, local, server).outcome).toBe('partial');
+    const r = mergeBody(base, local, server);
+    expect(r.outcome).toBe('merged');
+    expect(r.body.includes('line 02 of filler text mine') && r.body.includes('a completely different note now')).toBe(true);
+    expect(r.body.includes('line 01')).toBe(false);
   });
 });
 
@@ -54,7 +58,7 @@ describe('mergeBody — an edit lands on its own line in repetitive text', () =>
     expect(mergeBody(base, local, server)).toEqual({ body: doc([line(1), line(2, ' mine'), line(3)]), outcome: 'merged' });
   });
 
-  it('both devices editing the same words: falls back to placement, keeps both edits', () => {
+  it('both devices editing the same words: one line, with both edits', () => {
     const base = doc([line(1), line(2), line(3)]);
     const local = doc([line(1), line(2, ' mine'), line(3)]);
     const server = doc([line(1), line(2, ' theirs'), line(3)]);
@@ -64,10 +68,8 @@ describe('mergeBody — an edit lands on its own line in repetitive text', () =>
     expect(r.body.split('line 02').length - 1).toBe(1);
   });
 
-  it('a small overlap AND lines added above: the fallback still finds its own line', () => {
-    // The fallback's position correction: without it, the stale position put
-    // " mine" on a look-alike line nearer the top. (A large overlap -- " theirs"
-    // -- can still lose to a look-alike line: the known limit in mergeBody.)
+  it('an edit to the same line AND lines added above: it still finds its own line', () => {
+    // The old string merge could put " mine" on a look-alike line nearer the top.
     const base = Array.from({ length: 10 }, (_, i) => line(i + 1));
     const local = [...base];
     local[5] = line(6, ' mine');

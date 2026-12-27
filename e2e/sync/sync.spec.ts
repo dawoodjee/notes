@@ -271,3 +271,49 @@ test.describe('one device is offline while the other changes the same note', () 
     expect(onServer(`select group_by_date from folders where ${folder}`)).not.toBe(setting);
   });
 });
+
+test.describe('both devices write in the same line', () => {
+  /** The note's lines after its title, as the editor shows them. */
+  const lines = async (page: Page) => (await editor(page).innerText()).split('\n').map((l) => l.trim()).filter(Boolean).slice(1);
+
+  test('the same word changed to two things offline: both lines are kept, on both devices', async ({ page, otherDevice }) => {
+    await twoDevices(page, otherDevice);
+    const change = async (device: Page, to: string) => {
+      await row(device, 'Plan').click();
+      await editor(device).click();
+      await device.keyboard.press('ControlOrMeta+End');
+      for (let i = 0; i < 'first'.length; i++) await device.keyboard.press('Shift+ArrowLeft');
+      await device.keyboard.type(to);
+      await expect(row(device, 'Plan')).toContainText(to);
+    };
+    for (const device of [page, otherDevice]) await device.context().setOffline(true);
+    await change(page, 'mountains');
+    await change(otherDevice, 'seaside');
+    for (const device of [page, otherDevice]) await device.context().setOffline(false);
+
+    for (const device of [page, otherDevice]) {
+      await expect.poll(async () => (await lines(device)).sort(), { timeout: 45_000 }).toEqual(['mountains', 'seaside']);
+    }
+    expect(await lines(page)).toEqual(await lines(otherDevice));
+  });
+
+  test('both typing in one line at the same moment: every word once, and still one line', async ({ page, otherDevice }) => {
+    await twoDevices(page, otherDevice);
+    const start = async (device: Page, key: string) => {
+      await row(device, 'Plan').click();
+      await editor(device).click();
+      await device.keyboard.press('ControlOrMeta+End');
+      await device.keyboard.press(key);
+    };
+    await start(page, 'End');
+    await start(otherDevice, 'Home');
+    await Promise.all([
+      page.keyboard.type(' apple banana cherry damson elder fig grape hazel', { delay: 150 }),
+      otherDevice.keyboard.type('one two three four five six seven eight nine ten ', { delay: 150 }),
+    ]);
+    const words = 'one two three four five six seven eight nine ten first apple banana cherry damson elder fig grape hazel';
+    for (const device of [page, otherDevice]) {
+      await expect.poll(() => lines(device), { timeout: 45_000 }).toEqual([words]);
+    }
+  });
+});
