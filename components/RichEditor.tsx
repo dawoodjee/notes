@@ -889,9 +889,11 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
   // and the system can end the app there without warning.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (next) => {
+      if (next === 'active') dictationRef.current?.back();
       if (next !== 'background' && next !== 'inactive') return;
-      // 'inactive' alone is also the microphone question itself: keep listening.
-      handOver(next === 'background');
+      // 'inactive' alone is also iOS's own microphone question: keep listening.
+      if (next === 'background') dictationRef.current?.away();
+      handOver(false);
     });
     return () => sub.remove();
   }, [handOver]);

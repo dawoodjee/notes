@@ -8,6 +8,9 @@ type Library = typeof import('expo-speech-recognition');
 /** Loaded on use: a native module that is missing would stop the app at startup. */
 const library = () => (require('expo-speech-recognition') as Library).ExpoSpeechRecognitionModule;
 
+/** A recogniser that is broken says nothing at all: no error, no end. */
+const READY_MS = 8000;
+
 /** Google's recogniser on the phone itself, Android 13 and newer. */
 const google: Recogniser = {
   async readiness(lang) {
@@ -30,8 +33,20 @@ const google: Recogniser = {
     if (!answer.granted) throw new NotAllowed('The microphone was refused');
 
     let open = true;
+    let began = false;
     let failure: { reason: 'not-allowed' | 'failed'; error: Error } | null = null;
+    /** Called when the phone is ready to hear, or when it turns out it won't be. */
+    let settle: (err?: Error) => void = () => {};
+    const ready = new Promise<void>((resolve, reject) => {
+      const late = setTimeout(() => settle(new Error('The recogniser never became ready')), READY_MS);
+      settle = (err) => {
+        clearTimeout(late);
+        if (err) reject(err);
+        else resolve();
+      };
+    });
     const subs = [
+      speech.addListener('start', () => settle()),
       speech.addListener('result', (e) => open && ears.onWords(e.results[0]?.transcript ?? '', e.isFinal)),
       speech.addListener('volumechange', (e) => ears.onLevel(Math.max(0, Math.min(1, e.value / 10)))),
       speech.addListener('error', (e) => {
@@ -44,7 +59,8 @@ const google: Recogniser = {
       if (!open) return;
       open = false;
       for (const sub of subs) sub.remove();
-      ears.onEnd(failure?.reason ?? 'done', failure?.error);
+      if (began) return ears.onEnd(failure?.reason ?? 'done', failure?.error);
+      settle(failure?.reason === 'not-allowed' ? new NotAllowed(failure.error.message) : (failure?.error ?? new Error('It ended before it was ready')));
     };
     speech.start({
       lang,
@@ -55,6 +71,14 @@ const google: Recogniser = {
       maxAlternatives: 1,
       volumeChangeEventOptions: { enabled: true, intervalMillis: 80 },
     });
+    try {
+      await ready;
+    } catch (err) {
+      if (open) speech.abort();
+      close();
+      throw err;
+    }
+    began = true;
     return {
       stop: () => speech.stop(),
       abort: () => {

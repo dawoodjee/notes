@@ -73,6 +73,8 @@ export async function canDictate(): Promise<boolean> {
 const LAST_WORDS_MS = 1500;
 /** An editor that never says it has drawn mustn't hold the words up. */
 const DRAWN_MS = 600;
+/** After yes to the microphone, the app is back in front within this. */
+const BACK_MS = 1000;
 
 export class Dictation {
   private before: Place | null = null;
@@ -84,6 +86,9 @@ export class Dictation {
   private drawing: ReturnType<typeof setTimeout> | null = null;
   private waiting = false;
   private lastWords: ReturnType<typeof setTimeout> | null = null;
+
+  private isAway = false;
+  private onBack: (() => void) | null = null;
 
   constructor(private page: Page) {}
 
@@ -127,7 +132,7 @@ export class Dictation {
           this.fail(reason === 'not-allowed' ? 'blocked' : 'failed', err);
         },
       });
-      const before = current() ? await this.page.place() : null;
+      const before = current() && (await this.inFront()) ? await this.page.place() : null;
       if (!current() || !before) {
         listening.abort();
         if (current()) this.close();
@@ -199,6 +204,29 @@ export class Dictation {
     const spoken = this.spoken(false);
     this.close();
     this.page.keep(before, spoken);
+  }
+
+  /**
+   * The app is no longer in front. Before it listens, that is usually the
+   * system's own question or download (Android pauses the app for them).
+   */
+  away() {
+    if (phase === 'starting' || phase === 'download') this.isAway = true;
+    else this.finish();
+  }
+  back() {
+    this.isAway = false;
+    this.onBack?.();
+  }
+  private inFront(): Promise<boolean> {
+    if (!this.isAway) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      const late = setTimeout(() => resolve(false), BACK_MS);
+      this.onBack = () => {
+        clearTimeout(late);
+        resolve(true);
+      };
+    });
   }
 
   /** The person typed: their key wins, and the words stay. */

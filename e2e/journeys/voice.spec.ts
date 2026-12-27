@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { editor, expect, openNotes, row, test } from '../fixtures';
+import { editor, expect, openNotes, row, test, write } from '../fixtures';
 
 /**
  * Chrome's recogniser and microphone, played by the test: `say` is what the
@@ -43,6 +43,7 @@ async function withRecogniser(page: Page, status: Status = 'available', micropho
       };
       const media = {
         getUserMedia: async () => {
+          await w.question;
           if (!microphone) throw new DOMException('no', 'NotAllowedError');
           const stream = new AudioContext().createMediaStreamDestination().stream;
           for (const track of stream.getTracks()) {
@@ -207,6 +208,32 @@ test('a page that died while asking does not ask again', async ({ page }) => {
   await expect(editor(page)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Text styles' })).toBeVisible();
   expect((await voice(page)).asked).toBeUndefined();
+});
+
+// A phone pauses the app while it asks, which looks just like leaving it.
+test('a new note survives the microphone question, and the first try counts', async ({ page }) => {
+  await withRecogniser(page);
+  await openNotes(page);
+  await write(page, 'Shopping');
+  await page.getByRole('button', { name: 'New note', exact: true }).first().click();
+  await expect(editor(page)).not.toContainText('Shopping');
+  await editor(page).click();
+  const front = (visibilityState: 'hidden' | 'visible') =>
+    page.evaluate((v) => {
+      Object.defineProperty(document, 'visibilityState', { value: v, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, visibilityState);
+  await page.evaluate(() => {
+    (window as any).question = new Promise((yes) => ((window as any).yes = yes));
+  });
+  await dictate(page).click();
+  await front('hidden');
+  await page.evaluate(() => (window as any).yes());
+  await front('visible');
+  await expect.poll(async () => (await voice(page)).started).toBe(1);
+  await say(page, 'Call Sam.');
+  await keep(page).click();
+  await expect(row(page, 'Call Sam')).toBeVisible();
 });
 
 test('leaving the note stops the microphone and keeps the words', async ({ page }) => {

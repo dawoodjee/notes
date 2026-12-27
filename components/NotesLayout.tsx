@@ -20,6 +20,7 @@ import { RecentlyDeletedPane } from './RecentlyDeletedPane';
 import { HStack } from '@/components/ui/hstack';
 
 // Custom Store & Types
+import { voicePhase } from '@/lib/voice/dictation';
 import { canRestoreLastOpened, initialNotesState, notesReducer } from '@/types/notesStore';
 import { useAuth } from '@/contexts/AuthContext';
 import {
@@ -1165,7 +1166,9 @@ export default function NotesLayout() {
       // The editor hands over its unsaved typing as the app leaves; write it
       // now rather than after the usual pause, which may never come.
       void noteSaves.flush();
-      if (selectedNoteId) void discardIfEmpty(selectedNoteId);
+      // The microphone question also looks like leaving. The note is about to
+      // get its first words.
+      if (selectedNoteId && voicePhase() === 'off') void discardIfEmpty(selectedNoteId);
     });
     return () => subscription.remove();
   }, [selectedNoteId, discardIfEmpty]);

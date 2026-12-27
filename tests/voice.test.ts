@@ -3,6 +3,9 @@ import { nothingHeard, hear } from '../lib/voice/heard';
 import { insertSpoken } from '../lib/voice/insertSpoken';
 import { tidy } from '../lib/voice/tidy';
 import { onDeviceOnly } from '../lib/voice/onDevice';
+import { Dictation, voicePhase } from '../lib/voice/dictation';
+import { recogniser } from '../lib/voice/recogniser';
+import type { Ears } from '../lib/voice/ears';
 
 describe('heard: guesses and final words', () => {
   const run = (...events: [string, boolean][]) =>
@@ -93,5 +96,59 @@ describe('onDeviceOnly: sound never leaves', () => {
     expect(onDeviceOnly({ os: 'android', version: 33, supportsOnDevice: true })).toBe(true);
     expect(onDeviceOnly({ os: 'android', version: 32, supportsOnDevice: true })).toBe(false);
     expect(onDeviceOnly({ os: 'android', version: 34, supportsOnDevice: false })).toBe(false);
+  });
+});
+
+describe('Dictation: leaving the app', () => {
+  const place = { html: '<p>We need</p>', text: 'We need', start: 7, end: 7 };
+  /** A recogniser that answers when told to, as after the microphone question. */
+  function setUp() {
+    let allow = () => {};
+    const log: string[] = [];
+    Object.assign(recogniser, {
+      readiness: async () => 'ready',
+      listen: (_lang: string, ears: Ears) =>
+        new Promise((resolve) => {
+          allow = () => resolve({ stop: () => ears.onEnd('done'), abort: () => log.push('microphone off') });
+        }),
+    });
+    const page = { place: async () => place, show() {}, keep: () => log.push('kept'), putBack() {}, typedOver() {}, mutedColour: () => '#888' };
+    const dictation = new Dictation(page);
+    return { dictation, log, allow: () => allow() };
+  }
+  const settle = () => new Promise((r) => setTimeout(r, 5));
+
+  it("Android's own microphone question is not leaving: it listens after yes", async () => {
+    const { dictation, allow, log } = setUp();
+    void dictation.start();
+    await settle();
+    dictation.away();
+    allow();
+    await settle();
+    dictation.back();
+    await settle();
+    expect(voicePhase()).toBe('listening');
+    expect(log.length).toBe(0);
+    dictation.cancel();
+  });
+  it('really gone while it was starting: the microphone goes off', async () => {
+    const { dictation, allow, log } = setUp();
+    void dictation.start();
+    await settle();
+    dictation.away();
+    allow();
+    await new Promise((r) => setTimeout(r, 1100));
+    expect(voicePhase()).toBe('off');
+    expect(log).toEqual(['microphone off']);
+  });
+  it('leaving while it listens keeps the words', async () => {
+    const { dictation, allow, log } = setUp();
+    void dictation.start();
+    await settle();
+    allow();
+    await settle();
+    dictation.away();
+    expect(voicePhase()).toBe('off');
+    expect(log).toEqual(['microphone off', 'kept']);
   });
 });

@@ -155,6 +155,7 @@ Adam, from the "Notes" note in the app: "give me images and a light but accurate
 ### 2026-12-27: How voice behaves (my calls while building it)
 - **iPhone and iPad use Apple's newer recogniser** through a small module of our own (`modules/voice-listener`), not the library. The library falls back to Apple's servers without saying so when the language isn't on the device. The newer one has no online mode. *Cost:* no microphone below iOS 26.
 - **Android uses the library** (`expo-speech-recognition`) from Android 13, only when the recogniser on the device is there. Below 13 it would go online, so there is no microphone.
+- **On the web, only real Google Chrome on a computer is asked.** Other browsers built from the same source have the same function, and in one of them (the test browser) calling it crashed the whole page, on every open. If a page ever dies while asking, that Chrome version isn't asked again. *Cost:* no microphone in Brave, Edge and Opera, even where it might work.
 - **Accuracy:** 36 recordings made on the Mac (6 sentences, 6 accents) came out 6.5% different, mostly harmless ("two" as "2"). Real voices haven't been measured. The older engine couldn't be compared, because it isn't available in a simulator.
 - **In an empty new note,** the first sentence becomes the title and the rest goes under it.
 - **With no cursor in the note,** the words go on their own line at the end. With the cursor inside a word, they go after that word.
@@ -425,3 +426,5 @@ From Adam's Mac, signed out, clean headless Chrome against web.notes.casa, three
   - **Android:** see below, 2026-12-27.
 - **Stage 5a part 3, Android (2026-12-27, pulled forward by voice).** Ending a dictation by typing slid a long note by two items. The editor (patch `0031`) now keeps the caret and the top line itself, as on iPhone, so the app's own caret repair (`caretMap.ts`) is gone.
 - **Voice to note (2026-12-27, for 0.5.3).** `lib/voice/`: `tidy.ts` holds the rules, `insertSpoken.ts` puts lines into a note, `dictation.ts` runs one dictation from start to end. Simulators can't recognise speech, so a build with `EXPO_PUBLIC_VOICE_STANDIN=1` speaks from a script. Never release one: check the bundle for "pack the chargers".
+  - **Checked on Android (emulator) with a browser as the second device:** a line added above by the other device moves neither view nor cursor. Edits made unaware of each other all survive, also on one line. An edit that arrives during dictation waits and is then merged.
+  - **Not checked by me:** a real voice, on any device. Simulators and the emulator only play a script.
