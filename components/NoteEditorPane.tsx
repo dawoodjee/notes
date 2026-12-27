@@ -248,19 +248,10 @@ export default function NoteEditorPane({
   const matches = useMemo(() => findMatches(plainText, findQuery), [plainText, findQuery]);
 
   /**
-   * REVEALING A MATCH IS DELIBERATE, NOT AUTOMATIC — and that is the whole
-   * design of this, found on the phone.
-   *
-   * Selecting a range requires focusing the editor: an unfocused UITextView
-   * does not draw a selection, so a match highlighted without focus is a match
-   * nobody can see. But focusing the editor takes focus OFF the Find field, so
-   * a version that revealed on every keystroke moved the keyboard to the note
-   * after the first letter and the user could not finish typing their query.
-   *
-   * So typing updates the COUNT only — "1 of 3" appears as you type — and the
-   * match is revealed when you ask for one: next, previous, or the return key.
-   * That is also how iOS's own find bar behaves, and it means the two focus
-   * states never fight.
+   * Revealing a match only paints it and scrolls to it (`showFindMatch`), so
+   * focus stays in the Find field and it is safe on every key typed. Before
+   * the editors could paint, revealing took the focus, and typing "fig" put
+   * "ig" in the note.
    *
    * A counter rather than a boolean, for the reason the iPad's search circle
    * uses one: "reveal it" is an event, and pressing next twice on the same
@@ -277,17 +268,19 @@ export default function NoteEditorPane({
   }, [revealSignal]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /**
-   * A new query clears the current match rather than pointing at the first one.
-   *
-   * The two have to agree: nothing has been REVEALED yet, so claiming "1 of 4"
-   * would say match one is highlighted when the note is untouched — and then
-   * pressing next would jump to match two, skipping a match the user was told
-   * they were on. With no current match the bar reads "4 matches" and next goes
-   * to the first, which is what actually happens.
+   * Typing in Find goes to the first match at once. When the NOTE changes
+   * instead (a Replace, an edit from another device), there is no current
+   * match: every offset after the change moved, and nobody asked to be taken
+   * anywhere. The bar then reads "4 matches", and next goes to the first.
    */
+  const revealedQueryRef = useRef('');
   useEffect(() => {
-    setCurrentMatch(-1);
+    const typed = revealedQueryRef.current !== findQuery;
+    revealedQueryRef.current = findQuery;
     editorRef.current?.clearMatch();
+    const first = typed && matches.length > 0;
+    setCurrentMatch(first ? 0 : -1);
+    if (first) setRevealSignal((n) => n + 1);
   }, [findQuery, matches.length]);
 
   const step = useCallback(

@@ -103,7 +103,9 @@ export async function initPowerSync(): Promise<void> {
     // no longer describes anything true, so it goes.
     db.registerListener({
       statusChanged: (status) => {
-        if (status.connected && !status.dataFlowStatus?.downloadError) clearIssue('app:sync');
+        if (!status.connected || status.dataFlowStatus?.downloadError) return;
+        clearIssue('app:sync');
+        clearIssue('app:offline');
       },
     });
 

@@ -1,5 +1,5 @@
 import type { LogRecord, PowerSyncLogger } from '@powersync/common';
-import { logIssue } from '@/lib/errors/issueLog';
+import { logSyncFailure } from '@/lib/errors/issueLog';
 
 /**
  * PowerSync's own logging, routed. Its default logger prints errors with
@@ -16,7 +16,8 @@ const INFO = 30; // the default logger's floor: below it is per-message protocol
 export const syncLogger: PowerSyncLogger = {
   log(record: LogRecord) {
     if (record.level >= ERROR) {
-      logIssue('app:sync', `Sync problem: ${record.message.replace(/^\[PowerSync\]:?\s*/, '')}`, record.error);
+      const said = record.message.replace(/^\[PowerSync\]:?\s*/, '');
+      logSyncFailure('app:sync', `Sync problem: ${said}`, record.error ?? said);
       return;
     }
     if (typeof __DEV__ === 'undefined' || !__DEV__) return;

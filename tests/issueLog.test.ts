@@ -2,8 +2,10 @@ import { describe, it, expect } from './harness';
 import {
   clearIssue,
   guard,
+  isNoConnection,
   issueMessage,
   logIssue,
+  logSyncFailure,
   resetIssueLogForTests,
   setIssueDatabase,
   setIssueIdFactory,
@@ -138,5 +140,28 @@ describe('syncLogger -- PowerSync errors become one app:sync row', () => {
     syncLogger.log({ level: 30, message: 'Validated and applied checkpoint' });
     await settle();
     expect([...db.rows.entries()]).toEqual([['app:sync', 'Sync problem: Sync error (HTTP unauthorized: JWT has expired)']]);
+  });
+});
+
+describe('issueLog: no connection', () => {
+  it('knows every platform\'s words for it', () => {
+    for (const message of ['Network request failed', 'TypeError: Failed to fetch', 'Load failed', 'The Internet connection appears to be offline.', 'NetworkError when attempting to fetch resource.', 'Unable to resolve host "x.supabase.co"', 'The network connection was lost.', 'timed out']) {
+      expect(isNoConnection(new Error(message))).toBe(true);
+    }
+    for (const message of ['new row violates row-level security policy', 'JWT expired', '']) expect(isNoConnection(new Error(message))).toBe(false);
+    expect(isNoConnection(undefined)).toBe(false);
+  });
+
+  it('many failures with no connection are one entry, gone when it is back', async () => {
+    const db = fakeDb();
+    setIssueDatabase(db);
+    for (const key of ['app:sync', 'app:upload', 'app:upload-folders', 'app:token']) logSyncFailure(key, 'x', new Error('Network request failed'));
+    await settle();
+    expect([...db.rows.keys()]).toEqual(['app:offline']);
+    expect(db.rows.get('app:offline')).toBe('No connection. Your notes are safe on this device and sync by themselves later.');
+    logSyncFailure('app:upload', "Couldn't finish uploading", new Error('permission denied'));
+    clearIssue('app:offline');
+    await settle();
+    expect([...db.rows.keys()]).toEqual(['app:upload']);
   });
 });

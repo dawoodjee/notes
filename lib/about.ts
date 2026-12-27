@@ -12,6 +12,7 @@ export const ABOUT = {
   /** Shown as a pill beside the name, as on notes.casa. Remove both together. */
   stage: 'Beta',
   links: [
+    { label: 'Made by Adam Dawoodjee', url: 'https://adam.dawoodjee.com' },
     { label: 'Website', url: 'https://www.notes.casa' },
     { label: 'Source code', url: 'https://github.com/dawoodjee/notes' },
   ],
