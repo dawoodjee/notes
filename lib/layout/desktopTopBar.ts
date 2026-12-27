@@ -1,4 +1,4 @@
-import { GROUP_GAP, SURFACE, groupWidth } from './chromeMetrics';
+import { GROUP_GAP, SLOT, SURFACE, groupWidth } from './chromeMetrics';
 
 /**
  * Which form the web editor's top bar takes, from its own measured width.
@@ -73,7 +73,17 @@ export function fixedWidth(compact = false, formatShown?: number): number {
 /** The narrowest bar that still shows every control without overlap. */
 export const MIN_BAR_WIDTH = fixedWidth(true) + SURFACE;
 
-export function topBarLayout(barWidth: number | null, searchFocused = false): TopBarLayout {
+/**
+ * `voice`: a microphone sits beside Aa and takes one button's room. In the
+ * narrowest bar the last format makes way for it; that one is in the Aa panel.
+ */
+export function topBarLayout(width: number | null, searchFocused = false, voice = false): TopBarLayout {
+  const barWidth = width !== null && voice ? width - SLOT : width;
+  const layout = layoutFor(barWidth, searchFocused);
+  return voice && layout.form === 'compact' && barWidth! < MIN_BAR_WIDTH ? { ...layout, formatShown: 0 } : layout;
+}
+
+function layoutFor(barWidth: number | null, searchFocused: boolean): TopBarLayout {
   const rest = restingLayout(barWidth);
   // Only a visible field grows; the button forms open Search in the centre.
   if (!searchFocused || barWidth === null || (rest.form !== 'full' && rest.form !== 'narrow')) {

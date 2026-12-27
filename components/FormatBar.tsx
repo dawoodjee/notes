@@ -10,6 +10,7 @@ import {
   ChevronLeft,
   Code,
   Highlighter,
+  Mic,
   Quote,
   X,
 } from 'lucide-react-native';
@@ -18,6 +19,8 @@ import { Breathe } from './Breathe';
 import { FORMAT_LETTERS } from './formatLetters';
 import { FormatPanel, type FormatControls } from './FormatPanel';
 import { IconButton } from './IconButton';
+import { ListeningBar, type VoiceControls } from './ListeningBar';
+import { useVoicePhase } from '@/lib/voice/useVoice';
 import { BulletedList, CircleChecklist, DashedList, Indent, NumberedList, Outdent } from './icons';
 import { HUE_DOT, HueSwatches } from './HueSwatches';
 import { BAR, DOCK, ROW_GAP } from '@/lib/layout/formatPanel';
@@ -63,6 +66,8 @@ export interface FormatBarProps extends FormatControls {
   /** How much of the screen's bottom each covers, so the note ends above it. */
   onBarHeight: (height: number) => void;
   onPanelHeight: (height: number) => void;
+  /** Missing where the device can't turn speech into text by itself. */
+  voice?: VoiceControls;
 }
 
 export function FormatBar({
@@ -72,9 +77,11 @@ export function FormatBar({
   onClosePanel,
   onBarHeight,
   onPanelHeight,
+  voice,
   ...controls
 }: FormatBarProps) {
   const { active, blocked, onRun, hue, onPickHue } = controls;
+  const listening = useVoicePhase() !== 'off' && !!voice;
   const barShown = visible && !panelOpen;
   const last = useLastUsed();
   const onListLine = LIST_KINDS.some((kind) => active[kind] === true);
@@ -139,7 +146,7 @@ export function FormatBar({
             overflow: 'hidden',
           }}
         >
-          <ScrollView
+          {listening ? <ListeningBar {...voice!} size={BAR.circle} /> : <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
             keyboardShouldPersistTaps="always"
@@ -170,6 +177,9 @@ export function FormatBar({
                   'styles',
                   <IconButton glyph="Aa" label="Text styles" surface="none" size={BAR.circle} circle={BAR.circle} onPress={onOpenPanel} />
                 )}
+                {voice
+                  ? slot('voice', <IconButton icon={Mic} label="Dictate" surface="none" size={BAR.circle} circle={BAR.circle} onPress={voice.onStart} />)
+                  : null}
                 {[...front, ...rest].map((key) =>
                   slot(
                     key,
@@ -192,7 +202,7 @@ export function FormatBar({
                 )}
               </>
             )}
-          </ScrollView>
+          </ScrollView>}
         </Breathe>
       </Animated.View>
 

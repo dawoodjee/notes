@@ -104,7 +104,8 @@ export function DesktopTopBar({
   const [searchFocused, setSearchFocused] = useState(false);
   const { form, searchWidth, gap, formatShown } = topBarLayout(
     barWidth === null ? null : barWidth - (padLeft + padRight - 2 * BAR_PADDING),
-    searchFocused || searchQuery !== ''
+    searchFocused || searchQuery !== '',
+    !!format?.voice
   );
   // Right-aligned, so a wider field grows leftwards. 200 ms, eased out;
   // `timing` jumps straight there under Reduce Motion.

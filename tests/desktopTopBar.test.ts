@@ -8,7 +8,7 @@ import {
   fixedWidth,
   topBarLayout,
 } from '../lib/layout/desktopTopBar';
-import { SURFACE } from '../lib/layout/chromeMetrics';
+import { SLOT, SURFACE } from '../lib/layout/chromeMetrics';
 import { WIDE_LAYOUT_MIN_WIDTH } from '../lib/layout/editorChrome';
 
 const form = (w: number | null) => topBarLayout(w).form;
@@ -88,5 +88,14 @@ describe('topBarLayout — a focused field grows by taking formatting room, neve
       if (fixedWidth(false, formatShown) + searchWidth > w) throw new Error(`overflow at ${w}`);
     }
     expect(true).toBe(true);
+  });
+});
+
+describe('topBarLayout: with a microphone', () => {
+  it('everything still fits, at every width', () => {
+    for (let w = MIN_BAR_WIDTH; w < 1200; w += 7) {
+      const { form: f, searchWidth, formatShown } = topBarLayout(w, false, true);
+      expect(fixedWidth(f === 'compact', formatShown) + SLOT + searchWidth <= w).toBe(true);
+    }
   });
 });

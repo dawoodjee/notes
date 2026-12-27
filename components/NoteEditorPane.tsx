@@ -25,6 +25,7 @@ import { useEditorChrome } from '@/lib/layout/useEditorChrome';
 import { findMatches, replaceInHtml, stepMatch } from '@/lib/notes/findMatches';
 import { haptics } from '@/lib/theme/haptics';
 import { AppMenu, menuRow } from './AppMenu';
+import type { VoiceControls } from './ListeningBar';
 import { FindBar, inlineFindBarHeight } from './FindBar';
 import { useAccountMenu } from './useAccountMenu';
 import { useOverlay } from '@/lib/layout/useOverlay';
@@ -199,6 +200,7 @@ export default function NoteEditorPane({
   /** What is on and what is dimmed at the cursor, as the editor last said. */
   const [tools, setTools] = useState<ToolStates>({ active: {}, blocked: {} });
   const lastUsed = useLastUsed();
+  const [voice, setVoice] = useState<VoiceControls | null>(null);
   const formatCentre = {
     canFormat: EDITOR_SUPPORTS_FORMATTING && !selectedNote?.isTrashed,
     onTextStyles: toggleFormat,
@@ -206,6 +208,7 @@ export default function NoteEditorPane({
     ...tools,
     onRun: (key: ToolKey) => editorRef.current?.run(key),
     onHues: openHues,
+    voice: voice ?? undefined,
   };
   /** Phone: the format panel is in the keyboard's place. */
   const [panelOpen, setPanelOpen] = useState(false);
@@ -764,6 +767,7 @@ export default function NoteEditorPane({
               formatHuesFirst={huesFirst}
               onCloseFormat={closeFormat}
               onToolsChange={setTools}
+              onVoiceChange={setVoice}
               onPanelChange={setPanelOpen}
             />
           </Box>

@@ -11,7 +11,7 @@ import { FormatCentre, type FormatCentreProps } from './FormatCentre';
 import { PAD_PADDING, padBarLayout } from '@/lib/layout/padTopBar';
 import { EditorLeftGroup, type HistoryControls } from './EditorLeftGroup';
 import { ChromeScrim } from './ChromeScrim';
-import { TOP_BAR_HEIGHT } from '@/lib/layout/chromeMetrics';
+import { SLOT, TOP_BAR_HEIGHT } from '@/lib/layout/chromeMetrics';
 import type { PaneChrome } from '@/lib/layout/paneChrome';
 
 /**
@@ -84,7 +84,7 @@ export function PadTopBar({
   // maximised state. The matrix already knows this; the bar only renames it.
   const maximised = chrome.editorShowsRestorePanes;
   const [width, setWidth] = useState<number | null>(null);
-  const { shown, gap } = padBarLayout(width);
+  const { shown, gap } = padBarLayout(width !== null && format?.voice ? width - SLOT : width);
 
   return (
     <View

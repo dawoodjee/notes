@@ -1,0 +1,62 @@
+diff --git a/lib/typescript/src/types.d.ts b/lib/typescript/src/types.d.ts
+index dc9dd5a..e7b066d 100644
+--- a/lib/typescript/src/types.d.ts
++++ b/lib/typescript/src/types.d.ts
+@@ -426,6 +426,8 @@ export interface EnrichedTextInputInstance {
+     setSelection: (start: number, end: number) => void;
+     /** Web (patch 0024), iOS (0025) and Android (0026): select and paint a Find match without focusing. */
+     showFindMatch?: (start: number, end: number) => void;
++    /** Vendored (patch 0030): one Undo step from `before` to `value`. Web only. */
++    replaceAsStep?: (before: string, value: string) => void;
+     /** Web (0024), iOS (0025) and Android (0026): remove the painted Find match. */
+     clearFindMatch?: () => void;
+     /**
+diff --git a/src/types.ts b/src/types.ts
+index 1c23a6e..bb3a27d 100644
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -503,6 +503,12 @@ export interface EnrichedTextInputInstance {
+   setSelection: (start: number, end: number) => void;
+   /** Web (patch 0024), iOS (0025) and Android (0026): select and paint a Find match without focusing. */
+   showFindMatch?: (start: number, end: number) => void;
++  /**
++   * Vendored (patch 0030). Shows `value` as ONE step from `before`: a single
++   * Undo goes back to it. For text that was drawn in many small versions first.
++   * @platform web
++   */
++  replaceAsStep?: (before: string, value: string) => void;
+   /** Web (0024), iOS (0025) and Android (0026): remove the painted Find match. */
+   clearFindMatch?: () => void;
+ 
+diff --git a/src/web/EnrichedTextInput.tsx b/src/web/EnrichedTextInput.tsx
+index 849502b..6a42d50 100644
+--- a/src/web/EnrichedTextInput.tsx
++++ b/src/web/EnrichedTextInput.tsx
+@@ -9,6 +9,7 @@ import {
+ } from 'react';
+ import './EnrichedText.css';
+ import type { Node } from '@tiptap/pm/model';
++import { closeHistory } from '@tiptap/pm/history';
+ import type {
+   EnrichedTextInputInstance,
+   EnrichedTextInputProps,
+@@ -445,6 +446,19 @@ export const EnrichedTextInput = ({
+           )
+         );
+       },
++      replaceAsStep: (before: string, value: string) =>
++        runSafelyInEditor(editor, (e) => {
++          const ready = (html: string) =>
++            prepareHtmlForTiptap(
++              html,
++              useHtmlNormalizerRef.current,
++              sanitizationConfigRef.current
++            );
++          setContentOutsideHistory(e, ready(before));
++          e.view.dispatch(closeHistory(e.state.tr));
++          e.commands.setContent(ready(value), SET_CONTENT_OPTIONS);
++          e.view.dispatch(closeHistory(e.state.tr));
++        }),
+       // Tiptap's own history: ProseMirror steps, so it is exact and keeps the
+       // selection. Grouping is the History extension's (typing within its
+       // newGroupDelay is one step).

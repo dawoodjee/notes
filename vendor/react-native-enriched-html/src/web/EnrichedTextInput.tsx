@@ -9,6 +9,7 @@ import {
 } from 'react';
 import './EnrichedText.css';
 import type { Node } from '@tiptap/pm/model';
+import { closeHistory } from '@tiptap/pm/history';
 import type {
   EnrichedTextInputInstance,
   EnrichedTextInputProps,
@@ -445,6 +446,19 @@ export const EnrichedTextInput = ({
           )
         );
       },
+      replaceAsStep: (before: string, value: string) =>
+        runSafelyInEditor(editor, (e) => {
+          const ready = (html: string) =>
+            prepareHtmlForTiptap(
+              html,
+              useHtmlNormalizerRef.current,
+              sanitizationConfigRef.current
+            );
+          setContentOutsideHistory(e, ready(before));
+          e.view.dispatch(closeHistory(e.state.tr));
+          e.commands.setContent(ready(value), SET_CONTENT_OPTIONS);
+          e.view.dispatch(closeHistory(e.state.tr));
+        }),
       // Tiptap's own history: ProseMirror steps, so it is exact and keeps the
       // selection. Grouping is the History extension's (typing within its
       // newGroupDelay is one step).

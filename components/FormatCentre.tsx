@@ -1,7 +1,10 @@
 import React, { useRef } from 'react';
-import type { View } from 'react-native';
+import { View } from 'react-native';
 
-import { IconButton, IconButtonGroup } from './IconButton';
+import { IconButton, IconButtonGroup, SURFACE } from './IconButton';
+import { Mic } from 'lucide-react-native';
+import { ListeningBar, type VoiceControls } from './ListeningBar';
+import { useVoicePhase } from '@/lib/voice/useVoice';
 import { FormatButton } from './FormatPanel';
 import { FORMAT_LETTERS } from './formatLetters';
 import { STYLES, TOOLS } from './formatTools';
@@ -20,6 +23,8 @@ export interface FormatCentreProps {
   onRun: (key: ToolKey) => void;
   /** Highlight was held: open the colours, under that button. */
   onHues?: (anchor: Rect) => void;
+  /** Missing where the device can't turn speech into text by itself. */
+  voice?: VoiceControls;
 }
 
 /** Headings as a light H with a small number, set like the Aa beside them. */
@@ -45,11 +50,21 @@ export function FormatCentre({
   blocked,
   onRun,
   onHues,
+  voice,
   shown = 3,
 }: FormatCentreProps & { shown?: number }) {
+  const phase = useVoicePhase();
+  if (voice && phase !== 'off') {
+    return (
+      <View className="bg-foreground/10" style={{ width: '100%', maxWidth: 340, height: SURFACE, borderRadius: SURFACE / 2 }}>
+        <ListeningBar {...voice} />
+      </View>
+    );
+  }
   return (
     <IconButtonGroup>
       <FormatButton onPress={onTextStyles} disabled={!canFormat} />
+      {voice ? <IconButton icon={Mic} label="Dictate" disabled={!canFormat} onPress={voice.onStart} /> : null}
       {besideAa(last)
         .slice(0, shown)
         .map((key) => (

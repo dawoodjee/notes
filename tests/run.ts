@@ -79,6 +79,8 @@ import './listLines.test';
 import './pastedStyles.test';
 import './failures.test';
 import './engineDownload.test';
+import './tidy.test';
+import './voice.test';
 import { report } from './harness';
 
 report();
