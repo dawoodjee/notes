@@ -1630,6 +1630,7 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
     NSInteger start = [((NSNumber *)args[0]) integerValue];
     NSInteger end = [((NSNumber *)args[1]) integerValue];
     [self setCustomSelection:start end:end];
+    [self revealCaret];
   } else if ([commandName isEqualToString:@"showFindMatch"]) {
     NSInteger start = [((NSNumber *)args[0]) integerValue];
     NSInteger end = [((NSNumber *)args[1]) integerValue];
@@ -1701,11 +1702,17 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
   }
   [textView unmarkText];
 
-  // Vendored (patch 0029): this is another device's edit, so neither the view
-  // nor the caret may move. setValue leaves the caret at the end, and UIKit
-  // scrolls a focused text view to its caret. Places are compared in the
-  // visible text: the hidden zero-width spaces are added later.
-  NSString *before = [current copy];
+  [self replaceKeepingPlace:value];
+}
+
+// Vendored (patch 0029): replace the content without moving the view or the
+// caret, for another device's edit, undo, redo and Replace. Upstream leaves
+// the caret at the end, and UIKit scrolls a focused text view to its caret.
+// Places are compared in the visible text: the hidden zero-width spaces are
+// added later.
+- (void)replaceKeepingPlace:(NSString *)value {
+  NSString *before = [[ZeroWidthSpaceUtils
+      stringByRemovingZeroWidthSpaces:textView.textStorage.string] copy];
   NSRange caret =
       [ZeroWidthSpaceUtils visibleRangeFromActualRange:textView.selectedRange
                                                 inText:textView.textStorage
@@ -1717,6 +1724,11 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
 
   [self replaceContent:value];
 
+  if (before.length == 0) {
+    textView.selectedRange = NSMakeRange(textView.textStorage.length, 0);
+    [self anyTextMayHaveBeenModified];
+    return;
+  }
   NSString *after = [[ZeroWidthSpaceUtils
       stringByRemovingZeroWidthSpaces:textView.textStorage.string] copy];
   NSUInteger start = [self placeOf:caret.location from:before in:after];
@@ -1726,10 +1738,49 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
 
   NSUInteger newTopLine = [self placeOf:topLine from:before in:after];
   [self scrollLine:newTopLine toGap:gap];
-  // UIKit scrolls to the caret again in a later layout pass, so any scroll
-  // that isn't the person's is put back for a moment (scrollViewDidScroll).
+  [self holdScroll];
+}
+
+/// UIKit scrolls to the caret again in a later layout pass, so for a moment any
+/// scroll that isn't the person's is put back (scrollViewDidScroll).
+- (void)holdScroll {
   _heldScroll = textView.contentOffset.y;
   _holdScrollUntil = CACurrentMediaTime() + 0.5;
+}
+
+/// Scroll just far enough to show the caret; not at all when it is in view.
+- (void)revealCaret {
+  NSUInteger length = textView.textStorage.length;
+  if (length == 0) {
+    return;
+  }
+  NSLayoutManager *layout = textView.layoutManager;
+  [layout ensureLayoutForTextContainer:textView.textContainer];
+  NSUInteger place = NSMaxRange(textView.selectedRange);
+  CGRect line = layout.extraLineFragmentRect;
+  if (place < length || CGRectIsEmpty(line)) {
+    line = [layout
+        lineFragmentRectForGlyphAtIndex:
+            [layout glyphIndexForCharacterAtIndex:MIN(place, length - 1)]
+                         effectiveRange:NULL];
+  }
+  line = CGRectOffset(line, 0, textView.textContainerInset.top);
+  UIEdgeInsets inset = textView.adjustedContentInset;
+  CGFloat top = textView.contentOffset.y + inset.top;
+  CGFloat bottom = textView.contentOffset.y + textView.bounds.size.height -
+                   inset.bottom;
+  CGFloat move = 0;
+  if (CGRectGetMinY(line) < top) {
+    move = CGRectGetMinY(line) - top;
+  } else if (CGRectGetMaxY(line) > bottom) {
+    move = CGRectGetMaxY(line) - bottom;
+  }
+  if (fabs(move) > 0.5) {
+    [textView setContentOffset:CGPointMake(textView.contentOffset.x,
+                                           textView.contentOffset.y + move)
+                      animated:NO];
+  }
+  [self holdScroll];
 }
 
 /// The line at the top edge of the view: its first (visible) character, and
@@ -1838,12 +1889,7 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
 }
 
 - (void)setValue:(NSString *)value {
-  _holdScrollUntil = 0;
-  [self replaceContent:value];
-
-  // set selectedRange and check for changes
-  textView.selectedRange = NSRange(textView.textStorage.string.length, 0);
-  [self anyTextMayHaveBeenModified];
+  [self replaceKeepingPlace:value];
 }
 
 - (void)replaceContent:(NSString *)value {

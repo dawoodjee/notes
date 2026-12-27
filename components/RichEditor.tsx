@@ -1146,7 +1146,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       // During a restore the editor reports the caret at the end of the new
       // text before our setSelection lands; that is not where the person is.
       if (Date.now() < restoringUntilRef.current) return;
-      setHistory(recordSelection(historyRef.current, start, end));
+      setHistory(recordSelection(historyRef.current, start, end, Date.now()));
     },
     [setHistory]
   );

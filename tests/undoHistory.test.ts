@@ -95,6 +95,29 @@ describe('undoHistory — the caret', () => {
     expect([redo(u.history)!.apply.start, redo(u.history)!.apply.end]).toEqual([2, 2]);
   });
 
+  it('iPhone and iPad report the caret before the text: undo still puts it where typing began', () => {
+    let h = base();
+    h = recordSelection(h, 1, 1, T - 5000);
+    // One key press: the caret (reported twice), then the text.
+    h = recordSelection(h, 2, 2, T);
+    h = recordSelection(h, 2, 2, T + 3);
+    h = recordEdit(h, '<p>ab</p>', T + 5);
+    // The rest of the word.
+    h = recordSelection(h, 3, 3, T + 200);
+    h = recordEdit(h, '<p>abc</p>', T + 205);
+    const u = undo(h)!;
+    expect([u.apply.start, u.apply.end]).toEqual([1, 1]);
+    expect([redo(u.history)!.apply.start, redo(u.history)!.apply.end]).toEqual([3, 3]);
+  });
+
+  it('a caret the person moved themself, well before typing, is where undo goes', () => {
+    let h = base();
+    h = recordSelection(h, 0, 0, T - 5000);
+    h = recordSelection(h, 1, 1, T - 400);
+    h = recordEdit(h, '<p>ab</p>', T);
+    expect(undo(h)!.apply.start).toBe(1);
+  });
+
   it('nothing to undo on a freshly opened note', () => {
     expect(undo(base())).toBe(null);
     expect(redo(base())).toBe(null);
