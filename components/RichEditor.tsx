@@ -1374,7 +1374,11 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     focusedRef.current = true;
     if (titleCheckedRef.current) return;
     titleCheckedRef.current = true;
-    void ensureTitle();
+    // Safari focuses the web editor in the same breath as it is made, just
+    // BEFORE its content goes in. Asked right then, the note looks untitled,
+    // and the toggle lands on the real title and turns it off. So ask a moment
+    // later, once that step has finished.
+    void Promise.resolve().then(ensureTitle);
   }, [ensureTitle]);
 
   /**

@@ -1,4 +1,4 @@
-import { editor, expect, openNotes, row, test, write } from '../fixtures';
+import { editor, expect, newNote, openNotes, row, test, write } from '../fixtures';
 
 /**
  * Leaving a note the moment you stop typing. The editor saves a second after
@@ -37,6 +37,15 @@ test('the last words survive pressing New note straight away', async ({ page }) 
   await page.getByRole('button', { name: 'New note', exact: true }).click();
   await expect(editor(page)).toHaveText('');
   await expect(row(page, 'Quick thought')).toBeVisible();
+});
+
+// Safari focuses the note just before its content is in.
+test('the first line of a new note is its title', async ({ page }) => {
+  await openNotes(page);
+  await write(page, 'First');
+  await expect(editor(page).locator('h1')).toHaveText('First');
+  await newNote(page, 'Second');
+  await expect(editor(page).locator('h1')).toHaveText('Second');
 });
 
 test('a new note left empty is still tidied away', async ({ page }) => {

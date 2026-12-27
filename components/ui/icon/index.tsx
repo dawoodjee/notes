@@ -33,9 +33,11 @@ const iconStyle = tva({
 
 const StyledUIIcon = styled(UIIcon, { className: "style" });
 
-type IIConProps = IPrimitiveIcon &
-  VariantProps<typeof iconStyle> &
-  React.ComponentPropsWithoutRef<typeof UIIcon>;
+// `size` may also be a number of points: the code below always handled it.
+type IIConProps = Omit<
+  IPrimitiveIcon & React.ComponentPropsWithoutRef<typeof UIIcon>,
+  'size'
+> & { size?: VariantProps<typeof iconStyle>['size'] | number };
 
 const Icon = React.forwardRef<React.ComponentRef<typeof UIIcon>, IIConProps>(
   function Icon({ size = 'md', className, ...props }, ref) {

@@ -144,7 +144,9 @@ final class Listener {
     // Without this the first moments are lost to the converter warming up.
     converter.primeMethod = .none
     let send = self.send
-    input.installTap(onBus: 0, bufferSize: 4096, format: from) { buffer, _ in
+    // Called on the sound thread, not the main one: @Sendable says so, or Swift
+    // may stop the app at the first sound.
+    input.installTap(onBus: 0, bufferSize: 4096, format: from) { @Sendable buffer, _ in
       send("level", ["level": Listener.loudness(buffer)])
       let room = AVAudioFrameCount((Double(buffer.frameLength) * format.sampleRate / from.sampleRate).rounded(.up))
       guard let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: max(room, 1)) else { return }
