@@ -9,3 +9,12 @@ export function onDeviceOnly(d: { os: string; version?: number; supportsOnDevice
   if (!d.supportsOnDevice) return false;
   return d.os === 'ios' || (d.os === 'android' && (d.version ?? 0) >= 33);
 }
+
+/**
+ * What an Android error means to the person, or null when it means nothing.
+ * After ✓ or ✕ the recogniser may "fail" just because it was closed.
+ */
+export function realTrouble(error: string, asked: boolean): 'not-allowed' | 'failed' | null {
+  if (asked || error === 'no-speech' || error === 'speech-timeout' || error === 'aborted') return null;
+  return error === 'not-allowed' ? 'not-allowed' : 'failed';
+}

@@ -2,7 +2,7 @@ import { describe, it, expect } from './harness';
 import { nothingHeard, hear } from '../lib/voice/heard';
 import { insertSpoken } from '../lib/voice/insertSpoken';
 import { tidy } from '../lib/voice/tidy';
-import { onDeviceOnly } from '../lib/voice/onDevice';
+import { onDeviceOnly, realTrouble } from '../lib/voice/onDevice';
 import { Dictation, voicePhase } from '../lib/voice/dictation';
 import { recogniser } from '../lib/voice/recogniser';
 import type { Ears } from '../lib/voice/ears';
@@ -21,6 +21,14 @@ describe('heard: guesses and final words', () => {
     expect(run(['by milk and', false], ['Buy milk and bred', false]).sure).toEqual([]);
     expect(run(['ice cream', false], ['I scream', false]).sure).toEqual([]);
   });
+  it('an error after ✓ or ✕ is only the recogniser closing', () => {
+    // Google's recogniser answers a stop after silence with "client".
+    expect(realTrouble('client', true)).toBe(null);
+    expect(realTrouble('client', false)).toBe('failed');
+    expect(realTrouble('no-speech', false)).toBe(null);
+    expect(realTrouble('not-allowed', false)).toBe('not-allowed');
+  });
+
   it('final words repeated by the recogniser count once', () => {
     expect(run(['Buy milk.', true], ['Buy milk.', false]).guess).toBe('');
     expect(run(['Buy milk.', true], ['Buy milk.', true]).sure).toEqual(['Buy milk.']);
