@@ -158,6 +158,19 @@ test('cancel leaves the note as it was', async ({ page }) => {
   await expect(editor(page)).toContainText('We need');
 });
 
+test('thrown away in an empty note: the list forgets the words too', async ({ page }) => {
+  await withRecogniser(page);
+  await openNotes(page);
+  await listening(page);
+  await say(page, 'So we leave on Friday.');
+  await expect(row(page, 'So we leave on Friday')).toBeVisible();
+  await page.getByRole('button', { name: 'Throw away what I said' }).click();
+  await expect(editor(page)).toHaveText('');
+  await expect(row(page, 'New Note')).toBeVisible();
+  await page.reload();
+  await expect(row(page, 'New Note')).toBeVisible({ timeout: 30_000 });
+});
+
 test('one Undo takes back the whole dictation, Redo brings it back', async ({ page }) => {
   await withRecogniser(page);
   await withText(page);
