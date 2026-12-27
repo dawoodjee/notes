@@ -152,6 +152,14 @@ Adam, from the "Notes" note in the app: "give me images and a light but accurate
 - **Journals** with smart dates on titles and bullets, written towards the top or the bottom.
 - **Growth:** automatic sharing prompts, and ready-made social posts from your own insights.
 
+### 2026-12-27: How voice behaves (my calls while building it)
+- **iPhone and iPad use Apple's newer recogniser** through a small module of our own (`modules/voice-listener`), not the library. The library falls back to Apple's servers without saying so when the language isn't on the device. The newer one has no online mode. *Cost:* no microphone below iOS 26.
+- **Android uses the library** (`expo-speech-recognition`) from Android 13, only when the recogniser on the device is there. Below 13 it would go online, so there is no microphone.
+- **Accuracy:** 36 recordings made on the Mac (6 sentences, 6 accents) came out 6.5% different, mostly harmless ("two" as "2"). Real voices haven't been measured. The older engine couldn't be compared, because it isn't available in a simulator.
+- **In an empty new note,** the first sentence becomes the title and the rest goes under it.
+- **With no cursor in the note,** the words go on their own line at the end. With the cursor inside a word, they go after that word.
+- **Typing while it listens** keeps the words and stops listening. Another device's edit waits until it stops.
+
 ### 2026-12-26: Stage 5 split, and what sync does when two devices disagree
 **Split:** 5a sync; 5b notes written signed out, the install offer, sign-in upkeep, names for the 51 unnamed buttons; 5c the slow first visit.
 
@@ -414,4 +422,6 @@ From Adam's Mac, signed out, clean headless Chrome against web.notes.casa, three
 - **Stage 5a part 3, the view stays still on iPhone and iPad (2026-12-27).** Another device's edit used to throw the view to the end of the note when the cursor was in it. Editor patch `0029`.
   - **Measured on the iPad simulator with a 150-line note:** reading, cursor on screen, cursor off screen, a new line above, a long burst: 0 points moved, also in between (film, frame by frame).
   - **Two older Undo bugs found on the way, also in 0.5.2, both fixed.** Undo in a long note jumped to the top. And the cursor came back one letter too far, because iOS reports the cursor before the text, so the first typed letter was already counted (`lib/notes/undoHistory.ts`).
-  - **Android still to do.**
+  - **Android:** see below, 2026-12-27.
+- **Stage 5a part 3, Android (2026-12-27, pulled forward by voice).** Ending a dictation by typing slid a long note by two items. The editor (patch `0031`) now keeps the caret and the top line itself, as on iPhone, so the app's own caret repair (`caretMap.ts`) is gone.
+- **Voice to note (2026-12-27, for 0.5.3).** `lib/voice/`: `tidy.ts` holds the rules, `insertSpoken.ts` puts lines into a note, `dictation.ts` runs one dictation from start to end. Simulators can't recognise speech, so a build with `EXPO_PUBLIC_VOICE_STANDIN=1` speaks from a script. Never release one: check the bundle for "pack the chargers".

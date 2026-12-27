@@ -27,6 +27,38 @@ const engine = (): ChromeRecogniserClass | undefined => {
 };
 const locally = (lang: string) => ({ langs: [lang], processLocally: true as const });
 
+/**
+ * The Chrome version, on a computer. Other browsers built from the same source
+ * have `available()` too, but without Google's speech part behind it the whole
+ * page crashes when it is called.
+ */
+function chromeVersion(): string | undefined {
+  const data = (navigator as { userAgentData?: { mobile: boolean; brands: { brand: string; version: string }[] } }).userAgentData;
+  if (!data || data.mobile) return undefined;
+  return data.brands.find((b) => b.brand === 'Google Chrome')?.version;
+}
+
+/** The Chrome version being asked. Still there on the next start: the page died asking. */
+const ASKING = 'notes:asking-voice';
+async function askSafely(ask: () => Promise<string>): Promise<string> {
+  const version = chromeVersion();
+  if (!version) return 'unavailable';
+  try {
+    if (localStorage.getItem(ASKING) === version) return 'unavailable';
+    localStorage.setItem(ASKING, version);
+  } catch {
+    // No storage, no way to know next time: better no microphone.
+    return 'unavailable';
+  }
+  const answer = await ask().catch(() => 'unavailable');
+  try {
+    localStorage.removeItem(ASKING);
+  } catch {
+    // Then the microphone is missing until Chrome updates. Nothing is lost.
+  }
+  return answer;
+}
+
 /** Loudness from the same microphone track, for the wave. */
 function hearLevel(stream: MediaStream, onLevel: (level: number) => void): () => void {
   const audio = new AudioContext();
@@ -49,7 +81,7 @@ export const recogniser: Recogniser = {
   async readiness(lang) {
     const Engine = engine();
     if (!Engine?.available || !Engine.install || !navigator.mediaDevices) return 'no';
-    const status = await Engine.available(locally(lang)).catch(() => 'unavailable');
+    const status = await askSafely(() => Engine.available!(locally(lang)));
     if (status === 'available') return 'ready';
     return status === 'downloadable' || status === 'downloading' ? 'download' : 'no';
   },

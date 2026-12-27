@@ -5,15 +5,16 @@ import { editor, expect, openNotes, row, test } from '../fixtures';
  * Chrome's recogniser and microphone, played by the test: `say` is what the
  * recogniser would report. Everything after that is the real app.
  */
-type Status = 'available' | 'downloadable' | 'unavailable';
-async function withRecogniser(page: Page, status: Status = 'available', microphone = true) {
+type Status = 'available' | 'downloadable' | 'unavailable' | 'never answers';
+async function withRecogniser(page: Page, status: Status = 'available', microphone = true, brand = 'Google Chrome') {
   await page.addInitScript(
-    ({ status, microphone }) => {
+    ({ status, microphone, brand }) => {
       const w = window as any;
       w.voice = { started: 0, installed: 0, micOff: 0, local: null };
       class Recogniser extends EventTarget {
         static available = async (o: any) => {
           w.voice.asked = o;
+          if (status === 'never answers') return new Promise(() => {});
           return w.voice.installed ? 'available' : status;
         };
         static install = async () => {
@@ -55,8 +56,10 @@ async function withRecogniser(page: Page, status: Status = 'available', micropho
         },
       };
       Object.defineProperty(navigator, 'mediaDevices', { value: media, configurable: true });
+      const userAgentData = { mobile: false, brands: [{ brand, version: '159' }] };
+      Object.defineProperty(navigator, 'userAgentData', { value: userAgentData, configurable: true });
     },
-    { status, microphone }
+    { status, microphone, brand }
   );
 }
 const say = (page: Page, text: string, final = true) => page.evaluate(([t, f]) => (window as any).say(t, f), [text, final] as const);
@@ -143,11 +146,22 @@ test('typing while it listens keeps the words and stops listening', async ({ pag
   await listening(page);
   await say(page, 'some milk', false);
   await expect(editor(page)).toContainText('We need some milk');
+  await expect(editor(page)).toBeFocused();
   await page.keyboard.type(' now');
   await expect(dictate(page)).toBeVisible();
   await expect(editor(page)).toContainText('We need some milk now');
   await expect(editor(page).locator('span[style*="color"]')).toHaveCount(0);
   expect((await voice(page)).micOff).toBeGreaterThan(0);
+});
+
+test('typing before any words come: the cursor never left the note', async ({ page }) => {
+  await withRecogniser(page);
+  await withText(page);
+  await listening(page);
+  await expect(editor(page)).toBeFocused();
+  await page.keyboard.type(' rice');
+  await expect(dictate(page)).toBeVisible();
+  await expect(editor(page)).toContainText('We need rice');
 });
 
 test('the microphone refused: it says so, and the note is untouched', async ({ page }) => {
@@ -173,6 +187,26 @@ test('a browser that would send the sound away shows no microphone', async ({ pa
   await expect(page.getByRole('button', { name: 'Text styles' })).toBeVisible();
   await expect.poll(async () => (await voice(page)).asked?.processLocally).toBe(true);
   await expect(dictate(page)).toHaveCount(0);
+});
+
+// Chromium without Google's speech part has the same function, and the page
+// crashes when it is called: the app would never open there.
+test('only Google Chrome itself is asked', async ({ page }) => {
+  await withRecogniser(page, 'available', true, 'Chromium');
+  await withText(page);
+  await expect(page.getByRole('button', { name: 'Text styles' })).toBeVisible();
+  await expect(dictate(page)).toHaveCount(0);
+  expect((await voice(page)).asked).toBeUndefined();
+});
+
+test('a page that died while asking does not ask again', async ({ page }) => {
+  await withRecogniser(page, 'never answers');
+  await openNotes(page);
+  await expect.poll(async () => (await voice(page)).asked?.processLocally).toBe(true);
+  await page.reload();
+  await expect(editor(page)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Text styles' })).toBeVisible();
+  expect((await voice(page)).asked).toBeUndefined();
 });
 
 test('leaving the note stops the microphone and keeps the words', async ({ page }) => {

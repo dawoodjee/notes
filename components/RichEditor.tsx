@@ -59,7 +59,6 @@ import {
 } from '@/lib/notes/undoHistory';
 import { getStoredHistory, loadSavedHistory, storeHistory } from '@/lib/notes/undoStore';
 import { installUndoTable } from '@/lib/notes/undoTable';
-import { mapCaretThroughEdit } from '@/lib/notes/caretMap';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { Directions, Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { EDGE_RESERVED, hasCoarsePointer, swipeIndentEnabled } from '@/lib/notes/swipeIndent';
@@ -697,25 +696,13 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
   const lastTypedAtRef = useRef<number>(0);
 
   /**
-   * Where the person's caret is, and the text it is counted in -- kept so a
-   * remote edit can put the caret back. The library's `setValue` moves it to
-   * the end of the note (and the view scrolls there), so without these an
-   * edit from another device would throw the person's next keystroke to the
-   * bottom of the note. See lib/notes/caretMap.ts.
+   * Where the person's caret is, and the text it is counted in: where
+   * dictated words go, and what Undo returns to.
    */
   const selectionRef = useRef({ start: 0, end: 0 });
   /** False until the person has put the cursor somewhere. */
   const placedRef = useRef(false);
   const plainTextRef = useRef<string | null>(null);
-  /** Set by `applyRemote` until the editor reports the new text, when the
-   *  caret is placed precisely. While set, selection reports are the
-   *  library's, not the person's. */
-  const caretPendingRef = useRef<{
-    oldText: string;
-    start: number;
-    end: number;
-    until: number;
-  } | null>(null);
 
   const pendingRemoteRef = useRef<string | null>(null);
   const pendingRevRef = useRef<string | null | undefined>(null);
@@ -807,27 +794,8 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     // typedBeforeRendition in tests/syncSim.test.ts). The rendition, if it
     // is caught, refines `rendition` to the editor's exact serialisation.
     onVersionAdoptedRef.current?.({ raw: rawHtml, rendition: next });
-    // Both phones (Decisions Log, 2026-12-04: merge ancestor fix, and the
-    // caret on Android). It was briefly iOS-only on a wrong diagnosis -- the
-    // duplicated words blamed on it came from the merge ancestor.
-    if (Platform.OS === 'android') {
-      // (iPhone and iPad: the editor keeps the caret and the scroll position
-      // itself, patch 0029. Setting the caret from here made it scroll there.)
-      // Put the caret straight back -- same call order as undo's
-      // applySnapshot, which lands before the view scrolls to the end. The
-      // offsets are the old ones (the native side clamps them to the new
-      // length); handleChangeText refines them once the new text is known.
-      const { start, end } = selectionRef.current;
-      ref.current?.setSelection(start, end);
-      if (plainTextRef.current !== null) {
-        caretPendingRef.current = {
-          oldText: plainTextRef.current,
-          start,
-          end,
-          until: Date.now() + RESTORE_ADOPT_MS,
-        };
-      }
-    }
+    // The editor itself keeps the caret and the scroll position (patches 0029
+    // and 0031). Setting the caret from here would scroll to it.
   }
   adoptAppliedRef.current = adoptApplied;
 
@@ -962,12 +930,10 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       const text = plainTextRef.current;
       const html = await ref.current?.getHTML();
       if (!colour || !html || text === null) return;
-      const { start, end } = selectionRef.current;
       ref.current?.setValueIfText(unmute(html, colour), text, (done) => {
         if (!done) return settleSoon();
         mutedRef.current = null;
         restoringUntilRef.current = Date.now() + RESTORE_ADOPT_MS;
-        if (Platform.OS === 'android') ref.current?.setSelection(start, end);
       });
     }, CHANGE_DEBOUNCE_MS);
   }, []);
@@ -994,6 +960,8 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       place: async () => {
         const html = await ref.current?.getHTML();
         if (html === undefined) return null;
+        // Web: the click on Dictate took the focus, and typing must still land here.
+        if (IS_WEB && placedRef.current) ref.current?.focus();
         // No cursor yet: after everything, on a line of its own.
         const { start, end } = placedRef.current ? selectionRef.current : { start: Infinity, end: Infinity };
         return { html, text: plainTextRef.current ?? '', start, end };
@@ -1276,10 +1244,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     (event: { nativeEvent: { start: number; end: number } }) => {
       const { start, end } = event.nativeEvent;
       setHasSelection(end > start);
-      // After a remote apply the library reports the caret at the end of the
-      // new text before ours lands; that is not where the person is.
-      const pending = caretPendingRef.current;
-      if (pending && Date.now() < pending.until) return;
+      // While listening, the caret follows the words, not the person.
       if (dictationRef.current?.active) return;
       selectionRef.current = { start, end };
       placedRef.current = true;
@@ -1422,15 +1387,6 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       onPlainTextChange?.(value);
       plainTextRef.current = value;
 
-      const pending = caretPendingRef.current;
-      if (pending) {
-        caretPendingRef.current = null;
-        if (Date.now() < pending.until) {
-          const mapped = mapCaretThroughEdit(pending.oldText, value, pending.start, pending.end);
-          selectionRef.current = mapped;
-          ref.current?.setSelection(mapped.start, mapped.end);
-        }
-      }
       const hasText = value.replace(/[\u200B\s]/g, '').length > 0;
       if (hadTextRef.current && !hasText) void ensureTitle();
       hadTextRef.current = hasText;
