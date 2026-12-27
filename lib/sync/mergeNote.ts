@@ -12,7 +12,7 @@
  * - The answer doesn't depend on which device asks. The two versions are put
  *   in a fixed order first, so whichever uploads first, the note is the same.
  */
-import { plain, readLines, sameLines, sameMark, shapeOf, textOf, writeLines, type Line, type Mark, type Unit } from './noteLines';
+import { plain, readLines, sameLine, sameLines, sameMark, shapeOf, textOf, writeLines, type Line, type Mark, type Unit } from './noteLines';
 
 /**
  * The merged note, or null when one of the three can't be read as lines (the
@@ -28,7 +28,10 @@ export function mergeNote(base: string, local: string, server: string): { body: 
   if (sameLines(b, l)) return { body: server, clean: true };
 
   // By code unit, not localeCompare: two phones may be set to two languages.
-  const swap = writeLines(l) > writeLines(s);
+  // The first line that differs decides; there is one, or they'd be the same.
+  const at = l.findIndex((line, i) => !s[i] || !sameLine(line, s[i]));
+  const written = (lines: Line[]) => (at >= 0 && lines[at] ? writeLines([lines[at]]) : '');
+  const swap = written(l) > written(s);
   const merged = mergeLines(b, swap ? s : l, swap ? l : s);
   if (sameLines(merged, l)) return { body: local, clean: false };
   if (sameLines(merged, s)) return { body: server, clean: false };
