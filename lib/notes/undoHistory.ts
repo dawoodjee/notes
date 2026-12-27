@@ -30,10 +30,14 @@ export interface UndoHistory {
   lastEditAt: number;
   /** Set by a toolbar action: the next edit is its own step whatever the timing. */
   boundaryPending: boolean;
+  /** The caret before its last move, and when that move began (recordSelection). */
+  caretBefore?: { start: number; end: number; movedAt: number };
 }
 
 export const UNDO_IDLE_MS = 1000;
 export const UNDO_LIMIT = 100;
+/** A caret move this close before an edit was made by that edit. */
+export const SAME_KEY_MS = 100;
 
 export function createHistory(): UndoHistory {
   return { past: [], future: [], current: null, lastEditAt: 0, boundaryPending: false };
@@ -104,7 +108,15 @@ export function recordEdit(h: UndoHistory, html: string, now: number): UndoHisto
 
   // lastEditAt is 0 after a reset or an undo, so the first edit always starts a step.
   const startsStep = h.boundaryPending || now - h.lastEditAt > UNDO_IDLE_MS;
-  const past = startsStep ? [...h.past, h.current].slice(-UNDO_LIMIT) : h.past;
+  // iPhone and iPad report the caret first and the text second, so by now the
+  // caret already sits after the first letter typed. The step being left keeps
+  // the caret from before that key.
+  const moved = h.caretBefore;
+  const leaving =
+    moved && now - moved.movedAt <= SAME_KEY_MS
+      ? { ...h.current, start: moved.start, end: moved.end }
+      : h.current;
+  const past = startsStep ? [...h.past, leaving].slice(-UNDO_LIMIT) : h.past;
   return {
     past,
     // Any new edit forks history: what was undone can no longer be redone.
@@ -118,9 +130,22 @@ export function recordEdit(h: UndoHistory, html: string, now: number): UndoHisto
 }
 
 /** The caret moved: remember where, so undoing back here puts it back. */
-export function recordSelection(h: UndoHistory, start: number, end: number): UndoHistory {
+export function recordSelection(
+  h: UndoHistory,
+  start: number,
+  end: number,
+  now = 0
+): UndoHistory {
   if (h.current === null) return h;
-  return { ...h, current: { ...h.current, start, end } };
+  // One key can report the caret more than once: keep the place before the first.
+  const sameKey = h.caretBefore !== undefined && now - h.caretBefore.movedAt <= SAME_KEY_MS;
+  return {
+    ...h,
+    current: { ...h.current, start, end },
+    caretBefore: sameKey
+      ? h.caretBefore
+      : { start: h.current.start, end: h.current.end, movedAt: now },
+  };
 }
 
 export function canUndo(h: UndoHistory): boolean {

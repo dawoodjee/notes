@@ -801,7 +801,9 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     // Both phones (Decisions Log, 2026-12-04: merge ancestor fix, and the
     // caret on Android). It was briefly iOS-only on a wrong diagnosis -- the
     // duplicated words blamed on it came from the merge ancestor.
-    if (!IS_WEB) {
+    if (Platform.OS === 'android') {
+      // (iPhone and iPad: the editor keeps the caret and the scroll position
+      // itself, patch 0029. Setting the caret from here made it scroll there.)
       // Put the caret straight back -- same call order as undo's
       // applySnapshot, which lands before the view scrolls to the end. The
       // offsets are the old ones (the native side clamps them to the new
@@ -1144,7 +1146,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       // During a restore the editor reports the caret at the end of the new
       // text before our setSelection lands; that is not where the person is.
       if (Date.now() < restoringUntilRef.current) return;
-      setHistory(recordSelection(historyRef.current, start, end));
+      setHistory(recordSelection(historyRef.current, start, end, Date.now()));
     },
     [setHistory]
   );

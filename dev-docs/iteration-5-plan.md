@@ -136,6 +136,22 @@ The first version is `/numbers` on notes.casa (iteration 4 Decisions Log, "Know 
 
 ## Decisions Log
 
+### 2026-12-27: Voice and images come next, then back to sync
+Adam, from the "Notes" note in the app: "give me images and a light but accurate, well-made voice to note ft asap. them come back to your work. nice rounded borders for all, design stay consistent." The plan is approved.
+
+**Order:** four small fixes, voice (0.5.3), images (0.5.4), the rest of 5a (0.5.5). *Cost:* the iPhone and iPad scroll fix ships first, Android's later. The test with 300 notes and 1,000 waiting edits waits too.
+
+- **Speech becomes text only on the device.** The sound never leaves it and isn't kept. *Cost:* tidying follows rules, so it is less clever than Google's Rambler, and browsers that can't do it on the device (Safari, Firefox) show no microphone.
+- **The format bar becomes the listening bar,** and the words land in the note. *Cost:* words shift a little as they are tidied.
+- **An image is as wide as the text, at most 480, never wider than the screen,** with corners of 16. *Cost:* a photo takes much of a phone's screen.
+- **Encrypted images wait on Cloudflare R2 for at most 7 days,** then R2 deletes them itself. *Cost:* one more company, and an account only Adam can open.
+- **Not in the first version of images:** backup to Drive, blurred previews, clearing the server before 7 days. *Accepted:* until Drive backup exists, an image older than 7 days lives only on the person's devices.
+
+**Also in Adam's note, not planned yet:**
+- **Midnight mode,** for notes in the middle of the night: dimmer than the phone's lowest brightness, dimmer icons, fonts and keyboard. On by itself at the first open between midnight and 5:59. Easy to switch off from the toolbar, and offered there between 21:00 and 7:00, otherwise in the note menu. Times adjustable in Settings > Appearance: two presets and a custom one.
+- **Journals** with smart dates on titles and bullets, written towards the top or the bottom.
+- **Growth:** automatic sharing prompts, and ready-made social posts from your own insights.
+
 ### 2026-12-26: Stage 5 split, and what sync does when two devices disagree
 **Split:** 5a sync; 5b notes written signed out, the install offer, sign-in upkeep, names for the 51 unnamed buttons; 5c the slow first visit.
 
@@ -395,3 +411,7 @@ From Adam's Mac, signed out, clean headless Chrome against web.notes.casa, three
   - The phone apps carry their engine inside, so they don't need this release.
   - **Live on the web since 2026-12-26** (`20261226-3d09339`; previous `20261226-e0e8aed`). Served files identical to the build, checked at both sizes.
   - **How it was found was a false alarm.** The two failures seen on live that morning were most likely made by the checking script: Puppeteer's request interception sometimes loses a request from the database's worker (4 of 28 opens hung with it, 0 of 28 without, always on the same small file). Looking into them led to the real bug above, which was reproduced without interception. Release checks must only watch requests, never intercept them.
+- **Stage 5a part 3, the view stays still on iPhone and iPad (2026-12-27).** Another device's edit used to throw the view to the end of the note when the cursor was in it. Editor patch `0029`.
+  - **Measured on the iPad simulator with a 150-line note:** reading, cursor on screen, cursor off screen, a new line above, a long burst: 0 points moved, also in between (film, frame by frame).
+  - **Two older Undo bugs found on the way, also in 0.5.2, both fixed.** Undo in a long note jumped to the top. And the cursor came back one letter too far, because iOS reports the cursor before the text, so the first typed letter was already counted (`lib/notes/undoHistory.ts`).
+  - **Android still to do.**
