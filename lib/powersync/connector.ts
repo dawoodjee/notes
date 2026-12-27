@@ -16,7 +16,7 @@ import { encryptField, tryDecryptField } from '@/lib/crypto/noteCrypto';
 import { encryptBodyWrittenHere } from '@/lib/notes/writtenHere';
 import { parseNoteContent } from '@/types/note';
 import * as Crypto from 'expo-crypto';
-import { logIssue, clearIssue, setIssueIdFactory, writeRow as writeIssueRow } from '@/lib/errors/issueLog';
+import { logIssue, logSyncFailure, isNoConnection, clearIssue, setIssueIdFactory, writeRow as writeIssueRow } from '@/lib/errors/issueLog';
 
 setIssueIdFactory(() => Crypto.randomUUID());
 
@@ -606,7 +606,7 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
         if (data.session) token = data.session.access_token;
         clearIssue('app:token');
       } catch (err) {
-        logIssue('app:token', "Couldn't renew the sign-in token for sync", err);
+        logSyncFailure('app:token', "Couldn't renew the sign-in token for sync", err);
       }
     }
 
@@ -627,7 +627,7 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
       await this.uploadNextBatch(database);
       clearIssue('app:upload');
     } catch (error) {
-      logIssue('app:upload', "Couldn't finish uploading this device's changes", error);
+      logSyncFailure('app:upload', "Couldn't finish uploading this device's changes", error);
       throw error;
     }
   }
@@ -684,11 +684,12 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
         // RLS rejection or a server that's been unreachable for days will
         // retry forever and never resolve itself, and the user deserves to
         // find that in Settings > Advanced rather than wonder why a note
-        // isn't on their other device.
-        if (tracksIssues) {
+        // isn't on their other device. No connection says nothing about this
+        // note, so it is left to the one shared row (logSyncFailure).
+        if (tracksIssues && !isNoConnection(error)) {
           await recordSyncIssue(database, entry.id, error?.message ?? 'Sync failed');
         } else {
-          logIssue(appKey, `Couldn't upload a ${entry.table} change`, error);
+          logSyncFailure(appKey, `Couldn't upload a ${entry.table} change`, error);
         }
         throw error;
       }

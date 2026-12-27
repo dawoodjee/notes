@@ -76,6 +76,29 @@ export function logIssue(key: string, sentence: string, err?: unknown): void {
   void write(key, message);
 }
 
+const OFFLINE = 'app:offline';
+const NO_CONNECTION =
+  /network request failed|failed to fetch|load failed|networkerror|network error|connection (appears|was lost)|unable to resolve host|timed out|failed to connect/i;
+
+/** Whether an error only says the server couldn't be reached. Each platform words it its own way. */
+export function isNoConnection(err: unknown): boolean {
+  const message = typeof err === 'string' ? err : (err as { message?: unknown } | null | undefined)?.message;
+  return typeof message === 'string' && NO_CONNECTION.test(message);
+}
+
+/**
+ * A failure while syncing. With no connection every note, folder and token
+ * fails for the same reason, so they share one row instead of one each.
+ * Cleared when the connection is back (db.ts).
+ */
+export function logSyncFailure(key: string, sentence: string, err: unknown): void {
+  if (isNoConnection(err)) {
+    void write(OFFLINE, 'No connection. Your notes are safe on this device and sync by themselves later.');
+  } else {
+    logIssue(key, sentence, err);
+  }
+}
+
 /** The thing behind `key` works again: drop its row. Never throws. */
 export function clearIssue(key: string): void {
   void write(key, null);

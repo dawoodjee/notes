@@ -3,7 +3,7 @@
  * each issue is already stored under (issueLog.ts), so nothing stored changes.
  */
 const KINDS: [title: string, keys: string[]][] = [
-  ['Sync', ['sync', 'upload', 'endpoints']],
+  ['Sync', ['offline', 'sync', 'upload', 'endpoints']],
   ['Account', ['account', 'sign-out', 'device-link', 'token', 'erase', 'share-code']],
   [
     'Security',

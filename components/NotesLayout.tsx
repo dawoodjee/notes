@@ -81,6 +81,7 @@ import { WIDE_LAYOUT_MIN_WIDTH,  } from '@/lib/layout/editorChrome';
 import { useEditorChrome } from '@/lib/layout/useEditorChrome';
 import { useAccountScreenShowing } from './AccountSuspendedOverlay';
 import { usePauseShortcuts, useShortcuts } from '@/lib/keyboard/useShortcuts';
+import { Behind } from './Behind';
 import { WindowPane } from '@/lib/layout/WindowPane';
 import { clearIssue, guard, logIssue } from '@/lib/errors/issueLog';
 import { didNotHappen } from '@/lib/errors/notice';
@@ -894,7 +895,11 @@ export default function NotesLayout() {
   }, [folders, selection]);
 
   const handleSelectFolder = useCallback((next: FolderSelection) => {
-    setSelection(next);
+    // Choosing the folder you are in keeps the same object, so nothing in the
+    // list is worked out or drawn again: on the phone that tap only closes the pane.
+    setSelection((now) =>
+      now.kind === next.kind && (now.kind !== 'folder' || next.kind !== 'folder' || now.id === next.id) ? now : next
+    );
     // On mobile the folder pane is a screen, so choosing something is also
     // leaving it. On desktop it stays put -- there is nothing to close.
     setIsFolderPaneOpen(false);
@@ -1345,8 +1350,9 @@ export default function NotesLayout() {
         {/* ========================================================= */}
         {/* LEFT PANE: the note list, or Recently Deleted             */}
         {/* ========================================================= */}
-        {/* Only a PHONE replaces the list with the folder screen. On an iPad
-            the panel floats over it, so the list stays mounted underneath. */}
+        {/* A PHONE shows the folder screen in place of the list, an iPad over
+            it. Either way the list stays mounted underneath: coming back
+            finds it as it was, where it was scrolled to. */}
         <Animated.View
           style={[slot('list'), panes.styles.list]}
           onLayout={(event) => panes.measure('list')(event.nativeEvent.layout.width)}
@@ -1367,8 +1373,8 @@ export default function NotesLayout() {
             )
           }
         >
-        {isFolderPaneOpen && useCompactHeader && !openNoteId ? null : selection.kind ===
-          'trash' ? (
+        <Behind hidden={isFolderPaneOpen && useCompactHeader && !openNoteId}>
+        {selection.kind === 'trash' ? (
           <View
             className={`border-r border-border/60 dark:border-border/50 shrink-0 ${
               openNoteId ? 'hidden md:flex' : 'w-full'
@@ -1429,6 +1435,7 @@ export default function NotesLayout() {
             focusSearchSignal={focusSearchSignal}
           />
         )}
+        </Behind>
 
         {/* ========================================================= */}
         {/* DESKTOP RESIZE HANDLE BAR                                 */}
