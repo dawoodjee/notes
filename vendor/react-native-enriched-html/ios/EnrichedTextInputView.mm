@@ -77,6 +77,9 @@ using namespace facebook::react;
   BOOL _emitTextChange;
   BOOL _emitScroll;
   CGPoint _lastEmittedContentOffset;
+  // Vendored (patch 0029): where the view must stay, and until when.
+  CGFloat _heldScroll;
+  CFTimeInterval _holdScrollUntil;
   NSMutableDictionary<NSValue *, UIImageView *> *_attachmentViews;
   NSArray<NSDictionary *> *_contextMenuItems;
   NSString *_submitBehavior;
@@ -1623,6 +1626,7 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
 
     [self addImage:uri width:imgWidth height:imgHeight];
   } else if ([commandName isEqualToString:@"setSelection"]) {
+    _holdScrollUntil = 0;
     NSInteger start = [((NSNumber *)args[0]) integerValue];
     NSInteger end = [((NSNumber *)args[1]) integerValue];
     [self setCustomSelection:start end:end];
@@ -1696,10 +1700,153 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
     return;
   }
   [textView unmarkText];
-  [self setValue:value];
+
+  // Vendored (patch 0029): this is another device's edit, so neither the view
+  // nor the caret may move. setValue leaves the caret at the end, and UIKit
+  // scrolls a focused text view to its caret. Places are compared in the
+  // visible text: the hidden zero-width spaces are added later.
+  NSString *before = [current copy];
+  NSRange caret =
+      [ZeroWidthSpaceUtils visibleRangeFromActualRange:textView.selectedRange
+                                                inText:textView.textStorage
+                                                           .string];
+  _holdScrollUntil = 0;
+  NSUInteger topLine = 0;
+  CGFloat gap = 0;
+  [self findTopLine:&topLine gap:&gap];
+
+  [self replaceContent:value];
+
+  NSString *after = [[ZeroWidthSpaceUtils
+      stringByRemovingZeroWidthSpaces:textView.textStorage.string] copy];
+  NSUInteger start = [self placeOf:caret.location from:before in:after];
+  NSUInteger end = [self placeOf:NSMaxRange(caret) from:before in:after];
+  [self setCustomSelection:start end:MAX(start, end)];
+  [self anyTextMayHaveBeenModified];
+
+  NSUInteger newTopLine = [self placeOf:topLine from:before in:after];
+  [self scrollLine:newTopLine toGap:gap];
+  // UIKit scrolls to the caret again in a later layout pass, so any scroll
+  // that isn't the person's is put back for a moment (scrollViewDidScroll).
+  _heldScroll = textView.contentOffset.y;
+  _holdScrollUntil = CACurrentMediaTime() + 0.5;
+}
+
+/// The line at the top edge of the view: its first (visible) character, and
+/// how far its top sits from the scroll position.
+- (void)findTopLine:(NSUInteger *)character gap:(CGFloat *)gap {
+  NSLayoutManager *layout = textView.layoutManager;
+  CGFloat offset = textView.contentOffset.y;
+  if (layout.numberOfGlyphs == 0) {
+    *gap = -offset;
+    return;
+  }
+  CGFloat y = MAX(0, offset + textView.adjustedContentInset.top -
+                         textView.textContainerInset.top);
+  NSUInteger glyph = [layout glyphIndexForPoint:CGPointMake(0, y)
+                                inTextContainer:textView.textContainer];
+  NSRange glyphs;
+  CGRect line = [layout lineFragmentRectForGlyphAtIndex:glyph
+                                         effectiveRange:&glyphs];
+  NSUInteger first = [layout characterIndexForGlyphAtIndex:glyphs.location];
+  *character = [ZeroWidthSpaceUtils
+                   visibleRangeFromActualRange:NSMakeRange(first, 0)
+                                        inText:textView.textStorage.string]
+                   .location;
+  *gap = line.origin.y - offset;
+}
+
+- (void)scrollLine:(NSUInteger)character toGap:(CGFloat)gap {
+  NSUInteger length = textView.textStorage.length;
+  if (length == 0) {
+    return;
+  }
+  NSLayoutManager *layout = textView.layoutManager;
+  [layout ensureLayoutForTextContainer:textView.textContainer];
+  NSUInteger place =
+      [ZeroWidthSpaceUtils actualRangeFromVisibleStart:character
+                                                   end:character
+                                                inText:textView.textStorage
+                                                           .string]
+          .location;
+  NSUInteger glyph =
+      [layout glyphIndexForCharacterAtIndex:MIN(place, length - 1)];
+  CGRect line = [layout lineFragmentRectForGlyphAtIndex:glyph
+                                         effectiveRange:NULL];
+  UIEdgeInsets inset = textView.adjustedContentInset;
+  UIEdgeInsets padding = textView.textContainerInset;
+  CGFloat height =
+      CGRectGetMaxY([layout usedRectForTextContainer:textView.textContainer]) +
+      padding.top + padding.bottom;
+  CGFloat lowest =
+      MAX(-inset.top, height + inset.bottom - textView.bounds.size.height);
+  CGFloat y = MIN(MAX(line.origin.y - gap, -inset.top), lowest);
+  if (fabs(textView.contentOffset.y - y) > 0.5) {
+    [textView setContentOffset:CGPointMake(textView.contentOffset.x, y)
+                      animated:NO];
+  }
+}
+
+/// Where a place in the old text is in the new one. Text before the first
+/// change keeps its place and text after the last one moves with the length.
+/// In between, the nearest line with the same words is taken.
+- (NSUInteger)placeOf:(NSUInteger)index
+                 from:(NSString *)before
+                   in:(NSString *)after {
+  NSUInteger shorter = MIN(before.length, after.length);
+  NSUInteger prefix = 0;
+  while (prefix < shorter && [before characterAtIndex:prefix] ==
+                                 [after characterAtIndex:prefix]) {
+    prefix++;
+  }
+  if (index <= prefix) {
+    return index;
+  }
+  NSUInteger suffix = 0;
+  while (suffix < shorter - prefix &&
+         [before characterAtIndex:before.length - 1 - suffix] ==
+             [after characterAtIndex:after.length - 1 - suffix]) {
+    suffix++;
+  }
+  if (index >= before.length - suffix) {
+    return after.length - (before.length - index);
+  }
+
+  NSRange paragraph = [before paragraphRangeForRange:NSMakeRange(index, 0)];
+  NSString *words = [before substringWithRange:paragraph];
+  NSUInteger into = index - paragraph.location;
+  NSUInteger nearest = NSNotFound;
+  NSUInteger nearestDistance = NSUIntegerMax;
+  NSRange rest = NSMakeRange(0, after.length);
+  while (words.length > 1) {
+    NSRange found = [after rangeOfString:words
+                                 options:NSLiteralSearch
+                                   range:rest];
+    if (found.location == NSNotFound) {
+      break;
+    }
+    NSUInteger distance = found.location > paragraph.location
+                              ? found.location - paragraph.location
+                              : paragraph.location - found.location;
+    if (distance < nearestDistance) {
+      nearest = found.location;
+      nearestDistance = distance;
+    }
+    rest = NSMakeRange(NSMaxRange(found), after.length - NSMaxRange(found));
+  }
+  return nearest != NSNotFound ? nearest + into : MIN(index, after.length);
 }
 
 - (void)setValue:(NSString *)value {
+  _holdScrollUntil = 0;
+  [self replaceContent:value];
+
+  // set selectedRange and check for changes
+  textView.selectedRange = NSRange(textView.textStorage.string.length, 0);
+  [self anyTextMayHaveBeenModified];
+}
+
+- (void)replaceContent:(NSString *)value {
   NSString *initiallyProcessedHtml = [parser initiallyProcessHtml:value];
   if (initiallyProcessedHtml == nullptr) {
     // reset the text first and reset typing attributes
@@ -1711,10 +1858,6 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
     // we've got some seemingly proper html
     [parser replaceWholeFromHtml:initiallyProcessedHtml];
   }
-
-  // set selectedRange and check for changes
-  textView.selectedRange = NSRange(textView.textStorage.string.length, 0);
-  [self anyTextMayHaveBeenModified];
 }
 
 - (void)setCustomSelection:(NSInteger)visibleStart end:(NSInteger)visibleEnd {
@@ -1738,6 +1881,7 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
  * Any edit clears the paint, since the words under it may have moved.
  */
 - (void)showFindMatch:(NSInteger)visibleStart end:(NSInteger)visibleEnd {
+  _holdScrollUntil = 0;
   [self clearFindMatch];
   NSString *text = textView.textStorage.string;
   NSRange range = [ZeroWidthSpaceUtils actualRangeFromVisibleStart:visibleStart
@@ -1900,6 +2044,18 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
   }
 }
 - (void)scrollViewDidScroll:(UIScrollView *)scrollView {
+  if (_holdScrollUntil > 0) {
+    BOOL byHand = scrollView.isTracking || scrollView.isDragging ||
+                  scrollView.isDecelerating;
+    if (byHand || CACurrentMediaTime() > _holdScrollUntil) {
+      _holdScrollUntil = 0;
+    } else if (fabs(scrollView.contentOffset.y - _heldScroll) > 0.5) {
+      [scrollView setContentOffset:CGPointMake(scrollView.contentOffset.x,
+                                               _heldScroll)
+                          animated:NO];
+      return;
+    }
+  }
   if (!_emitScroll) {
     return;
   }
@@ -2577,6 +2733,7 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
 - (bool)textView:(UITextView *)textView
     shouldChangeTextInRange:(NSRange)range
             replacementText:(NSString *)text {
+  _holdScrollUntil = 0; // typing scrolls to the caret as usual
   // Autocorrect, spellcheck and predictive text replace a word at the caret and
   // drop its styling, so capture it for didProcessEditing: to re-apply.
   // Typing over a selection is handled by the typing attributes instead.
