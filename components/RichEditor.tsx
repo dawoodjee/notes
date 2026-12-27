@@ -34,8 +34,10 @@ import {
 import { wasWrittenHere } from '@/lib/notes/writtenHere';
 import { FormatBar } from './FormatBar';
 import type { VoiceControls } from './ListeningBar';
+import { VoiceDock, VOICE_DOCK_ROOM } from './VoiceDock';
 import { Dictation } from '@/lib/voice/dictation';
 import { unmute } from '@/lib/voice/unmute';
+import { voiceDock } from '@/lib/voice/dock';
 import { useCanDictate, useVoicePhase } from '@/lib/voice/useVoice';
 import { FormatPopover } from './FormatPanel';
 import type { Rect } from '@/lib/layout/formatPanel';
@@ -161,8 +163,8 @@ export interface RichEditorProps {
   onToolsChange?: (tools: ToolStates) => void;
   /** Phone: the format panel took the keyboard's place, or gave it back. */
   onPanelChange?: (open: boolean) => void;
-  /** The microphone for the iPad and web bar, or null where there is none. */
-  onVoiceChange?: (voice: VoiceControls | null) => void;
+  /** Not a deleted note: words may be added, so there is a voice button. */
+  canWrite?: boolean;
   /** Draw the keyboard-docked format bar. Phones only. */
   formatBar?: boolean;
   /** Whether Undo and Redo have anything to do, whenever that changes. */
@@ -389,7 +391,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     onCloseFormat,
     onToolsChange,
     onPanelChange,
-    onVoiceChange,
+    canWrite = true,
     formatBar = true,
     onPlainTextChange,
     suppressFormatBar = false,
@@ -1023,7 +1025,6 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
         : null,
     [canDictate]
   );
-  useEffect(() => onVoiceChange?.(voice), [voice, onVoiceChange]);
 
   const handleChangeHtml = useCallback(
     (event: { nativeEvent: { value: string } }) => {
@@ -1249,7 +1250,6 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       // While listening, the caret follows the words, not the person.
       if (dictationRef.current?.active) return;
       selectionRef.current = { start, end };
-      placedRef.current = true;
       // During a restore the editor reports the caret at the end of the new
       // text before our setSelection lands; that is not where the person is.
       if (Date.now() < restoringUntilRef.current) return;
@@ -1372,6 +1372,9 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
   const titleCheckedRef = useRef(false);
   const handleFocus = useCallback(() => {
     focusedRef.current = true;
+    // Now there is a cursor. The editor also reports one while it loads, which
+    // nobody put there.
+    placedRef.current = true;
     if (titleCheckedRef.current) return;
     titleCheckedRef.current = true;
     // Safari focuses the web editor in the same breath as it is made, just
@@ -1429,7 +1432,14 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
   );
   useOverlay(panelOpen, () => showPanel(false));
   const barVisible =
-    formatBar && !suppressFormatBar && styleState !== null && (keyboardShown || hasSelection || voicePhase !== 'off');
+    formatBar && !suppressFormatBar && styleState !== null && (keyboardShown || hasSelection) && voicePhase === 'off';
+  const dock = voiceDock({
+    can: canDictate,
+    canWrite,
+    listening: voicePhase !== 'off',
+    keyboardShown,
+    barShown: barVisible || panelOpen || suppressFormatBar,
+  });
   const [barHeight, setBarHeight] = useState(0);
   const [panelHeight, setPanelHeight] = useState(0);
   const keyboardHeight = useKeyboardHeight();
@@ -1448,10 +1458,16 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     if (!IS_WEB) return { height: keyboardShown ? kb : 0 };
     return { height: Math.max(0, kb + barHeight - (keyboardShown ? 0 : insets.bottom)) };
   });
-  const floatingBarInset =
-    !IS_WEB && formatBar && barVisible && !panelOpen
-      ? Math.max(0, barHeight - (keyboardShown ? 0 : insets.bottom))
-      : 0;
+  // Room at the note's end for whichever is floating there.
+  const floatingBarInset = panelOpen
+    ? 0
+    : formatBar && barVisible
+      ? IS_WEB
+        ? 0
+        : Math.max(0, barHeight - (keyboardShown ? 0 : insets.bottom))
+      : dock
+        ? VOICE_DOCK_ROOM
+        : 0;
 
   // Swipe to indent (lib/notes/swipeIndent.ts). On iOS and Android the
   // editor recognises it itself (`listSwipeNesting` below): a gesture handler
@@ -1506,7 +1522,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
           textShortcuts={LIST_SHORTCUTS}
           listSwipeNesting={Platform.OS !== 'web'}
           softKeyboardHidden={panelOpen}
-          {...(IS_WEB ? {} : { scrollInsetBottom: floatingBarInset })}
+          scrollInsetBottom={floatingBarInset}
           blockSpacing={blockSpace(blockSpacing, chrome)}
           onChangeHtml={KEY_TIMING ? timed('onChangeHtml', handleChangeHtml) : handleChangeHtml}
           // A key press is a person: it ends the remote-rendition window at
@@ -1523,6 +1539,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
             flex: 1,
             paddingHorizontal: NOTE_MARGIN,
             paddingTop: 12 + contentInsetTop,
+            ...(IS_WEB ? { paddingBottom: floatingBarInset } : null),
             color: text,
             fontSize: type.body,
             lineHeight: type.bodyLineHeight,
@@ -1599,9 +1616,9 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
           onClosePanel={() => showPanel(false)}
           onBarHeight={setBarHeight}
           onPanelHeight={setPanelHeight}
-          voice={voice ?? undefined}
         />
       ) : null}
+      {voice ? <VoiceDock show={dock} {...voice} /> : null}
     </Box>
   );
 });

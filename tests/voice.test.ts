@@ -2,6 +2,7 @@ import { describe, it, expect } from './harness';
 import { nothingHeard, hear } from '../lib/voice/heard';
 import { insertSpoken } from '../lib/voice/insertSpoken';
 import { tidy } from '../lib/voice/tidy';
+import { voiceDock } from '../lib/voice/dock';
 import { onDeviceOnly, realTrouble } from '../lib/voice/onDevice';
 import { Dictation, voicePhase } from '../lib/voice/dictation';
 import { recogniser } from '../lib/voice/recogniser';
@@ -92,6 +93,24 @@ describe('insertSpoken', () => {
     const r = insertSpoken(at, [{ kind: 'p', text: 'Sam and Kim' }], { sure: [{ kind: 'p', text: 'Sam and' }], colour: '#888888' });
     expect(r.html).toBe(doc('<p>Call Sam and Kim</p>'));
     expect(r.shown).toBe(doc('<p>Call Sam and<span style="color: #888888"> Kim</span></p>'));
+  });
+});
+
+describe('voiceDock: the button in the corner', () => {
+  const reading = { can: true, canWrite: true, listening: false, keyboardShown: false, barShown: false };
+  it('is there while reading, before the note is ever touched', () => {
+    expect(voiceDock(reading)).toBe('button');
+  });
+  it('goes away with the keyboard up, and never sits on the format bar', () => {
+    expect(voiceDock({ ...reading, keyboardShown: true })).toBe(null);
+    expect(voiceDock({ ...reading, barShown: true })).toBe(null);
+  });
+  it('listening stays on screen, whatever else opens', () => {
+    expect(voiceDock({ ...reading, listening: true, keyboardShown: true, barShown: true })).toBe('listening');
+  });
+  it('a deleted note, or a device that would send the sound away, has none', () => {
+    expect(voiceDock({ ...reading, canWrite: false })).toBe(null);
+    expect(voiceDock({ ...reading, can: false })).toBe(null);
   });
 });
 

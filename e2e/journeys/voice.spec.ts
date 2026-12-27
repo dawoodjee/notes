@@ -101,6 +101,39 @@ test('speak, keep, reload: tidied words are in the note and stay', async ({ page
   await expect(editor(page).locator('span[style*="color"]')).toHaveCount(0);
 });
 
+test('phone-sized: one tap while reading, and the words go at the end', async ({ page }) => {
+  await withRecogniser(page);
+  await withText(page);
+  await expect(row(page, 'Shopping')).toContainText('We need');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await expect(editor(page)).toContainText('We need', { timeout: 30_000 });
+  const before = await dictate(page).boundingBox();
+  await listening(page);
+  await say(page, 'Call Sam.');
+  await keep(page).click();
+  await expect(editor(page).locator('p').last()).toHaveText('Call Sam.');
+  // Back where it was, to the pixel.
+  await expect.poll(() => dictate(page).boundingBox()).toEqual(before);
+});
+
+test('writing at the end of a long note stays clear of the button', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 420 });
+  await withRecogniser(page);
+  await withText(page);
+  for (let i = 0; i < 20; i++) {
+    await page.keyboard.press('Enter');
+    await page.keyboard.type(`${i}`);
+  }
+  const button = (await dictate(page).boundingBox())!;
+  await expect
+    .poll(async () => {
+      const line = (await editor(page).locator('p').last().boundingBox())!;
+      return line.y + line.height <= button.y;
+    })
+    .toBe(true);
+});
+
 test('a guess is muted, a final word is not', async ({ page }) => {
   await withRecogniser(page);
   await withText(page);

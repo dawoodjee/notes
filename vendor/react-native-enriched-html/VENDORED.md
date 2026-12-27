@@ -166,6 +166,7 @@ Ours, in order:
 - **`0029-ios-keep-place`** (ours): on iOS, new content no longer moves the view or the caret. Used for another device's edit, undo, redo and Replace. The place is found by comparing the visible text before and after. `setSelection` then scrolls only as far as needed to show the caret. UIKit scrolls to the caret again in a later layout pass, so for half a second any scroll that isn't the person's is put back.
 - `0030`: **Web: one Undo step for text drawn in many versions** (app branch `i5-voice`, 2026-12-27). `replaceAsStep(before, value)` puts `before` back outside the history, then sets `value` as one step. Dictation ends with it.
 - **`0031-android-keep-place`** (ours, app branch `i5-voice`, 2026-12-27): the same as `0029`, on Android. Upstream puts the caret at the end of new content and `TextView` scrolls to it before drawing. Now the caret and the top line are carried into the new text, and a one-time `OnPreDrawListener` puts the view back before anything is on screen. `setSelection` then scrolls only as far as needed. Pasting works as before.
+- **`0032-web-scroll-inset`** (ours, app branch `i5-voice`, 2026-12-27): `scrollInsetBottom` on the web. It only worked on iOS and Android; now the caret stays above what floats over the note's end there too. Only `src/web` changes, so nothing is regenerated.
 
 - **Code:** `package.json` points `main` and `exports` at `src/`, so Metro compiles the TypeScript like the app's own code, with no JS build step.
 - **Types:** they come from `lib/typescript/`, declaration files generated in the clone with `npx tsc -p tsconfig.build.json --noEmit false --declaration --emitDeclarationOnly --outDir <dir>`.
@@ -187,7 +188,7 @@ Ours, in order:
 
 1. Clone upstream and check out the new tag.
 2. `git fetch origin pull/836/head:pr836 && git merge pr836`. Resolve conflicts with `0000` as the guide.
-3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply` the plain diffs `0007` to `0031` (not `git am` format).
+3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply` the plain diffs `0007` to `0032` (not `git am` format).
 4. Run the tests above, then copy `src android ios cpp Package.swift *.podspec react-native.config.js package.json LICENSE README.md` over this folder. Regenerate `lib/typescript` and the codegen output, and re-apply the `package.json` edits described above.
 
 ## Going back to npm
