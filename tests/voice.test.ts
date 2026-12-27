@@ -44,6 +44,9 @@ describe('insertSpoken', () => {
     const r = insertSpoken({ html: doc('<p>Buy</p>'), text: 'Buy', start: 3, end: 3 }, tidy(['three eggs']));
     expect(r.html).toBe(doc('<p>Buy three eggs</p>'));
   });
+  it('a cursor inside a word: the words go after it, never through it', () => {
+    expect(put('<p>A few words</p>', 'A few words', 4, [['p', 'And more']])[0]).toBe('<p>A few and more words</p>');
+  });
   it('takes the place of selected words', () => {
     expect(put('<p>Call Sam today</p>', 'Call Sam today', 5, [['p', 'Kim']], 8)[0]).toBe('<p>Call Kim today</p>');
     expect(put('<p>One two</p>\n<p>three four</p>', 'One two\nthree four', 4, [['p', 'And']], 13)[0]).toBe('<p>One and four</p>');

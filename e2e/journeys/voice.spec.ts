@@ -101,6 +101,7 @@ test('a guess is muted, a final word is not', async ({ page }) => {
   await withRecogniser(page);
   await withText(page);
   await listening(page);
+  await expect(page.getByText('0:01')).toBeVisible();
   await say(page, 'more bread', false);
   await expect(editor(page).locator('span[style*="color"]')).toHaveText(/more bread/);
   await say(page, 'more bread');

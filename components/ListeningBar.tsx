@@ -60,12 +60,12 @@ export function ListeningBar({ onKeep, onCancel, size }: Omit<VoiceControls, 'on
 }
 
 function Clock() {
-  const [, tick] = useState(0);
+  // Kept in state: worked out while drawing, React would reuse the first answer.
+  const [seconds, setSeconds] = useState(0);
   useEffect(() => {
-    const timer = setInterval(() => tick((n) => n + 1), 500);
+    const timer = setInterval(() => setSeconds(Math.max(0, Math.floor((Date.now() - voiceStartedAt()) / 1000))), 250);
     return () => clearInterval(timer);
   }, []);
-  const seconds = Math.max(0, Math.floor((Date.now() - voiceStartedAt()) / 1000));
   return (
     <RNText maxFontSizeMultiplier={1.2} className="text-sm text-muted-foreground" style={{ fontVariant: ['tabular-nums'] }}>
       {`${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`}

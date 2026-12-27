@@ -78,6 +78,12 @@ export function insertSpoken(
   const from = find(lines, Math.min(place.start, place.end));
   const to = find(lines, Math.max(place.start, place.end));
   const here = lines[from.line];
+  if (place.start === place.end) {
+    // Inside a word: after it, not through it.
+    const letter = (u?: Unit) => !!u && !u.atom && /[\p{L}\p{N}'’]/u.test(u.ch);
+    if (letter(here.units[from.unit - 1])) while (letter(here.units[from.unit])) from.unit++;
+    to.unit = from.unit;
+  }
   const before = here.units.slice(0, from.unit);
   const after = lines[to.line].units.slice(to.unit);
 
