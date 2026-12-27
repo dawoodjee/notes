@@ -25,6 +25,7 @@ import './caretMap.test';
 import './editorWrite.test';
 import './saveQueue.test';
 import './mergeBody.test';
+import './mergeNote.test';
 import './mergeGuard.test';
 import './syncSim.test';
 import './plainTextBody.test';

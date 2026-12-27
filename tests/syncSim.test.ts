@@ -16,7 +16,8 @@
  * completes.
  *
  * Two policies:
- *   BEFORE -- a transcription of the logic on main (background ancestor
+ *   BEFORE -- a transcription of the logic on main at the time, old merge
+ *             included (background ancestor
  *             refresh, plain saves, unconditional server write, write-back
  *             of the merge over the row). It must FAIL: that is the proof the
  *             simulation can see the bugs measured on the phones.
@@ -25,7 +26,7 @@
  *             updateNoteInDB do. It must pass every seed.
  */
 import { describe, it, expect } from './harness';
-import { mergeBody } from '../lib/powersync/mergeBody';
+import { mergeHtml } from '../lib/powersync/mergeBody';
 import { planUpload, writeBackLocal } from '../lib/sync/noteMerge';
 import { resolveEditorWrite, type KnownVersion } from '../lib/notes/editorWrite';
 import { isOwnEcho, sameWords } from '../lib/notes/editGate';
@@ -35,8 +36,13 @@ import { isOwnEcho, sameWords } from '../lib/notes/editGate';
 const START =
   '<html>\n<p>A:</p>\n<p>filler one</p>\n<p>filler two</p>\n<p>filler three</p>\n<p>filler four</p>\n<p>B:</p>\n</html>';
 
+/** True while a run has both phones typing in one line, A's. */
+let shareLine = false;
+const lineOf = (phone: 'A' | 'B') => (shareLine ? 'A' : phone);
+
 /** Each phone types at the end of its own line, the case a merge must handle. */
-function typeInto(text: string, line: 'A' | 'B', token: string): string {
+function typeInto(text: string, phone: 'A' | 'B', token: string): string {
+  const line = lineOf(phone);
   const at = text.indexOf(`<p>${line}:`);
   if (at < 0) return text + token; // line destroyed: the rule will catch it
   const end = text.indexOf('</p>', at);
@@ -286,7 +292,7 @@ const BEFORE: Policy = {
   },
   uploadFinish(d, server) {
     const up = d.upload!;
-    const merged = up.server === null ? up.local : mergeBody(d.ancestor, up.local, up.server.body).body;
+    const merged = up.server === null ? up.local : mergeHtml(d.ancestor, up.local, up.server.body).body;
     // The write-back: the merge goes over the row, whatever is in it now.
     if (merged !== up.local) setRow(d, merged, true, BEFORE);
     // Unconditional upsert.
@@ -463,9 +469,21 @@ interface Real {
 /** The real app: AFTER's functions and bookkeeping, with no background refresh. */
 const REAL: Policy = { ...AFTER, name: 'real' };
 
-function appendToLine(text: string, line: 'A' | 'B', chunk: string): string {
+/**
+ * `sofar` is what this phone has typed of its current word. The caret stays
+ * right after it, wherever the other phone's words land.
+ */
+function appendToLine(text: string, phone: 'A' | 'B', chunk: string, sofar: string): string {
+  const line = lineOf(phone);
   const at = text.indexOf(`<p>${line}:`);
   if (at < 0) return text + chunk;
+  if (shareLine && sofar) {
+    // The word that isn't finished: no other " [a1" goes on to its "]".
+    for (let i = text.indexOf(sofar); i >= 0; i = text.indexOf(sofar, i + 1)) {
+      const caret = i + sofar.length;
+      if (!/^\d*\]/.test(text.slice(caret))) return text.slice(0, caret) + chunk + text.slice(caret);
+    }
+  }
   const end = text.indexOf('</p>', at);
   return text.slice(0, end) + chunk + text.slice(end);
 }
@@ -474,8 +492,10 @@ function appendToLine(text: string, line: 'A' | 'B', chunk: string): string {
 function typeChar(d: Device, real: Real, nextToken: () => string) {
   if (!d.word) d.word = { token: nextToken(), i: 0 };
   const text = real.charLevel ? ` [${d.word.token}]` : null;
-  const chunk = text ? text[d.word.i] : ` [${d.word.token}]`;
-  d.editor = appendToLine(d.editor, d.name, chunk);
+  // In a shared line a word starts with " [a", so its half can be told apart.
+  const first = shareLine && d.word.i === 0 ? 3 : 1;
+  const chunk = text ? text.slice(d.word.i, d.word.i + first) : ` [${d.word.token}]`;
+  d.editor = appendToLine(d.editor, d.name, chunk, text ? text.slice(0, d.word.i) : '');
   d.echo.add(d.editor);
   if (real.unnoticedKeys && d.window !== null && (real.windowIgnoresWords || sameWords(d.editor, d.window))) {
     // Taken as the editor displaying the applied version: adopted, not saved,
@@ -488,7 +508,7 @@ function typeChar(d: Device, real: Real, nextToken: () => string) {
     d.typing = true;
     d.pending = { html: d.editor, known: d.known };
   }
-  d.word.i = text ? d.word.i + 1 : 1;
+  d.word.i = text ? d.word.i + first : 1;
   if (!text || d.word.i === text.length) {
     d.typed.push(d.word.token);
     d.word = null;
@@ -665,8 +685,11 @@ function typedBeforeRendition(policy: Policy) {
 const RENDITION_TIMED: Policy = { ...AFTER, name: 'adoption at rendition', syncAdopt: false };
 
 describe('syncSim — the version shown must be recorded when it is applied', () => {
-  it('reporting it only at the rendition duplicates the other phone\'s words', () => {
-    expect(typedBeforeRendition(RENDITION_TIMED).problem).toBe('a1 appears 2 times');
+  // It duplicated the word until the line-by-line merge (2026-12-27), which
+  // sees that both sides added the same one. Recording it at the right moment
+  // is still right: with a stale version, a deletion can come back.
+  it('reporting it only at the rendition no longer duplicates the other phone\'s words', () => {
+    expect(typedBeforeRendition(RENDITION_TIMED).problem).toBe(null);
   });
 
   it('reporting it when applied keeps every word once', () => {
@@ -685,6 +708,39 @@ describe('syncSim — every word once, everywhere (AFTER)', () => {
     const failing: string[] = [];
     for (let seed = 1; seed <= 5000; seed++) {
       const problem = runRandom(seed, AFTER, 80);
+      if (problem) failing.push(`seed ${seed}: ${problem}`);
+    }
+    expect(failing.slice(0, 5)).toEqual([]);
+  });
+});
+
+/** Run with both phones typing in the same line. */
+function inOneLine<T>(run: () => T): T {
+  shareLine = true;
+  try {
+    return run();
+  } finally {
+    shareLine = false;
+  }
+}
+
+describe('syncSim — both typing in the same line (2026-12-27)', () => {
+  // The runs above give each phone a line of its own. The first line-by-line
+  // merge passed them all, and still doubled lines here: a short line that
+  // grew a lot was taken for a new one.
+  it('whole words: 1,500 random orderings keep every word exactly once', () => {
+    const failing: string[] = [];
+    for (let seed = 1; seed <= 1500; seed++) {
+      const problem = inOneLine(() => runRandom(seed, AFTER, 80));
+      if (problem) failing.push(`seed ${seed}: ${problem}`);
+    }
+    expect(failing.slice(0, 5)).toEqual([]);
+  });
+
+  it('letter by letter: 1,500 random orderings never double the line', () => {
+    const failing: string[] = [];
+    for (let seed = 1; seed <= 1500; seed++) {
+      const problem = inOneLine(() => runReal(seed, { charLevel: true, unnoticedKeys: false, splitRefresh: false, applyMode: 'checked' }));
       if (problem) failing.push(`seed ${seed}: ${problem}`);
     }
     expect(failing.slice(0, 5)).toEqual([]);
@@ -765,8 +821,8 @@ describe('syncSim — the removed ancestor refresh duplicated words', () => {
     expect(refreshRaceOwnWords(REAL).problem).toBe('a1 appears 2 times');
   });
 
-  it("its late write duplicates the other phone's word", () => {
-    expect(refreshRaceOtherWords(REAL).problem).toBe('a1 appears 2 times');
+  it("its late write duplicated the other phone's word; the line-by-line merge sees it is the same one", () => {
+    expect(refreshRaceOtherWords(REAL).problem).toBe(null);
   });
 
   it('with it, random orderings break the rule', () => {

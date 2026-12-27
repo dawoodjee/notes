@@ -1,5 +1,6 @@
 import { diff_match_patch } from 'diff-match-patch';
 import { canonicalHtml, isWellFormedHtml } from '../notes/canonicalHtml';
+import { mergeNote } from '../sync/mergeNote';
 
 // One shared instance -- diff_match_patch is stateless between calls (all
 // tuning lives in these instance fields), so there's no reason to allocate
@@ -35,7 +36,23 @@ export interface MergeResult {
 }
 
 /**
- * Three-way merge of a note body: what we have locally, what the server has
+ * Merge a note: what we have, what the server has, and the last version both
+ * agreed on (`base`).
+ *
+ * Since 2026-12-27 this works on lines and words (lib/sync/mergeNote.ts), and
+ * keeps what both devices wrote. `mergeHtml` below, which it replaced, is only
+ * for a note that can't be read as lines, or that has no `base`.
+ */
+export function mergeBody(base: string | null, local: string, server: string): MergeResult {
+  // The two common cases, before reading anything: only one side changed.
+  if (local === server || (base !== null && base === server)) return { body: local, outcome: 'clean' };
+  const byLine = base === null ? null : mergeNote(base, local, server);
+  if (byLine) return { body: byLine.body, outcome: byLine.clean ? 'clean' : 'merged' };
+  return mergeHtml(base, local, server);
+}
+
+/**
+ * The older merge, on the HTML as one string: what we have locally, what the server has
  * now, and the last version both agreed on (`base`).
  *
  * The naive alternative is last-write-wins -- upload `local` and let it
@@ -59,10 +76,10 @@ export interface MergeResult {
  * 'partial' rather than silently pretended to have worked. Edits that don't
  * touch are applied exactly (`mergeApart`); only when both devices edited the
  * same words is a patch placed by its surrounding text, and in repetitive
- * text that can still pick a look-alike line. Fixing that
- * properly means a CRDT-backed editor, which is a different project.
+ * text that can still pick a look-alike line. mergeNote has none of these
+ * limits; this stays for what it can't read.
  */
-export function mergeBody(base: string | null, local: string, server: string): MergeResult {
+export function mergeHtml(base: string | null, local: string, server: string): MergeResult {
   // Server matches the ancestor: nobody else touched this note since we last
   // agreed, so our version is simply the newer one. The common path.
   if (base !== null && base === server) {

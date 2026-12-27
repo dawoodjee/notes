@@ -41,14 +41,16 @@ describe('editorWrite — the open editor saving over a row that may have moved'
     expect(r.outcome).toBe('plain');
   });
 
-  it('both sides rewriting the same words is reported, not hidden', () => {
+  // Was 'partial' (one side dropped, and reported) until 2026-12-27.
+  it('both sides rewriting the same words: both are kept', () => {
     const known = { raw: '<p>the cat sat</p>', base: '<p>the cat sat</p>' };
     const r = resolveEditorWrite({
       row: '<p>a completely different sentence now</p>',
       html: '<p>the dog sat</p>',
       known,
     });
-    expect(r.outcome).toBe('partial');
+    expect(r.outcome).toBe('merged');
+    expect(r.body.includes('the dog sat') && r.body.includes('a completely different sentence now')).toBe(true);
   });
 
   it('writers outside the editor (no known version) behave as before', () => {
@@ -71,18 +73,13 @@ describe('editorWrite — a save is never merged into itself (2026-12-21, iOS si
   const B1 =
     '<html>\n<h1>Spacing test</h1>\n<br>\n<h2>One</h2>\n<br>\n<p>a</p>\n<h2>Two</h2>\n<p>x</p>\n</html>';
   const B2 = '<html>\n<h1>Spacing test</h1>\n<br>\n<h2>One</h2>\n<br>\n<p>a</p>\n<h2>Two</h2>\n</html>';
-  const spliced =
-    '<html>\n<h1>Spacing testSpacing test</h1>\n<br>\n<h2>One</h2>\n<br>\n<p>a</p>\n<h2>Two</h2>\n' +
-    '<br>\n<h2>One</h2>\n<br>\n<p>a</p>\n<h2>Two</h2>\n<p>x</p>\n</html>';
   const staleKnown = { raw: '', base: seed };
 
-  it('reproduces the splice: a stale known version merges the row into itself', () => {
-    // Exactly what the editor reported on reopen -- and the merge calls it
-    // 'merged', so nothing was logged.
-    expect(resolveEditorWrite({ row: B1, html: B2, known: staleKnown })).toEqual({
-      body: spliced,
-      outcome: 'merged',
-    });
+  it('a stale known version no longer doubles the note, but does undo the deletion', () => {
+    // Every line came out twice until the line-by-line merge (2026-12-27),
+    // which sees that both sides added the same ones. The deleted "x" still
+    // comes back, so the guard below is still needed.
+    expect(resolveEditorWrite({ row: B1, html: B2, known: staleKnown })).toEqual({ body: B1, outcome: 'merged' });
   });
 
   it("the row being the editor's own last write means nothing to merge, whatever `known` says", () => {
@@ -90,7 +87,7 @@ describe('editorWrite — a save is never merged into itself (2026-12-21, iOS si
     expect(r).toEqual({ body: B2, outcome: 'plain' });
   });
 
-  it('second repro (live, no quit): known stuck at an early version, the same splice, the same guard', () => {
+  it('second repro (live, no quit): known stuck at an early version, the same guard', () => {
     // Metro, 2026-12-21 ~19:04: after a heading Return the editor showed the
     // tail after the title twice without a key being pressed -- the save's
     // merge result coming back through the watch as a "remote" version.
@@ -98,9 +95,7 @@ describe('editorWrite — a save is never merged into itself (2026-12-21, iOS si
     const s1 = ['<h1></h1>', '<br>', '<p>a</p>', '<h2>Two</h2>', '<br>', '<p>b</p>', '<h2>Three</h2>'];
     const s2 = [...s1, '<br>'];
     const known = { raw: '', base: W(['<h1></h1>', '<br>']) };
-    expect(resolveEditorWrite({ row: W(s1), html: W(s2), known }).body).toBe(
-      W([...s2, '<p>a</p>', '<h2>Two</h2>', '<br>', '<p>b</p>', '<h2>Three</h2>'])
-    );
+    expect(resolveEditorWrite({ row: W(s1), html: W(s2), known }).body).toBe(W(s2));
     expect(resolveEditorWrite({ row: W(s1), html: W(s2), known, lastWritten: W(s1) })).toEqual({
       body: W(s2),
       outcome: 'plain',
