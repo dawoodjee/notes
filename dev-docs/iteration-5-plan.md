@@ -143,6 +143,7 @@ Adam, from the "Notes" note in the app: "give me images and a light but accurate
 
 - **Speech becomes text only on the device.** The sound never leaves it and isn't kept. *Cost:* tidying follows rules, so it is less clever than Google's Rambler, and browsers that can't do it on the device (Safari, Firefox) show no microphone.
 - **The format bar becomes the listening bar,** and the words land in the note. *Cost:* words shift a little as they are tidied.
+  - **Replaced the same day:** see "The voice button stands on its own" below.
 - **An image is as wide as the text, at most 480, never wider than the screen,** with corners of 16. *Cost:* a photo takes much of a phone's screen.
 - **Encrypted images wait on Cloudflare R2 for at most 7 days,** then R2 deletes them itself. *Cost:* one more company, and an account only Adam can open.
 - **Not in the first version of images:** backup to Drive, blurred previews, clearing the server before 7 days. *Accepted:* until Drive backup exists, an image older than 7 days lives only on the person's devices.
@@ -164,6 +165,13 @@ Adam, from the "Notes" note in the app: "give me images and a light but accurate
 - **Android shows it is listening only once the recogniser says it is ready.** One that hasn't said so after 8 seconds gives "Dictation stopped. Try again."
 - **Found on the way, already live since August:** on a phone, a new note left empty was deleted when you switched apps, and you came back to a blank screen with no way back (Android's back gesture got out, an iPhone couldn't). Now it stays open, as in Apple Notes, and is tidied away when you leave it for the list. *Cost:* if the app is closed while it's open, the empty note is still there next time. A note deleted for good on another device now takes a phone back to the list too.
 - **Found on the way, already live:** in Safari on a computer, the first line of a new note wasn't a title. Safari focuses the editor before its content is in, so the title check turned the real title off. Fixed; goes live with the next web release.
+
+### 2026-12-27: The voice button stands on its own
+Adam, after trying it on a phone: "i think we need a separate floating button". From three previews: "A but vanish when the keyboard comes on, it shouldnt move. ise the voice wave icon".
+
+- **A round button in the note's bottom right corner,** the same on phone, iPad and web, with the voice wave on it. It never moves. It stretches into the listening bar and shrinks back. No microphone in the format bar or beside Aa.
+- **It goes away while the keyboard is up.** *Cost:* to dictate while typing on a phone, close the keyboard first.
+- *My calls:* no tap into the note is needed first, and then the words go at the end. It also gives way to the format bar, its panel and Find. The listening bar does ride the keyboard if you tap into the note while it listens, or the keyboard would cover ✓ and ✕. The last line of a note can always scroll clear of the button. On the web that needed a small editor change (patch `0032`).
 
 ### 2026-12-26: Stage 5 split, and what sync does when two devices disagree
 **Split:** 5a sync; 5b notes written signed out, the install offer, sign-in upkeep, names for the 51 unnamed buttons; 5c the slow first visit.
