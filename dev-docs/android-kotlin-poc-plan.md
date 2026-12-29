@@ -14,13 +14,14 @@ Prove that a pure Kotlin + Jetpack Compose Android app solves long-note lag, shr
 3. **Native editor architecture (3A):** Hybrid Segment Editor — native `AppCompatEditText` (`DynamicLayout`, non-`MetricAffectingSpan` paragraph spans) for contiguous text runs + Compose segment slots reserved for future Link Cards and Images. *Tradeoff:* Slightly more complex than pure `LazyColumn` blocks, but preserves native Gboard/Samsung IME, multi-paragraph selection, and fling scrolling.
 4. **Local storage boundary (4):** Store decrypted plaintext + FTS inside Room + SQLCipher locally; encrypt to `enc:v1:` AES-256-GCM strictly at the sync boundary. *Tradeoff:* Relies on SQLCipher + OS Keystore for at-rest protection (which the app already required), eliminating double encryption, JS decrypt cache bloat, and slow in-memory search.
 5. **Repo layout & SDK (5):** New branch `android-kotlin-poc` with `android-native/` multi-module Gradle project (`:core`, `:data`, `:app`), `minSdk 24` (covering both Galaxy S21 and older Mobiwire), `compileSdk 36`, `targetSdk 36`.
-6. **Optimizations & Midnight Mode (6):** Baseline-ready R8 full mode + resource shrinking + ABI splits (`arm64-v8a`, `armeabi-v7a`, universal), hardware AES-GCM, pure JVM `:core` (KMP-ready without KMP bloat), dirty-column delta sync, Top Note Notification Slot, and Midnight Mode theme/schedule hooks (dark IME + OLED black nav bar by default; `SYSTEM_ALERT_WINDOW` keyboard veil kept opt-in for Phase 1).
+6. **Optimizations & Midnight Mode (6):** Baseline-ready R8 full mode + resource shrinking + ABI splits (`arm64-v8a`, `armeabi-v7a`, universal), hardware AES-GCM, pure JVM `:core` (KMP-ready without KMP bloat), dirty-column delta sync, and Midnight Mode theme/schedule hooks (dark IME + OLED black nav bar by default; `SYSTEM_ALERT_WINDOW` keyboard veil kept opt-in for Phase 1).
+7. **Phase 0 polish refinements (`35416c9`):** Moved **Pin/Unpin** inside the editor `•••` menu (no separate pin button); removed in-note sync/offline notices completely (`TopNoteNoticeSlot.kt` deleted); excluded network/connectivity (`IOException`) errors from `sync_issues` (shows offline status only); kept a **list-only 4B escalation micro-pill**, hidden unless the opt-in `showSyncNotices` setting is ON (default OFF), a specific issue exceeds **3 occurrences** (`>= 4`), or it persists for **>= 24 hours**. Verified at `35416c9`: **71/71 unit tests passing** (`:core` 27, `:data` 25, `:app` 19) and R8-minified `liveRelease` APKs at **`7.6 MB` (`arm64-v8a`)** / **`5.9 MB` (`armeabi-v7a`)** (23 MB universal).
 
 ## Modules
 
 - **`:core`** (pure Kotlin JVM, zero Android imports): `enc:v1:` AES-256-GCM envelope, HKDF-SHA256 + BIP39 `words12` / legacy `crockford25` recovery codes, immutable `NoteDocument` + HTML codec, line-by-line "keep both" 3-way merge, dirty-column tracking, mid-flight write-back merger.
-- **`:data`** (Android library): Android Keystore vault, Room + SQLCipher + FTS local DB, `NoteListItem` lightweight projection, `SyncTransport` interface, direct `SupabaseAuthClient` + `SupabaseSyncTransport`, `SyncEngine`, `NoteRepository`.
-- **`:app`** (Jetpack Compose): `SpannableHtmlBridge` + `NotesEditText` + `SegmentEditorView`, Moss/Minimal/Midnight theme tokens, `TopNoteNoticeSlot`, Notes List, Note Editor, Sync & Settings sheet (with About links + dev 5,000-line stress note generator).
+- **`:data`** (Android library): Android Keystore vault, Room (v2 with `MIGRATION_1_2`) + SQLCipher + FTS local DB, `NoteListItem` lightweight projection, `SyncTransport` interface, direct `SupabaseAuthClient` + `SupabaseSyncTransport`, `SyncEngine`, `SyncNoticePolicy`, `NoteRepository`.
+- **`:app`** (Jetpack Compose): `SpannableHtmlBridge` + `NotesEditText` + `SegmentEditorView`, `HighlightPalette`, Moss/Minimal/Lime/Midnight theme tokens, `NotesIcons` (1.75dp custom vector set), `ChromeButtons`, floating pill & `Aa` `FormatChrome`, Notes List (3A floating bottom search + `SquarePen`, list-only 4B escalation micro-pill), Note Editor (zero in-note notices), Sync & Settings sheet (with About links + dev 5,000-line stress note generator).
 
 ## Environments
 
@@ -31,4 +32,17 @@ Prove that a pure Kotlin + Jetpack Compose Android app solves long-note lag, shr
 
 - All `:core`, `:data`, and `:app` unit tests green (including cross-engine TypeScript crypto vectors, MockWebServer sync tests, and 5,000-line editor stress test).
 - R8-minified `devRelease` and `liveRelease` APKs build cleanly.
-- Verified by hand on Galaxy S21 and Mobiwire (cold start, APK size, 5,000-line typing smoothness, two-device sync).
+- Verified by hand on Galaxy S21 (cold start, APK size, 5,000-line typing smoothness, two-device sync). *Mobiwire testing deferred until after Phase 1 (see below).*
+
+## Phase 0 S21 Device Findings & Phase 1 Inputs (2026-12-29)
+
+Captured from Adam's hands-on testing of `com.adawoodjee.notes.poc` (`35416c9`) on the Galaxy S21 (`SM-G991B`) to address in Phase 1:
+
+1. **Two-step list `•••` menu:** Match the original mobile `NoteListPane.tsx` — tapping `•••` on the list opens a compact popover menu (*Select notes*, *Sync / Account*, *Settings*, etc.) instead of jumping directly into Settings.
+2. **Centered highlight pill margins:** Replace Android's default `BackgroundColorSpan` (which paints through `lineSpacingExtra`, making top/bottom padding uneven) with a custom vertically centered highlight painter balanced evenly around glyph ascent/descent.
+3. **Proportional, subtle heading spacing:** Scale `BlockSpacingSpan` gently relative to heading level (`h1` > `h2` > `h3`) rather than adding a flat excessive gap on top of line spacing.
+4. **Smooth in-note scrolling & thin iOS-style scrollbars:** Match `LazyColumn`'s smooth fling physics inside the note editor (dedicated `OverScroller` / Compose scroll host) and render thin (~3dp) rounded fading overlay scrollbars.
+
+### Deferrals
+
+- **Mobiwire device testing** — **Lands:** post-Phase 1 verification gate before `0.6.0` switch-over (not required to close Phase 0 or begin Phase 1).
