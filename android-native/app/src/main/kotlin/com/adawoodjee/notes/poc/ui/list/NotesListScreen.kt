@@ -1,9 +1,7 @@
 package com.adawoodjee.notes.poc.ui.list
 
 import android.view.HapticFeedbackConstants
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -12,6 +10,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,13 +28,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -50,9 +50,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -62,38 +64,82 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.adawoodjee.notes.data.db.NoteListItem
-import com.adawoodjee.notes.data.sync.SyncStatus
+import com.adawoodjee.notes.poc.BuildConfig
 import com.adawoodjee.notes.poc.ui.components.ChromeBottomScrim
+import com.adawoodjee.notes.poc.ui.components.ChromeButtonVariant
 import com.adawoodjee.notes.poc.ui.components.ChromeCircleButton
+import com.adawoodjee.notes.poc.ui.components.ChromeMetrics
 import com.adawoodjee.notes.poc.ui.components.NotesIcons
+import com.adawoodjee.notes.poc.ui.components.thinVerticalScrollbar
+import com.adawoodjee.notes.poc.ui.getInitials
 import com.adawoodjee.notes.poc.ui.theme.NotesThemeTokens
 import kotlin.math.roundToInt
 
 private val BOTTOM_CONTROL_HEIGHT = 40.dp
 private val SWIPE_PIN_THRESHOLD = 72.dp
 private val SWIPE_LEFT_OPEN_WIDTH = 128.dp
+private val ISSUE_LED_AMBER = Color(0xFFE5A93B)
 
 @Composable
 fun NotesListScreen(
     notes: List<NoteListItem>,
     searchQuery: String,
-    syncStatus: SyncStatus,
-    issueCount: Int,
-    showListNoticePill: Boolean,
+    sessionEmail: String?,
+    showSyncIssueLed: Boolean,
     onSearchQueryChange: (String) -> Unit,
     onOpenNote: (String) -> Unit,
     onCreateNote: () -> Unit,
     onTogglePin: (String) -> Unit,
     onShareNote: (String) -> Unit,
+    onDuplicateNote: (String) -> Unit,
     onTrashNote: (String) -> Unit,
-    onOpenSyncSheet: () -> Unit,
-    onOpenSyncIssues: () -> Unit,
+    onTrashNotes: (List<String>) -> Unit,
+    onOpenSync: (expandIssues: Boolean) -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenAbout: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = NotesThemeTokens.colors
     val reduceMotion = NotesThemeTokens.reduceMotion
+    val listState = rememberLazyListState()
     val sections = remember(notes) { groupNoteListItems(notes) }
+
     var openSwipeNoteId by remember { mutableStateOf<String?>(null) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var isSelectMode by remember { mutableStateOf(false) }
+    var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var confirmBulkDelete by remember { mutableStateOf(false) }
+    var contextTarget by remember { mutableStateOf<NoteListItem?>(null) }
+
+    val isSignedIn = !sessionEmail.isNullOrBlank()
+    val initials = remember(sessionEmail) {
+        if (isSignedIn) getInitials(null, null, sessionEmail) else ""
+    }
+    val displayName = remember(sessionEmail) {
+        sessionEmail?.substringBefore('@')?.takeIf { it.isNotBlank() } ?: sessionEmail.orEmpty()
+    }
+
+    val exitSelectMode = {
+        isSelectMode = false
+        selectedIds = emptySet()
+    }
+
+    val toggleChecked: (String) -> Unit = { id ->
+        selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
+    }
+
+    BackHandler(enabled = contextTarget != null || isSelectMode) {
+        when {
+            contextTarget != null -> contextTarget = null
+            isSelectMode -> exitSelectMode()
+        }
+    }
+
+    val headerTitle = if (isSelectMode && selectedIds.isNotEmpty()) {
+        "${selectedIds.size} Selected"
+    } else {
+        "Notes"
+    }
 
     Box(
         modifier = modifier
@@ -102,7 +148,7 @@ fun NotesListScreen(
             .statusBarsPadding(),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Header: "Notes  14" on one baseline + 36dp ••• circle
+            // Header: "Notes  14" on one baseline + 3B Avatar circle (with L1 LED when real issues exist)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
@@ -115,11 +161,13 @@ fun NotesListScreen(
                     modifier = Modifier.weight(1f),
                 ) {
                     Text(
-                        text = "Notes",
+                        text = headerTitle,
                         color = colors.foreground,
                         fontSize = 30.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = (-0.5).sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.alignByBaseline(),
                     )
                     Text(
@@ -129,38 +177,50 @@ fun NotesListScreen(
                         fontWeight = FontWeight.Normal,
                         modifier = Modifier.alignByBaseline(),
                     )
-                    SyncStatusDot(
-                        status = syncStatus,
-                        hasIssues = issueCount > 0 && showListNoticePill,
-                        modifier = Modifier
-                            .padding(bottom = 6.dp),
-                    )
                 }
-                ChromeCircleButton(
-                    label = "Sync and settings",
-                    icon = NotesIcons.MoreHorizontal,
-                    onClick = onOpenSyncSheet,
-                )
-            }
 
-            // List-only 4B Micro-pill (hidden unless setting ON, occurrences > 3, or age >= 24h)
-            if (reduceMotion) {
-                if (showListNoticePill && issueCount > 0) {
-                    ListNoticeMicroPill(
-                        issueCount = issueCount,
-                        onClick = onOpenSyncIssues,
+                if (isSelectMode) {
+                    ChromeCircleButton(
+                        label = "Done",
+                        icon = NotesIcons.Check,
+                        variant = ChromeButtonVariant.ACCENT,
+                        onClick = exitSelectMode,
                     )
-                }
-            } else {
-                AnimatedVisibility(
-                    visible = showListNoticePill && issueCount > 0,
-                    enter = fadeIn(),
-                    exit = fadeOut(),
-                ) {
-                    ListNoticeMicroPill(
-                        issueCount = issueCount,
-                        onClick = onOpenSyncIssues,
-                    )
+                } else {
+                    Box {
+                        AvatarHeaderButton(
+                            isSignedIn = isSignedIn,
+                            initials = initials,
+                            showIssueLed = showSyncIssueLed,
+                            onClick = { menuOpen = true },
+                        )
+
+                        ListPopoverMenu(
+                            expanded = menuOpen,
+                            isSignedIn = isSignedIn,
+                            initials = initials,
+                            displayName = displayName,
+                            showIssueLed = showSyncIssueLed,
+                            onDismiss = { menuOpen = false },
+                            onSync = {
+                                menuOpen = false
+                                onOpenSync(showSyncIssueLed)
+                            },
+                            onSelect = {
+                                menuOpen = false
+                                openSwipeNoteId = null
+                                isSelectMode = true
+                            },
+                            onSettings = {
+                                menuOpen = false
+                                onOpenSettings()
+                            },
+                            onAbout = {
+                                menuOpen = false
+                                onOpenAbout()
+                            },
+                        )
+                    }
                 }
             }
 
@@ -185,11 +245,20 @@ fun NotesListScreen(
                 }
             } else {
                 LazyColumn(
+                    state = listState,
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .thinVerticalScrollbar(
+                            state = listState,
+                            color = colors.foreground.copy(alpha = 0.35f),
+                            topPadding = 6.dp,
+                            bottomPadding = 92.dp,
+                            reduceMotion = reduceMotion,
+                        ),
                 ) {
                     for (section in sections) {
-                        item(key = "header:${section.header}") {
+                        item(key = "header:${section.header}", contentType = "header") {
                             Text(
                                 text = section.header,
                                 color = colors.foreground,
@@ -202,6 +271,7 @@ fun NotesListScreen(
                         itemsIndexed(
                             items = section.items,
                             key = { _, item -> item.id },
+                            contentType = { _, _ -> "note" },
                         ) { index, item ->
                             val isFirst = index == 0
                             val isLast = index == section.items.lastIndex
@@ -209,16 +279,30 @@ fun NotesListScreen(
                                 item = item,
                                 isFirst = isFirst,
                                 isLast = isLast,
-                                isLeftRevealed = openSwipeNoteId == item.id,
+                                isSelectMode = isSelectMode,
+                                isChecked = item.id in selectedIds,
+                                isLeftRevealed = !isSelectMode && openSwipeNoteId == item.id,
                                 onSetLeftRevealed = { reveal ->
-                                    openSwipeNoteId = if (reveal) item.id else if (openSwipeNoteId == item.id) null else openSwipeNoteId
+                                    openSwipeNoteId = if (reveal) {
+                                        item.id
+                                    } else if (openSwipeNoteId == item.id) {
+                                        null
+                                    } else {
+                                        openSwipeNoteId
+                                    }
                                 },
                                 onOpen = {
-                                    if (openSwipeNoteId != null) {
+                                    if (isSelectMode) {
+                                        toggleChecked(item.id)
+                                    } else if (openSwipeNoteId != null) {
                                         openSwipeNoteId = null
                                     } else {
                                         onOpenNote(item.id)
                                     }
+                                },
+                                onLongPress = {
+                                    openSwipeNoteId = null
+                                    contextTarget = item
                                 },
                                 onTogglePin = {
                                     openSwipeNoteId = null
@@ -239,7 +323,7 @@ fun NotesListScreen(
             }
         }
 
-        // Soft bottom fade scrim under floating 3A search + compose controls
+        // Soft bottom fade scrim under floating controls
         ChromeBottomScrim(
             height = 104.dp,
             backgroundColor = colors.secondary,
@@ -248,37 +332,178 @@ fun NotesListScreen(
                 .imePadding(),
         )
 
-        // 3A Floating bottom search pill + matching 40dp SquarePen circle
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .imePadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-        ) {
-            FloatingSearchPill(
-                query = searchQuery,
-                onQueryChange = onSearchQueryChange,
-                modifier = Modifier.weight(1f),
+        if (isSelectMode) {
+            val bulkLabel = if (selectedIds.isNotEmpty()) "Delete" else "Delete All"
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(colors.foreground.copy(alpha = 0.10f))
+                        .border(0.75.dp, colors.border, RoundedCornerShape(22.dp))
+                        .clickable {
+                            if (notes.isNotEmpty()) confirmBulkDelete = true
+                        }
+                        .padding(horizontal = 24.dp)
+                        .semantics { contentDescription = bulkLabel },
+                ) {
+                    Text(
+                        text = bulkLabel,
+                        color = colors.foreground,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        } else {
+            // 3A Floating bottom search pill + matching 40dp SquarePen circle
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            ) {
+                FloatingSearchPill(
+                    query = searchQuery,
+                    onQueryChange = onSearchQueryChange,
+                    modifier = Modifier.weight(1f),
+                )
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(BOTTOM_CONTROL_HEIGHT)
+                        .clip(CircleShape)
+                        .background(colors.background)
+                        .border(1.dp, colors.border, CircleShape)
+                        .clickable(onClick = onCreateNote)
+                        .semantics { contentDescription = "New note" },
+                ) {
+                    Icon(
+                        imageVector = NotesIcons.SquarePen,
+                        contentDescription = null,
+                        tint = colors.foreground,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
+
+        // OG touch long-press context card
+        contextTarget?.let { target ->
+            NoteContextCardOverlay(
+                item = target,
+                onDismiss = { contextTarget = null },
+                onShare = {
+                    contextTarget = null
+                    onShareNote(target.id)
+                },
+                onTogglePin = {
+                    contextTarget = null
+                    onTogglePin(target.id)
+                },
+                onDelete = {
+                    contextTarget = null
+                    onTrashNote(target.id)
+                },
+                onDuplicate = {
+                    contextTarget = null
+                    onDuplicateNote(target.id)
+                },
             )
+        }
+
+        // Bulk delete confirmation dialog (matches NoteListPane.tsx)
+        if (confirmBulkDelete) {
+            val targetIds = if (selectedIds.isNotEmpty()) selectedIds.toList() else notes.map { it.id }
+            ConfirmBulkDeleteOverlay(
+                count = targetIds.size,
+                onCancel = { confirmBulkDelete = false },
+                onConfirm = {
+                    onTrashNotes(targetIds)
+                    confirmBulkDelete = false
+                    exitSelectMode()
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun AvatarHeaderButton(
+    isSignedIn: Boolean,
+    initials: String,
+    showIssueLed: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = NotesThemeTokens.colors
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(ChromeMetrics.TouchTarget)
+            .clickable(
+                role = Role.Button,
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            )
+            .semantics {
+                contentDescription = if (showIssueLed) "Account and settings, sync issue" else "Account and settings"
+            },
+    ) {
+        Box(modifier = Modifier.size(ChromeMetrics.Surface)) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(BOTTOM_CONTROL_HEIGHT)
+                    .fillMaxSize()
                     .clip(CircleShape)
-                    .background(colors.background)
-                    .border(1.dp, colors.border, CircleShape)
-                    .clickable(onClick = onCreateNote)
-                    .semantics { contentDescription = "New note" },
+                    .background(if (isSignedIn) colors.foreground.copy(alpha = 0.10f) else Color.Transparent)
+                    .then(
+                        if (isSignedIn) {
+                            Modifier
+                        } else {
+                            Modifier.border(1.dp, colors.border, CircleShape)
+                        },
+                    ),
             ) {
-                Icon(
-                    imageVector = NotesIcons.SquarePen,
-                    contentDescription = null,
-                    tint = colors.foreground,
-                    modifier = Modifier.size(20.dp),
+                if (isSignedIn) {
+                    Text(
+                        text = initials,
+                        color = colors.foreground,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                } else {
+                    Icon(
+                        imageVector = NotesIcons.UserRound,
+                        contentDescription = null,
+                        tint = colors.mutedForeground,
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
+            }
+
+            // L1 LED: visible ONLY when real sync issues trigger escalation
+            if (showIssueLed) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 1.dp, y = (-1).dp)
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(colors.secondary)
+                        .padding(1.5.dp)
+                        .clip(CircleShape)
+                        .background(ISSUE_LED_AMBER),
                 )
             }
         }
@@ -286,71 +511,382 @@ fun NotesListScreen(
 }
 
 @Composable
-private fun ListNoticeMicroPill(
-    issueCount: Int,
+private fun ListPopoverMenu(
+    expanded: Boolean,
+    isSignedIn: Boolean,
+    initials: String,
+    displayName: String,
+    showIssueLed: Boolean,
+    onDismiss: () -> Unit,
+    onSync: () -> Unit,
+    onSelect: () -> Unit,
+    onSettings: () -> Unit,
+    onAbout: () -> Unit,
+) {
+    val colors = NotesThemeTokens.colors
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(16.dp),
+        containerColor = colors.popover,
+        modifier = Modifier.widthIn(min = 224.dp),
+    ) {
+        if (isSignedIn) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onSync)
+                    .padding(horizontal = 16.dp, vertical = 11.dp),
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(colors.foreground.copy(alpha = 0.10f)),
+                ) {
+                    Text(
+                        text = initials,
+                        color = colors.foreground,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = displayName,
+                        color = colors.popoverForeground,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "Sync & Devices",
+                        color = colors.mutedForeground,
+                        fontSize = 12.5.sp,
+                        maxLines = 1,
+                    )
+                }
+                if (showIssueLed) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(ISSUE_LED_AMBER),
+                    )
+                }
+            }
+        } else {
+            PopoverMenuRow(
+                label = "Sync",
+                icon = NotesIcons.CloudOff,
+                iconTint = colors.destructive,
+                badgeColumn = false,
+                trailingDot = showIssueLed,
+                onClick = onSync,
+            )
+        }
+
+        HorizontalDivider(color = colors.border.copy(alpha = 0.7f), thickness = 0.5.dp)
+
+        PopoverMenuRow(
+            label = "Select",
+            icon = NotesIcons.CircleCheck,
+            iconTint = colors.mutedForeground,
+            badgeColumn = isSignedIn,
+            onClick = onSelect,
+        )
+
+        HorizontalDivider(color = colors.border.copy(alpha = 0.7f), thickness = 0.5.dp)
+
+        PopoverMenuRow(
+            label = "Settings",
+            icon = NotesIcons.Settings,
+            iconTint = colors.mutedForeground,
+            badgeColumn = isSignedIn,
+            onClick = onSettings,
+        )
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onAbout)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.width(if (isSignedIn) 30.dp else 18.dp),
+            ) {
+                Icon(
+                    imageVector = NotesIcons.SmileMark,
+                    contentDescription = null,
+                    tint = colors.mutedForeground,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Text(
+                text = "Notes ${BuildConfig.VERSION_NAME}",
+                color = colors.mutedForeground,
+                fontSize = 15.sp,
+            )
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(colors.foreground.copy(alpha = 0.10f))
+                    .padding(horizontal = 7.dp, vertical = 2.dp),
+            ) {
+                Text(
+                    text = "Beta",
+                    color = colors.mutedForeground,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PopoverMenuRow(
+    label: String,
+    icon: ImageVector,
+    iconTint: Color,
+    badgeColumn: Boolean,
+    trailingDot: Boolean = false,
     onClick: () -> Unit,
 ) {
     val colors = NotesThemeTokens.colors
-    val label = if (issueCount == 1) "1 sync issue" else "$issueCount sync issues"
-    Box(
-        contentAlignment = Alignment.Center,
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 4.dp, bottom = 2.dp),
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier
-                .clip(RoundedCornerShape(999.dp))
-                .background(colors.foreground.copy(alpha = 0.08f))
-                .border(0.5.dp, colors.border, RoundedCornerShape(999.dp))
-                .clickable(onClick = onClick)
-                .padding(horizontal = 12.dp, vertical = 6.dp)
-                .semantics { contentDescription = "$label. Tap to view." },
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.width(if (badgeColumn) 30.dp else 18.dp),
         ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Text(
+            text = label,
+            color = colors.popoverForeground,
+            fontSize = 15.sp,
+            modifier = Modifier.weight(1f),
+        )
+        if (trailingDot) {
             Box(
                 modifier = Modifier
-                    .size(6.dp)
+                    .size(7.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFFD9A036)),
-            )
-            Text(
-                text = label,
-                color = colors.mutedForeground,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-            )
-            Icon(
-                imageVector = NotesIcons.ChevronRight,
-                contentDescription = null,
-                tint = colors.mutedForeground,
-                modifier = Modifier.size(13.dp),
+                    .background(ISSUE_LED_AMBER),
             )
         }
     }
 }
 
 @Composable
-private fun SyncStatusDot(
-    status: SyncStatus,
-    hasIssues: Boolean,
-    modifier: Modifier = Modifier,
+private fun NoteContextCardOverlay(
+    item: NoteListItem,
+    onDismiss: () -> Unit,
+    onShare: () -> Unit,
+    onTogglePin: () -> Unit,
+    onDelete: () -> Unit,
+    onDuplicate: () -> Unit,
 ) {
     val colors = NotesThemeTokens.colors
-    val dotColor = when {
-        hasIssues -> Color(0xFFD9A036)
-        status is SyncStatus.Syncing -> colors.tint.copy(alpha = 0.7f)
-        status is SyncStatus.Synced -> colors.tint
-        else -> Color.Transparent
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.40f))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss,
+            )
+            .padding(horizontal = 36.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 280.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(colors.popover)
+                .border(0.5.dp, colors.border, RoundedCornerShape(16.dp))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {},
+                ),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 10.dp),
+            ) {
+                ContextIconAction(
+                    label = "Share",
+                    icon = NotesIcons.Share,
+                    tint = colors.popoverForeground,
+                    onClick = onShare,
+                    modifier = Modifier.weight(1f),
+                )
+                ContextIconAction(
+                    label = if (item.isPinned) "Unpin" else "Pin",
+                    icon = if (item.isPinned) NotesIcons.PinOff else NotesIcons.Pin,
+                    tint = colors.popoverForeground,
+                    onClick = onTogglePin,
+                    modifier = Modifier.weight(1f),
+                )
+                ContextIconAction(
+                    label = "Delete",
+                    icon = NotesIcons.Trash,
+                    tint = colors.destructive,
+                    onClick = onDelete,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            HorizontalDivider(color = colors.border.copy(alpha = 0.7f), thickness = 0.5.dp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onDuplicate)
+                    .padding(horizontal = 16.dp, vertical = 13.dp),
+            ) {
+                Icon(
+                    imageVector = NotesIcons.Copy,
+                    contentDescription = null,
+                    tint = colors.mutedForeground,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = "Duplicate",
+                    color = colors.popoverForeground,
+                    fontSize = 15.sp,
+                )
+            }
+        }
     }
-    if (dotColor != Color.Transparent) {
-        Box(
-            modifier = modifier
-                .size(6.dp)
-                .clip(CircleShape)
-                .background(dotColor),
+}
+
+@Composable
+private fun ContextIconAction(
+    label: String,
+    icon: ImageVector,
+    tint: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(22.dp),
         )
+        Text(
+            text = label,
+            color = tint,
+            fontSize = 12.sp,
+        )
+    }
+}
+
+@Composable
+private fun ConfirmBulkDeleteOverlay(
+    count: Int,
+    onCancel: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val colors = NotesThemeTokens.colors
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.45f))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onCancel,
+            )
+            .padding(horizontal = 24.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 340.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(colors.popover)
+                .border(0.5.dp, colors.border, RoundedCornerShape(18.dp))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {},
+                )
+                .padding(22.dp),
+        ) {
+            Text(
+                text = "Delete $count ${if (count == 1) "Note" else "Notes"}?",
+                color = colors.popoverForeground,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "They move to Recently Deleted and are removed permanently after 30 days.",
+                color = colors.mutedForeground,
+                fontSize = 13.5.sp,
+                lineHeight = 19.sp,
+            )
+            Spacer(modifier = Modifier.height(18.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(colors.secondary)
+                        .border(0.5.dp, colors.border, RoundedCornerShape(999.dp))
+                        .clickable(onClick = onCancel)
+                        .padding(vertical = 10.dp),
+                ) {
+                    Text("Cancel", color = colors.foreground, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(colors.destructive)
+                        .clickable(onClick = onConfirm)
+                        .padding(vertical = 10.dp),
+                ) {
+                    Text("Delete", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
     }
 }
 
@@ -416,9 +952,12 @@ private fun SwipeableNoteCardRow(
     item: NoteListItem,
     isFirst: Boolean,
     isLast: Boolean,
+    isSelectMode: Boolean,
+    isChecked: Boolean,
     isLeftRevealed: Boolean,
     onSetLeftRevealed: (Boolean) -> Unit,
     onOpen: () -> Unit,
+    onLongPress: () -> Unit,
     onTogglePin: () -> Unit,
     onShare: () -> Unit,
     onTrash: () -> Unit,
@@ -434,7 +973,6 @@ private fun SwipeableNoteCardRow(
     var dragging by remember { mutableStateOf(false) }
     var dragOffsetPx by remember { mutableFloatStateOf(0f) }
     var thresholdCrossed by remember { mutableStateOf(false) }
-    var menuOpen by remember { mutableStateOf(false) }
 
     val restOffsetPx = if (isLeftRevealed) -leftOpenPx else 0f
     val animatedOffset by animateFloatAsState(
@@ -466,8 +1004,7 @@ private fun SwipeableNoteCardRow(
                 },
             ),
     ) {
-        // Right-swipe background: Pin / Unpin
-        if (animatedOffset > 2f) {
+        if (!isSelectMode && animatedOffset > 2f) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
@@ -490,8 +1027,7 @@ private fun SwipeableNoteCardRow(
             }
         }
 
-        // Left-swipe background: Share + Trash
-        if (animatedOffset < -2f) {
+        if (!isSelectMode && animatedOffset < -2f) {
             Row(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
@@ -506,7 +1042,7 @@ private fun SwipeableNoteCardRow(
                         .fillMaxHeight()
                         .background(colors.muted)
                         .clickable(enabled = isLeftRevealed, onClick = onShare)
-                        .semantics { contentDescription = "Share note" },
+                        .semantics { contentDescription = "Share" },
                 ) {
                     Icon(
                         imageVector = NotesIcons.Share,
@@ -522,7 +1058,7 @@ private fun SwipeableNoteCardRow(
                         .fillMaxHeight()
                         .background(colors.destructive.copy(alpha = 0.88f))
                         .clickable(enabled = isLeftRevealed, onClick = onTrash)
-                        .semantics { contentDescription = "Move to Trash" },
+                        .semantics { contentDescription = "Delete" },
                 ) {
                     Icon(
                         imageVector = NotesIcons.Trash,
@@ -534,173 +1070,154 @@ private fun SwipeableNoteCardRow(
             }
         }
 
-        // Foreground row content
+        val swipeModifier = if (isSelectMode) {
+            Modifier
+        } else {
+            Modifier.pointerInput(item.id, isLeftRevealed) {
+                detectHorizontalDragGestures(
+                    onDragStart = {
+                        dragging = true
+                        dragOffsetPx = if (isLeftRevealed) -leftOpenPx else 0f
+                        thresholdCrossed = false
+                    },
+                    onHorizontalDrag = { change, dragAmount ->
+                        change.consume()
+                        val next = (dragOffsetPx + dragAmount).coerceIn(-leftOpenPx - 24f, pinThresholdPx + 28f)
+                        dragOffsetPx = next
+                        val crossed = next >= pinThresholdPx
+                        if (crossed && !thresholdCrossed) {
+                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        }
+                        thresholdCrossed = crossed
+                    },
+                    onDragEnd = {
+                        val finalOffset = dragOffsetPx
+                        dragging = false
+                        when {
+                            finalOffset >= pinThresholdPx -> onTogglePin()
+                            finalOffset <= -leftOpenPx * 0.45f -> onSetLeftRevealed(true)
+                            else -> onSetLeftRevealed(false)
+                        }
+                    },
+                    onDragCancel = {
+                        dragging = false
+                        onSetLeftRevealed(false)
+                    },
+                )
+            }
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .offset { IntOffset(animatedOffset.roundToInt(), 0) }
+                .offset { IntOffset(if (isSelectMode) 0 else animatedOffset.roundToInt(), 0) }
                 .background(colors.card)
-                .pointerInput(item.id, isLeftRevealed) {
-                    detectHorizontalDragGestures(
-                        onDragStart = {
-                            dragging = true
-                            dragOffsetPx = if (isLeftRevealed) -leftOpenPx else 0f
-                            thresholdCrossed = false
-                        },
-                        onHorizontalDrag = { change, dragAmount ->
-                            change.consume()
-                            val next = (dragOffsetPx + dragAmount).coerceIn(-leftOpenPx - 24f, pinThresholdPx + 28f)
-                            dragOffsetPx = next
-                            val crossed = next >= pinThresholdPx
-                            if (crossed && !thresholdCrossed) {
-                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            }
-                            thresholdCrossed = crossed
-                        },
-                        onDragEnd = {
-                            val finalOffset = dragOffsetPx
-                            dragging = false
-                            when {
-                                finalOffset >= pinThresholdPx -> onTogglePin()
-                                finalOffset <= -leftOpenPx * 0.45f -> onSetLeftRevealed(true)
-                                else -> onSetLeftRevealed(false)
-                            }
-                        },
-                        onDragCancel = {
-                            dragging = false
-                            onSetLeftRevealed(false)
-                        },
-                    )
-                }
+                .then(swipeModifier)
                 .combinedClickable(
                     onClick = onOpen,
-                    onLongClick = { menuOpen = true },
+                    onLongClick = if (isSelectMode) null else onLongPress,
                 ),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                Column(
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        if (item.decryptFailed) {
-                            Icon(
-                                imageVector = NotesIcons.Lock,
-                                contentDescription = "Encrypted",
-                                tint = colors.destructive,
-                                modifier = Modifier.size(14.dp),
-                            )
+                    if (isSelectMode) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .background(if (isChecked) colors.tintButton else Color.Transparent)
+                                .border(
+                                    width = if (isChecked) 0.dp else 1.5.dp,
+                                    color = if (isChecked) Color.Transparent else colors.mutedForeground.copy(alpha = 0.6f),
+                                    shape = CircleShape,
+                                ),
+                        ) {
+                            if (isChecked) {
+                                Icon(
+                                    imageVector = NotesIcons.Check,
+                                    contentDescription = null,
+                                    tint = colors.onAccent,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                            }
                         }
-                        if (item.isPinned) {
-                            Icon(
-                                imageVector = NotesIcons.Pin,
-                                contentDescription = "Pinned",
-                                tint = colors.tint,
-                                modifier = Modifier.size(13.dp),
-                            )
-                        }
-                        Text(
-                            text = when {
-                                item.decryptFailed -> "Locked note"
-                                item.title.isBlank() -> "New Note"
-                                else -> item.title
-                            },
-                            color = if (item.decryptFailed) colors.destructive else colors.foreground,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
                     }
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        val dateText = remember(item.updatedAt) { formatNoteRowDate(item.updatedAt) }
-                        if (dateText.isNotEmpty()) {
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            if (item.decryptFailed) {
+                                Icon(
+                                    imageVector = NotesIcons.Lock,
+                                    contentDescription = "Encrypted",
+                                    tint = colors.destructive,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                            }
+                            if (item.isPinned) {
+                                Icon(
+                                    imageVector = NotesIcons.Pin,
+                                    contentDescription = "Pinned",
+                                    tint = colors.tint,
+                                    modifier = Modifier.size(13.dp),
+                                )
+                            }
                             Text(
-                                text = dateText,
+                                text = when {
+                                    item.decryptFailed -> "Locked note"
+                                    item.title.isBlank() -> "New Note"
+                                    else -> item.title
+                                },
+                                color = if (item.decryptFailed) colors.destructive else colors.foreground,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            val dateText = remember(item.updatedAt) { formatNoteRowDate(item.updatedAt) }
+                            if (dateText.isNotEmpty()) {
+                                Text(
+                                    text = dateText,
+                                    color = colors.mutedForeground,
+                                    fontSize = 13.sp,
+                                )
+                            }
+                            Text(
+                                text = when {
+                                    item.decryptFailed -> "Enter recovery code in Settings"
+                                    item.snippet.isBlank() -> "No additional text"
+                                    else -> item.snippet
+                                },
                                 color = colors.mutedForeground,
                                 fontSize = 13.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        Text(
-                            text = when {
-                                item.decryptFailed -> "Enter recovery code in Settings"
-                                item.snippet.isBlank() -> "No additional text"
-                                else -> item.snippet
-                            },
-                            color = colors.mutedForeground,
-                            fontSize = 13.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
                     }
                 }
                 if (!isLast) {
                     HorizontalDivider(
                         color = colors.border.copy(alpha = 0.65f),
                         thickness = 0.5.dp,
-                        modifier = Modifier.padding(start = 16.dp),
+                        modifier = Modifier.padding(start = if (isSelectMode) 50.dp else 16.dp),
                     )
                 }
-            }
-
-            DropdownMenu(
-                expanded = menuOpen,
-                onDismissRequest = { menuOpen = false },
-                containerColor = colors.popover,
-            ) {
-                DropdownMenuItem(
-                    text = { Text(if (item.isPinned) "Unpin" else "Pin", color = colors.popoverForeground) },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = if (item.isPinned) NotesIcons.PinOff else NotesIcons.Pin,
-                            contentDescription = null,
-                            tint = colors.popoverForeground,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    },
-                    onClick = {
-                        menuOpen = false
-                        onTogglePin()
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text("Share plain text", color = colors.popoverForeground) },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = NotesIcons.Share,
-                            contentDescription = null,
-                            tint = colors.popoverForeground,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    },
-                    onClick = {
-                        menuOpen = false
-                        onShare()
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text("Move to Trash", color = colors.destructive) },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = NotesIcons.Trash,
-                            contentDescription = null,
-                            tint = colors.destructive,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    },
-                    onClick = {
-                        menuOpen = false
-                        onTrash()
-                    },
-                )
             }
         }
     }

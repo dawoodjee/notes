@@ -1,6 +1,15 @@
 package com.adawoodjee.notes.poc.editor
 
+import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.RectF
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
 import androidx.compose.foundation.BorderStroke
@@ -16,9 +25,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -36,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.widget.NestedScrollView
 import com.adawoodjee.notes.core.document.DocLine
 import com.adawoodjee.notes.core.document.HtmlCodec
 import com.adawoodjee.notes.core.document.ImageSegment
@@ -43,11 +50,14 @@ import com.adawoodjee.notes.core.document.LinkCardSegment
 import com.adawoodjee.notes.core.document.NoteDocument
 import com.adawoodjee.notes.core.document.NoteSegment
 import com.adawoodjee.notes.core.document.TextBlockSegment
+import com.adawoodjee.notes.poc.ui.components.NotesIcons
 import com.adawoodjee.notes.poc.ui.theme.NotesColors
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.lang.ref.WeakReference
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * Bridges Compose toolbars/ViewModels to the active native [NotesEditText] instance(s)
@@ -271,6 +281,234 @@ fun NotesColors.toEditorStyleColors(density: Float): EditorStyleColors = EditorS
     density = density,
 )
 
+/**
+ * Smooth `OverScroller` spline-flinging scroll container for [NotesEditText] with a custom
+ * zero-alloc 3dp rounded fading iOS-style overlay scrollbar.
+ */
+internal class NotesScrollContainer(context: Context) : NestedScrollView(context) {
+
+    private val density: Float = resources.displayMetrics.density
+    private val touchSlop: Int = ViewConfiguration.get(context).scaledTouchSlop
+    private val barWidthPx: Float = SCROLLBAR_WIDTH_DP * density
+    private val rightInsetPx: Float = SCROLLBAR_RIGHT_INSET_DP * density
+    private val barRadiusPx: Float = SCROLLBAR_RADIUS_DP * density
+    private val minThumbHeightPx: Float = SCROLLBAR_MIN_THUMB_DP * density
+
+    private val scrollbarPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
+    private val scrollbarRect = RectF()
+
+    var reduceMotion: Boolean = false
+    var scrollbarColor: Int = 0x592A2C26
+    var topTrackInsetPx: Int = 0
+        private set
+    var bottomTrackInsetPx: Int = 0
+        private set
+
+    internal var scrollbarAlphaFactor: Float = 0f
+        private set
+    private var targetAlpha: Float = 0f
+    private var fadeAnimator: ValueAnimator? = null
+
+    private var interceptDownX: Float = 0f
+    private var interceptDownY: Float = 0f
+
+    private val hideScrollbarRunnable = Runnable {
+        animateScrollbarTo(toAlpha = 0f, durationMs = SCROLLBAR_FADE_OUT_MS)
+    }
+
+    init {
+        isFillViewport = true
+        isSmoothScrollingEnabled = true
+        isVerticalScrollBarEnabled = false
+        overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+        clipToPadding = false
+        setWillNotDraw(false)
+    }
+
+    fun attachEditor(editText: NotesEditText) {
+        configureHostedEditor(editText)
+        addView(
+            editText,
+            LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ),
+        )
+    }
+
+    override fun onViewAdded(child: View?) {
+        super.onViewAdded(child)
+        if (child is NotesEditText) {
+            configureHostedEditor(child)
+        }
+    }
+
+    private fun configureHostedEditor(editText: NotesEditText) {
+        editText.isVerticalScrollBarEnabled = false
+        editText.isNestedScrollingEnabled = false
+    }
+
+    fun setTrackInsets(topPx: Int, bottomPx: Int) {
+        topTrackInsetPx = topPx.coerceAtLeast(0)
+        bottomTrackInsetPx = bottomPx.coerceAtLeast(0)
+    }
+
+    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                interceptDownX = ev.x
+                interceptDownY = ev.y
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val absDx = abs(ev.x - interceptDownX)
+                val absDy = abs(ev.y - interceptDownY)
+                if (absDx > touchSlop && absDx > absDy) {
+                    return false
+                }
+            }
+        }
+        return super.onInterceptTouchEvent(ev)
+    }
+
+    override fun computeScrollDeltaToGetChildRectOnScreen(rect: Rect): Int {
+        if (childCount == 0) return 0
+        val safeHeight = height - topTrackInsetPx - bottomTrackInsetPx
+        if (safeHeight <= rect.height()) {
+            return super.computeScrollDeltaToGetChildRectOnScreen(rect)
+        }
+
+        val child = getChildAt(0)
+        val lp = child.layoutParams as LayoutParams
+        val childSize = child.height + lp.topMargin + lp.bottomMargin
+        val safeTop = scrollY + topTrackInsetPx
+        val safeBottom = scrollY + height - bottomTrackInsetPx
+
+        var scrollYDelta = 0
+        if (rect.bottom > safeBottom && rect.top > safeTop) {
+            scrollYDelta += if (rect.height() > safeHeight) {
+                rect.top - safeTop
+            } else {
+                rect.bottom - safeBottom
+            }
+            val distanceToBottom = (childSize - (scrollY + height)).coerceAtLeast(0)
+            scrollYDelta = minOf(scrollYDelta, distanceToBottom)
+        } else if (rect.top < safeTop && rect.bottom < safeBottom) {
+            scrollYDelta -= if (rect.height() > safeHeight) {
+                safeBottom - rect.bottom
+            } else {
+                safeTop - rect.top
+            }
+            scrollYDelta = maxOf(scrollYDelta, -scrollY)
+        }
+        return scrollYDelta
+    }
+
+    override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
+        super.onScrollChanged(l, t, oldl, oldt)
+        if (t == oldt) return
+        val viewportExtent = computeVerticalScrollExtent().let { if (it > 0) it else height }
+        val scrollRange = computeVerticalScrollRange()
+        if (scrollRange <= viewportExtent) return
+
+        removeCallbacks(hideScrollbarRunnable)
+        if (reduceMotion) {
+            fadeAnimator?.cancel()
+            targetAlpha = 1f
+            if (scrollbarAlphaFactor != 1f) {
+                scrollbarAlphaFactor = 1f
+                invalidate()
+            }
+        } else if (scrollbarAlphaFactor < 1f && (targetAlpha != 1f || fadeAnimator?.isRunning != true)) {
+            animateScrollbarTo(toAlpha = 1f, durationMs = SCROLLBAR_FADE_IN_MS)
+        }
+        postDelayed(hideScrollbarRunnable, SCROLLBAR_HOLD_MS)
+    }
+
+    override fun onDrawForeground(canvas: Canvas) {
+        super.onDrawForeground(canvas)
+        drawOverlayScrollbar(canvas)
+    }
+
+    private fun drawOverlayScrollbar(canvas: Canvas) {
+        if (scrollbarAlphaFactor <= 0f || width <= 0 || height <= 0) return
+
+        val viewportExtent = computeVerticalScrollExtent().let { if (it > 0) it else height }
+        val scrollRange = computeVerticalScrollRange()
+        val maxScroll = scrollRange - viewportExtent
+        if (maxScroll <= 0) return
+
+        val trackTop = topTrackInsetPx.toFloat()
+        val trackBottom = (height - bottomTrackInsetPx).toFloat()
+        val trackHeight = trackBottom - trackTop
+        if (trackHeight <= 0f) return
+
+        val baseAlpha = Color.alpha(scrollbarColor)
+        val effectiveAlpha = (baseAlpha * scrollbarAlphaFactor).roundToInt().coerceIn(0, 255)
+        if (effectiveAlpha <= 0) return
+
+        val proportionalThumb = trackHeight * (viewportExtent.toFloat() / scrollRange.toFloat())
+        val thumbHeight = proportionalThumb.coerceIn(minOf(minThumbHeightPx, trackHeight), trackHeight)
+        val availableTravel = (trackHeight - thumbHeight).coerceAtLeast(0f)
+        val scrollFraction = (scrollY.toFloat() / maxScroll.toFloat()).coerceIn(0f, 1f)
+
+        // NestedScrollView canvas is offset by (scrollX, scrollY) relative to the visible viewport.
+        val thumbTop = scrollY + trackTop + availableTravel * scrollFraction
+        val thumbBottom = thumbTop + thumbHeight
+        val thumbRight = scrollX + width - rightInsetPx
+        val thumbLeft = thumbRight - barWidthPx
+
+        scrollbarRect.set(thumbLeft, thumbTop, thumbRight, thumbBottom)
+        scrollbarPaint.color = (scrollbarColor and 0x00FFFFFF) or (effectiveAlpha shl 24)
+        canvas.drawRoundRect(scrollbarRect, barRadiusPx, barRadiusPx, scrollbarPaint)
+    }
+
+    private fun animateScrollbarTo(toAlpha: Float, durationMs: Long) {
+        if (reduceMotion) {
+            fadeAnimator?.cancel()
+            targetAlpha = toAlpha
+            if (scrollbarAlphaFactor != toAlpha) {
+                scrollbarAlphaFactor = toAlpha
+                invalidate()
+            }
+            return
+        }
+        fadeAnimator?.cancel()
+        targetAlpha = toAlpha
+        if (scrollbarAlphaFactor == toAlpha) return
+
+        val animator = fadeAnimator ?: ValueAnimator().apply {
+            addUpdateListener { va ->
+                scrollbarAlphaFactor = va.animatedValue as Float
+                invalidate()
+            }
+            fadeAnimator = this
+        }
+        animator.setFloatValues(scrollbarAlphaFactor, toAlpha)
+        animator.duration = durationMs
+        animator.start()
+    }
+
+    override fun onDetachedFromWindow() {
+        removeCallbacks(hideScrollbarRunnable)
+        fadeAnimator?.cancel()
+        scrollbarAlphaFactor = 0f
+        targetAlpha = 0f
+        super.onDetachedFromWindow()
+    }
+
+    companion object {
+        internal const val SCROLLBAR_WIDTH_DP: Float = 3.0f
+        internal const val SCROLLBAR_RIGHT_INSET_DP: Float = 3.0f
+        internal const val SCROLLBAR_RADIUS_DP: Float = 1.5f
+        internal const val SCROLLBAR_MIN_THUMB_DP: Float = 36.0f
+        internal const val SCROLLBAR_FADE_IN_MS: Long = 120L
+        internal const val SCROLLBAR_HOLD_MS: Long = 850L
+        internal const val SCROLLBAR_FADE_OUT_MS: Long = 350L
+    }
+}
+
 @Composable
 fun SegmentEditorView(
     document: NoteDocument,
@@ -281,6 +519,7 @@ fun SegmentEditorView(
     modifier: Modifier = Modifier,
     topInsetDp: Dp = 0.dp,
     bottomInsetDp: Dp = 48.dp,
+    blockSpacingEnabled: Boolean = true,
     onFocusChanged: (Boolean) -> Unit = {},
 ) {
     val densityObj = LocalDensity.current
@@ -289,6 +528,7 @@ fun SegmentEditorView(
     val bottomInsetPx = with(densityObj) { bottomInsetDp.roundToPx() }
     val inlineSegmentVerticalPx = with(densityObj) { 6.dp.roundToPx() }
     val editorColors = remember(colors, density) { colors.toEditorStyleColors(density) }
+    val scrollbarColor = remember(colors) { colors.foreground.copy(alpha = 0.35f).toArgb() }
     val latestOnDirty by rememberUpdatedState(onContentDirty)
     val latestOnFocusChanged by rememberUpdatedState(onFocusChanged)
 
@@ -307,7 +547,9 @@ fun SegmentEditorView(
             lines = segmentLines,
             controller = controller,
             editorColors = editorColors,
+            scrollbarColor = scrollbarColor,
             reduceMotion = reduceMotion,
+            blockSpacingEnabled = blockSpacingEnabled,
             fillViewport = true,
             makeActiveOnAttach = true,
             topInsetPx = topInsetPx,
@@ -336,7 +578,9 @@ fun SegmentEditorView(
                             lines = segment.lines,
                             controller = controller,
                             editorColors = editorColors,
+                            scrollbarColor = scrollbarColor,
                             reduceMotion = reduceMotion,
+                            blockSpacingEnabled = blockSpacingEnabled,
                             fillViewport = false,
                             makeActiveOnAttach = makeActive,
                             topInsetPx = inlineSegmentVerticalPx,
@@ -384,7 +628,9 @@ private fun SingleTextBlockEditor(
     lines: List<DocLine>,
     controller: SegmentEditorController,
     editorColors: EditorStyleColors,
+    scrollbarColor: Int,
     reduceMotion: Boolean,
+    blockSpacingEnabled: Boolean,
     fillViewport: Boolean,
     makeActiveOnAttach: Boolean,
     topInsetPx: Int,
@@ -393,56 +639,129 @@ private fun SingleTextBlockEditor(
     onFocusChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val holder = remember(segmentId) { arrayOfNulls<NotesEditText>(1) }
+    val holder = remember(segmentId, fillViewport) { arrayOfNulls<NotesEditText>(1) }
 
-    DisposableEffect(segmentId, controller) {
+    DisposableEffect(segmentId, fillViewport, controller) {
         onDispose {
             holder[0]?.let { controller.detachSegmentEditor(segmentId, it) }
         }
     }
 
-    AndroidView(
-        modifier = modifier,
-        factory = { ctx ->
-            NotesEditText(ctx).apply {
-                layoutParams = ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    if (fillViewport) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT,
-                )
-                isVerticalScrollBarEnabled = fillViewport
-                this.reduceMotion = reduceMotion
-                setContentInsets(topPx = topInsetPx, bottomPx = bottomInsetPx)
-                updateThemeColors(editorColors)
-                loadLines(lines)
-                tag = LoadedSegmentTag(segmentId = segmentId, sourceLinesRef = lines)
-                this.onContentDirty = onContentDirty
-                this.externalFocusListener = onFocusChanged
-                holder[0] = this
-                controller.attachSegmentEditor(segmentId, this, makeActive = makeActiveOnAttach)
-            }
-        },
-        update = { editText ->
-            editText.reduceMotion = reduceMotion
-            editText.onContentDirty = onContentDirty
-            editText.externalFocusListener = onFocusChanged
-            editText.setContentInsets(topPx = topInsetPx, bottomPx = bottomInsetPx)
-            editText.updateThemeColors(editorColors)
-
-            val loadedTag = editText.tag as? LoadedSegmentTag
-            if (loadedTag == null || loadedTag.segmentId != segmentId) {
-                editText.loadLines(lines)
-                editText.tag = LoadedSegmentTag(segmentId = segmentId, sourceLinesRef = lines)
-            } else if (loadedTag.sourceLinesRef !== lines) {
-                // External document substitution (e.g. switching notes or remote sync)
-                if (!editText.applyRemoteUpdate(lines)) {
-                    // Preserve active local typing buffer while recording latest reference.
-                    loadedTag.sourceLinesRef = lines
-                } else {
-                    loadedTag.sourceLinesRef = lines
+    if (fillViewport) {
+        AndroidView(
+            modifier = modifier,
+            factory = { ctx ->
+                val editText = NotesEditText(ctx).apply {
+                    this.reduceMotion = reduceMotion
+                    this.blockSpacingEnabled = blockSpacingEnabled
+                    setContentInsets(topPx = topInsetPx, bottomPx = bottomInsetPx)
+                    updateThemeColors(editorColors)
+                    loadLines(lines)
+                    tag = LoadedSegmentTag(segmentId = segmentId, sourceLinesRef = lines)
+                    this.onContentDirty = onContentDirty
+                    this.externalFocusListener = onFocusChanged
+                    holder[0] = this
                 }
-            }
-        },
-    )
+                NotesScrollContainer(ctx).apply {
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                    )
+                    this.reduceMotion = reduceMotion
+                    this.scrollbarColor = scrollbarColor
+                    setTrackInsets(topPx = topInsetPx, bottomPx = bottomInsetPx)
+                    attachEditor(editText)
+                    controller.attachSegmentEditor(segmentId, editText, makeActive = makeActiveOnAttach)
+                }
+            },
+            update = { scrollContainer ->
+                scrollContainer.reduceMotion = reduceMotion
+                scrollContainer.scrollbarColor = scrollbarColor
+                scrollContainer.setTrackInsets(topPx = topInsetPx, bottomPx = bottomInsetPx)
+
+                val editText = holder[0] ?: (scrollContainer.getChildAt(0) as? NotesEditText) ?: return@AndroidView
+                updateMountedNotesEditText(
+                    editText = editText,
+                    segmentId = segmentId,
+                    lines = lines,
+                    editorColors = editorColors,
+                    reduceMotion = reduceMotion,
+                    blockSpacingEnabled = blockSpacingEnabled,
+                    topInsetPx = topInsetPx,
+                    bottomInsetPx = bottomInsetPx,
+                    onContentDirty = onContentDirty,
+                    onFocusChanged = onFocusChanged,
+                )
+            },
+        )
+    } else {
+        AndroidView(
+            modifier = modifier,
+            factory = { ctx ->
+                NotesEditText(ctx).apply {
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                    )
+                    isVerticalScrollBarEnabled = false
+                    this.reduceMotion = reduceMotion
+                    this.blockSpacingEnabled = blockSpacingEnabled
+                    setContentInsets(topPx = topInsetPx, bottomPx = bottomInsetPx)
+                    updateThemeColors(editorColors)
+                    loadLines(lines)
+                    tag = LoadedSegmentTag(segmentId = segmentId, sourceLinesRef = lines)
+                    this.onContentDirty = onContentDirty
+                    this.externalFocusListener = onFocusChanged
+                    holder[0] = this
+                    controller.attachSegmentEditor(segmentId, this, makeActive = makeActiveOnAttach)
+                }
+            },
+            update = { editText ->
+                updateMountedNotesEditText(
+                    editText = editText,
+                    segmentId = segmentId,
+                    lines = lines,
+                    editorColors = editorColors,
+                    reduceMotion = reduceMotion,
+                    blockSpacingEnabled = blockSpacingEnabled,
+                    topInsetPx = topInsetPx,
+                    bottomInsetPx = bottomInsetPx,
+                    onContentDirty = onContentDirty,
+                    onFocusChanged = onFocusChanged,
+                )
+            },
+        )
+    }
+}
+
+private fun updateMountedNotesEditText(
+    editText: NotesEditText,
+    segmentId: String,
+    lines: List<DocLine>,
+    editorColors: EditorStyleColors,
+    reduceMotion: Boolean,
+    blockSpacingEnabled: Boolean,
+    topInsetPx: Int,
+    bottomInsetPx: Int,
+    onContentDirty: () -> Unit,
+    onFocusChanged: (Boolean) -> Unit,
+) {
+    editText.reduceMotion = reduceMotion
+    editText.blockSpacingEnabled = blockSpacingEnabled
+    editText.onContentDirty = onContentDirty
+    editText.externalFocusListener = onFocusChanged
+    editText.setContentInsets(topPx = topInsetPx, bottomPx = bottomInsetPx)
+    editText.updateThemeColors(editorColors)
+
+    val loadedTag = editText.tag as? LoadedSegmentTag
+    if (loadedTag == null || loadedTag.segmentId != segmentId) {
+        editText.loadLines(lines)
+        editText.tag = LoadedSegmentTag(segmentId = segmentId, sourceLinesRef = lines)
+    } else if (loadedTag.sourceLinesRef !== lines) {
+        // External document substitution (e.g. switching notes or remote sync)
+        editText.applyRemoteUpdate(lines)
+        loadedTag.sourceLinesRef = lines
+    }
 }
 
 @Composable
@@ -465,7 +784,7 @@ fun LinkCardPlaceholder(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Icon(
-                imageVector = Icons.Outlined.Link,
+                imageVector = NotesIcons.Link,
                 contentDescription = null,
                 tint = colors.limeTint,
                 modifier = Modifier.size(20.dp),
@@ -508,7 +827,7 @@ fun ImagePlaceholder(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Icon(
-                imageVector = Icons.Outlined.Image,
+                imageVector = NotesIcons.Image,
                 contentDescription = segment.alt.ifEmpty { "Note image" },
                 tint = colors.mutedForeground,
                 modifier = Modifier.size(24.dp),

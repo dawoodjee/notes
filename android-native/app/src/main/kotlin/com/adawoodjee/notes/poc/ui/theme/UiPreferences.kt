@@ -45,6 +45,12 @@ class UiPreferences(context: Context) {
             prefs.edit().putString(KEY_LAST_HIGHLIGHT_HUE, value).apply()
         }
 
+    var blockSpacingEnabled: Boolean
+        get() = prefs.getBoolean(KEY_BLOCK_SPACING_ENABLED, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_BLOCK_SPACING_ENABLED, value).apply()
+        }
+
     companion object {
         private const val PREFS_NAME = "notes_poc_ui_prefs"
         private const val KEY_THEME_PRESET = "theme_preset"
@@ -52,5 +58,6 @@ class UiPreferences(context: Context) {
         private const val KEY_SHOW_SYNC_NOTICES = "show_sync_notices"
         private const val KEY_LAST_LIST_KIND = "last_list_kind"
         private const val KEY_LAST_HIGHLIGHT_HUE = "last_highlight_hue"
+        private const val KEY_BLOCK_SPACING_ENABLED = "block_spacing_enabled"
     }
 }

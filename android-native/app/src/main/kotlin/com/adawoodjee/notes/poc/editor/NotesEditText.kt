@@ -2,9 +2,14 @@ package com.adawoodjee.notes.poc.editor
 
 import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.RectF
 import android.os.SystemClock
 import android.text.Editable
 import android.text.InputType
+import android.text.Layout
 import android.text.Spanned
 import android.text.TextWatcher
 import android.util.AttributeSet
@@ -20,6 +25,7 @@ import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputConnectionWrapper
 import android.view.inputmethod.InputMethodManager
 import androidx.appcompat.widget.AppCompatEditText
+import androidx.core.widget.NestedScrollView
 import com.adawoodjee.notes.core.document.DocLine
 import com.adawoodjee.notes.core.document.HtmlCodec
 import com.adawoodjee.notes.core.document.NoteDocument
@@ -44,6 +50,24 @@ class NotesEditText @JvmOverloads constructor(
 
     var reduceMotion: Boolean = false
 
+    var blockSpacingEnabled: Boolean = true
+        set(value) {
+            if (field == value) return
+            field = value
+            if (!initialized) return
+            val ed = editableText ?: return
+            withProgrammaticChange {
+                SpannableHtmlBridge.refreshBlockSpacingSpans(
+                    editable = ed,
+                    density = styleColors.density,
+                    blockSpacingEnabled = value,
+                )
+                ed.pulseForceRedraw(0, ed.length)
+            }
+            requestLayout()
+            invalidate()
+        }
+
     var onContentDirty: (() -> Unit)? = null
     var onSelectionStyleChanged: ((SelectionStyleState) -> Unit)? = null
     var onHistoryChanged: ((canUndo: Boolean, canRedo: Boolean) -> Unit)? = null
@@ -51,11 +75,19 @@ class NotesEditText @JvmOverloads constructor(
 
     private val horizontalPaddingPx: Int = (22f * resources.displayMetrics.density).roundToInt()
 
+    private val highlightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
+    private val highlightRect = RectF()
+    private val cachedFontMetrics = Paint.FontMetrics()
+    private val visibleClipRect = Rect()
+
     private val undoStack = UndoRedoStack()
     private val activeAnimators = HashMap<CheckboxListSpan, ValueAnimator>()
 
     private var initialized: Boolean = false
     private var isApplyingProgrammaticChange: Boolean = false
+    private var suppressBringIntoView: Boolean = false
     private var hasUncommittedTypingSnapshot: Boolean = false
     private var isDirtySinceLastFlush: Boolean = false
     private var lastUserInputUptimeMs: Long = 0L
@@ -142,6 +174,7 @@ class NotesEditText @JvmOverloads constructor(
                 override fun afterTextChanged(s: Editable?) {
                     if (isApplyingProgrammaticChange || s == null) return
 
+                    suppressBringIntoView = false
                     lastUserInputUptimeMs = SystemClock.uptimeMillis()
                     val enterAt = pendingEnterOffset
                     pendingEnterOffset = -1
@@ -151,7 +184,11 @@ class NotesEditText @JvmOverloads constructor(
                         clearPendingInlineOverrides()
                         withProgrammaticChange {
                             handleSmartEnter(s, enterAt)
-                            SpannableHtmlBridge.refreshBlockSpacingSpans(s, styleColors.density)
+                            SpannableHtmlBridge.refreshBlockSpacingSpans(
+                                editable = s,
+                                density = styleColors.density,
+                                blockSpacingEnabled = blockSpacingEnabled,
+                            )
                         }
                         recordUndoBoundaryNow()
                         markContentDirty()
@@ -212,6 +249,116 @@ class NotesEditText @JvmOverloads constructor(
         }
     }
 
+    override fun onDraw(canvas: Canvas) {
+        drawCenteredHighlights(canvas)
+        super.onDraw(canvas)
+    }
+
+    private fun drawCenteredHighlights(canvas: Canvas) {
+        val l = layout ?: return
+        val ed = text as? Spanned ?: return
+        if (ed.isEmpty() || l.lineCount <= 0) return
+
+        val d = styleColors.density
+        val padY = HIGHLIGHT_PAD_Y_DP * d
+        val padX = HIGHLIGHT_PAD_X_DP * d
+        val radius = HIGHLIGHT_CORNER_RADIUS_DP * d
+
+        val padLeft = totalPaddingLeft
+        val padTop = totalPaddingTop
+
+        val hasClip = canvas.getClipBounds(visibleClipRect) && !visibleClipRect.isEmpty
+        val visibleTopLayoutY: Int
+        val visibleBottomLayoutY: Int
+        if (hasClip) {
+            val rawTop = (visibleClipRect.top - padTop - padY).toInt()
+            val rawBottom = (visibleClipRect.bottom - padTop + padY).toInt()
+            if (rawBottom < 0 || rawTop > l.height) return
+            visibleTopLayoutY = rawTop.coerceIn(0, l.height)
+            visibleBottomLayoutY = rawBottom.coerceIn(visibleTopLayoutY, l.height)
+        } else {
+            visibleTopLayoutY = 0
+            visibleBottomLayoutY = l.height
+        }
+
+        val firstVisibleLine = l.getLineForVertical(visibleTopLayoutY)
+        val lastVisibleLine = l.getLineForVertical(visibleBottomLayoutY)
+        if (firstVisibleLine > lastVisibleLine) return
+
+        val visibleCharStart = l.getLineStart(firstVisibleLine)
+        val visibleCharEnd = l.getLineEnd(lastVisibleLine)
+        val spans = ed.getSpans(visibleCharStart, visibleCharEnd, HighlightMarkSpan::class.java)
+        if (spans.isEmpty()) return
+
+        paint.getFontMetrics(cachedFontMetrics)
+        val fontAscent = cachedFontMetrics.ascent
+        val fontDescent = cachedFontMetrics.descent
+
+        val saveCount = canvas.save()
+        try {
+            if (scrollX != 0 || scrollY != 0) {
+                canvas.clipRect(
+                    padLeft + scrollX,
+                    padTop + scrollY,
+                    width - totalPaddingRight + scrollX,
+                    height - totalPaddingBottom + scrollY,
+                )
+            }
+            canvas.translate(padLeft.toFloat(), padTop.toFloat())
+
+            for (span in spans) {
+                val sStart = ed.getSpanStart(span)
+                val sEnd = ed.getSpanEnd(span)
+                if (sEnd <= sStart || sEnd <= visibleCharStart || sStart >= visibleCharEnd) continue
+
+                val spanFirstLine = maxOf(firstVisibleLine, l.getLineForOffset(sStart.coerceIn(0, ed.length)))
+                val spanLastLine = minOf(lastVisibleLine, l.getLineForOffset((sEnd - 1).coerceIn(0, ed.length)))
+                if (spanFirstLine > spanLastLine) continue
+
+                highlightPaint.color = span.bgColor
+
+                for (line in spanFirstLine..spanLastLine) {
+                    if (!populateHighlightHorizontalBounds(l, line, sStart, sEnd, padX, highlightRect)) {
+                        continue
+                    }
+                    // In Android Layout, getLineAscent(line) == getLineTop(line) - getLineBaseline(line)
+                    // because inter-line spacing is placed in the preceding line's descent; floor against
+                    // layout top (0f) so top -padY remains symmetric with bottom +padY on every line.
+                    val minTop = if (line == 0) l.getLineTop(0).toFloat() else 0f
+                    populateCenteredHighlightVerticalBounds(
+                        lineTop = minTop,
+                        lineBaseline = l.getLineBaseline(line).toFloat(),
+                        lineAscent = l.getLineAscent(line).toFloat(),
+                        fontAscent = fontAscent,
+                        fontDescent = fontDescent,
+                        padY = padY,
+                        outRect = highlightRect,
+                    )
+                    canvas.drawRoundRect(highlightRect, radius, radius, highlightPaint)
+                }
+            }
+        } finally {
+            canvas.restoreToCount(saveCount)
+        }
+    }
+
+    override fun onPreDraw(): Boolean {
+        return if (suppressBringIntoView) {
+            val preservedScrollY = currentVerticalScrollY()
+            super.onPreDraw()
+            suppressBringIntoView = false
+            restoreVerticalScrollY(preservedScrollY, suppressPreDrawJump = false)
+            true
+        } else {
+            super.onPreDraw()
+        }
+    }
+
+    override fun requestRectangleOnScreen(rectangle: Rect?, immediate: Boolean): Boolean {
+        if (suppressBringIntoView) return false
+        return super.requestRectangleOnScreen(rectangle, immediate)
+    }
+
     fun updateThemeColors(colors: EditorStyleColors) {
         if (styleColors == colors) return
         styleColors = colors
@@ -223,13 +370,16 @@ class NotesEditText @JvmOverloads constructor(
         if (ed.isEmpty() && ed.getSpans(0, 0, Any::class.java).isEmpty()) return
         val savedSelStart = selectionStart.coerceAtLeast(0)
         val savedSelEnd = selectionEnd.coerceAtLeast(0)
-        val savedScrollY = scrollY
+        val savedScrollY = currentVerticalScrollY()
         val lines = SpannableHtmlBridge.toDocLines(ed)
         withProgrammaticChange {
-            setText(SpannableHtmlBridge.buildSpannable(lines, colors), BufferType.EDITABLE)
+            setText(
+                SpannableHtmlBridge.buildSpannable(lines, colors, blockSpacingEnabled),
+                BufferType.EDITABLE,
+            )
             val len = editableText.length
             setSelection(savedSelStart.coerceIn(0, len), savedSelEnd.coerceIn(0, len))
-            scrollTo(scrollX, savedScrollY)
+            restoreVerticalScrollY(savedScrollY, suppressPreDrawJump = true)
         }
     }
 
@@ -252,7 +402,7 @@ class NotesEditText @JvmOverloads constructor(
         clearPendingInlineOverrides()
 
         val normalizedLines = lines.ifEmpty { listOf(DocLine(kind = "h1")) }
-        val built = SpannableHtmlBridge.buildSpannable(normalizedLines, styleColors)
+        val built = SpannableHtmlBridge.buildSpannable(normalizedLines, styleColors, blockSpacingEnabled)
         withProgrammaticChange {
             setText(built, BufferType.EDITABLE)
             setSelection(0)
@@ -351,12 +501,12 @@ class NotesEditText @JvmOverloads constructor(
         removeCallbacks(idleUndoSnapshotRunnable)
         clearPendingInlineOverrides()
 
-        val savedScrollY = scrollY
+        val savedScrollY = currentVerticalScrollY()
         val savedSelStart = selectionStart.coerceAtLeast(0)
         val savedSelEnd = selectionEnd.coerceAtLeast(0)
 
         val normalizedLines = lines.ifEmpty { listOf(DocLine(kind = "h1")) }
-        val built = SpannableHtmlBridge.buildSpannable(normalizedLines, styleColors)
+        val built = SpannableHtmlBridge.buildSpannable(normalizedLines, styleColors, blockSpacingEnabled)
         var clampedStart = 0
         var clampedEnd = 0
 
@@ -366,7 +516,7 @@ class NotesEditText @JvmOverloads constructor(
             clampedStart = savedSelStart.coerceIn(0, newLen)
             clampedEnd = savedSelEnd.coerceIn(0, newLen)
             setSelection(clampedStart, clampedEnd)
-            scrollTo(scrollX, savedScrollY)
+            restoreVerticalScrollY(savedScrollY, suppressPreDrawJump = true)
         }
 
         val remoteHtml = HtmlCodec.writeLines(normalizedLines)
@@ -460,7 +610,11 @@ class NotesEditText @JvmOverloads constructor(
                 }
             }
             renumberOrderedLists(ed)
-            SpannableHtmlBridge.refreshBlockSpacingSpans(ed, styleColors.density)
+            SpannableHtmlBridge.refreshBlockSpacingSpans(
+                editable = ed,
+                density = styleColors.density,
+                blockSpacingEnabled = blockSpacingEnabled,
+            )
         }
 
         recordUndoBoundaryNow()
@@ -506,7 +660,11 @@ class NotesEditText @JvmOverloads constructor(
                 ed.pulseForceRedraw(lStart, lEnd)
             }
             renumberOrderedLists(ed)
-            SpannableHtmlBridge.refreshBlockSpacingSpans(ed, styleColors.density)
+            SpannableHtmlBridge.refreshBlockSpacingSpans(
+                editable = ed,
+                density = styleColors.density,
+                blockSpacingEnabled = blockSpacingEnabled,
+            )
         }
 
         recordUndoBoundaryNow()
@@ -564,6 +722,7 @@ class NotesEditText @JvmOverloads constructor(
     override fun onSelectionChanged(selStart: Int, selEnd: Int) {
         super.onSelectionChanged(selStart, selEnd)
         if (!initialized || isApplyingProgrammaticChange) return
+        suppressBringIntoView = false
         if (selStart != pendingInlineToggleAnchor || selStart != selEnd) {
             clearPendingInlineOverrides()
         }
@@ -603,6 +762,7 @@ class NotesEditText @JvmOverloads constructor(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                suppressBringIntoView = false
                 touchDownX = event.x
                 touchDownY = event.y
                 touchDownRawX = event.rawX
@@ -935,7 +1095,11 @@ class NotesEditText @JvmOverloads constructor(
         withProgrammaticChange {
             ed.removeSpan(listSpan)
             renumberOrderedLists(ed)
-            SpannableHtmlBridge.refreshBlockSpacingSpans(ed, styleColors.density)
+            SpannableHtmlBridge.refreshBlockSpacingSpans(
+                editable = ed,
+                density = styleColors.density,
+                blockSpacingEnabled = blockSpacingEnabled,
+            )
             ed.pulseForceRedraw(lStart, lEnd)
         }
 
@@ -1356,15 +1520,18 @@ class NotesEditText @JvmOverloads constructor(
                 .flatMap { it.lines }
                 .ifEmpty { listOf(DocLine(kind = "h1")) }
 
-        val savedScrollY = scrollY
+        val savedScrollY = currentVerticalScrollY()
         withProgrammaticChange {
-            setText(SpannableHtmlBridge.buildSpannable(lines, styleColors), BufferType.EDITABLE)
+            setText(
+                SpannableHtmlBridge.buildSpannable(lines, styleColors, blockSpacingEnabled),
+                BufferType.EDITABLE,
+            )
             val newLen = editableText.length
             setSelection(
                 snapshot.selectionStart.coerceIn(0, newLen),
                 snapshot.selectionEnd.coerceIn(0, newLen),
             )
-            scrollTo(scrollX, savedScrollY)
+            restoreVerticalScrollY(savedScrollY, suppressPreDrawJump = true)
         }
 
         hasUncommittedTypingSnapshot = false
@@ -1432,6 +1599,30 @@ class NotesEditText @JvmOverloads constructor(
         activeAnimators.clear()
     }
 
+    private fun findParentScrollView(): NestedScrollView? {
+        var p = parent
+        while (p != null) {
+            if (p is NestedScrollView) return p
+            p = p.parent
+        }
+        return null
+    }
+
+    internal fun currentVerticalScrollY(): Int =
+        findParentScrollView()?.scrollY ?: scrollY
+
+    private fun restoreVerticalScrollY(targetScrollY: Int, suppressPreDrawJump: Boolean) {
+        if (suppressPreDrawJump) {
+            suppressBringIntoView = true
+        }
+        val parentScroll = findParentScrollView()
+        if (parentScroll != null) {
+            parentScroll.scrollTo(parentScroll.scrollX, targetScrollY)
+        } else {
+            scrollTo(scrollX, targetScrollY)
+        }
+    }
+
     private inline fun withProgrammaticChange(block: () -> Unit) {
         val prev = isApplyingProgrammaticChange
         isApplyingProgrammaticChange = true
@@ -1444,6 +1635,9 @@ class NotesEditText @JvmOverloads constructor(
 
     companion object {
         private const val DIRTY_DEBOUNCE_MS: Long = 200L
+        internal const val HIGHLIGHT_PAD_Y_DP: Float = 2.0f
+        internal const val HIGHLIGHT_PAD_X_DP: Float = 2.5f
+        internal const val HIGHLIGHT_CORNER_RADIUS_DP: Float = 4.0f
 
         fun defaultStyleColors(density: Float): EditorStyleColors = EditorStyleColors(
             foreground = 0xFF2A2C26.toInt(),
@@ -1456,4 +1650,81 @@ class NotesEditText @JvmOverloads constructor(
             density = density,
         )
     }
+}
+
+internal fun computeCenteredHighlightVerticalBounds(
+    lineTop: Float,
+    lineBaseline: Float,
+    lineAscent: Float,
+    fontAscent: Float,
+    fontDescent: Float,
+    padY: Float,
+): Pair<Float, Float> {
+    val trueGlyphDescent = if (fontAscent < 0f) {
+        (-lineAscent) * (fontDescent / -fontAscent)
+    } else {
+        fontDescent
+    }
+    val top = maxOf(lineTop, lineBaseline + lineAscent - padY)
+    val bottom = lineBaseline + trueGlyphDescent + padY
+    return top to bottom
+}
+
+private fun populateCenteredHighlightVerticalBounds(
+    lineTop: Float,
+    lineBaseline: Float,
+    lineAscent: Float,
+    fontAscent: Float,
+    fontDescent: Float,
+    padY: Float,
+    outRect: RectF,
+) {
+    val trueGlyphDescent = if (fontAscent < 0f) {
+        (-lineAscent) * (fontDescent / -fontAscent)
+    } else {
+        fontDescent
+    }
+    outRect.top = maxOf(lineTop, lineBaseline + lineAscent - padY)
+    outRect.bottom = lineBaseline + trueGlyphDescent + padY
+}
+
+internal fun computeHighlightHorizontalBounds(
+    layout: Layout,
+    line: Int,
+    spanStart: Int,
+    spanEnd: Int,
+    padX: Float,
+): Pair<Float, Float>? {
+    val rect = RectF()
+    if (!populateHighlightHorizontalBounds(layout, line, spanStart, spanEnd, padX, rect)) {
+        return null
+    }
+    return rect.left to rect.right
+}
+
+private fun populateHighlightHorizontalBounds(
+    layout: Layout,
+    line: Int,
+    spanStart: Int,
+    spanEnd: Int,
+    padX: Float,
+    outRect: RectF,
+): Boolean {
+    val segStart = maxOf(spanStart, layout.getLineStart(line))
+    val segEnd = minOf(spanEnd, layout.getLineVisibleEnd(line))
+    if (segEnd <= segStart) return false
+
+    val x1 = layout.getPrimaryHorizontal(segStart)
+    val x2 = if (segEnd >= layout.getLineEnd(line) || layout.getLineForOffset(segEnd) != line) {
+        if (layout.getParagraphDirection(line) >= 0) {
+            layout.getLineRight(line)
+        } else {
+            layout.getLineLeft(line)
+        }
+    } else {
+        layout.getPrimaryHorizontal(segEnd)
+    }
+    outRect.left = minOf(x1, x2) - padX
+    outRect.right = maxOf(x1, x2) + padX
+    return true
 }

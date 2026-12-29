@@ -18,6 +18,7 @@ import com.adawoodjee.notes.poc.editor.HighlightHue
 import com.adawoodjee.notes.poc.editor.HighlightPalette
 import com.adawoodjee.notes.poc.ui.editor.NoteEditorScreen
 import com.adawoodjee.notes.poc.ui.list.NotesListScreen
+import com.adawoodjee.notes.poc.ui.sync.AboutSheet
 import com.adawoodjee.notes.poc.ui.sync.SyncSheet
 import com.adawoodjee.notes.poc.ui.theme.AppearanceMode
 import com.adawoodjee.notes.poc.ui.theme.NotesTheme
@@ -44,10 +45,12 @@ class MainActivity : ComponentActivity() {
     private val searchQuery = MutableStateFlow("")
     private val selectedNoteId = MutableStateFlow<String?>(null)
     private var showSyncSheet by mutableStateOf(false)
+    private var showAboutSheet by mutableStateOf(false)
     private var expandIssuesOnOpen by mutableStateOf(false)
     private var themePreset by mutableStateOf(ThemePreset.MOSS)
     private var appearanceMode by mutableStateOf(AppearanceMode.SYSTEM)
     private var showSyncNotices by mutableStateOf(false)
+    private var blockSpacingEnabled by mutableStateOf(true)
     private var lastUsedListKind by mutableStateOf("checkbox")
     private var activeHue by mutableStateOf(HighlightPalette.DEFAULT_HUE)
     private var currentSession by mutableStateOf<AuthSession?>(null)
@@ -64,6 +67,7 @@ class MainActivity : ComponentActivity() {
         themePreset = uiPrefs.themePreset
         appearanceMode = uiPrefs.appearanceMode
         showSyncNotices = uiPrefs.showSyncNotices
+        blockSpacingEnabled = uiPrefs.blockSpacingEnabled
         lastUsedListKind = uiPrefs.lastUsedListKind
         activeHue = HighlightHue.entries.firstOrNull { it.key == uiPrefs.lastHighlightHueKey }
             ?: HighlightPalette.DEFAULT_HUE
@@ -91,7 +95,7 @@ class MainActivity : ComponentActivity() {
             val selectedNote by selectedNoteFlow.collectAsState()
             val syncStatus by app.repository.syncStatus.collectAsState()
             val issues by issuesFlow.collectAsState()
-            val showListNoticePill = SyncNoticePolicy.shouldShowListNoticePill(
+            val showSyncIssueLed = issues.isNotEmpty() && SyncNoticePolicy.shouldShowListNoticePill(
                 issues = issues,
                 showSyncNoticesSetting = showSyncNotices,
             )
@@ -103,6 +107,7 @@ class MainActivity : ComponentActivity() {
                         note = openNote,
                         lastUsedListKind = lastUsedListKind,
                         activeHue = activeHue,
+                        blockSpacingEnabled = blockSpacingEnabled,
                         onRememberListKind = { kind ->
                             lastUsedListKind = kind
                             uiPrefs.lastUsedListKind = kind
@@ -129,9 +134,8 @@ class MainActivity : ComponentActivity() {
                     NotesListScreen(
                         notes = notes,
                         searchQuery = query,
-                        syncStatus = syncStatus,
-                        issueCount = issues.size,
-                        showListNoticePill = showListNoticePill,
+                        sessionEmail = currentSession?.email,
+                        showSyncIssueLed = showSyncIssueLed,
                         onSearchQueryChange = { searchQuery.value = it },
                         onOpenNote = { id -> selectedNoteId.value = id },
                         onCreateNote = {
@@ -148,23 +152,39 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         onShareNote = { id -> shareNoteFromList(id) },
+                        onDuplicateNote = { id ->
+                            lifecycleScope.launch(Dispatchers.IO) {
+                                val duplicatedId = app.repository.duplicateNote(id)
+                                if (duplicatedId != null && currentSession != null && app.vault.hasAdoptedAccountKey()) {
+                                    app.syncEngine.syncNow()
+                                }
+                            }
+                        },
                         onTrashNote = { id ->
                             lifecycleScope.launch(Dispatchers.IO) {
                                 app.repository.trashNote(id)
                             }
                         },
-                        onOpenSyncSheet = {
+                        onTrashNotes = { ids ->
+                            lifecycleScope.launch(Dispatchers.IO) {
+                                for (id in ids) {
+                                    app.repository.trashNote(id)
+                                }
+                            }
+                        },
+                        onOpenSync = { expandIssues ->
+                            syncMessage = null
+                            expandIssuesOnOpen = expandIssues
+                            showSyncSheet = true
+                            refreshKeyStateIfSignedIn()
+                        },
+                        onOpenSettings = {
                             syncMessage = null
                             expandIssuesOnOpen = false
                             showSyncSheet = true
                             refreshKeyStateIfSignedIn()
                         },
-                        onOpenSyncIssues = {
-                            syncMessage = null
-                            expandIssuesOnOpen = true
-                            showSyncSheet = true
-                            refreshKeyStateIfSignedIn()
-                        },
+                        onOpenAbout = { showAboutSheet = true },
                     )
                 }
 
@@ -181,6 +201,7 @@ class MainActivity : ComponentActivity() {
                         themePreset = themePreset,
                         appearanceMode = appearanceMode,
                         showSyncNotices = showSyncNotices,
+                        blockSpacingEnabled = blockSpacingEnabled,
                         onSelectThemePreset = { preset ->
                             themePreset = preset
                             uiPrefs.themePreset = preset
@@ -192,6 +213,10 @@ class MainActivity : ComponentActivity() {
                         onToggleShowSyncNotices = { enabled ->
                             showSyncNotices = enabled
                             uiPrefs.showSyncNotices = enabled
+                        },
+                        onToggleBlockSpacing = { enabled ->
+                            blockSpacingEnabled = enabled
+                            uiPrefs.blockSpacingEnabled = enabled
                         },
                         onSendOtp = ::sendOtp,
                         onVerifyOtp = ::verifyOtp,
@@ -207,6 +232,10 @@ class MainActivity : ComponentActivity() {
                             expandIssuesOnOpen = false
                         },
                     )
+                }
+
+                if (showAboutSheet) {
+                    AboutSheet(onDismiss = { showAboutSheet = false })
                 }
             }
         }

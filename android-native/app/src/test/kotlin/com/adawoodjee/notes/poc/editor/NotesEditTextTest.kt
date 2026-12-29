@@ -2,7 +2,15 @@ package com.adawoodjee.notes.poc.editor
 
 import android.app.Application
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.text.Spanned
+import android.text.TextPaint
+import android.text.style.MetricAffectingSpan
+import android.text.style.UpdateLayout
+import android.view.View.MeasureSpec
+import android.view.ViewGroup
 import android.view.inputmethod.BaseInputConnection
 import androidx.test.core.app.ApplicationProvider
 import com.adawoodjee.notes.core.document.DocLine
@@ -10,6 +18,7 @@ import com.adawoodjee.notes.core.document.DocUnit
 import com.adawoodjee.notes.core.document.HtmlCodec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -17,6 +26,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34])
@@ -29,6 +39,10 @@ class NotesEditTextTest {
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
         editText = NotesEditText(context).apply {
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            )
             reduceMotion = true
         }
     }
@@ -301,5 +315,276 @@ class NotesEditTextTest {
         assertEquals(expectedHorizontalPx, editText.paddingRight)
         assertEquals(64, editText.paddingTop)
         assertEquals(120, editText.paddingBottom)
+    }
+
+    @Test
+    fun highlightMarkSpanUpdateDrawStateSetsTextColorOnlyWithoutBgColorAndIsNonMetric() {
+        val (fg, bg) = HighlightPalette.styleColors(HighlightHue.PURPLE)
+        val span = HighlightMarkSpan(
+            bgColor = bg,
+            textColor = fg,
+            sourceMark = HighlightPalette.toMark(HighlightHue.PURPLE),
+        )
+        val rawSpan: Any = span
+        assertFalse(rawSpan is MetricAffectingSpan)
+        assertFalse(rawSpan is UpdateLayout)
+
+        val paint = TextPaint().apply {
+            color = 0xFF112233.toInt()
+            bgColor = 0
+        }
+        span.updateDrawState(paint)
+
+        assertEquals("HighlightMarkSpan must not set TextPaint.bgColor", 0, paint.bgColor)
+        assertEquals("HighlightMarkSpan must apply foreground textColor", fg, paint.color)
+        assertEquals(bg, span.bgColor)
+        assertEquals(HighlightHue.PURPLE, HighlightPalette.hueOfSpan(span))
+
+        // Background-only highlight span keeps existing paint.color and leaves paint.bgColor == 0
+        val bgOnlySpan = HighlightMarkSpan(bgColor = bg, textColor = null)
+        val paint2 = TextPaint().apply {
+            color = 0xFF445566.toInt()
+            bgColor = 0
+        }
+        bgOnlySpan.updateDrawState(paint2)
+        assertEquals(0, paint2.bgColor)
+        assertEquals(0xFF445566.toInt(), paint2.color)
+        assertEquals(HighlightHue.PURPLE, HighlightPalette.hueOfSpan(bgOnlySpan))
+    }
+
+    @Test
+    fun computeCenteredHighlightVerticalBoundsMaintainsSymmetricPaddingRegardlessOfLineOrBlockSpacing() {
+        // 1. Pure math symmetry around glyph ascent (-30f) and descent (+8f) with padY = 4f
+        val (top, bottom) = computeCenteredHighlightVerticalBounds(
+            lineTop = 0f,
+            lineBaseline = 40f,
+            lineAscent = -30f,
+            fontAscent = -30f,
+            fontDescent = 8f,
+            padY = 4f,
+        )
+        val glyphTop = 40f - 30f
+        val glyphBottom = 40f + 8f
+        assertEquals(4f, glyphTop - top, 0.001f)
+        assertEquals(4f, bottom - glyphBottom, 0.001f)
+
+        // 2. Scales descent proportionally for HeadingSpan (e.g. h1 = 28/17 scale)
+        val h1Scale = 28f / 17f
+        val (h1Top, h1Bottom) = computeCenteredHighlightVerticalBounds(
+            lineTop = 0f,
+            lineBaseline = 70f,
+            lineAscent = -30f * h1Scale,
+            fontAscent = -30f,
+            fontDescent = 8f,
+            padY = 4f,
+        )
+        assertEquals(4f, (70f - 30f * h1Scale) - h1Top, 0.01f)
+        assertEquals(4f, h1Bottom - (70f + 8f * h1Scale), 0.01f)
+
+        // 3. Clamps cleanly against lineTop floor when baseline + ascent - padY < lineTop
+        val (clampedTop, _) = computeCenteredHighlightVerticalBounds(
+            lineTop = 10f,
+            lineBaseline = 40f,
+            lineAscent = -28f, // 40 - 28 - 4 = 8 < 10
+            fontAscent = -28f,
+            fontDescent = 7f,
+            padY = 4f,
+        )
+        assertEquals(10f, clampedTop, 0.001f)
+
+        // 4. Real Layout verification: BlockSpacingSpan + lineSpacingExtra inflate layout.getLineDescent,
+        //    yet computeCenteredHighlightVerticalBounds produces identical pill height with or without BlockSpacingSpan.
+        editText.loadHtml(
+            """
+            <html>
+            <h1><span style="color: #A740DB; background-color: #A740DB33">Title</span></h1>
+            <p><span style="color: #00817B; background-color: #00817B33">Body</span></p>
+            <p>Trailing line</p>
+            </html>
+            """.trimIndent(),
+        )
+        editText.measure(
+            MeasureSpec.makeMeasureSpec(600, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
+        )
+        editText.layout(0, 0, 600, editText.measuredHeight)
+
+        val fm = Paint.FontMetrics()
+        editText.paint.getFontMetrics(fm)
+        val padY = NotesEditText.HIGHLIGHT_PAD_Y_DP * editText.styleColors.density
+
+        val layoutWithSpacing = editText.layout
+        assertNotNull(layoutWithSpacing)
+        val h1BoundsWithSpacing = computeCenteredHighlightVerticalBounds(
+            lineTop = 0f,
+            lineBaseline = layoutWithSpacing.getLineBaseline(0).toFloat(),
+            lineAscent = layoutWithSpacing.getLineAscent(0).toFloat(),
+            fontAscent = fm.ascent,
+            fontDescent = fm.descent,
+            padY = padY,
+        )
+        val h1HeightWithSpacing = h1BoundsWithSpacing.second - h1BoundsWithSpacing.first
+
+        editText.blockSpacingEnabled = false
+        editText.measure(
+            MeasureSpec.makeMeasureSpec(600, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
+        )
+        editText.layout(0, 0, 600, editText.measuredHeight)
+
+        val layoutWithoutSpacing = editText.layout
+        val h1BoundsWithoutSpacing = computeCenteredHighlightVerticalBounds(
+            lineTop = 0f,
+            lineBaseline = layoutWithoutSpacing.getLineBaseline(0).toFloat(),
+            lineAscent = layoutWithoutSpacing.getLineAscent(0).toFloat(),
+            fontAscent = fm.ascent,
+            fontDescent = fm.descent,
+            padY = padY,
+        )
+        val h1HeightWithoutSpacing = h1BoundsWithoutSpacing.second - h1BoundsWithoutSpacing.first
+        assertEquals(h1HeightWithoutSpacing, h1HeightWithSpacing, 0.01f)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun softWrappedHighlightsNeverCollapseOrInvertAndDrawOntoCanvasCleanly() {
+        val longUnbroken = "supercalifragilisticexpialidocious1234567890abcdefghijklmnop"
+        val html = """
+            <html>
+            <p>Prefix <span style="color: #006EE7; background-color: #006EE733">$longUnbroken</span></p>
+            <p><span style="color: #DD002A; background-color: #DD002A33">wrapped multi word highlighted phrase across lines</span></p>
+            </html>
+        """.trimIndent()
+
+        editText.loadHtml(html)
+        val narrowWidth = 220
+        editText.measure(
+            MeasureSpec.makeMeasureSpec(narrowWidth, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
+        )
+        editText.layout(0, 0, narrowWidth, editText.measuredHeight)
+
+        val layout = editText.layout
+        assertNotNull(layout)
+        assertTrue("Expected narrow width to force soft-wrapping across >= 3 lines", layout.lineCount >= 3)
+
+        val ed = editText.editableText
+        val spans = ed.getSpans(0, ed.length, HighlightMarkSpan::class.java)
+            .sortedBy { ed.getSpanStart(it) }
+        assertEquals(2, spans.size)
+
+        val padX = NotesEditText.HIGHLIGHT_PAD_X_DP * editText.styleColors.density
+        for (span in spans) {
+            val sStart = ed.getSpanStart(span)
+            val sEnd = ed.getSpanEnd(span)
+            val firstLine = layout.getLineForOffset(sStart)
+            val lastLine = layout.getLineForOffset(sEnd - 1)
+            assertTrue("Expected highlight span to wrap across multiple visual lines", lastLine > firstLine)
+
+            for (line in firstLine..lastLine) {
+                val hBounds = computeHighlightHorizontalBounds(layout, line, sStart, sEnd, padX)
+                assertNotNull("Expected non-null horizontal bounds on wrapped line $line", hBounds)
+                assertTrue(
+                    "Wrapped pill on line $line must have positive width beyond 2*padX, got $hBounds",
+                    hBounds!!.second - hBounds.first > 2f * padX,
+                )
+            }
+        }
+
+        // Smoke-draw full canvas & clipped canvas to verify custom highlight pill rendering path
+        val bitmap = Bitmap.createBitmap(
+            narrowWidth,
+            editText.measuredHeight.coerceAtLeast(64),
+            Bitmap.Config.ARGB_8888,
+        )
+        val canvas = Canvas(bitmap)
+        editText.draw(canvas)
+    }
+
+    @Test
+    fun notesScrollContainerPreservesFocusSelectionAndScrollAndSupportsLiveBlockSpacingToggle() {
+        val scrollContainer = NotesScrollContainer(context).apply {
+            reduceMotion = true
+            setTrackInsets(topPx = 48, bottomPx = 96)
+            attachEditor(editText)
+        }
+
+        assertTrue(scrollContainer.isFillViewport)
+        assertFalse(scrollContainer.clipToPadding)
+        assertFalse(editText.isVerticalScrollBarEnabled)
+        assertFalse(editText.isNestedScrollingEnabled)
+
+        val lines = buildList {
+            add(DocLine(kind = "h1", units = "Long Document".map { DocUnit(it.toString()) }))
+            add(DocLine(kind = "h2", units = "Section".map { DocUnit(it.toString()) }))
+            add(DocLine(kind = "h3", units = "Subsection".map { DocUnit(it.toString()) }))
+            for (i in 1..60) {
+                add(DocLine(kind = "p", units = "Paragraph line number $i with text".map { DocUnit(it.toString()) }))
+            }
+        }
+        editText.loadLines(lines)
+
+        val viewportWidth = 500
+        val viewportHeight = 400
+        scrollContainer.measure(
+            MeasureSpec.makeMeasureSpec(viewportWidth, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(viewportHeight, MeasureSpec.EXACTLY),
+        )
+        scrollContainer.layout(0, 0, viewportWidth, viewportHeight)
+        assertTrue("Expected hosted editor to exceed viewport height", editText.height > viewportHeight)
+
+        // Toggle blockSpacingEnabled dynamically and verify BlockSpacingSpans clear & restore
+        assertTrue(
+            editText.editableText.getSpans(0, editText.editableText.length, BlockSpacingSpan::class.java).isNotEmpty(),
+        )
+        editText.blockSpacingEnabled = false
+        assertEquals(
+            0,
+            editText.editableText.getSpans(0, editText.editableText.length, BlockSpacingSpan::class.java).size,
+        )
+        editText.blockSpacingEnabled = true
+        assertEquals(
+            3, // h1, h2, h3
+            editText.editableText.getSpans(0, editText.editableText.length, BlockSpacingSpan::class.java).size,
+        )
+
+        // Focus, select, and scroll container
+        editText.requestFocus()
+        editText.setSelection(5, 13)
+        scrollContainer.scrollTo(0, 240)
+
+        assertTrue(editText.hasFocus())
+        assertEquals(5, editText.selectionStart)
+        assertEquals(13, editText.selectionEnd)
+        assertEquals(240, scrollContainer.scrollY)
+        assertEquals(240, editText.currentVerticalScrollY())
+        assertEquals(1f, scrollContainer.scrollbarAlphaFactor, 0.001f)
+
+        // Draw container while scrolled (exercises overlay scrollbar + clipped highlight drawing)
+        val bmp = Bitmap.createBitmap(viewportWidth, viewportHeight, Bitmap.Config.ARGB_8888)
+        scrollContainer.draw(Canvas(bmp))
+
+        // 1. Theme update preserves NestedScrollView.scrollY, focus, and selection (including onPreDraw)
+        val darkColors = editText.styleColors.copy(
+            foreground = 0xFFECEEE8.toInt(),
+            background = 0xFF171815.toInt(),
+        )
+        editText.updateThemeColors(darkColors)
+        editText.onPreDraw()
+        assertTrue(editText.hasFocus())
+        assertEquals(5, editText.selectionStart)
+        assertEquals(13, editText.selectionEnd)
+        assertEquals(240, scrollContainer.scrollY)
+
+        // 2. Remote update preserves NestedScrollView.scrollY, focus, and selection (including onPreDraw)
+        val remoteLines = lines.toMutableList().apply {
+            this[10] = DocLine(kind = "p", units = "Updated remote line 10".map { DocUnit(it.toString()) })
+        }
+        assertTrue(editText.applyRemoteUpdate(remoteLines))
+        editText.onPreDraw()
+        assertTrue(editText.hasFocus())
+        assertEquals(5, editText.selectionStart)
+        assertEquals(13, editText.selectionEnd)
+        assertEquals(240, scrollContainer.scrollY)
     }
 }

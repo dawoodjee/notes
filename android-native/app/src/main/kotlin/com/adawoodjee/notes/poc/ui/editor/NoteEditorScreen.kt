@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -74,6 +75,7 @@ fun NoteEditorScreen(
     note: NoteEntity,
     lastUsedListKind: String,
     activeHue: HighlightHue,
+    blockSpacingEnabled: Boolean = true,
     onRememberListKind: (String) -> Unit,
     onSelectHue: (HighlightHue) -> Unit,
     onSaveBody: suspend (noteId: String, bodyHtml: String) -> Unit,
@@ -263,6 +265,7 @@ fun NoteEditorScreen(
                 controller = controller,
                 colors = colors,
                 reduceMotion = reduceMotion,
+                blockSpacingEnabled = blockSpacingEnabled,
                 topInsetDp = 76.dp,
                 bottomInsetDp = bottomInset,
                 onContentDirty = {
@@ -372,9 +375,13 @@ fun NoteEditorScreen(
                                     onTogglePin()
                                 },
                             )
+                            HorizontalDivider(
+                                color = colors.border.copy(alpha = 0.7f),
+                                thickness = 0.5.dp,
+                            )
                         }
                         DropdownMenuItem(
-                            text = { Text("Move to Trash", color = colors.destructive) },
+                            text = { Text("Delete", color = colors.destructive) },
                             leadingIcon = {
                                 Icon(
                                     imageVector = NotesIcons.Trash,

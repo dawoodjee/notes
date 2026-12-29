@@ -46,3 +46,22 @@ Captured from Adam's hands-on testing of `com.adawoodjee.notes.poc` (`35416c9`) 
 ### Deferrals
 
 - **Mobiwire device testing** — **Lands:** post-Phase 1 verification gate before `0.6.0` switch-over (not required to close Phase 0 or begin Phase 1).
+
+## Phase 1 Plan & Decisions (2026-12-29)
+
+Full Android switch-over targeting `0.6.0` (side-by-side `com.adawoodjee.notes.poc` at `0.6.0-dev*` until Stage 1.5 cutover). Model routing `1A` stays active.
+
+### Locked Decisions
+- **1A — Backend timing:** Keep `SupabaseSyncTransport` for Android `0.6.0` (immediate sync with live iPad/web); Frappe Notes app + `FrappeSyncTransport` lands in **Phase 2**.
+- **L1 — Sync issue LED only (no pill):** Single amber `#E5A93B` LED on the top-right avatar rim; hidden when healthy or merely offline, shown only on real escalated issues (`showSyncNotices` ON, `> 3` occurrences, or `>= 24h`).
+- **3B — Avatar / Initials button:** User initials circle when signed in (`UserInitials.kt`), `UserRound` circle when signed out; opens the two-step popover menu (`Sync & Devices`/`Sync`, `Select`, `Settings`, `Notes <version> Beta` → standalone `About`).
+- **4 — New features scope:** *Pending clarification on typo `4g` (`4A` Midnight Mode + Voice Experimental, `4B` Midnight Mode only, or `4C` OG parity first).*
+- **5B — API Gate UI:** Deferred to Phase 2 (synced `is_hidden_from_api` column preserved untouched).
+- **6A — Enhancements & optimizations bundle approved:** Baseline/Startup Profiles (`androidx.profileinstaller`), foreground realtime + `WorkManager` retry queue, zero-alloc 120Hz drawing, strict APK budget (`< 9 MB` `arm64-v8a`, `< 7 MB` `armeabi-v7a`, `material-icons-extended` removed), and Expo `0.5.x` → `0.6.0` local-only note migration check.
+
+### Stages
+1. **Stage 1.1:** Verbatim Lucide SVG icons (`1.75dp`) + `SmileMark`, L1 LED + 3B avatar + two-step popover + concise wording + standalone About + working multi-select & long-press card, centered highlight pills, proportional heading spacing (`h1` 6dp, `h2` 4dp, `h3` 2dp, list-end 4dp), `NestedScrollView` smooth fling + 3dp rounded fading iOS-style scrollbar.
+2. **Stage 1.2:** Room v3 (`folders`, `undo_history`, `user_settings`, `account_deletions`), synced folder tree + `Recently Deleted`, full multi-select Move/Delete, in-note Find & Replace, persistent 50-note Undo history, edge swipe-back.
+3. **Stage 1.3:** Full grouped Settings (`Appearance`, `Writing`, `Security` Biometric/PIN lock, `Data` `.zip` Export/Import + Weekly counts + Delete account, `Advanced` Issues) & `Sync & Devices` sheet.
+4. **Stage 1.4:** New features (pending `4A`/`4B`/`4C`).
+5. **Stage 1.5:** Galaxy S21 + Mobiwire gate & `0.6.0` switch-over to `com.adawoodjee.notes`.

@@ -594,7 +594,6 @@ class HighlightMarkSpan(
 ) : CharacterStyle(), UpdateAppearance, InlineMarkSpan {
 
     override fun updateDrawState(tp: TextPaint) {
-        tp.bgColor = bgColor
         if (textColor != null) {
             tp.color = textColor
         }

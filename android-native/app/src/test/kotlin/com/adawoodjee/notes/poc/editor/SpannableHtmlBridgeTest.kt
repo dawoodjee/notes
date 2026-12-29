@@ -167,6 +167,8 @@ class SpannableHtmlBridgeTest {
             addAll(numbered)
             addAll(checkboxes)
             addAll(quotes)
+            add(HighlightMarkSpan(bgColor = 0x33A740DB, textColor = 0xFFA740DB.toInt()))
+            add(BlockSpacingSpan(extraBottomPx = 12))
         }
 
         for (span in allNonMetricSpans) {
@@ -318,16 +320,24 @@ class SpannableHtmlBridgeTest {
     }
 
     @Test
-    fun blockSpacingSpanIsNonMetricAppliesOnlyOnNonFinalBlocksAndNeverAltersSerializedHtml() {
+    fun blockSpacingSpanIsNonMetricAppliesProportionalHeadingAndListSpacingAndNeverAltersSerializedHtml() {
+        assertEquals(6f, SpannableHtmlBridge.headingExtraBottomDp(1), 0.001f)
+        assertEquals(4f, SpannableHtmlBridge.headingExtraBottomDp(2), 0.001f)
+        assertEquals(2f, SpannableHtmlBridge.headingExtraBottomDp(3), 0.001f)
+        assertEquals(0f, SpannableHtmlBridge.headingExtraBottomDp(4), 0.001f)
+
         val html = """
             <html>
             <h1>Main Title</h1>
+            <h2>Section Heading</h2>
+            <h3>Subsection Heading</h3>
+            <h4>Minor Heading</h4>
             <p>Intro paragraph</p>
             <ul>
             <li>Item one</li>
             <li>Item two</li>
             </ul>
-            <h2>Trailing Heading</h2>
+            <h1>Trailing Heading</h1>
             </html>
         """.trimIndent()
 
@@ -337,9 +347,9 @@ class SpannableHtmlBridgeTest {
         val spacingSpans = spannable.getSpans(0, spannable.length, BlockSpacingSpan::class.java)
             .sortedBy { spannable.getSpanStart(it) }
 
-        // Should attach ONLY to <h1> ("Main Title") and final list item ("Item two"),
-        // NOT to "Item one" (middle of list run) and NOT to trailing <h2> (final line of document)!
-        assertEquals(2, spacingSpans.size)
+        // Attaches ONLY to non-final h1 (12px), h2 (8px), h3 (4px), and final list item "Item two" (8px).
+        // Does NOT attach to h4, mid-list "Item one", or trailing "Trailing Heading" at document end.
+        assertEquals(4, spacingSpans.size)
         for (span in spacingSpans) {
             val rawSpan: Any = span
             assertFalse("BlockSpacingSpan MUST NOT be MetricAffectingSpan", rawSpan is MetricAffectingSpan)
@@ -347,17 +357,30 @@ class SpannableHtmlBridgeTest {
         }
 
         val fullText = spannable.toString()
+
         val h1Start = fullText.indexOf("Main Title")
         val h1End = h1Start + "Main Title".length
         assertEquals(h1Start, spannable.getSpanStart(spacingSpans[0]))
         assertEquals(h1End, spannable.getSpanEnd(spacingSpans[0]))
-        assertEquals(16, spacingSpans[0].extraBottomPx) // 8dp * 2.0f density
+        assertEquals(12, spacingSpans[0].extraBottomPx) // 6dp * 2.0f density
+
+        val h2Start = fullText.indexOf("Section Heading")
+        val h2End = h2Start + "Section Heading".length
+        assertEquals(h2Start, spannable.getSpanStart(spacingSpans[1]))
+        assertEquals(h2End, spannable.getSpanEnd(spacingSpans[1]))
+        assertEquals(8, spacingSpans[1].extraBottomPx) // 4dp * 2.0f density
+
+        val h3Start = fullText.indexOf("Subsection Heading")
+        val h3End = h3Start + "Subsection Heading".length
+        assertEquals(h3Start, spannable.getSpanStart(spacingSpans[2]))
+        assertEquals(h3End, spannable.getSpanEnd(spacingSpans[2]))
+        assertEquals(4, spacingSpans[2].extraBottomPx) // 2dp * 2.0f density
 
         val itemTwoStart = fullText.indexOf("Item two")
         val itemTwoEnd = itemTwoStart + "Item two".length
-        assertEquals(itemTwoStart, spannable.getSpanStart(spacingSpans[1]))
-        assertEquals(itemTwoEnd, spannable.getSpanEnd(spacingSpans[1]))
-        assertEquals(12, spacingSpans[1].extraBottomPx) // 6dp * 2.0f density
+        assertEquals(itemTwoStart, spannable.getSpanStart(spacingSpans[3]))
+        assertEquals(itemTwoEnd, spannable.getSpanEnd(spacingSpans[3]))
+        assertEquals(8, spacingSpans[3].extraBottomPx) // 4dp * 2.0f density
 
         // Simulate wrapped visual lines on h1: first visual line does NOT add spacing, final visual line DOES
         val fmFirstLine = Paint.FontMetricsInt().apply {
@@ -373,11 +396,75 @@ class SpannableHtmlBridgeTest {
             bottom = 12
         }
         spacingSpans[0].chooseHeight(spannable, h1Start + 4, h1End + 1, 0, 0, fmLastLine)
-        assertEquals(26, fmLastLine.descent)
-        assertEquals(28, fmLastLine.bottom)
+        assertEquals(22, fmLastLine.descent)
+        assertEquals(24, fmLastLine.bottom)
 
         // Zero impact on serialized HTML
         assertEquals(html, SpannableHtmlBridge.toHtml(spannable))
+    }
+
+    @Test
+    fun blockSpacingDisabledAndRefreshBlockSpacingSpansRespectExactHeadingLevels() {
+        val html = """
+            <html>
+            <h1>Heading 1</h1>
+            <h2>Heading 2</h2>
+            <h3>Heading 3</h3>
+            <ul>
+            <li>Only list item</li>
+            </ul>
+            <p>Tail</p>
+            </html>
+        """.trimIndent()
+        val lines = HtmlCodec.readLines(html)!!
+
+        // 1. buildSpannable with blockSpacingEnabled = false attaches zero BlockSpacingSpans
+        val disabledSpannable = SpannableHtmlBridge.buildSpannable(
+            lines = lines,
+            colors = defaultColors,
+            blockSpacingEnabled = false,
+        )
+        assertEquals(
+            0,
+            disabledSpannable.getSpans(0, disabledSpannable.length, BlockSpacingSpan::class.java).size,
+        )
+
+        // 2. refreshBlockSpacingSpans with blockSpacingEnabled = true populates exact per-level px
+        SpannableHtmlBridge.refreshBlockSpacingSpans(
+            editable = disabledSpannable,
+            density = defaultColors.density,
+            blockSpacingEnabled = true,
+        )
+        val refreshed = disabledSpannable.getSpans(0, disabledSpannable.length, BlockSpacingSpan::class.java)
+            .sortedBy { disabledSpannable.getSpanStart(it) }
+        assertEquals(listOf(12, 8, 4, 8), refreshed.map { it.extraBottomPx })
+
+        // 3. Changing line 0 from HeadingSpan(1) to HeadingSpan(3) updates spacing from 12px -> 4px
+        val h1Span = disabledSpannable.getSpans(0, 9, HeadingSpan::class.java).single { it.level == 1 }
+        val h1Start = disabledSpannable.getSpanStart(h1Span)
+        val h1End = disabledSpannable.getSpanEnd(h1Span)
+        disabledSpannable.removeSpan(h1Span)
+        disabledSpannable.setSpan(HeadingSpan(3), h1Start, h1End, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+
+        SpannableHtmlBridge.refreshBlockSpacingSpans(
+            editable = disabledSpannable,
+            density = defaultColors.density,
+            blockSpacingEnabled = true,
+        )
+        val afterDemote = disabledSpannable.getSpans(0, disabledSpannable.length, BlockSpacingSpan::class.java)
+            .sortedBy { disabledSpannable.getSpanStart(it) }
+        assertEquals(listOf(4, 8, 4, 8), afterDemote.map { it.extraBottomPx })
+
+        // 4. refreshBlockSpacingSpans with blockSpacingEnabled = false removes all BlockSpacingSpans
+        SpannableHtmlBridge.refreshBlockSpacingSpans(
+            editable = disabledSpannable,
+            density = defaultColors.density,
+            blockSpacingEnabled = false,
+        )
+        assertEquals(
+            0,
+            disabledSpannable.getSpans(0, disabledSpannable.length, BlockSpacingSpan::class.java).size,
+        )
     }
 
     @Test

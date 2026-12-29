@@ -77,8 +77,23 @@ data class SelectionStyleState(
 
 object SpannableHtmlBridge {
 
-    internal const val HEADING_EXTRA_BOTTOM_DP: Float = 8f
-    internal const val LIST_END_EXTRA_BOTTOM_DP: Float = 6f
+    internal const val H1_EXTRA_BOTTOM_DP: Float = 6f
+    internal const val H2_EXTRA_BOTTOM_DP: Float = 4f
+    internal const val H3_EXTRA_BOTTOM_DP: Float = 2f
+    internal const val LIST_END_EXTRA_BOTTOM_DP: Float = 4f
+
+    private const val LINE_KIND_OTHER: Int = 0
+    private const val LINE_KIND_H1: Int = 1
+    private const val LINE_KIND_H2: Int = 2
+    private const val LINE_KIND_H3: Int = 3
+    private const val LINE_KIND_LIST: Int = 4
+
+    internal fun headingExtraBottomDp(level: Int): Float = when (level) {
+        1 -> H1_EXTRA_BOTTOM_DP
+        2 -> H2_EXTRA_BOTTOM_DP
+        3 -> H3_EXTRA_BOTTOM_DP
+        else -> 0f
+    }
 
     private val MARK_TAG_RANK: Map<String, Int> = mapOf(
         "a" to 0,
@@ -115,6 +130,7 @@ object SpannableHtmlBridge {
     fun buildSpannable(
         lines: List<DocLine>,
         colors: EditorStyleColors,
+        blockSpacingEnabled: Boolean = true,
     ): SpannableStringBuilder {
         if (lines.isEmpty()) {
             return SpannableStringBuilder().apply {
@@ -126,8 +142,11 @@ object SpannableHtmlBridge {
         val pendingSpans = ArrayList<PendingSpan>(lines.size * 2)
         val orderedCounters = IntArray(MAX_LIST_INDENT_LEVEL + 1)
         val openRuns = LinkedHashMap<String, OpenMarkRun>(4)
-        val headingSpacingPx = (HEADING_EXTRA_BOTTOM_DP * colors.density).roundToInt()
-        val listEndSpacingPx = (LIST_END_EXTRA_BOTTOM_DP * colors.density).roundToInt()
+        val listEndSpacingPx = if (blockSpacingEnabled) {
+            (LIST_END_EXTRA_BOTTOM_DP * colors.density).roundToInt()
+        } else {
+            0
+        }
 
         for (lineIndex in lines.indices) {
             if (lineIndex > 0) {
@@ -254,7 +273,7 @@ object SpannableHtmlBridge {
                         flags = Spanned.SPAN_INCLUSIVE_INCLUSIVE,
                     ),
                 )
-                if (lineIndex < lines.lastIndex && !isList(lines[lineIndex + 1]) && listEndSpacingPx > 0) {
+                if (blockSpacingEnabled && lineIndex < lines.lastIndex && !isList(lines[lineIndex + 1]) && listEndSpacingPx > 0) {
                     pendingSpans.add(
                         PendingSpan(
                             span = BlockSpacingSpan(listEndSpacingPx),
@@ -312,15 +331,18 @@ object SpannableHtmlBridge {
                                 flags = Spanned.SPAN_INCLUSIVE_INCLUSIVE,
                             ),
                         )
-                        if (hLevel in 1..3 && lineIndex < lines.lastIndex && headingSpacingPx > 0) {
-                            pendingSpans.add(
-                                PendingSpan(
-                                    span = BlockSpacingSpan(headingSpacingPx),
-                                    start = lineStart,
-                                    end = lineEnd,
-                                    flags = Spanned.SPAN_INCLUSIVE_INCLUSIVE,
-                                ),
-                            )
+                        if (blockSpacingEnabled && hLevel in 1..3 && lineIndex < lines.lastIndex) {
+                            val headingSpacingPx = (headingExtraBottomDp(hLevel) * colors.density).roundToInt()
+                            if (headingSpacingPx > 0) {
+                                pendingSpans.add(
+                                    PendingSpan(
+                                        span = BlockSpacingSpan(headingSpacingPx),
+                                        start = lineStart,
+                                        end = lineEnd,
+                                        flags = Spanned.SPAN_INCLUSIVE_INCLUSIVE,
+                                    ),
+                                )
+                            }
                         }
                     }
                 }
@@ -572,8 +594,19 @@ object SpannableHtmlBridge {
      * Reconciles [BlockSpacingSpan] across [editable] after block-style or list mutations
      * without running HTML serialization.
      */
-    internal fun refreshBlockSpacingSpans(editable: Editable, density: Float) {
+    internal fun refreshBlockSpacingSpans(
+        editable: Editable,
+        density: Float,
+        blockSpacingEnabled: Boolean = true,
+    ) {
         val totalLen = editable.length
+        if (!blockSpacingEnabled) {
+            for (existing in editable.getSpans(0, totalLen, BlockSpacingSpan::class.java)) {
+                editable.removeSpan(existing)
+            }
+            return
+        }
+
         val lineStarts = ArrayList<Int>(16)
         val lineEnds = ArrayList<Int>(16)
         var cursor = 0
@@ -591,14 +624,14 @@ object SpannableHtmlBridge {
         }
 
         val lineCount = lineStarts.size
-        val lineKinds = IntArray(lineCount) // 0 = other, 1 = heading 1..3, 2 = list
+        val lineKinds = IntArray(lineCount) // 0 = other, 1..3 = h1..h3, 4 = list
         for (span in editable.getSpans(0, totalLen, HeadingSpan::class.java)) {
             if (span.level !in 1..3) continue
             val sStart = editable.getSpanStart(span)
             val sEnd = editable.getSpanEnd(span)
             for (i in 0 until lineCount) {
                 if (paragraphSpanCoversLine(sStart, sEnd, lineStarts[i], lineEnds[i])) {
-                    lineKinds[i] = 1
+                    lineKinds[i] = span.level
                 }
             }
         }
@@ -607,12 +640,14 @@ object SpannableHtmlBridge {
             val sEnd = editable.getSpanEnd(span)
             for (i in 0 until lineCount) {
                 if (paragraphSpanCoversLine(sStart, sEnd, lineStarts[i], lineEnds[i])) {
-                    lineKinds[i] = 2
+                    lineKinds[i] = LINE_KIND_LIST
                 }
             }
         }
 
-        val headingSpacingPx = (HEADING_EXTRA_BOTTOM_DP * density).roundToInt()
+        val h1SpacingPx = (H1_EXTRA_BOTTOM_DP * density).roundToInt()
+        val h2SpacingPx = (H2_EXTRA_BOTTOM_DP * density).roundToInt()
+        val h3SpacingPx = (H3_EXTRA_BOTTOM_DP * density).roundToInt()
         val listEndSpacingPx = (LIST_END_EXTRA_BOTTOM_DP * density).roundToInt()
         val existingByLine = arrayOfNulls<BlockSpacingSpan>(lineCount)
 
@@ -636,8 +671,10 @@ object SpannableHtmlBridge {
         for (i in 0 until lineCount) {
             val desiredPx = when {
                 i >= lineCount - 1 -> 0
-                lineKinds[i] == 1 -> headingSpacingPx
-                lineKinds[i] == 2 && lineKinds[i + 1] != 2 -> listEndSpacingPx
+                lineKinds[i] == LINE_KIND_H1 -> h1SpacingPx
+                lineKinds[i] == LINE_KIND_H2 -> h2SpacingPx
+                lineKinds[i] == LINE_KIND_H3 -> h3SpacingPx
+                lineKinds[i] == LINE_KIND_LIST && lineKinds[i + 1] != LINE_KIND_LIST -> listEndSpacingPx
                 else -> 0
             }
             val current = existingByLine[i]

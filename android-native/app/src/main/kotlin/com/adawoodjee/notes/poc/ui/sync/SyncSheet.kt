@@ -75,9 +75,11 @@ fun SyncSheet(
     themePreset: ThemePreset,
     appearanceMode: AppearanceMode,
     showSyncNotices: Boolean,
+    blockSpacingEnabled: Boolean,
     onSelectThemePreset: (ThemePreset) -> Unit,
     onSelectAppearanceMode: (AppearanceMode) -> Unit,
     onToggleShowSyncNotices: (Boolean) -> Unit,
+    onToggleBlockSpacing: (Boolean) -> Unit,
     onSendOtp: (String) -> Unit,
     onVerifyOtp: (email: String, code: String) -> Unit,
     onSignInPassword: (email: String, password: String) -> Unit,
@@ -527,8 +529,39 @@ fun SyncSheet(
                 }
             }
 
-            // Group 3: Sync notices toggle (OFF by default; persistent issues still surface on list)
+            // Group 3: Writing & Sync notices
             GroupCard {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Space after headings and lists", fontSize = 15.sp, color = colors.foreground)
+                        Text(
+                            text = "Adds subtle vertical room under headings and lists without changing the note text.",
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            color = colors.mutedForeground,
+                        )
+                    }
+                    Switch(
+                        checked = blockSpacingEnabled,
+                        onCheckedChange = onToggleBlockSpacing,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = colors.onAccent,
+                            checkedTrackColor = colors.tintButton,
+                            uncheckedThumbColor = colors.mutedForeground,
+                            uncheckedTrackColor = colors.muted,
+                            uncheckedBorderColor = colors.border,
+                        ),
+                    )
+                }
+
+                GroupDivider()
+
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -539,7 +572,7 @@ fun SyncSheet(
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Sync notices", fontSize = 15.sp, color = colors.foreground)
                         Text(
-                            text = "Show a quiet list pill for sync issues. Persistent issues (4+ times or 24h+) always surface.",
+                            text = "Show the header LED for any sync issue. Persistent issues (4+ times or 24h+) always light up.",
                             fontSize = 12.sp,
                             lineHeight = 16.sp,
                             color = colors.mutedForeground,
@@ -579,33 +612,117 @@ fun SyncSheet(
                     }
                 }
             }
+        }
+    }
+}
 
-            // Group 4: About (matches lib/about.ts)
-            GroupCard {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+/**
+ * Standalone About sheet opened directly from the list menu's version row (`Notes ... Beta`).
+ * Closes straight back to the list with X, never dropping into Settings.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AboutSheet(
+    onDismiss: () -> Unit,
+) {
+    val colors = NotesThemeTokens.colors
+    val context = LocalContext.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        dragHandle = null,
+        containerColor = colors.popover,
+        contentColor = colors.popoverForeground,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(top = 18.dp, bottom = 34.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = "About",
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.foreground,
+                    modifier = Modifier.weight(1f),
+                )
+                ChromeCircleButton(
+                    label = "Close about",
+                    icon = NotesIcons.Close,
+                    surfaceSize = 34.dp,
+                    circleSize = 32.dp,
+                    onClick = onDismiss,
+                )
+            }
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 24.dp, horizontal = 12.dp),
+            ) {
+                Icon(
+                    imageVector = NotesIcons.SmileMark,
+                    contentDescription = null,
+                    tint = colors.foreground,
+                    modifier = Modifier.size(48.dp),
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        text = "Notes PoC ${BuildConfig.VERSION_NAME}",
+                        text = "Notes",
+                        fontSize = 21.sp,
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = 15.sp,
                         color = colors.foreground,
                     )
-                    Text(
-                        text = "A calm place to think in the AI age. Free & open source.",
-                        fontSize = 12.5.sp,
-                        color = colors.mutedForeground,
-                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(colors.tintFill.copy(alpha = 0.16f))
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = "Beta",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.tint,
+                        )
+                    }
                 }
-                val links = listOf(
-                    "Made by Adam Dawoodjee" to "https://adam.dawoodjee.com",
-                    "Website" to "https://www.notes.casa",
-                    "Source code" to "https://github.com/dawoodjee/notes",
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Version ${BuildConfig.VERSION_NAME}",
+                    fontSize = 13.sp,
+                    color = colors.mutedForeground,
                 )
-                for ((label, url) in links) {
-                    GroupDivider()
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = "A calm place to think in the AI age. Free & open source.",
+                    fontSize = 15.sp,
+                    lineHeight = 22.sp,
+                    color = colors.foreground,
+                )
+            }
+
+            GroupCard {
+                val links = listOf(
+                    Triple("Made by Adam Dawoodjee", "adam.dawoodjee.com", "https://adam.dawoodjee.com"),
+                    Triple("Website", "www.notes.casa", "https://www.notes.casa"),
+                    Triple("Source code", "github.com/dawoodjee/notes", "https://github.com/dawoodjee/notes"),
+                )
+                links.forEachIndexed { index, (label, subtitle, url) ->
+                    if (index > 0) GroupDivider()
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
@@ -615,11 +732,14 @@ fun SyncSheet(
                             }
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                     ) {
-                        Text(label, fontSize = 14.sp, color = colors.foreground, modifier = Modifier.weight(1f))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(label, fontSize = 15.sp, color = colors.foreground)
+                            Text(subtitle, fontSize = 12.5.sp, color = colors.mutedForeground)
+                        }
                         Icon(
                             imageVector = NotesIcons.ExternalLink,
                             contentDescription = null,
-                            tint = colors.mutedForeground,
+                            tint = colors.mutedForeground.copy(alpha = 0.7f),
                             modifier = Modifier.size(16.dp),
                         )
                     }

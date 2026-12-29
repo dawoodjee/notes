@@ -187,6 +187,40 @@ class NoteRepository(
     }
 
     /**
+     * Duplicates [noteId] as a new unpinned active note marked dirty for upload.
+     * Skips missing or undecryptable notes.
+     */
+    suspend fun duplicateNote(noteId: String): String? {
+        val existing = noteDao.getNoteById(noteId) ?: return null
+        if (existing.decryptFailed) return null
+
+        val newId = UUID.randomUUID().toString()
+        val now = nowIsoProvider()
+        noteDao.upsertNote(
+            NoteEntity(
+                id = newId,
+                userId = vault.getSession()?.userId ?: existing.userId,
+                title = existing.title,
+                snippet = existing.snippet,
+                bodyHtml = existing.bodyHtml,
+                bodyPlain = existing.bodyPlain,
+                folderId = existing.folderId,
+                isPinned = false,
+                isTrashed = false,
+                trashedAt = null,
+                isHiddenFromApi = existing.isHiddenFromApi,
+                createdAt = now,
+                updatedAt = now,
+                serverUpdatedAt = null,
+                dirtyColumns = DirtyColumns.encode(setOf(NoteColumn.ALL)),
+                syncState = SyncState.DIRTY,
+                decryptFailed = false,
+            ),
+        )
+        return newId
+    }
+
+    /**
      * Deletes [noteId] ONLY when its body is blank (`HtmlCodec.isBlankNote`) AND `!decryptFailed`.
      * Must be invoked only on explicit back-navigation to the list, never on app backgrounding.
      */
