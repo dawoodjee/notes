@@ -361,4 +361,108 @@ object NotesIcons {
             svgPath("M3 10.5C8 17 16 16.5 21 8.5", strokeWidth = 2.6f)
         }
     }
+
+    // --- Stage 1.2 verbatim lucide-react-native v1.25.0 ---
+
+    val FolderPlus: ImageVector by lazy {
+        icon("FolderPlus") {
+            svgPath("M12 10v6")
+            svgPath("M9 13h6")
+            svgPath(
+                "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z",
+            )
+        }
+    }
+
+    val FolderInput: ImageVector by lazy {
+        icon("FolderInput") {
+            svgPath(
+                "M2 9V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-1",
+            )
+            svgPath("M2 13h10")
+            svgPath("m9 16 3-3-3-3")
+        }
+    }
+
+    val RotateCcw: ImageVector by lazy {
+        icon("RotateCcw") {
+            svgPath("M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8")
+            svgPath("M3 3v5h5")
+        }
+    }
+
+    val ChevronDown: ImageVector by lazy {
+        icon("ChevronDown") {
+            svgPath("m6 9 6 6 6-6")
+        }
+    }
+
+    val ChevronUp: ImageVector by lazy {
+        icon("ChevronUp") {
+            svgPath("m18 15-6-6-6 6")
+        }
+    }
+
+    val Pencil: ImageVector by lazy {
+        icon("Pencil") {
+            svgPath(
+                "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z",
+            )
+            svgPath("m15 5 4 4")
+        }
+    }
+
+    val Scroll: ImageVector by lazy {
+        icon("Scroll") {
+            svgPath("M19 17V5a2 2 0 0 0-2-2H4")
+            svgPath(
+                "M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3",
+            )
+        }
+    }
+
+    val Calendar: ImageVector by lazy {
+        icon("Calendar") {
+            svgPath("M8 2v4")
+            svgPath("M16 2v4")
+            svgRoundRect(3f, 4f, 18f, 18f, 2f)
+            svgPath("M3 10h18")
+        }
+    }
+
+    val Eye: ImageVector by lazy {
+        icon("Eye") {
+            svgPath(
+                "M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0",
+            )
+            svgCircle(12f, 12f, 3f)
+        }
+    }
+
+    val EyeOff: ImageVector by lazy {
+        icon("EyeOff") {
+            svgPath(
+                "M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49",
+            )
+            svgPath("M14.084 14.158a3 3 0 0 1-4.242-4.242")
+            svgPath(
+                "M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143",
+            )
+            svgPath("m2 2 20 20")
+        }
+    }
+
+    val ArrowUp: ImageVector by lazy {
+        icon("ArrowUp") {
+            svgPath("m5 12 7-7 7 7")
+            svgPath("M12 19V5")
+        }
+    }
+
+    val ArrowDown: ImageVector by lazy {
+        icon("ArrowDown") {
+            svgPath("M12 5v14")
+            svgPath("m19 12-7 7-7-7")
+        }
+    }
 }

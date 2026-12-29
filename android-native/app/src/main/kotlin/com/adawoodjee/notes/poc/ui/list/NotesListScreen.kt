@@ -63,6 +63,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.adawoodjee.notes.core.folder.FolderItem
+import com.adawoodjee.notes.core.folder.FolderSelection
+import com.adawoodjee.notes.core.folder.FolderTree
 import com.adawoodjee.notes.data.db.NoteListItem
 import com.adawoodjee.notes.poc.BuildConfig
 import com.adawoodjee.notes.poc.ui.components.ChromeBottomScrim
@@ -71,6 +74,7 @@ import com.adawoodjee.notes.poc.ui.components.ChromeCircleButton
 import com.adawoodjee.notes.poc.ui.components.ChromeMetrics
 import com.adawoodjee.notes.poc.ui.components.NotesIcons
 import com.adawoodjee.notes.poc.ui.components.thinVerticalScrollbar
+import com.adawoodjee.notes.poc.ui.folders.FolderPickerSheet
 import com.adawoodjee.notes.poc.ui.getInitials
 import com.adawoodjee.notes.poc.ui.theme.NotesThemeTokens
 import kotlin.math.roundToInt
@@ -78,20 +82,27 @@ import kotlin.math.roundToInt
 private val BOTTOM_CONTROL_HEIGHT = 40.dp
 private val SWIPE_PIN_THRESHOLD = 72.dp
 private val SWIPE_LEFT_OPEN_WIDTH = 128.dp
-private val ISSUE_LED_AMBER = Color(0xFFE5A93B)
+internal val ISSUE_LED_AMBER = Color(0xFFE5A93B)
 
 @Composable
 fun NotesListScreen(
     notes: List<NoteListItem>,
+    folderTitle: String,
+    selection: FolderSelection,
+    folders: List<FolderItem>,
+    groupByDate: Boolean,
     searchQuery: String,
     sessionEmail: String?,
     showSyncIssueLed: Boolean,
+    onOpenFolders: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onOpenNote: (String) -> Unit,
     onCreateNote: () -> Unit,
     onTogglePin: (String) -> Unit,
     onShareNote: (String) -> Unit,
     onDuplicateNote: (String) -> Unit,
+    onMoveNotes: (noteIds: List<String>, folderId: String?) -> Unit,
+    onCreateFolder: (parentId: String?, name: String) -> Unit,
     onTrashNote: (String) -> Unit,
     onTrashNotes: (List<String>) -> Unit,
     onOpenSync: (expandIssues: Boolean) -> Unit,
@@ -102,7 +113,14 @@ fun NotesListScreen(
     val colors = NotesThemeTokens.colors
     val reduceMotion = NotesThemeTokens.reduceMotion
     val listState = rememberLazyListState()
-    val sections = remember(notes) { groupNoteListItems(notes) }
+    val isSearching = searchQuery.isNotBlank()
+    val sections = remember(notes, groupByDate, isSearching) {
+        groupNoteListItems(notes, groupByDate = groupByDate && !isSearching)
+    }
+    val folderNameById = remember(folders) {
+        folders.associate { it.id to if (it.decryptFailed) "Locked folder" else it.name }
+    }
+    val showFolderLine = selection == FolderSelection.AllNotes || isSearching
 
     var openSwipeNoteId by remember { mutableStateOf<String?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
@@ -110,6 +128,7 @@ fun NotesListScreen(
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var confirmBulkDelete by remember { mutableStateOf(false) }
     var contextTarget by remember { mutableStateOf<NoteListItem?>(null) }
+    var moveTargetIds by remember { mutableStateOf<List<String>>(emptyList()) }
 
     val isSignedIn = !sessionEmail.isNullOrBlank()
     val initials = remember(sessionEmail) {
@@ -128,17 +147,18 @@ fun NotesListScreen(
         selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
     }
 
-    BackHandler(enabled = contextTarget != null || isSelectMode) {
+    BackHandler(enabled = contextTarget != null || moveTargetIds.isNotEmpty() || isSelectMode) {
         when {
             contextTarget != null -> contextTarget = null
+            moveTargetIds.isNotEmpty() -> moveTargetIds = emptyList()
             isSelectMode -> exitSelectMode()
         }
     }
 
-    val headerTitle = if (isSelectMode && selectedIds.isNotEmpty()) {
-        "${selectedIds.size} Selected"
-    } else {
-        "Notes"
+    val headerTitle = when {
+        isSelectMode && selectedIds.isNotEmpty() -> "${selectedIds.size} Selected"
+        isSearching -> "Search"
+        else -> folderTitle
     }
 
     Box(
@@ -148,34 +168,21 @@ fun NotesListScreen(
             .statusBarsPadding(),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Header: "Notes  14" on one baseline + 3B Avatar circle (with L1 LED when real issues exist)
+            // Compact OG phone header row: < Back to folders (hidden in select mode) + 3B Avatar (L1 LED)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 4.dp),
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
             ) {
-                Row(
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text(
-                        text = headerTitle,
-                        color = colors.foreground,
-                        fontSize = 30.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.5).sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.alignByBaseline(),
-                    )
-                    Text(
-                        text = "${notes.size}",
-                        color = colors.mutedForeground,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Normal,
-                        modifier = Modifier.alignByBaseline(),
+                if (isSelectMode) {
+                    Spacer(modifier = Modifier.size(ChromeMetrics.TouchTarget))
+                } else {
+                    ChromeCircleButton(
+                        label = "Back to folders",
+                        icon = NotesIcons.ChevronLeft,
+                        onClick = onOpenFolders,
                     )
                 }
 
@@ -224,6 +231,33 @@ fun NotesListScreen(
                 }
             }
 
+            // Large Title + muted count baseline row
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, end = 20.dp, bottom = 6.dp),
+            ) {
+                Text(
+                    text = headerTitle,
+                    color = colors.foreground,
+                    fontSize = 30.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.5).sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.alignByBaseline(),
+                )
+                Text(
+                    text = "${notes.size}",
+                    color = colors.mutedForeground,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Normal,
+                    modifier = Modifier.alignByBaseline(),
+                )
+            }
+
             // List content
             if (sections.isEmpty()) {
                 Box(
@@ -233,10 +267,10 @@ fun NotesListScreen(
                         .padding(start = 32.dp, end = 32.dp, bottom = 96.dp),
                 ) {
                     Text(
-                        text = if (searchQuery.isBlank()) {
-                            "No notes yet.\nTap the compose button below to start."
+                        text = if (isSearching) {
+                            "No results"
                         } else {
-                            "No notes match \"$searchQuery\""
+                            "No notes yet.\nTap the compose button below to start."
                         },
                         color = colors.mutedForeground,
                         fontSize = 15.sp,
@@ -258,15 +292,21 @@ fun NotesListScreen(
                         ),
                 ) {
                     for (section in sections) {
-                        item(key = "header:${section.header}", contentType = "header") {
-                            Text(
-                                text = section.header,
-                                color = colors.foreground,
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = (-0.2).sp,
-                                modifier = Modifier.padding(start = 6.dp, top = 16.dp, bottom = 8.dp),
-                            )
+                        if (section.header.isNotEmpty()) {
+                            item(key = "header:${section.header}", contentType = "header") {
+                                Text(
+                                    text = section.header,
+                                    color = colors.foreground,
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = (-0.2).sp,
+                                    modifier = Modifier.padding(start = 6.dp, top = 16.dp, bottom = 8.dp),
+                                )
+                            }
+                        } else {
+                            item(key = "spacer:${section.items.firstOrNull()?.id.orEmpty()}", contentType = "spacer") {
+                                Spacer(modifier = Modifier.height(6.dp))
+                            }
                         }
                         itemsIndexed(
                             items = section.items,
@@ -277,6 +317,11 @@ fun NotesListScreen(
                             val isLast = index == section.items.lastIndex
                             SwipeableNoteCardRow(
                                 item = item,
+                                folderName = if (showFolderLine && item.folderId != null) {
+                                    folderNameById[item.folderId]
+                                } else {
+                                    null
+                                },
                                 isFirst = isFirst,
                                 isLast = isLast,
                                 isSelectMode = isSelectMode,
@@ -333,32 +378,22 @@ fun NotesListScreen(
         )
 
         if (isSelectMode) {
-            val bulkLabel = if (selectedIds.isNotEmpty()) "Delete" else "Delete All"
-            Box(
+            val moveLabel = if (selectedIds.isNotEmpty()) "Move" else "Move All"
+            val deleteLabel = if (selectedIds.isNotEmpty()) "Delete" else "Delete All"
+            Row(
+                horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier
-                    .align(Alignment.BottomEnd)
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
                     .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 14.dp),
             ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .height(44.dp)
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(colors.foreground.copy(alpha = 0.10f))
-                        .border(0.75.dp, colors.border, RoundedCornerShape(22.dp))
-                        .clickable {
-                            if (notes.isNotEmpty()) confirmBulkDelete = true
-                        }
-                        .padding(horizontal = 24.dp)
-                        .semantics { contentDescription = bulkLabel },
-                ) {
-                    Text(
-                        text = bulkLabel,
-                        color = colors.foreground,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                BulkActionPill(label = moveLabel) {
+                    val ids = if (selectedIds.isNotEmpty()) selectedIds.toList() else notes.map { it.id }
+                    if (ids.isNotEmpty()) moveTargetIds = ids
+                }
+                BulkActionPill(label = deleteLabel) {
+                    if (notes.isNotEmpty()) confirmBulkDelete = true
                 }
             }
         } else {
@@ -398,7 +433,7 @@ fun NotesListScreen(
             }
         }
 
-        // OG touch long-press context card
+        // OG touch long-press context card: Share | Move | Delete above Pin & Duplicate
         contextTarget?.let { target ->
             NoteContextCardOverlay(
                 item = target,
@@ -407,18 +442,48 @@ fun NotesListScreen(
                     contextTarget = null
                     onShareNote(target.id)
                 },
-                onTogglePin = {
+                onMove = {
                     contextTarget = null
-                    onTogglePin(target.id)
+                    moveTargetIds = listOf(target.id)
                 },
                 onDelete = {
                     contextTarget = null
                     onTrashNote(target.id)
                 },
+                onTogglePin = {
+                    contextTarget = null
+                    onTogglePin(target.id)
+                },
                 onDuplicate = {
                     contextTarget = null
                     onDuplicateNote(target.id)
                 },
+            )
+        }
+
+        // Move folder picker sheet
+        if (moveTargetIds.isNotEmpty()) {
+            val notesById = remember(notes) { notes.associateBy { it.id } }
+            val currentFolderState = remember(moveTargetIds, notesById) {
+                FolderTree.sharedFolderState(moveTargetIds.map { notesById[it]?.folderId })
+            }
+            val singleLabel = if (moveTargetIds.size == 1) {
+                notesById[moveTargetIds.first()]?.title?.ifBlank { "New Note" }
+            } else {
+                null
+            }
+            FolderPickerSheet(
+                label = singleLabel,
+                noteCount = moveTargetIds.size,
+                folders = folders,
+                currentFolderState = currentFolderState,
+                onDismiss = { moveTargetIds = emptyList() },
+                onSelect = { targetFolderId ->
+                    onMoveNotes(moveTargetIds, targetFolderId)
+                    moveTargetIds = emptyList()
+                    exitSelectMode()
+                },
+                onCreateFolder = onCreateFolder,
             )
         }
 
@@ -439,7 +504,33 @@ fun NotesListScreen(
 }
 
 @Composable
-private fun AvatarHeaderButton(
+private fun BulkActionPill(
+    label: String,
+    onClick: () -> Unit,
+) {
+    val colors = NotesThemeTokens.colors
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .height(44.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(colors.foreground.copy(alpha = 0.10f))
+            .border(0.75.dp, colors.border, RoundedCornerShape(22.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 24.dp)
+            .semantics { contentDescription = label },
+    ) {
+        Text(
+            text = label,
+            color = colors.foreground,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+}
+
+@Composable
+internal fun AvatarHeaderButton(
     isSignedIn: Boolean,
     initials: String,
     showIssueLed: Boolean,
@@ -511,7 +602,7 @@ private fun AvatarHeaderButton(
 }
 
 @Composable
-private fun ListPopoverMenu(
+internal fun ListPopoverMenu(
     expanded: Boolean,
     isSignedIn: Boolean,
     initials: String,
@@ -522,6 +613,7 @@ private fun ListPopoverMenu(
     onSelect: () -> Unit,
     onSettings: () -> Unit,
     onAbout: () -> Unit,
+    showSelectRow: Boolean = true,
 ) {
     val colors = NotesThemeTokens.colors
     DropdownMenu(
@@ -590,15 +682,16 @@ private fun ListPopoverMenu(
             )
         }
 
-        HorizontalDivider(color = colors.border.copy(alpha = 0.7f), thickness = 0.5.dp)
-
-        PopoverMenuRow(
-            label = "Select",
-            icon = NotesIcons.CircleCheck,
-            iconTint = colors.mutedForeground,
-            badgeColumn = isSignedIn,
-            onClick = onSelect,
-        )
+        if (showSelectRow) {
+            HorizontalDivider(color = colors.border.copy(alpha = 0.7f), thickness = 0.5.dp)
+            PopoverMenuRow(
+                label = "Select",
+                icon = NotesIcons.CircleCheck,
+                iconTint = colors.mutedForeground,
+                badgeColumn = isSignedIn,
+                onClick = onSelect,
+            )
+        }
 
         HorizontalDivider(color = colors.border.copy(alpha = 0.7f), thickness = 0.5.dp)
 
@@ -702,8 +795,9 @@ private fun NoteContextCardOverlay(
     item: NoteListItem,
     onDismiss: () -> Unit,
     onShare: () -> Unit,
-    onTogglePin: () -> Unit,
+    onMove: () -> Unit,
     onDelete: () -> Unit,
+    onTogglePin: () -> Unit,
     onDuplicate: () -> Unit,
 ) {
     val colors = NotesThemeTokens.colors
@@ -745,10 +839,10 @@ private fun NoteContextCardOverlay(
                     modifier = Modifier.weight(1f),
                 )
                 ContextIconAction(
-                    label = if (item.isPinned) "Unpin" else "Pin",
-                    icon = if (item.isPinned) NotesIcons.PinOff else NotesIcons.Pin,
+                    label = "Move",
+                    icon = NotesIcons.Folder,
                     tint = colors.popoverForeground,
-                    onClick = onTogglePin,
+                    onClick = onMove,
                     modifier = Modifier.weight(1f),
                 )
                 ContextIconAction(
@@ -760,6 +854,26 @@ private fun NoteContextCardOverlay(
                 )
             }
             HorizontalDivider(color = colors.border.copy(alpha = 0.7f), thickness = 0.5.dp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onTogglePin)
+                    .padding(horizontal = 16.dp, vertical = 13.dp),
+            ) {
+                Icon(
+                    imageVector = if (item.isPinned) NotesIcons.PinOff else NotesIcons.Pin,
+                    contentDescription = null,
+                    tint = colors.mutedForeground,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = if (item.isPinned) "Unpin" else "Pin",
+                    color = colors.popoverForeground,
+                    fontSize = 15.sp,
+                )
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -950,6 +1064,7 @@ private fun FloatingSearchPill(
 @Composable
 private fun SwipeableNoteCardRow(
     item: NoteListItem,
+    folderName: String?,
     isFirst: Boolean,
     isLast: Boolean,
     isSelectMode: Boolean,
@@ -1208,6 +1323,27 @@ private fun SwipeableNoteCardRow(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                        }
+                        if (!folderName.isNullOrBlank()) {
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    imageVector = NotesIcons.Folder,
+                                    contentDescription = null,
+                                    tint = colors.mutedForeground.copy(alpha = 0.75f),
+                                    modifier = Modifier.size(11.dp),
+                                )
+                                Text(
+                                    text = folderName,
+                                    color = colors.mutedForeground.copy(alpha = 0.85f),
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
                 }

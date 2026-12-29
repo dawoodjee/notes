@@ -19,6 +19,22 @@ data class RemoteNoteDto(
 )
 
 @Serializable
+data class RemoteFolderDto(
+    val id: String,
+    val user_id: String? = null,
+    val parent_id: String? = null,
+    val name: String = "",
+    val kind: String = "user",
+    val depth: Int = 0,
+    val sort_order: Int = 0,
+    val include_in_notes: Boolean = true,
+    val group_by_date: Boolean = false,
+    val is_enabled: Boolean = true,
+    val created_at: String,
+    val updated_at: String? = null,
+)
+
+@Serializable
 data class KdfParamsDto(
     val alg: String = "hkdf-sha256",
     val format: String? = null,

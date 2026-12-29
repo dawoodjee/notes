@@ -164,6 +164,51 @@ class SupabaseSyncTransport(
         executeAuthenticated(url) { delete() }
     }
 
+    override suspend fun pullFolders(sinceUpdatedAt: String?): List<RemoteFolderDto> {
+        val urlBuilder = rootUrl.newBuilder()
+            .addPathSegments("rest/v1/folders")
+            .addPostgrestQueryParam("select", "*")
+            .addPostgrestQueryParam("order", "depth.asc,sort_order.asc,updated_at.asc")
+        if (!sinceUpdatedAt.isNullOrEmpty()) {
+            urlBuilder.addPostgrestQueryParam("updated_at", "gt.$sinceUpdatedAt")
+        }
+
+        val body = executeAuthenticated(urlBuilder.build()) { get() }
+        return json.decodeFromString<List<RemoteFolderDto>>(body)
+    }
+
+    override suspend fun pullAllFolderIds(): Set<String> {
+        val url = rootUrl.newBuilder()
+            .addPathSegments("rest/v1/folders")
+            .addPostgrestQueryParam("select", "id")
+            .build()
+
+        val body = executeAuthenticated(url) { get() }
+        val rows = json.decodeFromString<List<NoteIdRow>>(body)
+        return rows.mapTo(LinkedHashSet(rows.size)) { it.id }
+    }
+
+    override suspend fun upsertFolder(folder: RemoteFolderDto) {
+        val url = rootUrl.newBuilder()
+            .addPathSegments("rest/v1/folders")
+            .addPostgrestQueryParam("on_conflict", "id")
+            .build()
+        val payload = jsonWithExplicitNulls.encodeToString(folder)
+        executeAuthenticated(url) {
+            addHeader("Prefer", PREFER_UPSERT_RETURN_REPRESENTATION)
+            post(payload.toRequestBody(JSON_MEDIA_TYPE))
+        }
+    }
+
+    override suspend fun deleteFolder(folderId: String) {
+        val url = rootUrl.newBuilder()
+            .addPathSegments("rest/v1/folders")
+            .addPostgrestQueryParam("id", "eq.$folderId")
+            .build()
+
+        executeAuthenticated(url) { delete() }
+    }
+
     private suspend fun ensureFreshAccessToken(): String {
         val current = vault.getSession() ?: throw IllegalStateException("No active auth session")
         if (current.expiresAtEpochSec - clockEpochSec() > TOKEN_REFRESH_MARGIN_SEC) {
@@ -238,6 +283,8 @@ class SupabaseSyncTransport(
     companion object {
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         private const val PREFER_RETURN_REPRESENTATION = "return=representation"
+        private const val PREFER_UPSERT_RETURN_REPRESENTATION =
+            "resolution=merge-duplicates,return=representation"
         private const val TOKEN_REFRESH_MARGIN_SEC = 60L
 
         private val jsonWithExplicitNulls: Json = Json {

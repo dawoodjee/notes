@@ -1,9 +1,26 @@
 package com.adawoodjee.notes.poc.editor
 
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
 data class EditorSnapshot(
     val html: String,
     val selectionStart: Int,
     val selectionEnd: Int,
+)
+
+@Serializable
+private data class SerializedSnapshot(
+    val html: String,
+    val selectionStart: Int = 0,
+    val selectionEnd: Int = 0,
+)
+
+@Serializable
+private data class SerializedUndoHistory(
+    val currentIndex: Int,
+    val entries: List<SerializedSnapshot>,
 )
 
 /**
@@ -114,6 +131,83 @@ class UndoRedoStack(
         return entries[currentIndex]
     }
 
+    fun serialize(): String {
+        val payload = SerializedUndoHistory(
+            currentIndex = currentIndex,
+            entries = entries.map { snap ->
+                SerializedSnapshot(
+                    html = snap.html,
+                    selectionStart = snap.selectionStart,
+                    selectionEnd = snap.selectionEnd,
+                )
+            },
+        )
+        return historyJson.encodeToString(payload)
+    }
+
+    /**
+     * Restores persisted undo/redo snapshots from [serialized].
+     *
+     * - Bounds restored entries to [maxSize].
+     * - If [currentHtml] differs from the restored active entry (e.g. an edit synced from another
+     *   device while closed), appends [currentHtml] as a new top undoable step rather than discarding
+     *   prior history.
+     * - Returns `false` without modifying current state if [serialized] is malformed or empty.
+     */
+    fun restoreFrom(serialized: String, currentHtml: String): Boolean {
+        if (serialized.isBlank()) return false
+        val decoded = try {
+            historyJson.decodeFromString<SerializedUndoHistory>(serialized)
+        } catch (_: Exception) {
+            return false
+        }
+        if (decoded.entries.isEmpty()) return false
+
+        val rawIndex = decoded.currentIndex.coerceIn(0, decoded.entries.lastIndex)
+        val excess = (decoded.entries.size - maxSize).coerceAtLeast(0)
+        val boundedList = if (excess > 0) {
+            decoded.entries.subList(excess, decoded.entries.size)
+        } else {
+            decoded.entries
+        }
+        var adjustedIndex = (rawIndex - excess).coerceIn(0, boundedList.lastIndex)
+
+        val rebuilt = ArrayDeque<EditorSnapshot>(maxSize)
+        for (item in boundedList) {
+            rebuilt.addLast(
+                EditorSnapshot(
+                    html = item.html,
+                    selectionStart = item.selectionStart.coerceAtLeast(0),
+                    selectionEnd = item.selectionEnd.coerceAtLeast(0),
+                ),
+            )
+        }
+
+        if (rebuilt[adjustedIndex].html != currentHtml) {
+            while (rebuilt.lastIndex > adjustedIndex) {
+                rebuilt.removeLast()
+            }
+            rebuilt.addLast(
+                EditorSnapshot(
+                    html = currentHtml,
+                    selectionStart = 0,
+                    selectionEnd = 0,
+                ),
+            )
+            while (rebuilt.size > maxSize) {
+                rebuilt.removeFirst()
+            }
+            adjustedIndex = rebuilt.lastIndex
+        }
+
+        entries.clear()
+        entries.addAll(rebuilt)
+        currentIndex = adjustedIndex
+        lastRecordTimeMs = clock()
+        lastEditCoalescible = false
+        return true
+    }
+
     private fun shouldCoalesce(
         prev: EditorSnapshot,
         next: EditorSnapshot,
@@ -188,5 +282,9 @@ class UndoRedoStack(
         const val DEFAULT_MAX_SIZE: Int = 60
         const val DEFAULT_COALESCE_WINDOW_MS: Long = 700L
         private const val MAX_COALESCE_DELTA_CHARS: Int = 20
+
+        private val historyJson: Json = Json {
+            ignoreUnknownKeys = true
+        }
     }
 }

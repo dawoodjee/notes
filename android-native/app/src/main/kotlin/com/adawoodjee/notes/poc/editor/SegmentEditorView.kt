@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.widget.NestedScrollView
 import com.adawoodjee.notes.core.document.DocLine
+import com.adawoodjee.notes.core.document.FindMatch
 import com.adawoodjee.notes.core.document.HtmlCodec
 import com.adawoodjee.notes.core.document.ImageSegment
 import com.adawoodjee.notes.core.document.LinkCardSegment
@@ -197,6 +198,112 @@ class SegmentEditorController {
 
     fun redo() {
         activeEditorRef?.get()?.redo()
+    }
+
+    private fun primaryEditor(): NotesEditText? =
+        activeEditorRef?.get() ?: segmentEditors.values.firstNotNullOfOrNull { it.get() }
+
+    private fun mountedEditorsInOrder(): List<NotesEditText> =
+        segmentEditors.values.mapNotNull { it.get() }
+
+    fun setFindMatches(matches: List<FindMatch>, activeIndex: Int) {
+        val editors = mountedEditorsInOrder()
+        if (editors.isEmpty()) return
+        if (editors.size == 1) {
+            editors[0].setFindMatches(matches, activeIndex)
+            return
+        }
+
+        var globalOffset = 0
+        for (editor in editors) {
+            val segLen = editor.plainText().length
+            val segStart = globalOffset
+            val segEnd = segStart + segLen
+            val localMatches = ArrayList<FindMatch>()
+            var localActiveIndex = -1
+            for (i in matches.indices) {
+                val m = matches[i]
+                if (m.end > segStart && m.start < segEnd) {
+                    val clampedStart = (m.start - segStart).coerceIn(0, segLen)
+                    val clampedEnd = (m.end - segStart).coerceIn(clampedStart, segLen)
+                    if (clampedEnd > clampedStart) {
+                        if (i == activeIndex) {
+                            localActiveIndex = localMatches.size
+                        }
+                        localMatches.add(FindMatch(start = clampedStart, end = clampedEnd))
+                    }
+                }
+            }
+            editor.setFindMatches(localMatches, localActiveIndex)
+            globalOffset = segEnd + 1 // Joined with '\n' in getPlainText()
+        }
+    }
+
+    fun clearFindMatches() {
+        for (editor in mountedEditorsInOrder()) {
+            editor.clearFindMatches()
+        }
+    }
+
+    fun scrollToFindMatch(match: FindMatch) {
+        val editors = mountedEditorsInOrder()
+        if (editors.isEmpty()) return
+        if (editors.size == 1) {
+            editors[0].scrollToFindMatch(match)
+            return
+        }
+
+        var globalOffset = 0
+        for (editor in editors) {
+            val segLen = editor.plainText().length
+            val segStart = globalOffset
+            val segEnd = segStart + segLen
+            if (match.start in segStart..segEnd) {
+                val localStart = (match.start - segStart).coerceIn(0, segLen)
+                val localEnd = (match.end - segStart).coerceIn(localStart, segLen)
+                editor.scrollToFindMatch(FindMatch(start = localStart, end = localEnd))
+                return
+            }
+            globalOffset = segEnd + 1
+        }
+    }
+
+    fun getPlainText(): String {
+        val editors = mountedEditorsInOrder()
+        if (editors.isEmpty()) {
+            return pendingDocument?.let { HtmlCodec.toPlainText(it.toHtml()) }.orEmpty()
+        }
+        if (editors.size == 1) {
+            return editors[0].plainText()
+        }
+        return editors.joinToString("\n") { it.plainText() }
+    }
+
+    fun replaceDocumentHtml(newHtml: String) {
+        val newDoc = NoteDocument.fromHtml(newHtml)
+        pendingDocument = newDoc
+        val editors = mountedEditorsInOrder()
+        if (newDoc.segments.size <= 1 && newDoc.segments.all { it is TextBlockSegment }) {
+            val editor = primaryEditor()
+            editor?.replaceDocumentHtml(newHtml)
+            return
+        }
+        for (segment in newDoc.segments) {
+            if (segment is TextBlockSegment) {
+                val mounted = segmentEditors[segment.id]?.get() ?: continue
+                mounted.replaceDocumentHtml(HtmlCodec.writeLines(segment.lines))
+            }
+        }
+        if (editors.size == 1 && newDoc.segments.none { it is TextBlockSegment && segmentEditors.containsKey(it.id) }) {
+            editors[0].replaceDocumentHtml(newHtml)
+        }
+    }
+
+    fun exportUndoHistoryJson(): String? =
+        primaryEditor()?.exportUndoHistoryJson()
+
+    fun restoreUndoHistoryJson(json: String) {
+        primaryEditor()?.restoreUndoHistoryJson(json)
     }
 
     fun flushHtmlNow(): String {
@@ -520,6 +627,7 @@ fun SegmentEditorView(
     topInsetDp: Dp = 0.dp,
     bottomInsetDp: Dp = 48.dp,
     blockSpacingEnabled: Boolean = true,
+    initialUndoHistoryJson: String? = null,
     onFocusChanged: (Boolean) -> Unit = {},
 ) {
     val densityObj = LocalDensity.current
@@ -550,6 +658,7 @@ fun SegmentEditorView(
             scrollbarColor = scrollbarColor,
             reduceMotion = reduceMotion,
             blockSpacingEnabled = blockSpacingEnabled,
+            initialUndoHistoryJson = initialUndoHistoryJson,
             fillViewport = true,
             makeActiveOnAttach = true,
             topInsetPx = topInsetPx,
@@ -581,6 +690,7 @@ fun SegmentEditorView(
                             scrollbarColor = scrollbarColor,
                             reduceMotion = reduceMotion,
                             blockSpacingEnabled = blockSpacingEnabled,
+                            initialUndoHistoryJson = null,
                             fillViewport = false,
                             makeActiveOnAttach = makeActive,
                             topInsetPx = inlineSegmentVerticalPx,
@@ -620,6 +730,7 @@ fun SegmentEditorView(
 private class LoadedSegmentTag(
     var segmentId: String,
     var sourceLinesRef: List<DocLine>,
+    var undoHistoryRestored: Boolean = false,
 )
 
 @Composable
@@ -631,6 +742,7 @@ private fun SingleTextBlockEditor(
     scrollbarColor: Int,
     reduceMotion: Boolean,
     blockSpacingEnabled: Boolean,
+    initialUndoHistoryJson: String?,
     fillViewport: Boolean,
     makeActiveOnAttach: Boolean,
     topInsetPx: Int,
@@ -657,7 +769,17 @@ private fun SingleTextBlockEditor(
                     setContentInsets(topPx = topInsetPx, bottomPx = bottomInsetPx)
                     updateThemeColors(editorColors)
                     loadLines(lines)
-                    tag = LoadedSegmentTag(segmentId = segmentId, sourceLinesRef = lines)
+                    val restoredNow = if (!initialUndoHistoryJson.isNullOrBlank()) {
+                        restoreUndoHistoryJson(initialUndoHistoryJson)
+                        true
+                    } else {
+                        false
+                    }
+                    tag = LoadedSegmentTag(
+                        segmentId = segmentId,
+                        sourceLinesRef = lines,
+                        undoHistoryRestored = restoredNow,
+                    )
                     this.onContentDirty = onContentDirty
                     this.externalFocusListener = onFocusChanged
                     holder[0] = this
@@ -687,6 +809,7 @@ private fun SingleTextBlockEditor(
                     editorColors = editorColors,
                     reduceMotion = reduceMotion,
                     blockSpacingEnabled = blockSpacingEnabled,
+                    initialUndoHistoryJson = initialUndoHistoryJson,
                     topInsetPx = topInsetPx,
                     bottomInsetPx = bottomInsetPx,
                     onContentDirty = onContentDirty,
@@ -709,7 +832,11 @@ private fun SingleTextBlockEditor(
                     setContentInsets(topPx = topInsetPx, bottomPx = bottomInsetPx)
                     updateThemeColors(editorColors)
                     loadLines(lines)
-                    tag = LoadedSegmentTag(segmentId = segmentId, sourceLinesRef = lines)
+                    tag = LoadedSegmentTag(
+                        segmentId = segmentId,
+                        sourceLinesRef = lines,
+                        undoHistoryRestored = false,
+                    )
                     this.onContentDirty = onContentDirty
                     this.externalFocusListener = onFocusChanged
                     holder[0] = this
@@ -724,6 +851,7 @@ private fun SingleTextBlockEditor(
                     editorColors = editorColors,
                     reduceMotion = reduceMotion,
                     blockSpacingEnabled = blockSpacingEnabled,
+                    initialUndoHistoryJson = initialUndoHistoryJson,
                     topInsetPx = topInsetPx,
                     bottomInsetPx = bottomInsetPx,
                     onContentDirty = onContentDirty,
@@ -741,6 +869,7 @@ private fun updateMountedNotesEditText(
     editorColors: EditorStyleColors,
     reduceMotion: Boolean,
     blockSpacingEnabled: Boolean,
+    initialUndoHistoryJson: String?,
     topInsetPx: Int,
     bottomInsetPx: Int,
     onContentDirty: () -> Unit,
@@ -756,11 +885,27 @@ private fun updateMountedNotesEditText(
     val loadedTag = editText.tag as? LoadedSegmentTag
     if (loadedTag == null || loadedTag.segmentId != segmentId) {
         editText.loadLines(lines)
-        editText.tag = LoadedSegmentTag(segmentId = segmentId, sourceLinesRef = lines)
-    } else if (loadedTag.sourceLinesRef !== lines) {
-        // External document substitution (e.g. switching notes or remote sync)
-        editText.applyRemoteUpdate(lines)
-        loadedTag.sourceLinesRef = lines
+        val restoredNow = if (!initialUndoHistoryJson.isNullOrBlank()) {
+            editText.restoreUndoHistoryJson(initialUndoHistoryJson)
+            true
+        } else {
+            false
+        }
+        editText.tag = LoadedSegmentTag(
+            segmentId = segmentId,
+            sourceLinesRef = lines,
+            undoHistoryRestored = restoredNow,
+        )
+    } else {
+        if (loadedTag.sourceLinesRef !== lines) {
+            // External document substitution (e.g. switching notes or remote sync)
+            editText.applyRemoteUpdate(lines)
+            loadedTag.sourceLinesRef = lines
+        }
+        if (!loadedTag.undoHistoryRestored && !initialUndoHistoryJson.isNullOrBlank()) {
+            editText.restoreUndoHistoryJson(initialUndoHistoryJson)
+            loadedTag.undoHistoryRestored = true
+        }
     }
 }
 

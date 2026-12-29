@@ -111,6 +111,23 @@ interface NoteDao {
     @Query("SELECT id FROM notes")
     suspend fun getAllLocalIds(): List<String>
 
+    @Query(
+        """
+        SELECT * FROM notes
+        WHERE is_trashed = 1
+          AND trashed_at IS NOT NULL
+          AND trashed_at <= :cutoffIso
+          AND decrypt_failed = 0
+        """,
+    )
+    suspend fun getExpiredTrashedNotes(cutoffIso: String): List<NoteEntity>
+
+    @Query("SELECT * FROM notes WHERE is_trashed = 1")
+    suspend fun getTrashedNotes(): List<NoteEntity>
+
+    @Query("SELECT * FROM notes WHERE folder_id IN (:folderIds)")
+    suspend fun getNotesInFolders(folderIds: List<String>): List<NoteEntity>
+
     @RawQuery(observedEntities = [NoteEntity::class])
     fun rawObserveListItems(query: SupportSQLiteQuery): Flow<List<NoteListItem>>
 

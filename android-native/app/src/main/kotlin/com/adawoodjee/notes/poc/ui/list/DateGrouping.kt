@@ -19,6 +19,7 @@ private val SHORT_DATE_FORMATTER = DateTimeFormatter.ofPattern("d MMM", Locale.g
 
 fun groupNoteListItems(
     items: List<NoteListItem>,
+    groupByDate: Boolean = true,
     today: LocalDate = LocalDate.now(),
     zoneId: ZoneId = ZoneId.systemDefault(),
 ): List<NoteGroupSection> {
@@ -30,6 +31,13 @@ fun groupNoteListItems(
     val sections = mutableListOf<NoteGroupSection>()
     if (pinned.isNotEmpty()) {
         sections.add(NoteGroupSection(header = "Pinned", items = pinned))
+    }
+
+    if (!groupByDate) {
+        if (unpinned.isNotEmpty()) {
+            sections.add(NoteGroupSection(header = "", items = unpinned))
+        }
+        return sections
     }
 
     val buckets = LinkedHashMap<String, MutableList<NoteListItem>>()

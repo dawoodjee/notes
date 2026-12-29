@@ -732,6 +732,301 @@ class SyncEngineTest {
         assertEquals(4, finalIssue.occurrences)
     }
 
+    @Test
+    fun `folder sync pushes encrypted names sorted by depth ASC pulls and decrypts and preserves decryptFailed`() = runTest {
+        val folderDao = database.folderDao()
+        val engineWithFolders = SyncEngine(
+            noteDao = noteDao,
+            syncDao = syncDao,
+            vault = vault,
+            transport = transport,
+            database = database,
+            nowIsoProvider = { "2026-12-29T10:00:00Z" },
+            folderDao = folderDao,
+        )
+        val dataKey = vault.getOrCreateDataKey()
+
+        // Insert child (depth 1) BEFORE parent (depth 0) locally to verify push sorts by depth ASC!
+        folderDao.upsertFolder(
+            com.adawoodjee.notes.data.db.FolderEntity(
+                id = "folder-child",
+                userId = testUserId,
+                parentId = "folder-parent",
+                name = "Tax Receipts 2026",
+                depth = 1,
+                sortOrder = 0,
+                createdAt = "2026-12-29T09:01:00Z",
+                updatedAt = "2026-12-29T09:01:00Z",
+                dirty = true,
+            ),
+        )
+        folderDao.upsertFolder(
+            com.adawoodjee.notes.data.db.FolderEntity(
+                id = "folder-parent",
+                userId = testUserId,
+                parentId = null,
+                name = "Finance Vault",
+                depth = 0,
+                sortOrder = 0,
+                createdAt = "2026-12-29T09:00:00Z",
+                updatedAt = "2026-12-29T09:00:00Z",
+                dirty = true,
+            ),
+        )
+        // Also insert a decryptFailed dirty folder + local folder with valid plaintext to test protection
+        folderDao.upsertFolder(
+            com.adawoodjee.notes.data.db.FolderEntity(
+                id = "folder-locked-local",
+                userId = testUserId,
+                parentId = null,
+                name = "Keep Local Name",
+                depth = 0,
+                sortOrder = 5,
+                createdAt = "2026-12-29T09:00:00Z",
+                updatedAt = "2026-12-29T09:00:00Z",
+                dirty = true,
+                decryptFailed = true,
+            ),
+        )
+        folderDao.upsertFolder(
+            com.adawoodjee.notes.data.db.FolderEntity(
+                id = "folder-valid-plaintext",
+                userId = testUserId,
+                parentId = null,
+                name = "Protected Plaintext",
+                depth = 0,
+                sortOrder = 6,
+                createdAt = "2026-12-29T09:00:00Z",
+                updatedAt = "2026-12-29T09:00:00Z",
+                serverUpdatedAt = "2026-12-29T09:00:00Z",
+                dirty = false,
+                decryptFailed = false,
+            ),
+        )
+
+        val foreignKey = Keys.generateDataKey()
+        val remoteGoodCipher = Envelope.encrypt("Remote Folder", dataKey)
+        val remoteForeignCipher = Envelope.encrypt("Unreadable Folder", foreignKey)
+
+        // 1. upsertFolder(folder-parent, depth 0)
+        server.enqueue(jsonResponse("""[{"id":"folder-parent"}]"""))
+        // 2. upsertFolder(folder-child, depth 1)
+        server.enqueue(jsonResponse("""[{"id":"folder-child"}]"""))
+        // 3. pullFolders -> returns 1 decryptable folder + 1 foreign-key folder targeting folder-valid-plaintext
+        server.enqueue(
+            jsonResponse(
+                """
+                [
+                  {
+                    "id": "folder-remote-1",
+                    "user_id": "$testUserId",
+                    "parent_id": null,
+                    "name": "$remoteGoodCipher",
+                    "kind": "user",
+                    "depth": 0,
+                    "sort_order": 1,
+                    "include_in_notes": false,
+                    "group_by_date": true,
+                    "is_enabled": true,
+                    "created_at": "2026-12-29T09:30:00Z",
+                    "updated_at": "2026-12-29T09:30:00Z"
+                  },
+                  {
+                    "id": "folder-valid-plaintext",
+                    "user_id": "$testUserId",
+                    "parent_id": null,
+                    "name": "$remoteForeignCipher",
+                    "kind": "user",
+                    "depth": 0,
+                    "sort_order": 6,
+                    "include_in_notes": true,
+                    "group_by_date": false,
+                    "is_enabled": true,
+                    "created_at": "2026-12-29T09:00:00Z",
+                    "updated_at": "2026-12-29T09:45:00Z"
+                  }
+                ]
+                """.trimIndent(),
+            ),
+        )
+        // 4. pullAllFolderIds
+        server.enqueue(
+            jsonResponse(
+                """[{"id":"folder-parent"},{"id":"folder-child"},{"id":"folder-remote-1"},{"id":"folder-valid-plaintext"},{"id":"folder-locked-local"}]""",
+            ),
+        )
+        // 5. pullNotes -> []
+        server.enqueue(jsonResponse("[]"))
+        // 6. pullAllNoteIds -> []
+        server.enqueue(jsonResponse("[]"))
+
+        engineWithFolders.syncNow()
+
+        // Verify parent (depth 0) was pushed BEFORE child (depth 1), and neither leaked plaintext!
+        val pushReq1 = server.takeRequest()
+        val pushReq2 = server.takeRequest()
+        assertEquals("POST", pushReq1.method)
+        assertEquals("/rest/v1/folders", pushReq1.requestUrl!!.encodedPath)
+        val push1Body = pushReq1.body.readUtf8()
+        val push2Body = pushReq2.body.readUtf8()
+        assertFalse(push1Body.contains("Finance Vault"))
+        assertFalse(push2Body.contains("Tax Receipts 2026"))
+
+        val push1Json = Json.parseToJsonElement(push1Body).jsonObject
+        val push2Json = Json.parseToJsonElement(push2Body).jsonObject
+        assertEquals("folder-parent", push1Json["id"]!!.jsonPrimitive.content)
+        assertEquals("folder-child", push2Json["id"]!!.jsonPrimitive.content)
+        assertEquals("Finance Vault", Envelope.decrypt(push1Json["name"]!!.jsonPrimitive.content, dataKey))
+        assertEquals("Tax Receipts 2026", Envelope.decrypt(push2Json["name"]!!.jsonPrimitive.content, dataKey))
+
+        // Local pushed folders are now clean
+        assertFalse(folderDao.getFolderById("folder-parent")!!.dirty)
+        assertFalse(folderDao.getFolderById("folder-child")!!.dirty)
+
+        // Pulled remote folder decrypted cleanly
+        val pulledFolder = folderDao.getFolderById("folder-remote-1")!!
+        assertEquals("Remote Folder", pulledFolder.name)
+        assertFalse(pulledFolder.includeInNotes)
+        assertTrue(pulledFolder.groupByDate)
+        assertFalse(pulledFolder.decryptFailed)
+
+        // Protected valid plaintext was NOT clobbered when foreign key failed to decrypt, and marked decryptFailed = true
+        val protectedLocal = folderDao.getFolderById("folder-valid-plaintext")!!
+        assertTrue(protectedLocal.decryptFailed)
+        assertEquals("Protected Plaintext", protectedLocal.name)
+    }
+
+    @Test
+    fun `remote hard-deleted folder removes clean local folder and clears folder_id on local notes`() = runTest {
+        val folderDao = database.folderDao()
+        val engineWithFolders = SyncEngine(
+            noteDao = noteDao,
+            syncDao = syncDao,
+            vault = vault,
+            transport = transport,
+            database = database,
+            folderDao = folderDao,
+        )
+
+        // Clean synced folder that vanished on server
+        folderDao.upsertFolder(
+            com.adawoodjee.notes.data.db.FolderEntity(
+                id = "vanished-folder",
+                userId = testUserId,
+                parentId = null,
+                name = "Deleted On Tablet",
+                createdAt = "2026-12-29T08:00:00Z",
+                updatedAt = "2026-12-29T08:00:00Z",
+                serverUpdatedAt = "2026-12-29T08:00:00Z",
+                dirty = false,
+            ),
+        )
+        // Unowned local folder (must NOT be removed)
+        folderDao.upsertFolder(
+            com.adawoodjee.notes.data.db.FolderEntity(
+                id = "unowned-folder",
+                userId = null,
+                parentId = null,
+                name = "Offline Folder",
+                createdAt = "2026-12-29T08:00:00Z",
+                updatedAt = "2026-12-29T08:00:00Z",
+                dirty = true,
+            ),
+        )
+        // Local clean note referencing vanished-folder
+        noteDao.upsertNote(
+            makeNote(
+                id = "note-in-vanished-folder",
+                userId = testUserId,
+                dirtyColumns = "",
+                syncState = SyncState.CLEAN,
+                serverUpdatedAt = "2026-12-29T08:00:00Z",
+            ).copy(folderId = "vanished-folder"),
+        )
+
+        // pullFolders -> []
+        server.enqueue(jsonResponse("[]"))
+        // pullAllFolderIds -> [] (vanished-folder is gone!)
+        server.enqueue(jsonResponse("[]"))
+        // pullNotes -> []
+        server.enqueue(jsonResponse("[]"))
+        // pullAllNoteIds -> [{"id": "note-in-vanished-folder"}]
+        server.enqueue(jsonResponse("""[{"id":"note-in-vanished-folder"}]"""))
+
+        engineWithFolders.syncNow()
+
+        assertNull("Clean vanished folder must be deleted locally", folderDao.getFolderById("vanished-folder"))
+        assertNotNull("Unowned folder must be preserved", folderDao.getFolderById("unowned-folder"))
+        val unfiledNote = noteDao.getNoteById("note-in-vanished-folder")
+        assertNotNull(unfiledNote)
+        assertNull("Note whose folder vanished remotely must have folderId cleared to null", unfiledNote!!.folderId)
+    }
+
+    @Test
+    fun `purgeExpiredTrash deletes trashed notes older than 30 days locally and remotely while keeping recent and locked notes`() = runTest {
+        val nowEngine = SyncEngine(
+            noteDao = noteDao,
+            syncDao = syncDao,
+            vault = vault,
+            transport = transport,
+            database = database,
+            nowIsoProvider = { "2026-12-29T12:00:00Z" },
+        )
+
+        // 1. Trashed 35 days ago -> MUST BE PURGED locally & remotely
+        noteDao.upsertNote(
+            makeNote(
+                id = "trashed-35d-ago",
+                userId = testUserId,
+                dirtyColumns = "",
+                syncState = SyncState.CLEAN,
+                serverUpdatedAt = "2026-11-24T00:00:00Z",
+            ).copy(
+                isTrashed = true,
+                trashedAt = "2026-11-24T00:00:00Z",
+            ),
+        )
+        // 2. Trashed 10 days ago -> MUST BE KEPT
+        noteDao.upsertNote(
+            makeNote(
+                id = "trashed-10d-ago",
+                userId = testUserId,
+                dirtyColumns = "",
+                syncState = SyncState.CLEAN,
+                serverUpdatedAt = "2026-12-19T00:00:00Z",
+            ).copy(
+                isTrashed = true,
+                trashedAt = "2026-12-19T00:00:00Z",
+            ),
+        )
+        // 3. Trashed 60 days ago BUT decryptFailed = true -> MUST NEVER BE PURGED
+        noteDao.upsertNote(
+            makeNote(
+                id = "trashed-locked",
+                userId = testUserId,
+                dirtyColumns = "",
+                syncState = SyncState.DECRYPT_FAILED,
+                serverUpdatedAt = "2026-10-15T00:00:00Z",
+            ).copy(
+                isTrashed = true,
+                trashedAt = "2026-10-15T00:00:00Z",
+                decryptFailed = true,
+            ),
+        )
+
+        server.enqueue(MockResponse().setResponseCode(204))
+        nowEngine.purgeExpiredTrash(retentionDays = 30L)
+
+        assertNull(noteDao.getNoteById("trashed-35d-ago"))
+        assertNotNull(noteDao.getNoteById("trashed-10d-ago"))
+        assertNotNull(noteDao.getNoteById("trashed-locked"))
+
+        val deleteReq = server.takeRequest()
+        assertEquals("DELETE", deleteReq.method)
+        assertEquals("/rest/v1/notes", deleteReq.requestUrl!!.encodedPath)
+        assertEquals("eq.trashed-35d-ago", deleteReq.requestUrl!!.queryParameter("id"))
+    }
+
     private fun jsonResponse(body: String, code: Int = 200): MockResponse =
         MockResponse()
             .setResponseCode(code)

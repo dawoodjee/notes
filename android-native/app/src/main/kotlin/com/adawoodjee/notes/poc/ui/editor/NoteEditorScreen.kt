@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +40,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
@@ -47,8 +49,12 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.adawoodjee.notes.core.document.FindMatch
+import com.adawoodjee.notes.core.document.FindReplace
 import com.adawoodjee.notes.core.document.HtmlCodec
 import com.adawoodjee.notes.core.document.NoteDocument
+import com.adawoodjee.notes.core.folder.FolderItem
+import com.adawoodjee.notes.core.folder.SharedFolderState
 import com.adawoodjee.notes.data.db.NoteEntity
 import com.adawoodjee.notes.data.db.SyncState
 import com.adawoodjee.notes.poc.editor.HighlightHue
@@ -60,6 +66,7 @@ import com.adawoodjee.notes.poc.ui.components.ChromeCircleButton
 import com.adawoodjee.notes.poc.ui.components.ChromeMetrics
 import com.adawoodjee.notes.poc.ui.components.ChromeTopScrim
 import com.adawoodjee.notes.poc.ui.components.NotesIcons
+import com.adawoodjee.notes.poc.ui.folders.FolderPickerSheet
 import com.adawoodjee.notes.poc.ui.theme.NotesThemeTokens
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -67,21 +74,29 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 
 private const val AUTOSAVE_IDLE_MS = 1000L
 
 @Composable
 fun NoteEditorScreen(
     note: NoteEntity,
+    folders: List<FolderItem>,
+    initialUndoHistoryJson: String?,
     lastUsedListKind: String,
     activeHue: HighlightHue,
     blockSpacingEnabled: Boolean = true,
     onRememberListKind: (String) -> Unit,
     onSelectHue: (HighlightHue) -> Unit,
     onSaveBody: suspend (noteId: String, bodyHtml: String) -> Unit,
+    onSaveUndoHistory: suspend (noteId: String, historyJson: String) -> Unit,
     onDeleteIfBlank: suspend (noteId: String) -> Unit,
+    onMoveNote: (noteId: String, folderId: String?) -> Unit,
+    onCreateFolder: (parentId: String?, name: String) -> Unit,
     onTogglePin: () -> Unit,
     onTrash: () -> Unit,
+    onRestore: (() -> Unit)? = null,
+    onDeleteForever: (() -> Unit)? = null,
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -105,37 +120,105 @@ fun NoteEditorScreen(
     var lastSeenServerUpdatedAt by remember(note.id) { mutableStateOf(note.serverUpdatedAt) }
     var menuOpen by remember(note.id) { mutableStateOf(false) }
     var formatPanelOpen by remember(note.id) { mutableStateOf(false) }
+    var movingNote by remember(note.id) { mutableStateOf(false) }
     var leaving by remember(note.id) { mutableStateOf(false) }
 
+    // Find & Replace state (hides Format Pill / Format Panel while open)
+    var findOpen by remember(note.id) { mutableStateOf(false) }
+    var findQuery by remember(note.id) { mutableStateOf("") }
+    var replacement by remember(note.id) { mutableStateOf("") }
+    var replaceOpen by remember(note.id) { mutableStateOf(false) }
+    var findMatches by remember(note.id) { mutableStateOf<List<FindMatch>>(emptyList()) }
+    var currentMatchIndex by remember(note.id) { mutableIntStateOf(-1) }
+
     val imeVisible = WindowInsets.ime.getBottom(density) > 0
-    val showDone = editorFocused || formatPanelOpen || imeVisible
-    val showFormatPill = !note.decryptFailed && (editorFocused || imeVisible) && !formatPanelOpen
+    val showDone = !findOpen && (editorFocused || formatPanelOpen || imeVisible)
+    val showFormatPill = !note.decryptFailed && !findOpen && (editorFocused || imeVisible) && !formatPanelOpen
+
+    fun refreshFindMatches(targetQuery: String, jumpToFirst: Boolean) {
+        val text = controller.getPlainText()
+        val matches = FindReplace.findMatches(text, targetQuery)
+        findMatches = matches
+        val nextIndex = when {
+            matches.isEmpty() -> -1
+            jumpToFirst -> 0
+            currentMatchIndex in matches.indices -> currentMatchIndex
+            else -> -1
+        }
+        currentMatchIndex = nextIndex
+        controller.setFindMatches(matches, nextIndex)
+        if (jumpToFirst && nextIndex >= 0) {
+            controller.scrollToFindMatch(matches[nextIndex])
+        }
+    }
+
+    fun stepFindMatch(direction: Int) {
+        if (findMatches.isEmpty()) return
+        val next = FindReplace.stepMatch(currentMatchIndex, findMatches.size, direction)
+        currentMatchIndex = next
+        controller.setFindMatches(findMatches, next)
+        if (next in findMatches.indices) {
+            controller.scrollToFindMatch(findMatches[next])
+        }
+    }
+
+    fun closeFind() {
+        findOpen = false
+        replaceOpen = false
+        findQuery = ""
+        findMatches = emptyList()
+        currentMatchIndex = -1
+        controller.clearFindMatches()
+    }
+
+    fun runReplace(occurrence: Int?) {
+        if (findQuery.isEmpty() || note.decryptFailed) return
+        val currentHtml = controller.flushHtmlNow()
+        val result = FindReplace.replaceInHtml(currentHtml, findQuery, replacement, occurrence)
+        if (result.count == 0) return
+        controller.replaceDocumentHtml(result.html)
+        hasLocalEdits = true
+        dirtyToken++
+        currentMatchIndex = -1
+        refreshFindMatches(findQuery, jumpToFirst = false)
+    }
 
     suspend fun flushAndSave() {
-        if (note.decryptFailed || !hasLocalEdits) return
-        val html = withContext(Dispatchers.Main.immediate) {
-            controller.flushHtmlNow()
+        if (note.decryptFailed) return
+        val undoJson = withContext(Dispatchers.Main.immediate) {
+            controller.exportUndoHistoryJson()
         }
-        if (html == lastSavedHtml) {
-            hasLocalEdits = false
-            return
-        }
-        try {
-            withContext(Dispatchers.IO + NonCancellable) {
-                onSaveBody(note.id, html)
+        if (hasLocalEdits) {
+            val html = withContext(Dispatchers.Main.immediate) {
+                controller.flushHtmlNow()
             }
-            lastSavedHtml = html
-            hasLocalEdits = false
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            // Leave hasLocalEdits = true so next idle/pause/back retries automatically.
+            if (html == lastSavedHtml) {
+                hasLocalEdits = false
+            } else {
+                try {
+                    withContext(Dispatchers.IO + NonCancellable) {
+                        onSaveBody(note.id, html)
+                    }
+                    lastSavedHtml = html
+                    hasLocalEdits = false
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Leave hasLocalEdits = true so next idle/pause/back retries automatically.
+                }
+            }
+        }
+        if (undoJson != null && (hasLocalEdits || lastSavedHtml != note.bodyHtml || canUndo || canRedo)) {
+            withContext(Dispatchers.IO + NonCancellable) {
+                onSaveUndoHistory(note.id, undoJson)
+            }
         }
     }
 
     fun handleBackToList() {
         if (leaving) return
         leaving = true
+        if (findOpen) closeFind()
         if (formatPanelOpen) {
             controller.setSoftKeyboardHidden(false)
             formatPanelOpen = false
@@ -143,8 +226,6 @@ fun NoteEditorScreen(
         val shouldCheckBlank = hasLocalEdits || HtmlCodec.isBlankNote(note.bodyHtml)
         scope.launch {
             flushAndSave()
-            // Clean up blank notes ONLY on explicit navigation back to the list,
-            // never on app backgrounding and never touching untouched live notes.
             if (shouldCheckBlank && !note.decryptFailed) {
                 withContext(Dispatchers.IO + NonCancellable) {
                     onDeleteIfBlank(note.id)
@@ -155,6 +236,7 @@ fun NoteEditorScreen(
     }
 
     fun openFormatPanel() {
+        if (findOpen) closeFind()
         controller.setSoftKeyboardHidden(true)
         formatPanelOpen = true
     }
@@ -179,10 +261,16 @@ fun NoteEditorScreen(
     }
 
     BackHandler(enabled = !leaving) {
-        if (formatPanelOpen) {
-            closeFormatPanel(restoreKeyboard = false)
-        } else {
-            handleBackToList()
+        when {
+            findOpen -> closeFind()
+            formatPanelOpen -> closeFormatPanel(restoreKeyboard = false)
+            else -> handleBackToList()
+        }
+    }
+
+    LaunchedEffect(findOpen, findQuery) {
+        if (findOpen) {
+            refreshFindMatches(findQuery, jumpToFirst = findQuery.isNotEmpty())
         }
     }
 
@@ -193,7 +281,7 @@ fun NoteEditorScreen(
         flushAndSave()
     }
 
-    // Flush unsaved edits immediately on app backgrounding — NEVER delete blank notes here!
+    // Flush unsaved edits & undo history immediately on app backgrounding — NEVER delete blank notes here!
     DisposableEffect(lifecycleOwner, note.id) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
@@ -218,16 +306,44 @@ fun NoteEditorScreen(
         if (applied) {
             lastSavedHtml = note.bodyHtml
             lastSeenServerUpdatedAt = incomingServerTime
+            if (findOpen) refreshFindMatches(findQuery, jumpToFirst = false)
         }
     }
 
-    // Clear canvas: NO in-note sync/offline notices (list-only 4B micro-pill handles escalation).
+    val edgeZonePx = with(density) { 24.dp.toPx() }
+    val swipeBackThresholdPx = with(density) { 72.dp.toPx() }
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.background),
+            .background(colors.background)
+            .pointerInput(note.id) {
+                var trackingEdgeSwipe = false
+                var totalDx = 0f
+                var totalDy = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { startOffset ->
+                        trackingEdgeSwipe = startOffset.x < edgeZonePx
+                        totalDx = 0f
+                        totalDy = 0f
+                    },
+                    onHorizontalDrag = { _, dragAmount ->
+                        if (trackingEdgeSwipe) {
+                            totalDx += dragAmount
+                        }
+                    },
+                    onDragEnd = {
+                        if (trackingEdgeSwipe && totalDx >= swipeBackThresholdPx && abs(totalDx) >= 2f * abs(totalDy)) {
+                            handleBackToList()
+                        }
+                        trackingEdgeSwipe = false
+                    },
+                    onDragCancel = {
+                        trackingEdgeSwipe = false
+                    },
+                )
+            },
     ) {
-        // Full-bleed editor canvas scrolling behind floating top bar and floating format pill
         if (note.decryptFailed) {
             Box(
                 contentAlignment = Alignment.Center,
@@ -256,6 +372,7 @@ fun NoteEditorScreen(
             }
         } else {
             val bottomInset = when {
+                findOpen -> if (replaceOpen) 118.dp else 72.dp
                 formatPanelOpen -> 268.dp
                 showFormatPill -> 86.dp
                 else -> 56.dp
@@ -266,6 +383,7 @@ fun NoteEditorScreen(
                 colors = colors,
                 reduceMotion = reduceMotion,
                 blockSpacingEnabled = blockSpacingEnabled,
+                initialUndoHistoryJson = initialUndoHistoryJson,
                 topInsetDp = 76.dp,
                 bottomInsetDp = bottomInset,
                 onContentDirty = {
@@ -288,8 +406,7 @@ fun NoteEditorScreen(
                 .statusBarsPadding(),
         )
 
-        // Floating Editor Top Bar: [ < ] [ ↶ ] [ ↷? ]  ...  [ Share | ••• ] [ ✓? ]
-        // Pin / Unpin lives inside ••• per Adam's final call.
+        // Floating Editor Top Bar: [ < ] [ ↶ ] [ ↷? ] ... [ Share | ••• ] [ ✓? ]
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -354,48 +471,89 @@ fun NoteEditorScreen(
                         onDismissRequest = { menuOpen = false },
                         containerColor = colors.popover,
                     ) {
-                        if (!note.decryptFailed) {
+                        if (note.isTrashed) {
+                            if (onRestore != null) {
+                                DropdownMenuItem(
+                                    text = { Text("Restore", color = colors.popoverForeground) },
+                                    leadingIcon = {
+                                        Icon(NotesIcons.RotateCcw, contentDescription = null, tint = colors.popoverForeground, modifier = Modifier.size(18.dp))
+                                    },
+                                    onClick = {
+                                        menuOpen = false
+                                        onRestore()
+                                        onNavigateBack()
+                                    },
+                                )
+                            }
+                            if (onDeleteForever != null) {
+                                HorizontalDivider(color = colors.border.copy(alpha = 0.7f), thickness = 0.5.dp)
+                                DropdownMenuItem(
+                                    text = { Text("Delete Forever", color = colors.destructive) },
+                                    leadingIcon = {
+                                        Icon(NotesIcons.Trash, contentDescription = null, tint = colors.destructive, modifier = Modifier.size(18.dp))
+                                    },
+                                    onClick = {
+                                        menuOpen = false
+                                        onDeleteForever()
+                                        onNavigateBack()
+                                    },
+                                )
+                            }
+                        } else {
+                            if (!note.decryptFailed) {
+                                DropdownMenuItem(
+                                    text = { Text(if (note.isPinned) "Unpin" else "Pin", color = colors.popoverForeground) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = if (note.isPinned) NotesIcons.PinOff else NotesIcons.Pin,
+                                            contentDescription = null,
+                                            tint = colors.popoverForeground,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    },
+                                    onClick = {
+                                        menuOpen = false
+                                        onTogglePin()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Find", color = colors.popoverForeground) },
+                                    leadingIcon = {
+                                        Icon(NotesIcons.Search, contentDescription = null, tint = colors.popoverForeground, modifier = Modifier.size(18.dp))
+                                    },
+                                    onClick = {
+                                        menuOpen = false
+                                        formatPanelOpen = false
+                                        controller.setSoftKeyboardHidden(false)
+                                        findOpen = true
+                                        replaceOpen = false
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Move", color = colors.popoverForeground) },
+                                    leadingIcon = {
+                                        Icon(NotesIcons.FolderInput, contentDescription = null, tint = colors.popoverForeground, modifier = Modifier.size(18.dp))
+                                    },
+                                    onClick = {
+                                        menuOpen = false
+                                        controller.dismissKeyboard()
+                                        movingNote = true
+                                    },
+                                )
+                                HorizontalDivider(color = colors.border.copy(alpha = 0.7f), thickness = 0.5.dp)
+                            }
                             DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = if (note.isPinned) "Unpin" else "Pin",
-                                        color = colors.popoverForeground,
-                                    )
-                                },
+                                text = { Text("Delete", color = colors.destructive) },
                                 leadingIcon = {
-                                    Icon(
-                                        imageVector = if (note.isPinned) NotesIcons.PinOff else NotesIcons.Pin,
-                                        contentDescription = null,
-                                        tint = colors.popoverForeground,
-                                        modifier = Modifier.size(18.dp),
-                                    )
+                                    Icon(NotesIcons.Trash, contentDescription = null, tint = colors.destructive, modifier = Modifier.size(18.dp))
                                 },
                                 onClick = {
                                     menuOpen = false
-                                    onTogglePin()
+                                    onTrash()
+                                    onNavigateBack()
                                 },
                             )
-                            HorizontalDivider(
-                                color = colors.border.copy(alpha = 0.7f),
-                                thickness = 0.5.dp,
-                            )
                         }
-                        DropdownMenuItem(
-                            text = { Text("Delete", color = colors.destructive) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = NotesIcons.Trash,
-                                    contentDescription = null,
-                                    tint = colors.destructive,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            },
-                            onClick = {
-                                menuOpen = false
-                                onTrash()
-                                onNavigateBack()
-                            },
-                        )
                     }
                 }
 
@@ -414,6 +572,28 @@ fun NoteEditorScreen(
                     )
                 }
             }
+        }
+
+        // Docked Find & Replace bar (takes Format Pill slot while open)
+        if (!note.decryptFailed && findOpen) {
+            FindBar(
+                query = findQuery,
+                onQueryChange = { findQuery = it },
+                replacement = replacement,
+                onReplacementChange = { replacement = it },
+                replaceOpen = replaceOpen,
+                onToggleReplace = { replaceOpen = !replaceOpen },
+                matchCount = findMatches.size,
+                currentMatch = currentMatchIndex,
+                onStep = ::stepFindMatch,
+                onReplaceOne = { runReplace(if (currentMatchIndex < 0) 0 else currentMatchIndex) },
+                onReplaceAll = { runReplace(null) },
+                onClose = ::closeFind,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .imePadding()
+                    .navigationBarsPadding(),
+            )
         }
 
         // Floating 48dp Format Pill above keyboard
@@ -484,6 +664,21 @@ fun NoteEditorScreen(
                     onClose = { closeFormatPanel(restoreKeyboard = true) },
                 )
             }
+        }
+
+        if (movingNote) {
+            FolderPickerSheet(
+                label = note.title.ifBlank { "New Note" },
+                noteCount = 1,
+                folders = folders,
+                currentFolderState = SharedFolderState.Uniform(note.folderId),
+                onDismiss = { movingNote = false },
+                onSelect = { folderId ->
+                    onMoveNote(note.id, folderId)
+                    movingNote = false
+                },
+                onCreateFolder = onCreateFolder,
+            )
         }
     }
 }

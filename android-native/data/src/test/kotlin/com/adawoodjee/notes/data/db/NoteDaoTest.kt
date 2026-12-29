@@ -369,6 +369,290 @@ class NoteDaoTest {
         rawDb.close()
     }
 
+    @Test
+    fun `MIGRATION_2_3 passes Room full v3 schema validation for folders undo_history user_settings and account_deletions`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbFile = context.getDatabasePath("migration_2_3_test.db")
+        dbFile.parentFile?.mkdirs()
+        dbFile.delete()
+
+        try {
+            // Create a genuine Room v2 database file matching 2.json identity hash.
+            val v2Helper = androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory().create(
+                androidx.sqlite.db.SupportSQLiteOpenHelper.Configuration.builder(context)
+                    .name(dbFile.absolutePath)
+                    .callback(
+                        object : androidx.sqlite.db.SupportSQLiteOpenHelper.Callback(2) {
+                            override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                                db.execSQL(
+                                    "CREATE TABLE IF NOT EXISTS `notes` (`id` TEXT NOT NULL, `user_id` TEXT, `title` TEXT NOT NULL, `snippet` TEXT NOT NULL, `body_html` TEXT NOT NULL, `body_plain` TEXT NOT NULL, `folder_id` TEXT, `is_pinned` INTEGER NOT NULL, `is_trashed` INTEGER NOT NULL, `trashed_at` TEXT, `is_hidden_from_api` INTEGER NOT NULL, `created_at` TEXT NOT NULL, `updated_at` TEXT NOT NULL, `server_updated_at` TEXT, `dirty_columns` TEXT NOT NULL, `sync_state` TEXT NOT NULL, `decrypt_failed` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+                                )
+                                db.execSQL(
+                                    "CREATE INDEX IF NOT EXISTS `index_notes_is_trashed_is_pinned_updated_at` ON `notes` (`is_trashed`, `is_pinned`, `updated_at`)",
+                                )
+                                db.execSQL(
+                                    "CREATE TABLE IF NOT EXISTS `note_sync_base` (`note_id` TEXT NOT NULL, `body_html` TEXT NOT NULL, `updated_at` TEXT NOT NULL, PRIMARY KEY(`note_id`))",
+                                )
+                                db.execSQL(
+                                    "CREATE TABLE IF NOT EXISTS `sync_issues` (`key` TEXT NOT NULL, `note_id` TEXT, `message` TEXT NOT NULL, `occurred_at` TEXT NOT NULL, `occurrences` INTEGER NOT NULL DEFAULT 1, `first_occurred_at` TEXT NOT NULL DEFAULT '', PRIMARY KEY(`key`))",
+                                )
+                                db.execSQL(
+                                    "CREATE TABLE IF NOT EXISTS `sync_meta` (`key` TEXT NOT NULL, `value` TEXT NOT NULL, PRIMARY KEY(`key`))",
+                                )
+                                db.execSQL(
+                                    "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+                                )
+                                db.execSQL(
+                                    "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'fbeecdf36942f33ad247e67c58cc781f')",
+                                )
+                                db.execSQL(
+                                    "INSERT INTO notes VALUES ('v2-note', 'user-1', 'Existing V2', 'Kept', '<html><h1>Existing V2</h1></html>', 'Existing V2', NULL, 0, 0, NULL, 0, '2026-12-28T00:00:00Z', '2026-12-28T00:00:00Z', NULL, '', 'clean', 0)",
+                                )
+                            }
+
+                            override fun onUpgrade(
+                                db: androidx.sqlite.db.SupportSQLiteDatabase,
+                                oldVersion: Int,
+                                newVersion: Int,
+                            ) = Unit
+                        },
+                    )
+                    .build(),
+            )
+            v2Helper.writableDatabase.close()
+            v2Helper.close()
+
+            // Opening at version 3 via Room executes MIGRATION_2_3 AND Room's strict TableInfo schema validator.
+            val migratedRoomDb = androidx.room.Room.databaseBuilder(
+                context,
+                NotesDatabase::class.java,
+                dbFile.absolutePath,
+            )
+                .addMigrations(NotesDatabaseProvider.MIGRATION_1_2, NotesDatabaseProvider.MIGRATION_2_3)
+                .allowMainThreadQueries()
+                .build()
+
+            try {
+                // Force open & schema validation + exercise new v3 DAOs and preserved v2 data.
+                val preserved = migratedRoomDb.noteDao().getNoteById("v2-note")
+                assertNotNull(preserved)
+                assertEquals("Existing V2", preserved!!.title)
+
+                migratedRoomDb.folderDao().upsertFolder(
+                    FolderEntity(
+                        id = "migrated-folder-1",
+                        userId = "user-1",
+                        parentId = null,
+                        name = "Projects",
+                        createdAt = "2026-12-29T10:00:00Z",
+                        updatedAt = "2026-12-29T10:00:00Z",
+                        dirty = true,
+                    ),
+                )
+                assertEquals("Projects", migratedRoomDb.folderDao().getFolderById("migrated-folder-1")?.name)
+
+                migratedRoomDb.undoHistoryDao().upsert(
+                    UndoHistoryEntity(
+                        noteId = "v2-note",
+                        historyJson = """{"currentIndex":0,"entries":[]}""",
+                        usedAt = "2026-12-29T10:00:00Z",
+                    ),
+                )
+                assertNotNull(migratedRoomDb.undoHistoryDao().getHistory("v2-note"))
+            } finally {
+                migratedRoomDb.close()
+            }
+        } finally {
+            dbFile.delete()
+        }
+    }
+
+    @Test
+    fun `FolderDao CRUD claim depth limit reorder and deleteFolderAndTrashNotes enforce folder invariants`() = runTest {
+        val folderDao = database.folderDao()
+        var folderTick = 0
+        val repoWithFolders = NoteRepository(
+            noteDao = noteDao,
+            syncDao = syncDao,
+            vault = vault,
+            syncEngine = null,
+            nowIsoProvider = {
+                folderTick++
+                String.format("2026-12-29T12:%02d:00Z", folderTick)
+            },
+            folderDao = folderDao,
+            undoHistoryDao = database.undoHistoryDao(),
+        )
+
+        // Blank name rejected
+        assertNull(repoWithFolders.createFolder(parentId = null, name = "   "))
+
+        // Depth 0..4 allowed (5 levels total), depth 5 rejected
+        val d0 = repoWithFolders.createFolder(parentId = null, name = "  Level 0  ")
+        assertNotNull(d0)
+        assertEquals("Level 0", folderDao.getFolderById(d0!!)!!.name)
+        val d1 = repoWithFolders.createFolder(parentId = d0, name = "Level 1")!!
+        val d2 = repoWithFolders.createFolder(parentId = d1, name = "Level 2")!!
+        val d3 = repoWithFolders.createFolder(parentId = d2, name = "Level 3")!!
+        val d4 = repoWithFolders.createFolder(parentId = d3, name = "Level 4")!!
+        assertEquals(4, folderDao.getFolderById(d4)!!.depth)
+        assertNull("Depth > MAX_FOLDER_DEPTH (4) must be rejected", repoWithFolders.createFolder(parentId = d4, name = "Level 5"))
+
+        // Disabled folders hidden from observeEnabledFolders but visible in observeAllFolders
+        folderDao.upsertFolder(
+            FolderEntity(
+                id = "skills-disabled",
+                userId = null,
+                parentId = null,
+                name = "Skills",
+                kind = com.adawoodjee.notes.core.folder.FOLDER_KIND_SKILLS,
+                isEnabled = false,
+                createdAt = "2026-12-29T12:00:00Z",
+                updatedAt = "2026-12-29T12:00:00Z",
+            ),
+        )
+        val enabledIds = folderDao.observeEnabledFolders().first().map { it.id }
+        assertFalse("skills-disabled" in enabledIds)
+        assertTrue("skills-disabled" in folderDao.observeAllFolders().first().map { it.id })
+
+        // claimUnownedFolders claims unowned readable folders and skips decryptFailed
+        folderDao.upsertFolder(
+            FolderEntity(
+                id = "unowned-locked",
+                userId = null,
+                parentId = null,
+                name = "",
+                createdAt = "2026-12-29T11:00:00Z",
+                updatedAt = "2026-12-29T11:00:00Z",
+                decryptFailed = true,
+            ),
+        )
+        folderDao.claimUnownedFolders(userId = "claimed-user", nowIso = "2026-12-29T12:30:00Z")
+        assertEquals("claimed-user", folderDao.getFolderById(d0)!!.userId)
+        assertTrue(folderDao.getFolderById(d0)!!.dirty)
+        assertNull("decryptFailed folder must not be claimed", folderDao.getFolderById("unowned-locked")!!.userId)
+
+        // Top-level reorder handles tied sortOrder values cleanly without touching decryptFailed folders
+        val siblingB = repoWithFolders.createFolder(parentId = null, name = "Second Root")!!
+        folderDao.upsertFolder(folderDao.getFolderById(d0)!!.copy(sortOrder = 0))
+        folderDao.upsertFolder(folderDao.getFolderById(siblingB)!!.copy(sortOrder = 0))
+        repoWithFolders.reorderTopLevelFolder(d0, direction = 1)
+        assertFalse("decryptFailed folder must never be marked dirty by reorder", folderDao.getFolderById("unowned-locked")!!.dirty)
+        val orderedRoots = folderDao.observeEnabledFolders().first()
+            .filter {
+                it.parentId == null &&
+                    it.kind == com.adawoodjee.notes.core.folder.FOLDER_KIND_USER &&
+                    !it.decryptFailed
+            }
+        assertEquals(listOf(siblingB, d0), orderedRoots.map { it.id })
+
+        // Put notes inside d0 and d2, then deleteFolderAndTrashNotes(d0):
+        // entire subtree d0..d4 is deleted, and notes in subtree are trashed & unfiled (folderId = null).
+        val noteInRoot = repoWithFolders.createBlankNote()
+        val noteInSub = repoWithFolders.createBlankNote()
+        repoWithFolders.moveNotesToFolder(listOf(noteInRoot), d0)
+        repoWithFolders.moveNotesToFolder(listOf(noteInSub), d2)
+        assertEquals(d0, noteDao.getNoteById(noteInRoot)!!.folderId)
+        assertEquals(d2, noteDao.getNoteById(noteInSub)!!.folderId)
+
+        repoWithFolders.deleteFolderAndTrashNotes(d0)
+        for (removedId in listOf(d0, d1, d2, d3, d4)) {
+            assertNull(folderDao.getFolderById(removedId))
+        }
+        val trashedRootNote = noteDao.getNoteById(noteInRoot)!!
+        val trashedSubNote = noteDao.getNoteById(noteInSub)!!
+        assertTrue(trashedRootNote.isTrashed)
+        assertNull(trashedRootNote.folderId)
+        assertTrue(trashedSubNote.isTrashed)
+        assertNull(trashedSubNote.folderId)
+    }
+
+    @Test
+    fun `UndoHistoryDao and NoteRepository prune oldest undo histories beyond 50 notes`() = runTest {
+        val undoDao = database.undoHistoryDao()
+        var tick = 0
+        val repoWithUndo = NoteRepository(
+            noteDao = noteDao,
+            syncDao = syncDao,
+            vault = vault,
+            syncEngine = null,
+            nowIsoProvider = {
+                tick++
+                String.format("2026-12-29T12:%02d:00Z", tick)
+            },
+            undoHistoryDao = undoDao,
+        )
+
+        for (i in 1..55) {
+            repoWithUndo.saveUndoHistory(noteId = "note-$i", historyJson = """{"v":$i}""")
+        }
+
+        // Oldest 5 (note-1 .. note-5) pruned; newest 50 (note-6 .. note-55) retained.
+        for (i in 1..5) {
+            assertNull("Expected note-$i undo history to be pruned", repoWithUndo.loadUndoHistory("note-$i"))
+        }
+        for (i in 6..55) {
+            assertEquals("""{"v":$i}""", repoWithUndo.loadUndoHistory("note-$i"))
+        }
+
+        repoWithUndo.clearAllUndoHistory()
+        assertNull(repoWithUndo.loadUndoHistory("note-55"))
+    }
+
+    @Test
+    fun `getExpiredTrashedNotes filters strictly by cutoffIso isTrashed and decryptFailed`() = runTest {
+        val cutoff = "2026-11-29T12:00:00Z"
+        // 1. Expired trashed readable note -> returned
+        noteDao.upsertNote(
+            sampleNote(
+                id = "expired-1",
+                isTrashed = true,
+                trashedAt = "2026-11-15T00:00:00Z",
+                decryptFailed = false,
+            ),
+        )
+        // 2. Exact boundary trashedAt == cutoffIso -> returned
+        noteDao.upsertNote(
+            sampleNote(
+                id = "expired-boundary",
+                isTrashed = true,
+                trashedAt = cutoff,
+                decryptFailed = false,
+            ),
+        )
+        // 3. Recently trashed (after cutoff) -> NOT returned
+        noteDao.upsertNote(
+            sampleNote(
+                id = "recent-trashed",
+                isTrashed = true,
+                trashedAt = "2026-12-20T00:00:00Z",
+                decryptFailed = false,
+            ),
+        )
+        // 4. Expired trashed BUT decryptFailed = true -> NEVER returned!
+        noteDao.upsertNote(
+            sampleNote(
+                id = "expired-decrypt-failed",
+                isTrashed = true,
+                trashedAt = "2026-10-01T00:00:00Z",
+                decryptFailed = true,
+                syncState = SyncState.DECRYPT_FAILED,
+            ),
+        )
+        // 5. Active note -> NOT returned
+        noteDao.upsertNote(
+            sampleNote(
+                id = "active-old",
+                isTrashed = false,
+                trashedAt = null,
+                updatedAt = "2026-01-01T00:00:00Z",
+            ),
+        )
+
+        val expiredIds = noteDao.getExpiredTrashedNotes(cutoff).map { it.id }.toSet()
+        assertEquals(setOf("expired-1", "expired-boundary"), expiredIds)
+    }
+
     private fun sampleNote(
         id: String,
         userId: String? = "user-1",

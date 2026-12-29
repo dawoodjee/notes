@@ -10,6 +10,8 @@ import com.adawoodjee.notes.core.sync.DirtyColumns
 import com.adawoodjee.notes.core.sync.NoteColumn
 import com.adawoodjee.notes.core.sync.NoteMerger
 import com.adawoodjee.notes.core.sync.UploadOutcome
+import com.adawoodjee.notes.data.db.FolderDao
+import com.adawoodjee.notes.data.db.FolderEntity
 import com.adawoodjee.notes.data.db.NoteDao
 import com.adawoodjee.notes.data.db.NoteEntity
 import com.adawoodjee.notes.data.db.NoteSyncBaseEntity
@@ -39,6 +41,7 @@ class SyncEngine(
     private val transport: SyncTransport,
     private val database: NotesDatabase? = null,
     private val nowIsoProvider: () -> String = { Instant.now().toString() },
+    private val folderDao: FolderDao? = null,
 ) {
     private val syncMutex = Mutex()
     private val _syncStatus = MutableStateFlow<SyncStatus>(SyncStatus.Idle)
@@ -49,10 +52,19 @@ class SyncEngine(
             if (vault.getSession() == null) return@withLock
             _syncStatus.value = SyncStatus.Syncing
             try {
+                if (folderDao != null) {
+                    pushDirtyFolders(folderDao)
+                }
                 pushDirtyNotes()
+                if (folderDao != null) {
+                    pullAndReconcileFolders(folderDao)
+                }
                 pullAndReconcileNotes()
+                purgeExpiredTrash(DEFAULT_TRASH_RETENTION_DAYS)
                 syncDao.clearIssue(APP_SYNC_ISSUE_KEY)
-                _syncStatus.value = SyncStatus.Synced(nowIsoProvider())
+                if (_syncStatus.value != SyncStatus.Offline) {
+                    _syncStatus.value = SyncStatus.Synced(nowIsoProvider())
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -68,6 +80,51 @@ class SyncEngine(
                     _syncStatus.value = SyncStatus.Error(message)
                 }
             }
+        }
+    }
+
+    suspend fun deleteFolderPermanently(folderIds: List<String>, rootFolderId: String) {
+        val ids = if (folderIds.isEmpty()) listOf(rootFolderId) else folderIds
+        val existingRoot = folderDao?.getFolderById(rootFolderId)
+        if (existingRoot?.decryptFailed == true) return
+        val shouldDeleteRemote =
+            (existingRoot == null || existingRoot.userId != null) && vault.getSession() != null
+
+        runInDbTransaction {
+            if (ids.isNotEmpty()) {
+                folderDao?.deleteByIds(ids)
+            }
+            for (id in ids) {
+                syncDao.clearIssue(folderIssueKey(id))
+            }
+        }
+
+        if (shouldDeleteRemote) {
+            try {
+                transport.deleteFolder(rootFolderId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (isConnectivityError(e)) {
+                    _syncStatus.value = SyncStatus.Offline
+                } else {
+                    throw e
+                }
+            }
+        }
+    }
+
+    suspend fun purgeExpiredTrash(retentionDays: Long = DEFAULT_TRASH_RETENTION_DAYS) {
+        val nowInstant = try {
+            Instant.parse(nowIsoProvider())
+        } catch (_: Exception) {
+            Instant.now()
+        }
+        val cutoffIso = nowInstant.minusSeconds(retentionDays * SECONDS_PER_DAY).toString()
+        val expiredNotes = noteDao.getExpiredTrashedNotes(cutoffIso)
+        for (expired in expiredNotes) {
+            if (expired.decryptFailed) continue
+            deleteNotePermanently(expired.id)
         }
     }
 
@@ -138,7 +195,9 @@ class SyncEngine(
             ),
         )
         vault.setDataKey(dataKey, adoptedForAccount = true)
-        noteDao.claimUnownedNotes(userId = session.userId, nowIso = nowIsoProvider())
+        val now = nowIsoProvider()
+        noteDao.claimUnownedNotes(userId = session.userId, nowIso = now)
+        folderDao?.claimUnownedFolders(userId = session.userId, nowIso = now)
         return recoveryCode
     }
 
@@ -170,7 +229,10 @@ class SyncEngine(
 
             vault.setDataKey(unwrappedKey, adoptedForAccount = true)
             syncDao.clearMeta(META_LAST_PULL_CURSOR)
-            noteDao.claimUnownedNotes(userId = session.userId, nowIso = nowIsoProvider())
+            syncDao.clearMeta(META_LAST_FOLDERS_PULL_CURSOR)
+            val now = nowIsoProvider()
+            noteDao.claimUnownedNotes(userId = session.userId, nowIso = now)
+            folderDao?.claimUnownedFolders(userId = session.userId, nowIso = now)
             syncNow()
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -180,6 +242,249 @@ class SyncEngine(
                 _syncStatus.value = SyncStatus.Offline
             }
             Result.failure(e)
+        }
+    }
+
+    private suspend fun pushDirtyFolders(dao: FolderDao) {
+        val dirtySnapshot = dao.getDirtyFolders()
+        if (dirtySnapshot.isEmpty()) return
+        val dataKey = vault.getOrCreateDataKey()
+
+        for (item in dirtySnapshot) {
+            val folder = dao.getFolderById(item.id) ?: continue
+            if (folder.decryptFailed || folder.userId == null || !folder.dirty) continue
+
+            val dto = RemoteFolderDto(
+                id = folder.id,
+                user_id = folder.userId,
+                parent_id = folder.parentId,
+                name = Envelope.encrypt(folder.name, dataKey),
+                kind = folder.kind,
+                depth = folder.depth,
+                sort_order = folder.sortOrder,
+                include_in_notes = folder.includeInNotes,
+                group_by_date = folder.groupByDate,
+                is_enabled = folder.isEnabled,
+                created_at = folder.createdAt,
+                updated_at = folder.updatedAt,
+            )
+            transport.upsertFolder(dto)
+
+            runInDbTransaction {
+                val current = dao.getFolderById(folder.id) ?: return@runInDbTransaction
+                val unchangedInFlight =
+                    current.updatedAt == folder.updatedAt &&
+                        current.name == folder.name &&
+                        current.sortOrder == folder.sortOrder &&
+                        current.includeInNotes == folder.includeInNotes &&
+                        current.groupByDate == folder.groupByDate &&
+                        current.isEnabled == folder.isEnabled
+                if (unchangedInFlight) {
+                    dao.upsertFolder(
+                        current.copy(
+                            serverUpdatedAt = folder.updatedAt,
+                            dirty = false,
+                        ),
+                    )
+                } else {
+                    dao.upsertFolder(current.copy(serverUpdatedAt = folder.updatedAt))
+                }
+                syncDao.clearIssue(folderIssueKey(folder.id))
+            }
+        }
+    }
+
+    private suspend fun pullAndReconcileFolders(dao: FolderDao) {
+        val lastPullCursor = syncDao.getMeta(META_LAST_FOLDERS_PULL_CURSOR)
+        val remoteFolders = transport.pullFolders(lastPullCursor)
+        val dataKey = vault.getOrCreateDataKey()
+
+        var allDecryptedCleanly = true
+        var maxUpdatedAt: String? = lastPullCursor
+
+        for (remote in remoteFolders) {
+            val decryptedName = try {
+                Envelope.decrypt(remote.name, dataKey)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (isConnectivityError(e)) throw e
+                null
+            }
+
+            val remoteTs = remote.updated_at ?: remote.created_at
+            if (decryptedName == null) {
+                allDecryptedCleanly = false
+                recordIssue(
+                    key = folderIssueKey(remote.id),
+                    noteId = null,
+                    message = "Folder could not be decrypted with this device's key.",
+                )
+                runInDbTransaction {
+                    val existing = dao.getFolderById(remote.id)
+                    if (existing == null) {
+                        dao.upsertFolder(
+                            FolderEntity(
+                                id = remote.id,
+                                userId = remote.user_id,
+                                parentId = remote.parent_id,
+                                name = "",
+                                kind = remote.kind,
+                                depth = remote.depth,
+                                sortOrder = remote.sort_order,
+                                includeInNotes = remote.include_in_notes,
+                                groupByDate = remote.group_by_date,
+                                isEnabled = remote.is_enabled,
+                                createdAt = remote.created_at,
+                                updatedAt = remoteTs,
+                                serverUpdatedAt = remote.updated_at,
+                                dirty = false,
+                                decryptFailed = true,
+                            ),
+                        )
+                    } else if (existing.decryptFailed || existing.name.isEmpty()) {
+                        dao.upsertFolder(
+                            existing.copy(
+                                userId = remote.user_id ?: existing.userId,
+                                parentId = remote.parent_id,
+                                kind = remote.kind,
+                                depth = remote.depth,
+                                sortOrder = remote.sort_order,
+                                includeInNotes = remote.include_in_notes,
+                                groupByDate = remote.group_by_date,
+                                isEnabled = remote.is_enabled,
+                                updatedAt = remoteTs,
+                                serverUpdatedAt = remote.updated_at,
+                                dirty = false,
+                                decryptFailed = true,
+                            ),
+                        )
+                    } else {
+                        // Never overwrite valid local plaintext folder name!
+                        dao.upsertFolder(
+                            existing.copy(
+                                dirty = false,
+                                decryptFailed = true,
+                            ),
+                        )
+                    }
+                }
+                continue
+            }
+
+            if (remote.updated_at != null && (maxUpdatedAt == null || remote.updated_at > maxUpdatedAt!!)) {
+                maxUpdatedAt = remote.updated_at
+            }
+
+            runInDbTransaction {
+                val local = dao.getFolderById(remote.id)
+                when {
+                    local == null -> {
+                        dao.upsertFolder(
+                            FolderEntity(
+                                id = remote.id,
+                                userId = remote.user_id,
+                                parentId = remote.parent_id,
+                                name = decryptedName,
+                                kind = remote.kind,
+                                depth = remote.depth,
+                                sortOrder = remote.sort_order,
+                                includeInNotes = remote.include_in_notes,
+                                groupByDate = remote.group_by_date,
+                                isEnabled = remote.is_enabled,
+                                createdAt = remote.created_at,
+                                updatedAt = remoteTs,
+                                serverUpdatedAt = remote.updated_at,
+                                dirty = false,
+                                decryptFailed = false,
+                            ),
+                        )
+                        syncDao.clearIssue(folderIssueKey(remote.id))
+                    }
+
+                    !local.dirty -> {
+                        if (local.decryptFailed || local.serverUpdatedAt != remote.updated_at) {
+                            dao.upsertFolder(
+                                local.copy(
+                                    userId = remote.user_id,
+                                    parentId = remote.parent_id,
+                                    name = decryptedName,
+                                    kind = remote.kind,
+                                    depth = remote.depth,
+                                    sortOrder = remote.sort_order,
+                                    includeInNotes = remote.include_in_notes,
+                                    groupByDate = remote.group_by_date,
+                                    isEnabled = remote.is_enabled,
+                                    createdAt = remote.created_at,
+                                    updatedAt = remoteTs,
+                                    serverUpdatedAt = remote.updated_at,
+                                    dirty = false,
+                                    decryptFailed = false,
+                                ),
+                            )
+                            syncDao.clearIssue(folderIssueKey(remote.id))
+                        }
+                    }
+
+                    else -> {
+                        if (remoteTs > local.updatedAt) {
+                            dao.upsertFolder(
+                                local.copy(
+                                    userId = remote.user_id ?: local.userId,
+                                    parentId = remote.parent_id,
+                                    name = decryptedName,
+                                    kind = remote.kind,
+                                    depth = remote.depth,
+                                    sortOrder = remote.sort_order,
+                                    includeInNotes = remote.include_in_notes,
+                                    groupByDate = remote.group_by_date,
+                                    isEnabled = remote.is_enabled,
+                                    updatedAt = remoteTs,
+                                    serverUpdatedAt = remote.updated_at,
+                                    dirty = false,
+                                    decryptFailed = false,
+                                ),
+                            )
+                            syncDao.clearIssue(folderIssueKey(remote.id))
+                        } else {
+                            dao.upsertFolder(
+                                local.copy(
+                                    userId = remote.user_id ?: local.userId,
+                                    serverUpdatedAt = remote.updated_at,
+                                    decryptFailed = false,
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Reconcile remote hard-deleted folders and clear folder_id on local notes in vanished folders.
+        val remoteFolderIds = transport.pullAllFolderIds()
+        for (localFolderId in dao.getAllFolderIds()) {
+            if (localFolderId in remoteFolderIds) continue
+            runInDbTransaction {
+                val localFolder = dao.getFolderById(localFolderId) ?: return@runInDbTransaction
+                val isCleanSyncedAndOwned =
+                    localFolder.userId != null && !localFolder.dirty && !localFolder.decryptFailed
+                if (isCleanSyncedAndOwned) {
+                    for (note in noteDao.getNotesInFolders(listOf(localFolderId))) {
+                        noteDao.upsertNote(note.copy(folderId = null))
+                    }
+                    dao.deleteByIds(listOf(localFolderId))
+                    syncDao.clearIssue(folderIssueKey(localFolderId))
+                }
+            }
+        }
+
+        if (allDecryptedCleanly && maxUpdatedAt != null) {
+            syncDao.setMeta(
+                SyncMetaEntity(
+                    key = META_LAST_FOLDERS_PULL_CURSOR,
+                    value = maxUpdatedAt!!,
+                ),
+            )
         }
     }
 
@@ -818,7 +1123,10 @@ class SyncEngine(
     companion object {
         const val UPLOAD_CAS_ATTEMPTS: Int = 4
         const val META_LAST_PULL_CURSOR: String = "last_pull_cursor"
+        const val META_LAST_FOLDERS_PULL_CURSOR: String = "last_folders_pull_cursor"
         const val APP_SYNC_ISSUE_KEY: String = "app:sync"
+        const val DEFAULT_TRASH_RETENTION_DAYS: Long = 30L
+        private const val SECONDS_PER_DAY: Long = 86_400L
 
         const val OVERWROTE_ISSUE_MESSAGE: String =
             "This note was changed on two devices at once and the changes could not be combined, " +
@@ -828,6 +1136,8 @@ class SyncEngine(
             "Some offline edits to this note could not be merged with changes from another device."
 
         fun noteIssueKey(noteId: String): String = "note:$noteId"
+
+        fun folderIssueKey(folderId: String): String = "folder:$folderId"
 
         internal fun isConnectivityError(t: Throwable): Boolean {
             val visited = HashSet<Throwable>(4)

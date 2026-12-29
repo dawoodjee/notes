@@ -61,6 +61,7 @@ class NotesApplication : Application() {
             vault = vault,
             transport = transport,
             database = database,
+            folderDao = database.folderDao(),
         )
 
         repository = NoteRepository(
@@ -68,6 +69,8 @@ class NotesApplication : Application() {
             syncDao = database.syncDao(),
             vault = vault,
             syncEngine = syncEngine,
+            folderDao = database.folderDao(),
+            undoHistoryDao = database.undoHistoryDao(),
         )
     }
 }

@@ -17,6 +17,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.inputmethod.BaseInputConnection
@@ -27,6 +28,7 @@ import android.view.inputmethod.InputMethodManager
 import androidx.appcompat.widget.AppCompatEditText
 import androidx.core.widget.NestedScrollView
 import com.adawoodjee.notes.core.document.DocLine
+import com.adawoodjee.notes.core.document.FindMatch
 import com.adawoodjee.notes.core.document.HtmlCodec
 import com.adawoodjee.notes.core.document.NoteDocument
 import com.adawoodjee.notes.core.document.TextBlockSegment
@@ -78,9 +80,20 @@ class NotesEditText @JvmOverloads constructor(
     private val highlightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
     }
+    private val findMatchPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = FIND_MATCH_BG_COLOR
+    }
+    private val activeFindMatchPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = ACTIVE_FIND_MATCH_BG_COLOR
+    }
     private val highlightRect = RectF()
     private val cachedFontMetrics = Paint.FontMetrics()
     private val visibleClipRect = Rect()
+
+    private var findMatches: List<FindMatch> = emptyList()
+    private var activeFindMatchIndex: Int = -1
 
     private val undoStack = UndoRedoStack()
     private val activeAnimators = HashMap<CheckboxListSpan, ValueAnimator>()
@@ -251,7 +264,99 @@ class NotesEditText @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         drawCenteredHighlights(canvas)
+        drawFindMatchHighlights(canvas)
         super.onDraw(canvas)
+    }
+
+    private fun drawFindMatchHighlights(canvas: Canvas) {
+        val matches = findMatches
+        if (matches.isEmpty()) return
+        val l = layout ?: return
+        val ed = text ?: return
+        val textLen = ed.length
+        if (textLen == 0 || l.lineCount <= 0) return
+
+        val d = styleColors.density
+        val padY = HIGHLIGHT_PAD_Y_DP * d
+        val padX = HIGHLIGHT_PAD_X_DP * d
+        val radius = HIGHLIGHT_CORNER_RADIUS_DP * d
+
+        val padLeft = totalPaddingLeft
+        val padTop = totalPaddingTop
+
+        val hasClip = canvas.getClipBounds(visibleClipRect) && !visibleClipRect.isEmpty
+        val visibleTopLayoutY: Int
+        val visibleBottomLayoutY: Int
+        if (hasClip) {
+            val rawTop = (visibleClipRect.top - padTop - padY).toInt()
+            val rawBottom = (visibleClipRect.bottom - padTop + padY).toInt()
+            if (rawBottom < 0 || rawTop > l.height) return
+            visibleTopLayoutY = rawTop.coerceIn(0, l.height)
+            visibleBottomLayoutY = rawBottom.coerceIn(visibleTopLayoutY, l.height)
+        } else {
+            visibleTopLayoutY = 0
+            visibleBottomLayoutY = l.height
+        }
+
+        val firstVisibleLine = l.getLineForVertical(visibleTopLayoutY)
+        val lastVisibleLine = l.getLineForVertical(visibleBottomLayoutY)
+        if (firstVisibleLine > lastVisibleLine) return
+
+        val visibleCharStart = l.getLineStart(firstVisibleLine)
+        val visibleCharEnd = l.getLineEnd(lastVisibleLine)
+
+        paint.getFontMetrics(cachedFontMetrics)
+        val fontAscent = cachedFontMetrics.ascent
+        val fontDescent = cachedFontMetrics.descent
+        val activeIdx = activeFindMatchIndex
+
+        val saveCount = canvas.save()
+        try {
+            if (scrollX != 0 || scrollY != 0) {
+                canvas.clipRect(
+                    padLeft + scrollX,
+                    padTop + scrollY,
+                    width - totalPaddingRight + scrollX,
+                    height - totalPaddingBottom + scrollY,
+                )
+            }
+            canvas.translate(padLeft.toFloat(), padTop.toFloat())
+
+            for (i in matches.indices) {
+                val m = matches[i]
+                if (m.end <= visibleCharStart) continue
+                if (m.start >= visibleCharEnd) break
+
+                val sStart = m.start.coerceIn(0, textLen)
+                val sEnd = m.end.coerceIn(0, textLen)
+                if (sEnd <= sStart) continue
+
+                val matchFirstLine = maxOf(firstVisibleLine, l.getLineForOffset(sStart))
+                val matchLastLine = minOf(lastVisibleLine, l.getLineForOffset((sEnd - 1).coerceAtLeast(0)))
+                if (matchFirstLine > matchLastLine) continue
+
+                val pillPaint = if (i == activeIdx) activeFindMatchPaint else findMatchPaint
+
+                for (line in matchFirstLine..matchLastLine) {
+                    if (!populateHighlightHorizontalBounds(l, line, sStart, sEnd, padX, highlightRect)) {
+                        continue
+                    }
+                    val minTop = if (line == 0) l.getLineTop(0).toFloat() else 0f
+                    populateCenteredHighlightVerticalBounds(
+                        lineTop = minTop,
+                        lineBaseline = l.getLineBaseline(line).toFloat(),
+                        lineAscent = l.getLineAscent(line).toFloat(),
+                        fontAscent = fontAscent,
+                        fontDescent = fontDescent,
+                        padY = padY,
+                        outRect = highlightRect,
+                    )
+                    canvas.drawRoundRect(highlightRect, radius, radius, pillPaint)
+                }
+            }
+        } finally {
+            canvas.restoreToCount(saveCount)
+        }
     }
 
     private fun drawCenteredHighlights(canvas: Canvas) {
@@ -717,6 +822,154 @@ class NotesEditText @JvmOverloads constructor(
         if (hasUncommittedTypingSnapshot) return
         val target = undoStack.redo() ?: return
         applySnapshot(target)
+    }
+
+    fun setFindMatches(matches: List<FindMatch>, activeIndex: Int) {
+        if (findMatches == matches && activeFindMatchIndex == activeIndex) return
+        findMatches = matches
+        activeFindMatchIndex = activeIndex
+        invalidate()
+    }
+
+    fun clearFindMatches() {
+        if (findMatches.isEmpty() && activeFindMatchIndex == -1) return
+        findMatches = emptyList()
+        activeFindMatchIndex = -1
+        invalidate()
+    }
+
+    /**
+     * Smooth-scrolls the hosting [NotesScrollContainer] / [NestedScrollView] (or self)
+     * to vertically center [match] inside the safe viewport inset height WITHOUT stealing focus.
+     */
+    fun scrollToFindMatch(match: FindMatch) {
+        val l = layout ?: return
+        val ed = text ?: return
+        if (ed.isEmpty() || l.lineCount <= 0) return
+
+        val offset = match.start.coerceIn(0, ed.length)
+        val line = l.getLineForOffset(offset)
+        val matchCenterInEditText = totalPaddingTop + (l.getLineTop(line) + l.getLineBottom(line)) / 2
+
+        val parentScroll = findParentScrollView()
+        if (parentScroll != null) {
+            val viewportHeight = parentScroll.height
+            if (viewportHeight <= 0) return
+
+            var offsetInScroll = 0
+            var cursorView: View? = this
+            while (cursorView != null && cursorView !== parentScroll) {
+                offsetInScroll += cursorView.top
+                cursorView = cursorView.parent as? View
+            }
+
+            val topInset: Int
+            val bottomInset: Int
+            if (parentScroll is NotesScrollContainer) {
+                topInset = parentScroll.topTrackInsetPx
+                bottomInset = parentScroll.bottomTrackInsetPx
+            } else {
+                topInset = parentScroll.paddingTop
+                bottomInset = parentScroll.paddingBottom
+            }
+            val safeHeight = (viewportHeight - topInset - bottomInset).coerceAtLeast(1)
+            val safeCenterOffset = topInset + safeHeight / 2
+            val childHeight = parentScroll.getChildAt(0)?.height ?: height
+            val maxScrollY = (childHeight - viewportHeight).coerceAtLeast(0)
+            val targetScrollY = (offsetInScroll + matchCenterInEditText - safeCenterOffset)
+                .coerceIn(0, maxScrollY)
+
+            if (reduceMotion) {
+                parentScroll.scrollTo(parentScroll.scrollX, targetScrollY)
+            } else {
+                parentScroll.smoothScrollTo(parentScroll.scrollX, targetScrollY)
+            }
+        } else {
+            val viewportHeight = height
+            if (viewportHeight <= 0) return
+            val safeHeight = (viewportHeight - paddingTop - paddingBottom).coerceAtLeast(1)
+            val safeCenterOffset = paddingTop + safeHeight / 2
+            val contentHeight = totalPaddingTop + l.height + totalPaddingBottom
+            val maxScrollY = (contentHeight - viewportHeight).coerceAtLeast(0)
+            val targetScrollY = (matchCenterInEditText - safeCenterOffset).coerceIn(0, maxScrollY)
+            scrollTo(scrollX, targetScrollY)
+        }
+    }
+
+    fun plainText(): String = text?.toString().orEmpty()
+
+    /**
+     * Replaces the document body with [newHtml] (e.g. from Find & Replace), preserving vertical
+     * scroll and recording a single forced undo boundary so Replace / Replace All is cleanly
+     * undoable in one step.
+     */
+    fun replaceDocumentHtml(newHtml: String) {
+        commitPendingTypingSnapshotIfNeeded(forceBoundary = false)
+
+        val directLines = HtmlCodec.readLines(newHtml)
+        val lines = (
+            directLines
+                ?: NoteDocument.fromHtml(newHtml).segments
+                    .filterIsInstance<TextBlockSegment>()
+                    .flatMap { it.lines }
+            ).ifEmpty { listOf(DocLine(kind = "h1")) }
+
+        val ed = editableText
+        if (ed != null && sameLines(SpannableHtmlBridge.toDocLines(ed), lines)) {
+            return
+        }
+
+        cancelCheckboxAnimators()
+        removeCallbacks(idleUndoSnapshotRunnable)
+        clearPendingInlineOverrides()
+
+        val savedScrollY = currentVerticalScrollY()
+        val savedSelStart = selectionStart.coerceAtLeast(0)
+        val savedSelEnd = selectionEnd.coerceAtLeast(0)
+        val built = SpannableHtmlBridge.buildSpannable(lines, styleColors, blockSpacingEnabled)
+        var clampedStart = 0
+        var clampedEnd = 0
+
+        withProgrammaticChange {
+            setText(built, BufferType.EDITABLE)
+            val newLen = editableText.length
+            clampedStart = savedSelStart.coerceIn(0, newLen)
+            clampedEnd = savedSelEnd.coerceIn(0, newLen)
+            setSelection(clampedStart, clampedEnd)
+            restoreVerticalScrollY(savedScrollY, suppressPreDrawJump = true)
+        }
+
+        val canonicalNewHtml = HtmlCodec.writeLines(lines)
+        undoStack.record(
+            EditorSnapshot(
+                html = canonicalNewHtml,
+                selectionStart = clampedStart,
+                selectionEnd = clampedEnd,
+            ),
+            forceBoundary = true,
+        )
+        hasUncommittedTypingSnapshot = false
+        markContentDirty()
+        emitSelectionAndHistoryIfChanged()
+    }
+
+    fun exportUndoHistoryJson(): String {
+        commitPendingTypingSnapshotIfNeeded(forceBoundary = false)
+        emitSelectionAndHistoryIfChanged()
+        return undoStack.serialize()
+    }
+
+    fun restoreUndoHistoryJson(json: String) {
+        commitPendingTypingSnapshotIfNeeded(forceBoundary = false)
+        val ed = editableText
+        val currentHtml = if (ed != null) {
+            SpannableHtmlBridge.toHtml(ed)
+        } else {
+            undoStack.current()?.html ?: HtmlCodec.toEnrichedHtml("")
+        }
+        if (undoStack.restoreFrom(json, currentHtml)) {
+            emitSelectionAndHistoryIfChanged(force = true)
+        }
     }
 
     override fun onSelectionChanged(selStart: Int, selEnd: Int) {
@@ -1638,6 +1891,8 @@ class NotesEditText @JvmOverloads constructor(
         internal const val HIGHLIGHT_PAD_Y_DP: Float = 2.0f
         internal const val HIGHLIGHT_PAD_X_DP: Float = 2.5f
         internal const val HIGHLIGHT_CORNER_RADIUS_DP: Float = 4.0f
+        internal const val FIND_MATCH_BG_COLOR: Int = 0x38888888
+        internal const val ACTIVE_FIND_MATCH_BG_COLOR: Int = 0x88E5A93B.toInt()
 
         fun defaultStyleColors(density: Float): EditorStyleColors = EditorStyleColors(
             foreground = 0xFF2A2C26.toInt(),

@@ -8,16 +8,23 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
 import com.adawoodjee.notes.core.document.HtmlCodec
+import com.adawoodjee.notes.core.folder.FolderSelection
+import com.adawoodjee.notes.core.folder.FolderTree
+import com.adawoodjee.notes.data.db.toFolderItem
 import com.adawoodjee.notes.data.security.AuthSession
 import com.adawoodjee.notes.data.sync.RemoteKeyState
 import com.adawoodjee.notes.data.sync.SyncNoticePolicy
 import com.adawoodjee.notes.poc.editor.HighlightHue
 import com.adawoodjee.notes.poc.editor.HighlightPalette
 import com.adawoodjee.notes.poc.ui.editor.NoteEditorScreen
+import com.adawoodjee.notes.poc.ui.folders.FoldersScreen
+import com.adawoodjee.notes.poc.ui.getInitials
 import com.adawoodjee.notes.poc.ui.list.NotesListScreen
+import com.adawoodjee.notes.poc.ui.list.RecentlyDeletedScreen
 import com.adawoodjee.notes.poc.ui.sync.AboutSheet
 import com.adawoodjee.notes.poc.ui.sync.SyncSheet
 import com.adawoodjee.notes.poc.ui.theme.AppearanceMode
@@ -44,6 +51,10 @@ class MainActivity : ComponentActivity() {
 
     private val searchQuery = MutableStateFlow("")
     private val selectedNoteId = MutableStateFlow<String?>(null)
+    private var selectedNoteUndoHistory by mutableStateOf<String?>(null)
+    private var showFoldersScreen by mutableStateOf(false)
+    private var folderSelection by mutableStateOf<FolderSelection>(FolderSelection.AllNotes)
+
     private var showSyncSheet by mutableStateOf(false)
     private var showAboutSheet by mutableStateOf(false)
     private var expandIssuesOnOpen by mutableStateOf(false)
@@ -73,8 +84,19 @@ class MainActivity : ComponentActivity() {
             ?: HighlightPalette.DEFAULT_HUE
         currentSession = app.vault.getSession()
 
-        val activeNotesFlow = searchQuery
-            .flatMapLatest { query -> app.repository.searchNotes(query) }
+        val allActiveNotesFlow = app.repository.observeActiveNotes()
+            .stateIn(lifecycleScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+        val trashedNotesFlow = app.repository.observeTrashedNotes()
+            .stateIn(lifecycleScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+        val searchResultsFlow = searchQuery
+            .flatMapLatest { query ->
+                if (query.isBlank()) flowOf(emptyList()) else app.repository.searchNotes(query)
+            }
+            .stateIn(lifecycleScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+        val foldersFlow = app.repository.observeFolders()
             .stateIn(lifecycleScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
         val selectedNoteFlow = selectedNoteId
@@ -87,105 +109,309 @@ class MainActivity : ComponentActivity() {
             .stateIn(lifecycleScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
         handleAuthDeepLink(intent)
+        lifecycleScope.launch(Dispatchers.IO) {
+            app.repository.purgeExpiredTrash(30L)
+        }
 
         setContent {
-            val notes by activeNotesFlow.collectAsState()
+            val allActiveNotes by allActiveNotesFlow.collectAsState()
+            val trashedNotes by trashedNotesFlow.collectAsState()
+            val searchResults by searchResultsFlow.collectAsState()
+            val folderEntities by foldersFlow.collectAsState()
             val query by searchQuery.collectAsState()
             val selectedId by selectedNoteId.collectAsState()
             val selectedNote by selectedNoteFlow.collectAsState()
             val syncStatus by app.repository.syncStatus.collectAsState()
             val issues by issuesFlow.collectAsState()
+
+            val folderItems = remember(folderEntities) { folderEntities.map { it.toFolderItem() } }
+            val ownNoteCounts = remember(allActiveNotes) {
+                val map = HashMap<String, Int>()
+                for (note in allActiveNotes) {
+                    val fid = note.folderId ?: continue
+                    map[fid] = (map[fid] ?: 0) + 1
+                }
+                map
+            }
+            val folderTree = remember(folderItems, ownNoteCounts) {
+                FolderTree.buildTree(folderItems, ownNoteCounts)
+            }
+            val excludedFolderIds = remember(folderItems) {
+                folderItems.filter { !it.includeInNotes }.mapTo(HashSet()) { it.id }
+            }
+            val allNotesVisible = remember(allActiveNotes, excludedFolderIds) {
+                allActiveNotes.filter { it.folderId == null || it.folderId !in excludedFolderIds }
+            }
+
+            val currentSelection = folderSelection
+            val displayedNotes = remember(query, searchResults, allActiveNotes, allNotesVisible, folderTree, currentSelection) {
+                if (query.isNotBlank()) {
+                    searchResults
+                } else {
+                    when (currentSelection) {
+                        FolderSelection.AllNotes -> allNotesVisible
+                        FolderSelection.RecentlyDeleted -> emptyList()
+                        is FolderSelection.Folder -> {
+                            val subtree = FolderTree.collectSubtreeIds(folderTree, currentSelection.id).toHashSet()
+                            allActiveNotes.filter { it.folderId != null && it.folderId in subtree }
+                        }
+                    }
+                }
+            }
+            val currentFolder = remember(folderItems, currentSelection) {
+                if (currentSelection is FolderSelection.Folder) {
+                    folderItems.firstOrNull { it.id == currentSelection.id }
+                } else {
+                    null
+                }
+            }
+            val folderTitle = when (currentSelection) {
+                FolderSelection.AllNotes -> "All Notes"
+                FolderSelection.RecentlyDeleted -> "Recently Deleted"
+                is FolderSelection.Folder -> currentFolder?.let {
+                    if (it.decryptFailed) "Locked folder" else it.name
+                } ?: "Notes"
+            }
+            val groupByDate = currentFolder?.groupByDate ?: true
+
             val showSyncIssueLed = issues.isNotEmpty() && SyncNoticePolicy.shouldShowListNoticePill(
                 issues = issues,
                 showSyncNoticesSetting = showSyncNotices,
             )
+            val sessionEmail = currentSession?.email
+            val initials = remember(sessionEmail) {
+                if (!sessionEmail.isNullOrBlank()) getInitials(null, null, sessionEmail) else ""
+            }
+            val displayName = remember(sessionEmail) {
+                sessionEmail?.substringBefore('@')?.takeIf { it.isNotBlank() } ?: sessionEmail.orEmpty()
+            }
 
             NotesTheme(preset = themePreset, appearanceMode = appearanceMode) {
                 val openNote = selectedNote
-                if (selectedId != null && openNote != null) {
-                    NoteEditorScreen(
-                        note = openNote,
-                        lastUsedListKind = lastUsedListKind,
-                        activeHue = activeHue,
-                        blockSpacingEnabled = blockSpacingEnabled,
-                        onRememberListKind = { kind ->
-                            lastUsedListKind = kind
-                            uiPrefs.lastUsedListKind = kind
-                        },
-                        onSelectHue = { hue ->
-                            activeHue = hue
-                            uiPrefs.lastHighlightHueKey = hue.key
-                        },
-                        onSaveBody = { id, html -> app.repository.saveNoteBody(id, html) },
-                        onDeleteIfBlank = { id -> app.repository.deleteIfBlank(id) },
-                        onTogglePin = {
-                            lifecycleScope.launch(Dispatchers.IO) {
-                                app.repository.togglePin(openNote.id)
-                            }
-                        },
-                        onTrash = {
-                            lifecycleScope.launch(Dispatchers.IO) {
-                                app.repository.trashNote(openNote.id)
-                            }
-                        },
-                        onNavigateBack = { selectedNoteId.value = null },
-                    )
-                } else {
-                    NotesListScreen(
-                        notes = notes,
-                        searchQuery = query,
-                        sessionEmail = currentSession?.email,
-                        showSyncIssueLed = showSyncIssueLed,
-                        onSearchQueryChange = { searchQuery.value = it },
-                        onOpenNote = { id -> selectedNoteId.value = id },
-                        onCreateNote = {
-                            lifecycleScope.launch {
-                                val id = withContext(Dispatchers.IO) {
-                                    app.repository.createBlankNote()
+                when {
+                    selectedId != null && openNote != null -> {
+                        NoteEditorScreen(
+                            note = openNote,
+                            folders = folderItems,
+                            initialUndoHistoryJson = selectedNoteUndoHistory,
+                            lastUsedListKind = lastUsedListKind,
+                            activeHue = activeHue,
+                            blockSpacingEnabled = blockSpacingEnabled,
+                            onRememberListKind = { kind ->
+                                lastUsedListKind = kind
+                                uiPrefs.lastUsedListKind = kind
+                            },
+                            onSelectHue = { hue ->
+                                activeHue = hue
+                                uiPrefs.lastHighlightHueKey = hue.key
+                            },
+                            onSaveBody = { id, html -> app.repository.saveNoteBody(id, html) },
+                            onSaveUndoHistory = { id, json -> app.repository.saveUndoHistory(id, json) },
+                            onDeleteIfBlank = { id -> app.repository.deleteIfBlank(id) },
+                            onMoveNote = { id, targetFolderId ->
+                                lifecycleScope.launch(Dispatchers.IO) {
+                                    app.repository.moveNotesToFolder(listOf(id), targetFolderId)
                                 }
-                                selectedNoteId.value = id
-                            }
-                        },
-                        onTogglePin = { id ->
-                            lifecycleScope.launch(Dispatchers.IO) {
-                                app.repository.togglePin(id)
-                            }
-                        },
-                        onShareNote = { id -> shareNoteFromList(id) },
-                        onDuplicateNote = { id ->
-                            lifecycleScope.launch(Dispatchers.IO) {
-                                val duplicatedId = app.repository.duplicateNote(id)
-                                if (duplicatedId != null && currentSession != null && app.vault.hasAdoptedAccountKey()) {
-                                    app.syncEngine.syncNow()
+                            },
+                            onCreateFolder = { parentId, name ->
+                                lifecycleScope.launch(Dispatchers.IO) {
+                                    app.repository.createFolder(parentId, name)
                                 }
-                            }
-                        },
-                        onTrashNote = { id ->
-                            lifecycleScope.launch(Dispatchers.IO) {
-                                app.repository.trashNote(id)
-                            }
-                        },
-                        onTrashNotes = { ids ->
-                            lifecycleScope.launch(Dispatchers.IO) {
-                                for (id in ids) {
+                            },
+                            onTogglePin = {
+                                lifecycleScope.launch(Dispatchers.IO) {
+                                    app.repository.togglePin(openNote.id)
+                                }
+                            },
+                            onTrash = {
+                                lifecycleScope.launch(Dispatchers.IO) {
+                                    app.repository.trashNote(openNote.id)
+                                }
+                            },
+                            onRestore = {
+                                lifecycleScope.launch(Dispatchers.IO) {
+                                    app.repository.restoreNote(openNote.id)
+                                }
+                            },
+                            onDeleteForever = {
+                                lifecycleScope.launch(Dispatchers.IO) {
+                                    app.repository.deleteNotePermanently(openNote.id)
+                                }
+                            },
+                            onNavigateBack = {
+                                selectedNoteId.value = null
+                                selectedNoteUndoHistory = null
+                            },
+                        )
+                    }
+
+                    showFoldersScreen -> {
+                        FoldersScreen(
+                            folderTree = folderTree,
+                            allNotesCount = allNotesVisible.size,
+                            trashCount = trashedNotes.size,
+                            currentSelection = currentSelection,
+                            sessionEmail = sessionEmail,
+                            initials = initials,
+                            displayName = displayName,
+                            showSyncIssueLed = showSyncIssueLed,
+                            onSelectFolder = { sel ->
+                                folderSelection = sel
+                                searchQuery.value = ""
+                                showFoldersScreen = false
+                            },
+                            onCreateFolder = { parentId, name ->
+                                lifecycleScope.launch(Dispatchers.IO) {
+                                    app.repository.createFolder(parentId, name)
+                                }
+                            },
+                            onRenameFolder = { folderId, name ->
+                                lifecycleScope.launch(Dispatchers.IO) {
+                                    app.repository.renameFolder(folderId, name)
+                                }
+                            },
+                            onToggleIncludeInNotes = { folderId ->
+                                lifecycleScope.launch(Dispatchers.IO) {
+                                    app.repository.toggleFolderIncludeInNotes(folderId)
+                                }
+                            },
+                            onToggleGroupByDate = { folderId ->
+                                lifecycleScope.launch(Dispatchers.IO) {
+                                    app.repository.toggleFolderGroupByDate(folderId)
+                                }
+                            },
+                            onReorderTopLevelFolder = { folderId, direction ->
+                                lifecycleScope.launch(Dispatchers.IO) {
+                                    app.repository.reorderTopLevelFolder(folderId, direction)
+                                }
+                            },
+                            onDeleteFolder = { folderId ->
+                                lifecycleScope.launch(Dispatchers.IO) {
+                                    app.repository.deleteFolderAndTrashNotes(folderId)
+                                    if (folderSelection is FolderSelection.Folder &&
+                                        (folderSelection as FolderSelection.Folder).id == folderId
+                                    ) {
+                                        folderSelection = FolderSelection.AllNotes
+                                    }
+                                }
+                            },
+                            onOpenSync = { expandIssues ->
+                                syncMessage = null
+                                expandIssuesOnOpen = expandIssues
+                                showSyncSheet = true
+                                refreshKeyStateIfSignedIn()
+                            },
+                            onOpenSettings = {
+                                syncMessage = null
+                                expandIssuesOnOpen = false
+                                showSyncSheet = true
+                                refreshKeyStateIfSignedIn()
+                            },
+                            onOpenAbout = { showAboutSheet = true },
+                        )
+                    }
+
+                    currentSelection == FolderSelection.RecentlyDeleted -> {
+                        RecentlyDeletedScreen(
+                            notes = trashedNotes,
+                            onBackToFolders = { showFoldersScreen = true },
+                            onOpenNote = ::openNoteWithUndoHistory,
+                            onRestoreNote = { id ->
+                                lifecycleScope.launch(Dispatchers.IO) {
+                                    app.repository.restoreNote(id)
+                                }
+                            },
+                            onDeletePermanently = { id ->
+                                lifecycleScope.launch(Dispatchers.IO) {
+                                    app.repository.deleteNotePermanently(id)
+                                }
+                            },
+                            onEmptyTrash = {
+                                lifecycleScope.launch(Dispatchers.IO) {
+                                    app.repository.emptyTrash()
+                                }
+                            },
+                        )
+                    }
+
+                    else -> {
+                        NotesListScreen(
+                            notes = displayedNotes,
+                            folderTitle = folderTitle,
+                            selection = currentSelection,
+                            folders = folderItems,
+                            groupByDate = groupByDate,
+                            searchQuery = query,
+                            sessionEmail = sessionEmail,
+                            showSyncIssueLed = showSyncIssueLed,
+                            onOpenFolders = { showFoldersScreen = true },
+                            onSearchQueryChange = { searchQuery.value = it },
+                            onOpenNote = ::openNoteWithUndoHistory,
+                            onCreateNote = {
+                                val targetFolderId = (currentSelection as? FolderSelection.Folder)?.id
+                                lifecycleScope.launch {
+                                    val id = withContext(Dispatchers.IO) {
+                                        val createdId = app.repository.createBlankNote()
+                                        if (targetFolderId != null) {
+                                            app.repository.moveNotesToFolder(listOf(createdId), targetFolderId)
+                                        }
+                                        createdId
+                                    }
+                                    selectedNoteUndoHistory = null
+                                    selectedNoteId.value = id
+                                }
+                            },
+                            onTogglePin = { id ->
+                                lifecycleScope.launch(Dispatchers.IO) {
+                                    app.repository.togglePin(id)
+                                }
+                            },
+                            onShareNote = { id -> shareNoteFromList(id) },
+                            onDuplicateNote = { id ->
+                                lifecycleScope.launch(Dispatchers.IO) {
+                                    val duplicatedId = app.repository.duplicateNote(id)
+                                    if (duplicatedId != null && currentSession != null && app.vault.hasAdoptedAccountKey()) {
+                                        app.syncEngine.syncNow()
+                                    }
+                                }
+                            },
+                            onMoveNotes = { ids, targetFolderId ->
+                                lifecycleScope.launch(Dispatchers.IO) {
+                                    app.repository.moveNotesToFolder(ids, targetFolderId)
+                                }
+                            },
+                            onCreateFolder = { parentId, name ->
+                                lifecycleScope.launch(Dispatchers.IO) {
+                                    app.repository.createFolder(parentId, name)
+                                }
+                            },
+                            onTrashNote = { id ->
+                                lifecycleScope.launch(Dispatchers.IO) {
                                     app.repository.trashNote(id)
                                 }
-                            }
-                        },
-                        onOpenSync = { expandIssues ->
-                            syncMessage = null
-                            expandIssuesOnOpen = expandIssues
-                            showSyncSheet = true
-                            refreshKeyStateIfSignedIn()
-                        },
-                        onOpenSettings = {
-                            syncMessage = null
-                            expandIssuesOnOpen = false
-                            showSyncSheet = true
-                            refreshKeyStateIfSignedIn()
-                        },
-                        onOpenAbout = { showAboutSheet = true },
-                    )
+                            },
+                            onTrashNotes = { ids ->
+                                lifecycleScope.launch(Dispatchers.IO) {
+                                    for (id in ids) {
+                                        app.repository.trashNote(id)
+                                    }
+                                }
+                            },
+                            onOpenSync = { expandIssues ->
+                                syncMessage = null
+                                expandIssuesOnOpen = expandIssues
+                                showSyncSheet = true
+                                refreshKeyStateIfSignedIn()
+                            },
+                            onOpenSettings = {
+                                syncMessage = null
+                                expandIssuesOnOpen = false
+                                showSyncSheet = true
+                                refreshKeyStateIfSignedIn()
+                            },
+                            onOpenAbout = { showAboutSheet = true },
+                        )
+                    }
                 }
 
                 if (showSyncSheet) {
@@ -249,10 +475,21 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (currentSession != null && app.vault.hasAdoptedAccountKey()) {
-            lifecycleScope.launch(Dispatchers.IO) {
+        lifecycleScope.launch(Dispatchers.IO) {
+            app.repository.purgeExpiredTrash(30L)
+            if (currentSession != null && app.vault.hasAdoptedAccountKey()) {
                 app.syncEngine.syncNow()
             }
+        }
+    }
+
+    private fun openNoteWithUndoHistory(noteId: String) {
+        lifecycleScope.launch {
+            val historyJson = withContext(Dispatchers.IO) {
+                app.repository.loadUndoHistory(noteId)
+            }
+            selectedNoteUndoHistory = historyJson
+            selectedNoteId.value = noteId
         }
     }
 
@@ -436,6 +673,9 @@ class MainActivity : ComponentActivity() {
 
     private fun signOut() {
         app.vault.clearSessionAndAccountKey()
+        lifecycleScope.launch(Dispatchers.IO) {
+            app.repository.clearAllUndoHistory()
+        }
         currentSession = null
         keyState = null
         generatedRecoveryCode = null
@@ -450,6 +690,7 @@ class MainActivity : ComponentActivity() {
                     app.repository.createStressTestNote(5000)
                 }
                 showSyncSheet = false
+                selectedNoteUndoHistory = null
                 selectedNoteId.value = id
             } finally {
                 syncBusy = false

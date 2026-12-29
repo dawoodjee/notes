@@ -15,6 +15,7 @@ import android.view.inputmethod.BaseInputConnection
 import androidx.test.core.app.ApplicationProvider
 import com.adawoodjee.notes.core.document.DocLine
 import com.adawoodjee.notes.core.document.DocUnit
+import com.adawoodjee.notes.core.document.FindReplace
 import com.adawoodjee.notes.core.document.HtmlCodec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -586,5 +587,118 @@ class NotesEditTextTest {
         assertEquals(5, editText.selectionStart)
         assertEquals(13, editText.selectionEnd)
         assertEquals(240, scrollContainer.scrollY)
+    }
+
+    @Test
+    fun findMatchesDrawAndScrollWithoutStealingFocusAndReplaceDocumentHtmlUndoesInOneStep() {
+        val scrollContainer = NotesScrollContainer(context).apply {
+            reduceMotion = true
+            setTrackInsets(topPx = 60, bottomPx = 100)
+            attachEditor(editText)
+        }
+
+        val lines = buildList {
+            add(DocLine(kind = "h1", units = "Searchable Document".map { DocUnit(it.toString()) }))
+            for (i in 1..45) {
+                val text = if (i == 35) "Target needle on line thirty-five" else "Filler line $i"
+                add(DocLine(kind = "p", units = text.map { DocUnit(it.toString()) }))
+            }
+            add(DocLine(kind = "p", units = "Second needle at bottom".map { DocUnit(it.toString()) }))
+        }
+        editText.loadLines(lines)
+
+        val viewportWidth = 500
+        val viewportHeight = 400
+        scrollContainer.measure(
+            MeasureSpec.makeMeasureSpec(viewportWidth, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(viewportHeight, MeasureSpec.EXACTLY),
+        )
+        scrollContainer.layout(0, 0, viewportWidth, viewportHeight)
+
+        // Ensure editText is NOT focused (simulating focus being inside the Find bar input!)
+        editText.clearFocus()
+        assertFalse(editText.hasFocus())
+
+        val matches = FindReplace.findMatches(editText.plainText(), "needle")
+        assertEquals(2, matches.size)
+        editText.setFindMatches(matches, activeIndex = 0)
+        editText.scrollToFindMatch(matches[0])
+
+        assertTrue("Expected scrollContainer to scroll down to center match", scrollContainer.scrollY > 0)
+        assertFalse("scrollToFindMatch must NEVER steal focus from the Find bar", editText.hasFocus())
+
+        // Draw onto canvas to exercise active & inactive find match pill rendering path
+        val bmp = Bitmap.createBitmap(viewportWidth, viewportHeight, Bitmap.Config.ARGB_8888)
+        scrollContainer.draw(Canvas(bmp))
+
+        // Replace All via FindReplace.replaceInHtml + replaceDocumentHtml -> undoable in ONE step!
+        val beforeHtml = editText.flushHtmlNow()
+        val replaced = FindReplace.replaceInHtml(
+            html = beforeHtml,
+            query = "needle",
+            replacement = "gem <1>",
+            occurrence = null,
+        )
+        assertEquals(2, replaced.count)
+
+        val scrollBeforeReplace = scrollContainer.scrollY
+        editText.replaceDocumentHtml(replaced.html)
+        editText.onPreDraw()
+        assertEquals("Vertical scroll must be preserved across replaceDocumentHtml", scrollBeforeReplace, scrollContainer.scrollY)
+        assertTrue(editText.plainText().contains("Target gem <1> on line thirty-five"))
+        assertTrue(editText.plainText().contains("Second gem <1> at bottom"))
+        assertTrue(editText.canUndo)
+
+        // Single undo() restores both replacements at once!
+        editText.undo()
+        assertEquals(beforeHtml, editText.flushHtmlNow())
+        assertTrue(editText.canRedo)
+
+        editText.redo()
+        assertEquals(replaced.html, editText.flushHtmlNow())
+
+        editText.clearFindMatches()
+    }
+
+    @Test
+    fun exportAndRestoreUndoHistoryJsonPreservesStepsAndHandlesExternalEdits() {
+        val v0 = "<html>\n<h1>Note</h1>\n<p>First</p>\n</html>"
+        editText.loadHtml(v0)
+
+        // Make two distinct edits
+        editText.setSelection(editText.editableText.length)
+        editText.editableText.insert(editText.selectionStart, " second")
+        val v1 = editText.flushHtmlNow()
+
+        val secondStart = editText.plainText().indexOf("second")
+        editText.setSelection(secondStart, secondStart + "second".length)
+        editText.toggleBold()
+        val v2 = editText.flushHtmlNow()
+
+        val exportedJson = editText.exportUndoHistoryJson()
+        assertTrue(exportedJson.isNotBlank())
+
+        // Reopen on a fresh NotesEditText with the same HTML -> restores full undo history
+        val reopened = NotesEditText(context)
+        reopened.loadHtml(v2)
+        assertFalse(reopened.canUndo)
+        reopened.restoreUndoHistoryJson(exportedJson)
+        assertTrue(reopened.canUndo)
+
+        reopened.undo()
+        assertEquals(v1, reopened.flushHtmlNow())
+        reopened.undo()
+        assertEquals(v0, reopened.flushHtmlNow())
+
+        // Reopen when another device modified the note externally -> external version is undoable!
+        val externalV3 = "<html>\n<h1>Note</h1>\n<p>Edited on another device</p>\n</html>"
+        val reopenedExternal = NotesEditText(context)
+        reopenedExternal.loadHtml(externalV3)
+        reopenedExternal.restoreUndoHistoryJson(exportedJson)
+        assertTrue(reopenedExternal.canUndo)
+        reopenedExternal.undo()
+        assertEquals(v2, reopenedExternal.flushHtmlNow())
+        reopenedExternal.redo()
+        assertEquals(externalV3, reopenedExternal.flushHtmlNow())
     }
 }

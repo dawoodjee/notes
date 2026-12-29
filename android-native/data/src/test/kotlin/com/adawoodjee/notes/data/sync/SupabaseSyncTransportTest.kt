@@ -268,4 +268,111 @@ class SupabaseSyncTransportTest {
         assertNull(authClient.parseSessionFromDeepLink("notes://note/123"))
         assertNull(authClient.parseSessionFromDeepLink("notes://#error=access_denied&error_code=otp_expired"))
     }
+
+    @Test
+    fun `folder pull upsert and delete endpoints use PostgREST headers explicit nulls and encoded timestamps`() = runTest {
+        vault.setSession(
+            AuthSession(
+                accessToken = "jwt-folder-1",
+                refreshToken = "refresh-folder-1",
+                expiresAtEpochSec = nowEpochSec + 3600L,
+                userId = "user-abc",
+                email = "alice@example.com",
+            ),
+        )
+
+        // 1. upsertFolder -> POST /rest/v1/folders?on_conflict=id with merge-duplicates + explicit parent_id: null
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(201)
+                .addHeader("Content-Type", "application/json")
+                .setBody("""[{"id":"folder-1"}]"""),
+        )
+        val folderDto = RemoteFolderDto(
+            id = "folder-1",
+            user_id = "user-abc",
+            parent_id = null,
+            name = "enc:v1:nonce:cipher",
+            kind = "user",
+            depth = 0,
+            sort_order = 2,
+            include_in_notes = true,
+            group_by_date = true,
+            is_enabled = true,
+            created_at = "2026-12-29T08:00:00Z",
+            updated_at = "2026-12-29T08:05:00Z",
+        )
+        transport.upsertFolder(folderDto)
+
+        val upsertReq = server.takeRequest()
+        assertEquals("POST", upsertReq.method)
+        assertEquals("/rest/v1/folders", upsertReq.requestUrl!!.encodedPath)
+        assertEquals("id", upsertReq.requestUrl!!.queryParameter("on_conflict"))
+        assertEquals(
+            "resolution=merge-duplicates,return=representation",
+            upsertReq.getHeader("Prefer"),
+        )
+        val upsertBodyText = upsertReq.body.readUtf8()
+        assertTrue("parent_id must be serialized explicitly as null", upsertBodyText.contains("\"parent_id\":null"))
+        val upsertJson = Json.parseToJsonElement(upsertBodyText).jsonObject
+        assertEquals("enc:v1:nonce:cipher", upsertJson["name"]!!.jsonPrimitive.content)
+
+        // 2. pullFolders -> GET /rest/v1/folders with encoded +00:00 cursor
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .addHeader("Content-Type", "application/json")
+                .setBody(
+                    """
+                    [{
+                      "id": "folder-1",
+                      "user_id": "user-abc",
+                      "parent_id": null,
+                      "name": "enc:v1:nonce:cipher",
+                      "kind": "user",
+                      "depth": 0,
+                      "sort_order": 2,
+                      "include_in_notes": true,
+                      "group_by_date": true,
+                      "is_enabled": true,
+                      "created_at": "2026-12-29T08:00:00Z",
+                      "updated_at": "2026-12-29T08:05:00Z"
+                    }]
+                    """.trimIndent(),
+                ),
+        )
+        val pulled = transport.pullFolders("2026-12-29T08:00:00+00:00")
+        assertEquals(1, pulled.size)
+        assertEquals("folder-1", pulled[0].id)
+        assertTrue(pulled[0].group_by_date)
+
+        val pullReq = server.takeRequest()
+        assertEquals("GET", pullReq.method)
+        assertEquals("/rest/v1/folders", pullReq.requestUrl!!.encodedPath)
+        assertEquals("gt.2026-12-29T08:00:00+00:00", pullReq.requestUrl!!.queryParameter("updated_at"))
+        assertTrue(
+            pullReq.path!!.contains("%2B00%3A00") || pullReq.path!!.contains("%2B00:00"),
+        )
+
+        // 3. pullAllFolderIds -> GET /rest/v1/folders?select=id
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .addHeader("Content-Type", "application/json")
+                .setBody("""[{"id":"folder-1"},{"id":"folder-2"}]"""),
+        )
+        assertEquals(setOf("folder-1", "folder-2"), transport.pullAllFolderIds())
+        val idsReq = server.takeRequest()
+        assertEquals("GET", idsReq.method)
+        assertEquals("/rest/v1/folders", idsReq.requestUrl!!.encodedPath)
+        assertEquals("id", idsReq.requestUrl!!.queryParameter("select"))
+
+        // 4. deleteFolder -> DELETE /rest/v1/folders?id=eq.folder-1
+        server.enqueue(MockResponse().setResponseCode(204))
+        transport.deleteFolder("folder-1")
+        val delReq = server.takeRequest()
+        assertEquals("DELETE", delReq.method)
+        assertEquals("/rest/v1/folders", delReq.requestUrl!!.encodedPath)
+        assertEquals("eq.folder-1", delReq.requestUrl!!.queryParameter("id"))
+    }
 }

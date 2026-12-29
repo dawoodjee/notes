@@ -21,4 +21,9 @@ interface SyncTransport {
         fields: Map<String, Any?>,
     ): Boolean
     suspend fun deleteNote(noteId: String)
+
+    suspend fun pullFolders(sinceUpdatedAt: String?): List<RemoteFolderDto> = emptyList()
+    suspend fun pullAllFolderIds(): Set<String> = emptySet()
+    suspend fun upsertFolder(folder: RemoteFolderDto) = Unit
+    suspend fun deleteFolder(folderId: String) = Unit
 }

@@ -144,4 +144,52 @@ class UndoRedoStackTest {
         assertEquals(snap("Step 16"), lastUndone)
         assertFalse(stack.canUndo)
     }
+
+    @Test
+    fun serializeAndRestoreFromRoundtripsHistoryAndPreservesExternalEditsAndHandlesMalformedJson() {
+        val original = UndoRedoStack(maxSize = 5)
+        val s0 = snap("Draft 0")
+        val s1 = snap("Draft 1")
+        val s2 = snap("Draft 2")
+        original.reset(s0)
+        original.record(s1, forceBoundary = true)
+        original.record(s2, forceBoundary = true)
+        // Undo once so current = s1 and redo tail = [s2]
+        assertEquals(s1, original.undo())
+
+        val json = original.serialize()
+
+        // 1. Exact roundtrip when currentHtml matches restored current (s1): preserves both undo & redo!
+        val restoredSame = UndoRedoStack(maxSize = 5)
+        assertTrue(restoredSame.restoreFrom(json, currentHtml = s1.html))
+        assertEquals(s1, restoredSame.current())
+        assertTrue(restoredSame.canUndo)
+        assertTrue(restoredSame.canRedo)
+        assertEquals(s2, restoredSame.redo())
+        assertEquals(s1, restoredSame.undo())
+        assertEquals(s0, restoredSame.undo())
+
+        // 2. External edit on another device while closed: currentHtml != s1.html -> appended as new top step!
+        val externalHtml = "<html>\n<p>Edited on tablet</p>\n</html>"
+        val restoredExternal = UndoRedoStack(maxSize = 5)
+        assertTrue(restoredExternal.restoreFrom(json, currentHtml = externalHtml))
+        assertEquals(externalHtml, restoredExternal.current()?.html)
+        assertTrue("External edit must be undoable back to previous device state", restoredExternal.canUndo)
+        assertFalse("Redo tail before external edit is cleared", restoredExternal.canRedo)
+        assertEquals(s1, restoredExternal.undo())
+        assertEquals(externalHtml, restoredExternal.redo()?.html)
+
+        // 3. Bounding restored entries to smaller maxSize
+        val tinyStack = UndoRedoStack(maxSize = 2)
+        assertTrue(tinyStack.restoreFrom(json, currentHtml = externalHtml))
+        assertEquals(2, tinyStack.size)
+        assertEquals(s1, tinyStack.undo())
+        assertFalse(tinyStack.canUndo)
+
+        // 4. Malformed or blank JSON returns false without crashing or corrupting existing stack
+        assertFalse(tinyStack.restoreFrom("", currentHtml = externalHtml))
+        assertFalse(tinyStack.restoreFrom("{not-valid-json", currentHtml = externalHtml))
+        assertFalse(tinyStack.restoreFrom("""{"currentIndex":0,"entries":[]}""", currentHtml = externalHtml))
+        assertEquals(s1, tinyStack.current())
+    }
 }
