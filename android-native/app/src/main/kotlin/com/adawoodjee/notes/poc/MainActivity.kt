@@ -178,7 +178,9 @@ class MainActivity : ComponentActivity() {
 
     private fun handleAuthDeepLink(intent: Intent?) {
         val data = intent?.data ?: return
-        if (data.scheme != "notes-poc" || data.host != "auth-callback") return
+        val isPocCallback = data.scheme == "notes-poc" && data.host == "auth-callback"
+        val isLiveNotesCallback = data.scheme == "notes"
+        if (!isPocCallback && !isLiveNotesCallback) return
         val uriString = data.toString()
         lifecycleScope.launch {
             syncBusy = true
@@ -206,8 +208,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun sendOtp(email: String) {
+        val redirect = if (BuildConfig.IS_DEV_STACK) "notes-poc://auth-callback" else "notes://"
         runSyncAction("Magic link sent. Check your email.") {
-            app.authClient.sendEmailOtp(email = email, redirectTo = "notes-poc://auth-callback")
+            app.authClient.sendEmailOtp(email = email, redirectTo = redirect)
         }
     }
 

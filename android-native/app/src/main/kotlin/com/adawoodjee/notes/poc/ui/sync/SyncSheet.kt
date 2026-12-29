@@ -185,7 +185,11 @@ fun SyncSheet(
                 SectionCard {
                     Text("Sign in to sync", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = colors.foreground)
                     Text(
-                        text = "Sends a magic link (notes-poc://auth-callback) or code.",
+                        text = if (BuildConfig.IS_DEV_STACK) {
+                            "Sends a magic link or 6-digit code."
+                        } else {
+                            "Sends a sign-in link to your email. Choose Notes PoC when opening it."
+                        },
                         fontSize = 12.sp,
                         color = colors.mutedForeground,
                     )

@@ -121,6 +121,7 @@ fun NoteEditorScreen(
     val canRedo by controller.canRedo.collectAsState()
 
     var dirtyToken by remember(note.id) { mutableIntStateOf(0) }
+    var hasLocalEdits by remember(note.id) { mutableStateOf(false) }
     var lastSavedHtml by remember(note.id) { mutableStateOf(note.bodyHtml) }
     var lastSeenServerUpdatedAt by remember(note.id) { mutableStateOf(note.serverUpdatedAt) }
     var saveFailed by remember(note.id) { mutableStateOf(false) }
@@ -129,16 +130,20 @@ fun NoteEditorScreen(
     var dismissedNoticeKey by remember(note.id) { mutableStateOf<String?>(null) }
 
     suspend fun flushAndSave() {
-        if (note.decryptFailed) return
+        if (note.decryptFailed || !hasLocalEdits) return
         val html = withContext(Dispatchers.Main.immediate) {
             controller.flushHtmlNow()
         }
-        if (html == lastSavedHtml) return
+        if (html == lastSavedHtml) {
+            hasLocalEdits = false
+            return
+        }
         try {
             withContext(Dispatchers.IO + NonCancellable) {
                 onSaveBody(note.id, html)
             }
             lastSavedHtml = html
+            hasLocalEdits = false
             saveFailed = false
         } catch (e: CancellationException) {
             throw e
@@ -150,11 +155,15 @@ fun NoteEditorScreen(
     fun handleBackToList() {
         if (leaving) return
         leaving = true
+        val shouldCheckBlank = hasLocalEdits || HtmlCodec.isBlankNote(note.bodyHtml)
         scope.launch {
             flushAndSave()
-            // Clean up blank notes ONLY on explicit navigation back to the list.
-            withContext(Dispatchers.IO + NonCancellable) {
-                onDeleteIfBlank(note.id)
+            // Clean up blank notes ONLY on explicit navigation back to the list,
+            // and never touch an unreadable or untouched non-blank live note.
+            if (shouldCheckBlank && !note.decryptFailed) {
+                withContext(Dispatchers.IO + NonCancellable) {
+                    onDeleteIfBlank(note.id)
+                }
             }
             onNavigateBack()
         }
@@ -399,7 +408,10 @@ fun NoteEditorScreen(
                 controller = controller,
                 colors = colors,
                 reduceMotion = reduceMotion,
-                onContentDirty = { dirtyToken++ },
+                onContentDirty = {
+                    hasLocalEdits = true
+                    dirtyToken++
+                },
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
