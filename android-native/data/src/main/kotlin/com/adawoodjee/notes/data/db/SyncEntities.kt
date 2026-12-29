@@ -33,6 +33,10 @@ data class SyncIssueEntity(
     val message: String,
     @ColumnInfo(name = "occurred_at")
     val occurredAt: String,
+    @ColumnInfo(name = "occurrences", defaultValue = "1")
+    val occurrences: Int = 1,
+    @ColumnInfo(name = "first_occurred_at", defaultValue = "")
+    val firstOccurredAt: String = occurredAt,
 )
 
 /**

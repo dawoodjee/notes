@@ -10,13 +10,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
+import com.adawoodjee.notes.core.document.HtmlCodec
 import com.adawoodjee.notes.data.security.AuthSession
 import com.adawoodjee.notes.data.sync.RemoteKeyState
+import com.adawoodjee.notes.data.sync.SyncNoticePolicy
+import com.adawoodjee.notes.poc.editor.HighlightHue
+import com.adawoodjee.notes.poc.editor.HighlightPalette
 import com.adawoodjee.notes.poc.ui.editor.NoteEditorScreen
 import com.adawoodjee.notes.poc.ui.list.NotesListScreen
 import com.adawoodjee.notes.poc.ui.sync.SyncSheet
+import com.adawoodjee.notes.poc.ui.theme.AppearanceMode
 import com.adawoodjee.notes.poc.ui.theme.NotesTheme
 import com.adawoodjee.notes.poc.ui.theme.ThemePreset
+import com.adawoodjee.notes.poc.ui.theme.UiPreferences
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -33,10 +39,17 @@ class MainActivity : ComponentActivity() {
     private val app: NotesApplication
         get() = application as NotesApplication
 
+    private lateinit var uiPrefs: UiPreferences
+
     private val searchQuery = MutableStateFlow("")
     private val selectedNoteId = MutableStateFlow<String?>(null)
     private var showSyncSheet by mutableStateOf(false)
+    private var expandIssuesOnOpen by mutableStateOf(false)
     private var themePreset by mutableStateOf(ThemePreset.MOSS)
+    private var appearanceMode by mutableStateOf(AppearanceMode.SYSTEM)
+    private var showSyncNotices by mutableStateOf(false)
+    private var lastUsedListKind by mutableStateOf("checkbox")
+    private var activeHue by mutableStateOf(HighlightPalette.DEFAULT_HUE)
     private var currentSession by mutableStateOf<AuthSession?>(null)
     private var keyState by mutableStateOf<RemoteKeyState?>(null)
     private var generatedRecoveryCode by mutableStateOf<String?>(null)
@@ -47,6 +60,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
+        uiPrefs = UiPreferences(this)
+        themePreset = uiPrefs.themePreset
+        appearanceMode = uiPrefs.appearanceMode
+        showSyncNotices = uiPrefs.showSyncNotices
+        lastUsedListKind = uiPrefs.lastUsedListKind
+        activeHue = HighlightHue.entries.firstOrNull { it.key == uiPrefs.lastHighlightHueKey }
+            ?: HighlightPalette.DEFAULT_HUE
         currentSession = app.vault.getSession()
 
         val activeNotesFlow = searchQuery
@@ -71,16 +91,26 @@ class MainActivity : ComponentActivity() {
             val selectedNote by selectedNoteFlow.collectAsState()
             val syncStatus by app.repository.syncStatus.collectAsState()
             val issues by issuesFlow.collectAsState()
+            val showListNoticePill = SyncNoticePolicy.shouldShowListNoticePill(
+                issues = issues,
+                showSyncNoticesSetting = showSyncNotices,
+            )
 
-            NotesTheme(preset = themePreset) {
+            NotesTheme(preset = themePreset, appearanceMode = appearanceMode) {
                 val openNote = selectedNote
                 if (selectedId != null && openNote != null) {
-                    val noteIssue = issues.firstOrNull { it.noteId == openNote.id }
                     NoteEditorScreen(
                         note = openNote,
-                        syncStatus = syncStatus,
-                        isSignedIn = currentSession != null,
-                        syncIssue = noteIssue,
+                        lastUsedListKind = lastUsedListKind,
+                        activeHue = activeHue,
+                        onRememberListKind = { kind ->
+                            lastUsedListKind = kind
+                            uiPrefs.lastUsedListKind = kind
+                        },
+                        onSelectHue = { hue ->
+                            activeHue = hue
+                            uiPrefs.lastHighlightHueKey = hue.key
+                        },
                         onSaveBody = { id, html -> app.repository.saveNoteBody(id, html) },
                         onDeleteIfBlank = { id -> app.repository.deleteIfBlank(id) },
                         onTogglePin = {
@@ -94,11 +124,6 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         onNavigateBack = { selectedNoteId.value = null },
-                        onOpenSyncSheet = {
-                            syncMessage = null
-                            showSyncSheet = true
-                            refreshKeyStateIfSignedIn()
-                        },
                     )
                 } else {
                     NotesListScreen(
@@ -106,6 +131,7 @@ class MainActivity : ComponentActivity() {
                         searchQuery = query,
                         syncStatus = syncStatus,
                         issueCount = issues.size,
+                        showListNoticePill = showListNoticePill,
                         onSearchQueryChange = { searchQuery.value = it },
                         onOpenNote = { id -> selectedNoteId.value = id },
                         onCreateNote = {
@@ -121,6 +147,7 @@ class MainActivity : ComponentActivity() {
                                 app.repository.togglePin(id)
                             }
                         },
+                        onShareNote = { id -> shareNoteFromList(id) },
                         onTrashNote = { id ->
                             lifecycleScope.launch(Dispatchers.IO) {
                                 app.repository.trashNote(id)
@@ -128,6 +155,13 @@ class MainActivity : ComponentActivity() {
                         },
                         onOpenSyncSheet = {
                             syncMessage = null
+                            expandIssuesOnOpen = false
+                            showSyncSheet = true
+                            refreshKeyStateIfSignedIn()
+                        },
+                        onOpenSyncIssues = {
+                            syncMessage = null
+                            expandIssuesOnOpen = true
                             showSyncSheet = true
                             refreshKeyStateIfSignedIn()
                         },
@@ -141,10 +175,24 @@ class MainActivity : ComponentActivity() {
                         keyState = keyState,
                         generatedRecoveryCode = generatedRecoveryCode,
                         issues = issues,
+                        initialExpandIssues = expandIssuesOnOpen,
                         statusMessage = syncMessage,
                         busy = syncBusy,
                         themePreset = themePreset,
-                        onSelectThemePreset = { themePreset = it },
+                        appearanceMode = appearanceMode,
+                        showSyncNotices = showSyncNotices,
+                        onSelectThemePreset = { preset ->
+                            themePreset = preset
+                            uiPrefs.themePreset = preset
+                        },
+                        onSelectAppearanceMode = { mode ->
+                            appearanceMode = mode
+                            uiPrefs.appearanceMode = mode
+                        },
+                        onToggleShowSyncNotices = { enabled ->
+                            showSyncNotices = enabled
+                            uiPrefs.showSyncNotices = enabled
+                        },
                         onSendOtp = ::sendOtp,
                         onVerifyOtp = ::verifyOtp,
                         onSignInPassword = ::signInWithPassword,
@@ -154,7 +202,10 @@ class MainActivity : ComponentActivity() {
                         onSyncNow = ::triggerSyncNow,
                         onSignOut = ::signOut,
                         onCreateStressNote = ::createStressTestNote,
-                        onDismiss = { showSyncSheet = false },
+                        onDismiss = {
+                            showSyncSheet = false
+                            expandIssuesOnOpen = false
+                        },
                     )
                 }
             }
@@ -173,6 +224,19 @@ class MainActivity : ComponentActivity() {
             lifecycleScope.launch(Dispatchers.IO) {
                 app.syncEngine.syncNow()
             }
+        }
+    }
+
+    private fun shareNoteFromList(noteId: String) {
+        lifecycleScope.launch {
+            val note = withContext(Dispatchers.IO) { app.repository.getNote(noteId) } ?: return@launch
+            if (note.decryptFailed) return@launch
+            val plain = HtmlCodec.toPlainText(note.bodyHtml)
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, plain)
+            }
+            runCatching { startActivity(Intent.createChooser(intent, "Share note")) }
         }
     }
 
@@ -201,7 +265,6 @@ class MainActivity : ComponentActivity() {
                 showSyncSheet = true
             } finally {
                 syncBusy = false
-                // Clear intent data so rotation/recreation doesn't replay the token.
                 intent.data = null
             }
         }

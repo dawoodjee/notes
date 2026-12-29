@@ -2,51 +2,29 @@ package com.adawoodjee.notes.poc.ui.editor
 
 import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.FormatIndentDecrease
-import androidx.compose.material.icons.automirrored.rounded.FormatIndentIncrease
-import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
-import androidx.compose.material.icons.automirrored.rounded.Redo
-import androidx.compose.material.icons.automirrored.rounded.Undo
-import androidx.compose.material.icons.rounded.CheckBox
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.FormatBold
-import androidx.compose.material.icons.rounded.FormatItalic
-import androidx.compose.material.icons.rounded.FormatListNumbered
-import androidx.compose.material.icons.rounded.FormatStrikethrough
-import androidx.compose.material.icons.rounded.FormatUnderlined
-import androidx.compose.material.icons.rounded.HorizontalRule
-import androidx.compose.material.icons.rounded.KeyboardHide
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.PushPin
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -60,12 +38,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -75,15 +49,16 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.adawoodjee.notes.core.document.HtmlCodec
 import com.adawoodjee.notes.core.document.NoteDocument
 import com.adawoodjee.notes.data.db.NoteEntity
-import com.adawoodjee.notes.data.db.SyncIssueEntity
 import com.adawoodjee.notes.data.db.SyncState
-import com.adawoodjee.notes.data.sync.SyncStatus
+import com.adawoodjee.notes.poc.editor.HighlightHue
 import com.adawoodjee.notes.poc.editor.SegmentEditorController
 import com.adawoodjee.notes.poc.editor.SegmentEditorView
-import com.adawoodjee.notes.poc.editor.SelectionStyleState
-import com.adawoodjee.notes.poc.ui.components.NoteNotice
-import com.adawoodjee.notes.poc.ui.components.TopNoteNoticeSlot
-import com.adawoodjee.notes.poc.ui.components.highestPriorityNotice
+import com.adawoodjee.notes.poc.ui.components.ChromeButtonVariant
+import com.adawoodjee.notes.poc.ui.components.ChromeCapsule
+import com.adawoodjee.notes.poc.ui.components.ChromeCircleButton
+import com.adawoodjee.notes.poc.ui.components.ChromeMetrics
+import com.adawoodjee.notes.poc.ui.components.ChromeTopScrim
+import com.adawoodjee.notes.poc.ui.components.NotesIcons
 import com.adawoodjee.notes.poc.ui.theme.NotesThemeTokens
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -97,21 +72,22 @@ private const val AUTOSAVE_IDLE_MS = 1000L
 @Composable
 fun NoteEditorScreen(
     note: NoteEntity,
-    syncStatus: SyncStatus,
-    isSignedIn: Boolean,
-    syncIssue: SyncIssueEntity?,
+    lastUsedListKind: String,
+    activeHue: HighlightHue,
+    onRememberListKind: (String) -> Unit,
+    onSelectHue: (HighlightHue) -> Unit,
     onSaveBody: suspend (noteId: String, bodyHtml: String) -> Unit,
     onDeleteIfBlank: suspend (noteId: String) -> Unit,
     onTogglePin: () -> Unit,
     onTrash: () -> Unit,
     onNavigateBack: () -> Unit,
-    onOpenSyncSheet: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = NotesThemeTokens.colors
     val reduceMotion = NotesThemeTokens.reduceMotion
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val density = LocalDensity.current
     val scope = rememberCoroutineScope()
 
     val controller = remember(note.id) { SegmentEditorController() }
@@ -119,15 +95,19 @@ fun NoteEditorScreen(
     val styleState by controller.styleState.collectAsState()
     val canUndo by controller.canUndo.collectAsState()
     val canRedo by controller.canRedo.collectAsState()
+    val editorFocused by controller.isFocused.collectAsState()
 
     var dirtyToken by remember(note.id) { mutableIntStateOf(0) }
     var hasLocalEdits by remember(note.id) { mutableStateOf(false) }
     var lastSavedHtml by remember(note.id) { mutableStateOf(note.bodyHtml) }
     var lastSeenServerUpdatedAt by remember(note.id) { mutableStateOf(note.serverUpdatedAt) }
-    var saveFailed by remember(note.id) { mutableStateOf(false) }
     var menuOpen by remember(note.id) { mutableStateOf(false) }
+    var formatPanelOpen by remember(note.id) { mutableStateOf(false) }
     var leaving by remember(note.id) { mutableStateOf(false) }
-    var dismissedNoticeKey by remember(note.id) { mutableStateOf<String?>(null) }
+
+    val imeVisible = WindowInsets.ime.getBottom(density) > 0
+    val showDone = editorFocused || formatPanelOpen || imeVisible
+    val showFormatPill = !note.decryptFailed && (editorFocused || imeVisible) && !formatPanelOpen
 
     suspend fun flushAndSave() {
         if (note.decryptFailed || !hasLocalEdits) return
@@ -144,22 +124,25 @@ fun NoteEditorScreen(
             }
             lastSavedHtml = html
             hasLocalEdits = false
-            saveFailed = false
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            saveFailed = true
+            // Leave hasLocalEdits = true so next idle/pause/back retries automatically.
         }
     }
 
     fun handleBackToList() {
         if (leaving) return
         leaving = true
+        if (formatPanelOpen) {
+            controller.setSoftKeyboardHidden(false)
+            formatPanelOpen = false
+        }
         val shouldCheckBlank = hasLocalEdits || HtmlCodec.isBlankNote(note.bodyHtml)
         scope.launch {
             flushAndSave()
             // Clean up blank notes ONLY on explicit navigation back to the list,
-            // and never touch an unreadable or untouched non-blank live note.
+            // never on app backgrounding and never touching untouched live notes.
             if (shouldCheckBlank && !note.decryptFailed) {
                 withContext(Dispatchers.IO + NonCancellable) {
                     onDeleteIfBlank(note.id)
@@ -169,8 +152,36 @@ fun NoteEditorScreen(
         }
     }
 
+    fun openFormatPanel() {
+        controller.setSoftKeyboardHidden(true)
+        formatPanelOpen = true
+    }
+
+    fun closeFormatPanel(restoreKeyboard: Boolean) {
+        formatPanelOpen = false
+        controller.setSoftKeyboardHidden(false)
+        if (!restoreKeyboard) {
+            controller.dismissKeyboard()
+        }
+    }
+
+    fun sharePlainText() {
+        val plain = HtmlCodec.toPlainText(controller.flushHtmlNow())
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, plain)
+        }
+        runCatching {
+            context.startActivity(Intent.createChooser(shareIntent, "Share note"))
+        }
+    }
+
     BackHandler(enabled = !leaving) {
-        handleBackToList()
+        if (formatPanelOpen) {
+            closeFormatPanel(restoreKeyboard = false)
+        } else {
+            handleBackToList()
+        }
     }
 
     // Debounced 1000ms idle autosave.
@@ -184,15 +195,11 @@ fun NoteEditorScreen(
     DisposableEffect(lifecycleOwner, note.id) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
-                scope.launch {
-                    flushAndSave()
-                }
+                scope.launch { flushAndSave() }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-        }
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     // Apply incoming remote updates only when the editor is idle and local row is clean.
@@ -212,175 +219,18 @@ fun NoteEditorScreen(
         }
     }
 
-    // Priority-ordered top inline notice slot.
-    val activeNotice = remember(
-        note.decryptFailed,
-        saveFailed,
-        syncIssue?.key,
-        syncIssue?.message,
-        syncStatus,
-        isSignedIn,
-        dismissedNoticeKey,
-    ) {
-        val candidates = mutableListOf<NoteNotice>()
-        if (note.decryptFailed) {
-            candidates.add(NoteNotice.DecryptFailed())
-        }
-        if (saveFailed) {
-            candidates.add(NoteNotice.NotSavedYet())
-        }
-        if (syncIssue != null && dismissedNoticeKey != "issue:${syncIssue.key}") {
-            candidates.add(NoteNotice.SyncIssue(syncIssue.message))
-        }
-        if (syncStatus is SyncStatus.Offline && dismissedNoticeKey != "offline") {
-            candidates.add(NoteNotice.Offline)
-        }
-        if (!isSignedIn && dismissedNoticeKey != "signed-out") {
-            candidates.add(NoteNotice.SignedOutLocalOnly)
-        }
-        highestPriorityNotice(candidates)
-    }
-
-    val noticeKey = when (activeNotice) {
-        is NoteNotice.SyncIssue -> "issue:${syncIssue?.key.orEmpty()}"
-        NoteNotice.Offline -> "offline"
-        NoteNotice.SignedOutLocalOnly -> "signed-out"
-        else -> null
-    }
-
-    Column(
+    // Clear canvas: NO in-note sync/offline notices (list-only 4B micro-pill handles escalation).
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.background)
-            .statusBarsPadding()
-            .imePadding(),
+            .background(colors.background),
     ) {
-        // Edge-to-edge top bar
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 4.dp),
-        ) {
-            IconButton(
-                onClick = { handleBackToList() },
-                modifier = Modifier.semantics { contentDescription = "Back to notes" },
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = null,
-                    tint = colors.foreground,
-                )
-            }
-            Spacer(modifier = Modifier.weight(1f))
-            if (!note.decryptFailed) {
-                IconButton(
-                    onClick = { controller.undo() },
-                    enabled = canUndo,
-                    modifier = Modifier.semantics { contentDescription = "Undo" },
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.Undo,
-                        contentDescription = null,
-                        tint = if (canUndo) colors.foreground else colors.mutedForeground.copy(alpha = 0.35f),
-                    )
-                }
-                IconButton(
-                    onClick = { controller.redo() },
-                    enabled = canRedo,
-                    modifier = Modifier.semantics { contentDescription = "Redo" },
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.Redo,
-                        contentDescription = null,
-                        tint = if (canRedo) colors.foreground else colors.mutedForeground.copy(alpha = 0.35f),
-                    )
-                }
-                IconButton(
-                    onClick = onTogglePin,
-                    modifier = Modifier.semantics {
-                        contentDescription = if (note.isPinned) "Unpin note" else "Pin note"
-                    },
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.PushPin,
-                        contentDescription = null,
-                        tint = if (note.isPinned) colors.limeTint else colors.mutedForeground,
-                    )
-                }
-            }
-            Box {
-                IconButton(
-                    onClick = { menuOpen = true },
-                    modifier = Modifier.semantics { contentDescription = "Note options" },
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.MoreVert,
-                        contentDescription = null,
-                        tint = colors.foreground,
-                    )
-                }
-                DropdownMenu(
-                    expanded = menuOpen,
-                    onDismissRequest = { menuOpen = false },
-                    containerColor = colors.popover,
-                ) {
-                    if (!note.decryptFailed) {
-                        DropdownMenuItem(
-                            text = { Text("Share plain text", color = colors.popoverForeground) },
-                            leadingIcon = {
-                                Icon(Icons.Rounded.Share, contentDescription = null, tint = colors.popoverForeground)
-                            },
-                            onClick = {
-                                menuOpen = false
-                                val plain = HtmlCodec.toPlainText(controller.flushHtmlNow())
-                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                    type = "text/plain"
-                                    putExtra(Intent.EXTRA_TEXT, plain)
-                                }
-                                runCatching {
-                                    context.startActivity(Intent.createChooser(shareIntent, "Share note"))
-                                }
-                            },
-                        )
-                    }
-                    DropdownMenuItem(
-                        text = { Text("Move to Trash", color = colors.destructive) },
-                        leadingIcon = {
-                            Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = colors.destructive)
-                        },
-                        onClick = {
-                            menuOpen = false
-                            onTrash()
-                            onNavigateBack()
-                        },
-                    )
-                }
-            }
-        }
-
-        // Single calm top inline notice area
-        TopNoteNoticeSlot(
-            notice = activeNotice,
-            onAction = if (activeNotice is NoteNotice.DecryptFailed || activeNotice is NoteNotice.SignedOutLocalOnly) {
-                onOpenSyncSheet
-            } else {
-                null
-            },
-            onDismiss = if (activeNotice?.dismissible == true && noticeKey != null) {
-                { dismissedNoticeKey = noticeKey }
-            } else {
-                null
-            },
-        )
-
-        // Editor body (or read-only guard when decryption failed)
+        // Full-bleed editor canvas scrolling behind floating top bar and floating format pill
         if (note.decryptFailed) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
+                    .fillMaxSize()
                     .padding(32.dp),
             ) {
                 Column(
@@ -388,13 +238,13 @@ fun NoteEditorScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Lock,
+                        imageVector = NotesIcons.Lock,
                         contentDescription = null,
                         tint = colors.destructive,
-                        modifier = Modifier.size(32.dp),
+                        modifier = Modifier.size(30.dp),
                     )
                     Text(
-                        text = "This note is encrypted with a different key.\nOpen Sync & Settings to enter your recovery code.",
+                        text = "This note is encrypted with a different key.\nOpen Settings from the notes list to enter your recovery code.",
                         color = colors.mutedForeground,
                         fontSize = 15.sp,
                         lineHeight = 22.sp,
@@ -403,165 +253,230 @@ fun NoteEditorScreen(
                 }
             }
         } else {
+            val bottomInset = when {
+                formatPanelOpen -> 268.dp
+                showFormatPill -> 86.dp
+                else -> 56.dp
+            }
             SegmentEditorView(
                 document = initialDocument,
                 controller = controller,
                 colors = colors,
                 reduceMotion = reduceMotion,
+                topInsetDp = 76.dp,
+                bottomInsetDp = bottomInset,
                 onContentDirty = {
                     hasLocalEdits = true
                     dirtyToken++
                 },
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-            )
-
-            // Keyboard-docked horizontal formatting toolbar
-            FormatBar(
-                styleState = styleState,
-                onBlockStyle = { controller.setBlockStyle(it) },
-                onBold = { controller.toggleBold() },
-                onItalic = { controller.toggleItalic() },
-                onUnderline = { controller.toggleUnderline() },
-                onStrike = { controller.toggleStrike() },
-                onList = { controller.toggleList(it) },
-                onIndent = { controller.indentList() },
-                onOutdent = { controller.outdentList() },
-                onDismissKeyboard = { controller.dismissKeyboard() },
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .imePadding(),
             )
         }
-    }
-}
 
-@Composable
-private fun FormatBar(
-    styleState: SelectionStyleState,
-    onBlockStyle: (String) -> Unit,
-    onBold: () -> Unit,
-    onItalic: () -> Unit,
-    onUnderline: () -> Unit,
-    onStrike: () -> Unit,
-    onList: (String) -> Unit,
-    onIndent: () -> Unit,
-    onOutdent: () -> Unit,
-    onDismissKeyboard: () -> Unit,
-) {
-    val colors = NotesThemeTokens.colors
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(colors.secondary)
-            .navigationBarsPadding(),
-    ) {
-        HorizontalDivider(color = colors.border, thickness = 0.5.dp)
+        // Soft fade scrim behind floating top controls
+        ChromeTopScrim(
+            height = 96.dp,
+            backgroundColor = colors.background,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding(),
+        )
+
+        // Floating Editor Top Bar: [ < ] [ ↶ ] [ ↷? ]  ...  [ Share | ••• ] [ ✓? ]
+        // Pin / Unpin lives inside ••• per Adam's final call.
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
             modifier = Modifier
+                .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                .statusBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
         ) {
-            FormatTextChip("H1", selected = styleState.headingLevel == 1) { onBlockStyle("h1") }
-            FormatTextChip("H2", selected = styleState.headingLevel == 2) { onBlockStyle("h2") }
-            FormatTextChip(
-                "Body",
-                selected = styleState.headingLevel == 0 && styleState.listKind == null && !styleState.quote && !styleState.codeBlock,
-            ) { onBlockStyle("p") }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(ChromeMetrics.GroupGap - 4.dp),
+            ) {
+                ChromeCircleButton(
+                    label = "Back to notes",
+                    icon = NotesIcons.ChevronLeft,
+                    onClick = { handleBackToList() },
+                )
+                if (!note.decryptFailed) {
+                    ChromeCircleButton(
+                        label = "Undo",
+                        icon = NotesIcons.Undo,
+                        enabled = canUndo,
+                        onClick = { controller.undo() },
+                    )
+                    if (canRedo) {
+                        ChromeCircleButton(
+                            label = "Redo",
+                            icon = NotesIcons.Redo,
+                            onClick = { controller.redo() },
+                        )
+                    }
+                }
+            }
 
-            FormatDivider()
+            Spacer(modifier = Modifier.weight(1f))
 
-            FormatIconChip(Icons.Rounded.FormatBold, "Bold", selected = styleState.bold, onClick = onBold)
-            FormatIconChip(Icons.Rounded.FormatItalic, "Italic", selected = styleState.italic, onClick = onItalic)
-            FormatIconChip(Icons.Rounded.FormatUnderlined, "Underline", selected = styleState.underline, onClick = onUnderline)
-            FormatIconChip(Icons.Rounded.FormatStrikethrough, "Strikethrough", selected = styleState.strike, onClick = onStrike)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(ChromeMetrics.GroupGap - 4.dp),
+            ) {
+                Box {
+                    ChromeCapsule {
+                        if (!note.decryptFailed) {
+                            ChromeCircleButton(
+                                label = "Share this note",
+                                icon = NotesIcons.Share,
+                                inCapsule = true,
+                                onClick = { sharePlainText() },
+                            )
+                        }
+                        ChromeCircleButton(
+                            label = "Note options",
+                            icon = NotesIcons.MoreHorizontal,
+                            inCapsule = true,
+                            onClick = { menuOpen = true },
+                        )
+                    }
 
-            FormatDivider()
+                    DropdownMenu(
+                        expanded = menuOpen,
+                        onDismissRequest = { menuOpen = false },
+                        containerColor = colors.popover,
+                    ) {
+                        if (!note.decryptFailed) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = if (note.isPinned) "Unpin" else "Pin",
+                                        color = colors.popoverForeground,
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = if (note.isPinned) NotesIcons.PinOff else NotesIcons.Pin,
+                                        contentDescription = null,
+                                        tint = colors.popoverForeground,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                },
+                                onClick = {
+                                    menuOpen = false
+                                    onTogglePin()
+                                },
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text("Move to Trash", color = colors.destructive) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = NotesIcons.Trash,
+                                    contentDescription = null,
+                                    tint = colors.destructive,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                            onClick = {
+                                menuOpen = false
+                                onTrash()
+                                onNavigateBack()
+                            },
+                        )
+                    }
+                }
 
-            FormatIconChip(Icons.Rounded.CheckBox, "Checklist", selected = styleState.listKind == "checkbox") { onList("checkbox") }
-            FormatIconChip(Icons.AutoMirrored.Rounded.FormatListBulleted, "Bullet list", selected = styleState.listKind == "ul") { onList("ul") }
-            FormatIconChip(Icons.Rounded.HorizontalRule, "Dashed list", selected = styleState.listKind == "dash") { onList("dash") }
-            FormatIconChip(Icons.Rounded.FormatListNumbered, "Numbered list", selected = styleState.listKind == "ol") { onList("ol") }
+                if (!note.decryptFailed && showDone) {
+                    ChromeCircleButton(
+                        label = "Done editing",
+                        icon = NotesIcons.Check,
+                        variant = ChromeButtonVariant.ACCENT,
+                        onClick = {
+                            if (formatPanelOpen) {
+                                closeFormatPanel(restoreKeyboard = false)
+                            } else {
+                                controller.dismissKeyboard()
+                            }
+                        },
+                    )
+                }
+            }
+        }
 
-            FormatDivider()
+        // Floating 48dp Format Pill above keyboard
+        if (!note.decryptFailed) {
+            AnimatedVisibility(
+                visible = showFormatPill,
+                enter = if (reduceMotion) fadeIn(androidx.compose.animation.core.snap()) else fadeIn() + slideInVertically { it / 2 },
+                exit = if (reduceMotion) fadeOut(androidx.compose.animation.core.snap()) else fadeOut() + slideOutVertically { it / 2 },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .imePadding()
+                    .navigationBarsPadding(),
+            ) {
+                FloatingFormatPill(
+                    styleState = styleState,
+                    lastUsedListKind = lastUsedListKind,
+                    activeHue = styleState.activeHighlightHue ?: activeHue,
+                    onOpenPanel = { openFormatPanel() },
+                    onToggleBold = { controller.toggleBold() },
+                    onToggleItalic = { controller.toggleItalic() },
+                    onToggleUnderline = { controller.toggleUnderline() },
+                    onToggleStrike = { controller.toggleStrike() },
+                    onToggleHighlight = { controller.toggleHighlight(activeHue) },
+                    onPickHue = { hue ->
+                        onSelectHue(hue)
+                        controller.applyHighlight(hue)
+                    },
+                    onToggleList = { kind ->
+                        onRememberListKind(kind)
+                        controller.toggleList(kind)
+                    },
+                    onIndent = { controller.indentList() },
+                    onOutdent = { controller.outdentList() },
+                    onToggleQuote = { controller.setBlockStyle(if (styleState.quote) "p" else "blockquote") },
+                    onToggleInlineCode = { controller.toggleInlineCode() },
+                )
+            }
 
-            FormatIconChip(Icons.AutoMirrored.Rounded.FormatIndentIncrease, "Indent", selected = false, onClick = onIndent)
-            FormatIconChip(Icons.AutoMirrored.Rounded.FormatIndentDecrease, "Outdent", selected = false, onClick = onOutdent)
-
-            FormatDivider()
-
-            FormatIconChip(Icons.Rounded.KeyboardHide, "Done", selected = false, onClick = onDismissKeyboard)
+            // 36dp-rounded Aa Format Panel replacing keyboard without dropping selection
+            AnimatedVisibility(
+                visible = formatPanelOpen,
+                enter = if (reduceMotion) fadeIn(androidx.compose.animation.core.snap()) else slideInVertically { it },
+                exit = if (reduceMotion) fadeOut(androidx.compose.animation.core.snap()) else slideOutVertically { it },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding(),
+            ) {
+                FormatPanel(
+                    styleState = styleState,
+                    activeHue = styleState.activeHighlightHue ?: activeHue,
+                    onBlockStyle = { controller.setBlockStyle(it) },
+                    onToggleBold = { controller.toggleBold() },
+                    onToggleItalic = { controller.toggleItalic() },
+                    onToggleUnderline = { controller.toggleUnderline() },
+                    onToggleStrike = { controller.toggleStrike() },
+                    onToggleHighlight = { controller.toggleHighlight(activeHue) },
+                    onPickHue = { hue ->
+                        onSelectHue(hue)
+                        controller.applyHighlight(hue)
+                    },
+                    onToggleList = { kind ->
+                        onRememberListKind(kind)
+                        controller.toggleList(kind)
+                    },
+                    onOutdent = { controller.outdentList() },
+                    onIndent = { controller.indentList() },
+                    onToggleQuote = { controller.setBlockStyle(if (styleState.quote) "p" else "blockquote") },
+                    onClose = { closeFormatPanel(restoreKeyboard = true) },
+                )
+            }
         }
     }
-}
-
-@Composable
-private fun FormatTextChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    val colors = NotesThemeTokens.colors
-    val shape = RoundedCornerShape(9.dp)
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .clip(shape)
-            .background(if (selected) colors.limeTint.copy(alpha = 0.18f) else colors.card)
-            .border(
-                width = 0.5.dp,
-                color = if (selected) colors.limeTint else colors.border,
-                shape = shape,
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 7.dp),
-    ) {
-        Text(
-            text = label,
-            fontSize = 13.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (selected) colors.limeTint else colors.foreground,
-        )
-    }
-}
-
-@Composable
-private fun FormatIconChip(
-    icon: ImageVector,
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val colors = NotesThemeTokens.colors
-    val shape = RoundedCornerShape(9.dp)
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(34.dp)
-            .clip(shape)
-            .background(if (selected) colors.limeTint.copy(alpha = 0.18f) else colors.card)
-            .border(
-                width = 0.5.dp,
-                color = if (selected) colors.limeTint else colors.border,
-                shape = shape,
-            )
-            .clickable(onClick = onClick)
-            .semantics { contentDescription = label },
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = if (selected) colors.limeTint else colors.foreground,
-            modifier = Modifier.size(18.dp),
-        )
-    }
-}
-
-@Composable
-private fun FormatDivider() {
-    val colors = NotesThemeTokens.colors
-    Box(
-        modifier = Modifier
-            .padding(horizontal = 2.dp)
-            .width(1.dp)
-            .height(20.dp)
-            .background(colors.border),
-    )
 }

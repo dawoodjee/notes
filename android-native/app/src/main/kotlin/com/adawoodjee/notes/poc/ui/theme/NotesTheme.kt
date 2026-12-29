@@ -25,12 +25,20 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 
 /**
- * Theme presets matching lib/theme/palette.ts plus the Phase 1 Midnight Mode hook.
+ * Theme presets matching lib/theme/palette.ts and lib/theme/tints.ts,
+ * plus the Phase 1 Midnight OLED preset.
  */
-enum class ThemePreset {
-    MOSS,
-    MINIMAL,
-    MIDNIGHT,
+enum class ThemePreset(val label: String) {
+    MOSS("Moss"),
+    MINIMAL("Minimal"),
+    LIME("Lime"),
+    MIDNIGHT("Midnight"),
+}
+
+enum class AppearanceMode(val label: String) {
+    SYSTEM("System"),
+    LIGHT("Light"),
+    DARK("Dark"),
 }
 
 @Immutable
@@ -53,11 +61,21 @@ data class NotesColors(
     val ring: Color,
     val destructive: Color,
     val onAccent: Color,
-    val limeTint: Color,
+    /** Primary accent for icons, links, and active labels (lib/theme/tints.ts). */
+    val tint: Color,
+    /** Translucent selection/toggle fill base (use with 0.20f–0.35f alpha). */
+    val tintFill: Color,
+    /** Soft solid accent circle fill (Done, New Note, Sync now, Swipe Pin). */
+    val tintButton: Color,
+    /** Subtle surface behind inline code and code blocks. */
+    val codeBackground: Color,
     val isDark: Boolean,
-)
+) {
+    /** Backwards-compatible alias used by editor color conversion. */
+    val limeTint: Color get() = tint
+}
 
-// Exact Moss grey palette from lib/theme/palette.ts
+// Moss (stored as `flat` in original app) — palette.ts + tints.ts
 val MossLightColors = NotesColors(
     background = Color(0xFFFAFAF6),
     foreground = Color(0xFF2A2C26),
@@ -76,8 +94,11 @@ val MossLightColors = NotesColors(
     input = Color(0xFFDFE1D7),
     ring = Color(0xFFC8CBBE),
     destructive = Color(0xFFD4000A),
-    onAccent = Color(0xFFFAFAF6),
-    limeTint = Color(0xFF6A8D29),
+    onAccent = Color(0xFF2A2C26),
+    tint = Color(0xFF5C7330),
+    tintFill = Color(0xFF708C3A),
+    tintButton = Color(0xFFB5C398),
+    codeBackground = Color(0xFFF0F1EB),
     isDark = false,
 )
 
@@ -99,19 +120,22 @@ val MossDarkColors = NotesColors(
     input = Color(0xFF363930),
     ring = Color(0xFF6F7366),
     destructive = Color(0xFFFF6467),
-    onAccent = Color(0xFFFAFAF6),
-    limeTint = Color(0xFF9EC44F),
+    onAccent = Color(0xFFE4E6DD),
+    tint = Color(0xFFAEBF7A),
+    tintFill = Color(0xFFB0CA6A),
+    tintButton = Color(0xFF55662E),
+    codeBackground = Color(0xFF23251F),
     isDark = true,
 )
 
-// Exact Minimal palette from lib/theme/palette.ts
+// Minimal — plain neutral greys; list background matches note background.
 val MinimalLightColors = NotesColors(
     background = Color(0xFFFBFBF9),
     foreground = Color(0xFF2A2A28),
     card = Color(0xFFF1F1EF),
     popover = Color(0xFFFDFDFC),
     popoverForeground = Color(0xFF2A2A28),
-    secondary = Color(0xFFF1F1EF),
+    secondary = Color(0xFFFBFBF9),
     secondaryForeground = Color(0xFF2A2A28),
     muted = Color(0xFFE7E7E4),
     mutedForeground = Color(0xFF63635F),
@@ -123,8 +147,11 @@ val MinimalLightColors = NotesColors(
     input = Color(0xFFDEDEDB),
     ring = Color(0xFFC6C6C2),
     destructive = Color(0xFFCC000A),
-    onAccent = Color(0xFFFBFBF9),
-    limeTint = Color(0xFF6A8D29),
+    onAccent = Color(0xFF2A2A28),
+    tint = Color(0xFF536A2A),
+    tintFill = Color(0xFF708C3A),
+    tintButton = Color(0xFFB5C398),
+    codeBackground = Color(0xFFE9E9E6),
     isDark = false,
 )
 
@@ -134,7 +161,7 @@ val MinimalDarkColors = NotesColors(
     card = Color(0xFF242424),
     popover = Color(0xFF282828),
     popoverForeground = Color(0xFFE6E6E4),
-    secondary = Color(0xFF202020),
+    secondary = Color(0xFF141414),
     secondaryForeground = Color(0xFFE6E6E4),
     muted = Color(0xFF343434),
     mutedForeground = Color(0xFFA0A09D),
@@ -146,12 +173,30 @@ val MinimalDarkColors = NotesColors(
     input = Color(0xFF363636),
     ring = Color(0xFF70706E),
     destructive = Color(0xFFFF6467),
-    onAccent = Color(0xFFFBFBF9),
-    limeTint = Color(0xFF9EC44F),
+    onAccent = Color(0xFFE6E6E4),
+    tint = Color(0xFFAEBF7A),
+    tintFill = Color(0xFFB0CA6A),
+    tintButton = Color(0xFF55662E),
+    codeBackground = Color(0xFF2B2B2B),
     isDark = true,
 )
 
-// Midnight Mode OLED black scaffold (Phase 1 wires schedule & dimming scrim).
+// Lime — bright original accents on neutral Moss greys (tints.ts `lime`).
+val LimeLightColors = MossLightColors.copy(
+    tint = Color(0xFF65A30D),
+    tintFill = Color(0xFF84CC16),
+    tintButton = Color(0xFFCEF096),
+    codeBackground = Color(0xFFF0F0EE),
+)
+
+val LimeDarkColors = MossDarkColors.copy(
+    tint = Color(0xFFA3E635),
+    tintFill = Color(0xFF84CC16),
+    tintButton = Color(0xFF4D6A1D),
+    codeBackground = Color(0xFF242424),
+)
+
+// Midnight Mode — true OLED black with dimmed sage accents and window brightness floor.
 val MidnightColors = NotesColors(
     background = Color(0xFF000000),
     foreground = Color(0xFF8C8E86),
@@ -170,8 +215,11 @@ val MidnightColors = NotesColors(
     input = Color(0xFF1E201C),
     ring = Color(0xFF3D4039),
     destructive = Color(0xFFA84A4C),
-    onAccent = Color(0xFF101010),
-    limeTint = Color(0xFF5A6F2E),
+    onAccent = Color(0xFF8C8E86),
+    tint = Color(0xFF6F7F49),
+    tintFill = Color(0xFF4E5E2D),
+    tintButton = Color(0xFF2A3318),
+    codeBackground = Color(0xFF0F100E),
     isDark = true,
 )
 
@@ -180,17 +228,17 @@ val LocalReduceMotion = staticCompositionLocalOf { false }
 
 private val NotesTypography = Typography(
     headlineLarge = TextStyle(fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp),
-    headlineSmall = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold),
+    headlineSmall = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold),
     titleMedium = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
-    bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.Normal),
+    bodyLarge = TextStyle(fontSize = 17.sp, lineHeight = 26.sp, fontWeight = FontWeight.Normal),
     bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal),
-    labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
-    labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Normal),
+    labelMedium = TextStyle(fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
+    labelSmall = TextStyle(fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Normal),
 )
 
 fun NotesColors.toMaterialColorScheme(): ColorScheme = if (isDark) {
     darkColorScheme(
-        primary = limeTint,
+        primary = tint,
         onPrimary = onAccent,
         background = background,
         onBackground = foreground,
@@ -205,7 +253,7 @@ fun NotesColors.toMaterialColorScheme(): ColorScheme = if (isDark) {
     )
 } else {
     lightColorScheme(
-        primary = limeTint,
+        primary = tint,
         onPrimary = onAccent,
         background = background,
         onBackground = foreground,
@@ -226,12 +274,6 @@ fun isReduceMotionEnabled(context: Context): Boolean = try {
     false
 }
 
-/**
- * Midnight mode brightness helper (Decision 6): sets window brightness floor while
- * midnight mode is active and restores OS automatic brightness otherwise.
- * Default keyboard handling relies on dark IME + OLED black nav bar; an optional
- * SYSTEM_ALERT_WINDOW keyboard veil stays opt-in in Phase 1.
- */
 fun applyMidnightBrightness(activity: Activity, enabled: Boolean) {
     val attrs = activity.window.attributes
     attrs.screenBrightness = if (enabled) 0.01f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
@@ -241,14 +283,20 @@ fun applyMidnightBrightness(activity: Activity, enabled: Boolean) {
 @Composable
 fun NotesTheme(
     preset: ThemePreset = ThemePreset.MOSS,
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    appearanceMode: AppearanceMode = AppearanceMode.SYSTEM,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     val reduceMotion = isReduceMotionEnabled(context)
+    val darkTheme = when (appearanceMode) {
+        AppearanceMode.SYSTEM -> isSystemInDarkTheme()
+        AppearanceMode.LIGHT -> false
+        AppearanceMode.DARK -> true
+    }
     val colors = when (preset) {
         ThemePreset.MOSS -> if (darkTheme) MossDarkColors else MossLightColors
         ThemePreset.MINIMAL -> if (darkTheme) MinimalDarkColors else MinimalLightColors
+        ThemePreset.LIME -> if (darkTheme) LimeDarkColors else LimeLightColors
         ThemePreset.MIDNIGHT -> MidnightColors
     }
 
@@ -257,12 +305,6 @@ fun NotesTheme(
         SideEffect {
             val activity = view.context as? Activity ?: return@SideEffect
             val window = activity.window
-            window.statusBarColor = Color.Transparent.toArgb()
-            window.navigationBarColor = if (preset == ThemePreset.MIDNIGHT) {
-                Color.Black.toArgb()
-            } else {
-                colors.background.toArgb()
-            }
             val controller = WindowCompat.getInsetsController(window, view)
             controller.isAppearanceLightStatusBars = !colors.isDark
             controller.isAppearanceLightNavigationBars = !colors.isDark

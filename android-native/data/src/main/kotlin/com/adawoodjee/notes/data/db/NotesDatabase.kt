@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 
@@ -14,7 +15,7 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         SyncIssueEntity::class,
         SyncMetaEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 abstract class NotesDatabase : RoomDatabase() {
@@ -23,6 +24,14 @@ abstract class NotesDatabase : RoomDatabase() {
 }
 
 object NotesDatabaseProvider {
+    val MIGRATION_1_2: Migration = object : Migration(1, 2) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE sync_issues ADD COLUMN occurrences INTEGER NOT NULL DEFAULT 1")
+            db.execSQL("ALTER TABLE sync_issues ADD COLUMN first_occurred_at TEXT NOT NULL DEFAULT ''")
+            db.execSQL("UPDATE sync_issues SET first_occurred_at = occurred_at WHERE first_occurred_at = ''")
+        }
+    }
+
     private val ftsCallback = object : RoomDatabase.Callback() {
         override fun onCreate(db: SupportSQLiteDatabase) {
             super.onCreate(db)
@@ -53,6 +62,7 @@ object NotesDatabaseProvider {
             dbName,
         )
             .openHelperFactory(factory)
+            .addMigrations(MIGRATION_1_2)
             .addCallback(ftsCallback)
             .build()
     }

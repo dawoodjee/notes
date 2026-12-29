@@ -14,6 +14,7 @@ import android.text.style.AlignmentSpan
 import android.text.style.CharacterStyle
 import android.text.style.LeadingMarginSpan
 import android.text.style.LineBackgroundSpan
+import android.text.style.LineHeightSpan
 import android.text.style.MetricAffectingSpan
 import android.text.style.StyleSpan
 import android.text.style.TypefaceSpan
@@ -56,10 +57,10 @@ class HeadingSpan(val level: Int) : MetricAffectingSpan() {
     }
 
     private val sizeMultiplier: Float = when (level) {
-        1 -> 1.50f
-        2 -> 1.25f
-        3 -> 1.08f
-        4 -> 1.04f
+        1 -> 28f / 17f
+        2 -> 22f / 17f
+        3 -> 18f / 17f
+        4 -> 17.5f / 17f
         else -> 1.00f
     }
 
@@ -74,6 +75,32 @@ class HeadingSpan(val level: Int) : MetricAffectingSpan() {
     private fun applyHeadingPaint(tp: TextPaint) {
         tp.textSize *= sizeMultiplier
         tp.isFakeBoldText = true
+    }
+}
+
+/**
+ * Adds [extraBottomPx] vertical breathing room below the final visual line of a spanned paragraph
+ * (headings or the end of a contiguous list run) WITHOUT implementing [MetricAffectingSpan] and
+ * with zero impact on serialized HTML.
+ */
+class BlockSpacingSpan(
+    val extraBottomPx: Int,
+) : LineHeightSpan {
+    override fun chooseHeight(
+        text: CharSequence,
+        start: Int,
+        end: Int,
+        spanstartv: Int,
+        lineHeight: Int,
+        fm: Paint.FontMetricsInt,
+    ) {
+        if (extraBottomPx <= 0 || text !is Spanned) return
+        val spannedEnd = text.getSpanEnd(this)
+        if (spannedEnd < 0) return
+        if (start <= spannedEnd && end >= spannedEnd) {
+            fm.descent += extraBottomPx
+            fm.bottom += extraBottomPx
+        }
     }
 }
 
@@ -575,16 +602,24 @@ class HighlightMarkSpan(
 
     override fun toMark(): Mark {
         sourceMark?.let { return it }
-        val bgHex = colorToCssHex(bgColor)
+        if (textColor != null) {
+            HighlightPalette.hueOfArgb(textColor)?.let { hue ->
+                val (_, expectedBg) = HighlightPalette.styleColors(hue)
+                if (bgColor == expectedBg) {
+                    return HighlightPalette.toMark(hue)
+                }
+            }
+        }
+        val bgHex = HighlightPalette.argbToCssHex(bgColor)
         val declarations = ArrayList<String>(2)
         val keyDeclarations = ArrayList<String>(2)
-        declarations.add("background-color: $bgHex")
-        keyDeclarations.add("background-color:$bgHex")
         if (textColor != null) {
-            val fgHex = colorToCssHex(textColor)
+            val fgHex = HighlightPalette.argbToCssHex(textColor)
             declarations.add("color: $fgHex")
-            keyDeclarations.add("color:$fgHex")
+            keyDeclarations.add("color:${fgHex.lowercase(Locale.ROOT)}")
         }
+        declarations.add("background-color: $bgHex")
+        keyDeclarations.add("background-color:${bgHex.lowercase(Locale.ROOT)}")
         keyDeclarations.sort()
         val styleAttr = declarations.joinToString("; ")
         val key = "style=${keyDeclarations.joinToString(";")}"
@@ -622,6 +657,3 @@ class LinkMarkSpan(
 class AtomUnitSpan(
     val rawHtml: String,
 )
-
-private fun colorToCssHex(color: Int): String =
-    String.format(Locale.ROOT, "#%06x", color and 0x00FFFFFF)

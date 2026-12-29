@@ -55,19 +55,18 @@ class SyncEngine(
                 _syncStatus.value = SyncStatus.Synced(nowIsoProvider())
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: IOException) {
-                _syncStatus.value = SyncStatus.Offline
             } catch (e: Exception) {
-                val message = e.message ?: "Sync failed"
-                syncDao.upsertIssue(
-                    SyncIssueEntity(
+                if (isConnectivityError(e)) {
+                    _syncStatus.value = SyncStatus.Offline
+                } else {
+                    val message = e.message ?: "Sync failed"
+                    recordIssue(
                         key = APP_SYNC_ISSUE_KEY,
                         noteId = null,
                         message = message,
-                        occurredAt = nowIsoProvider(),
-                    ),
-                )
-                _syncStatus.value = SyncStatus.Error(message)
+                    )
+                    _syncStatus.value = SyncStatus.Error(message)
+                }
             }
         }
     }
@@ -85,8 +84,13 @@ class SyncEngine(
                 transport.deleteNote(noteId)
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: IOException) {
-                // Local deletion succeeded; remote deletion will be retried or is offline.
+            } catch (e: Exception) {
+                if (isConnectivityError(e)) {
+                    // Local deletion succeeded; remote deletion will be retried or is offline.
+                    _syncStatus.value = SyncStatus.Offline
+                } else {
+                    throw e
+                }
             }
         }
     }
@@ -172,6 +176,9 @@ class SyncEngine(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (isConnectivityError(e)) {
+                _syncStatus.value = SyncStatus.Offline
+            }
             Result.failure(e)
         }
     }
@@ -271,14 +278,14 @@ class SyncEngine(
 
             val remotePlain = try {
                 Envelope.decrypt(remote.body, dataKey)
-            } catch (_: Exception) {
-                syncDao.upsertIssue(
-                    SyncIssueEntity(
-                        key = noteIssueKey(noteId),
-                        noteId = noteId,
-                        message = "Cannot merge note: remote content could not be decrypted.",
-                        occurredAt = nowIsoProvider(),
-                    ),
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (isConnectivityError(e)) throw e
+                recordIssue(
+                    key = noteIssueKey(noteId),
+                    noteId = noteId,
+                    message = "Cannot merge note: remote content could not be decrypted.",
                 )
                 // Abort without overwriting remote ciphertext or local plaintext.
                 return
@@ -344,13 +351,10 @@ class SyncEngine(
 
         if (!succeeded) {
             val msg = "Note $noteId kept changing on the server during upload; will retry"
-            syncDao.upsertIssue(
-                SyncIssueEntity(
-                    key = noteIssueKey(noteId),
-                    noteId = noteId,
-                    message = msg,
-                    occurredAt = nowIsoProvider(),
-                ),
+            recordIssue(
+                key = noteIssueKey(noteId),
+                noteId = noteId,
+                message = msg,
             )
             throw IllegalStateException(msg)
         }
@@ -419,23 +423,17 @@ class SyncEngine(
 
         when {
             uploadOutcome == UploadOutcome.OVERWROTE || wb.outcome == UploadOutcome.OVERWROTE -> {
-                syncDao.upsertIssue(
-                    SyncIssueEntity(
-                        key = noteIssueKey(localAtStart.id),
-                        noteId = localAtStart.id,
-                        message = OVERWROTE_ISSUE_MESSAGE,
-                        occurredAt = nowIsoProvider(),
-                    ),
+                recordIssue(
+                    key = noteIssueKey(localAtStart.id),
+                    noteId = localAtStart.id,
+                    message = OVERWROTE_ISSUE_MESSAGE,
                 )
             }
             uploadOutcome == UploadOutcome.PARTIAL || wb.outcome == UploadOutcome.PARTIAL -> {
-                syncDao.upsertIssue(
-                    SyncIssueEntity(
-                        key = noteIssueKey(localAtStart.id),
-                        noteId = localAtStart.id,
-                        message = PARTIAL_MERGE_ISSUE_MESSAGE,
-                        occurredAt = nowIsoProvider(),
-                    ),
+                recordIssue(
+                    key = noteIssueKey(localAtStart.id),
+                    noteId = localAtStart.id,
+                    message = PARTIAL_MERGE_ISSUE_MESSAGE,
                 )
             }
             else -> syncDao.clearIssue(noteIssueKey(localAtStart.id))
@@ -459,19 +457,19 @@ class SyncEngine(
                     HtmlCodec.parseTitleAndSnippet(plainBody).title
                 }
                 plainBody to plainTitle
-            } catch (_: Exception) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (isConnectivityError(e)) throw e
                 null
             }
 
             if (decrypted == null) {
                 allDecryptedCleanly = false
-                syncDao.upsertIssue(
-                    SyncIssueEntity(
-                        key = noteIssueKey(remote.id),
-                        noteId = remote.id,
-                        message = "Note could not be decrypted with this device's key.",
-                        occurredAt = nowIsoProvider(),
-                    ),
+                recordIssue(
+                    key = noteIssueKey(remote.id),
+                    noteId = remote.id,
+                    message = "Note could not be decrypted with this device's key.",
                 )
                 runInDbTransaction {
                     val existing = noteDao.getNoteById(remote.id)
@@ -782,6 +780,29 @@ class SyncEngine(
         }
     }
 
+    private suspend fun recordIssue(
+        key: String,
+        noteId: String?,
+        message: String,
+    ) {
+        val now = nowIsoProvider()
+        val existing = syncDao.getIssue(key)
+        val firstOccurredAt = existing?.firstOccurredAt?.takeIf { it.isNotBlank() }
+            ?: existing?.occurredAt
+            ?: now
+        val occurrences = (existing?.occurrences ?: 0) + 1
+        syncDao.upsertIssue(
+            SyncIssueEntity(
+                key = key,
+                noteId = noteId,
+                message = message,
+                occurredAt = now,
+                occurrences = occurrences,
+                firstOccurredAt = firstOccurredAt,
+            ),
+        )
+    }
+
     private suspend fun <T> runInDbTransaction(block: suspend () -> T): T {
         val db = database
         return if (db != null) db.withTransaction { block() } else block()
@@ -807,5 +828,15 @@ class SyncEngine(
             "Some offline edits to this note could not be merged with changes from another device."
 
         fun noteIssueKey(noteId: String): String = "note:$noteId"
+
+        internal fun isConnectivityError(t: Throwable): Boolean {
+            val visited = HashSet<Throwable>(4)
+            var current: Throwable? = t
+            while (current != null && visited.add(current)) {
+                if (current is IOException) return true
+                current = current.cause
+            }
+            return false
+        }
     }
 }

@@ -10,6 +10,7 @@ import com.adawoodjee.notes.core.document.DocUnit
 import com.adawoodjee.notes.core.document.HtmlCodec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -199,5 +200,106 @@ class NotesEditTextTest {
         editText.editableText.insert(editText.editableText.length, "!")
         assertFalse(editText.isUserTypingIdle(1500L))
         assertFalse(editText.applyRemoteUpdate(newerLines))
+    }
+
+    @Test
+    fun toggleHighlightAppliesClearsSameHueSwitchesDifferentHueAndSupportsPendingCursor() {
+        val initial = "<html>\n<h1>Notes</h1>\n<p>Colour palette test</p>\n</html>"
+        editText.loadHtml(initial)
+
+        val paletteStart = editText.text.toString().indexOf("palette")
+        val paletteEnd = paletteStart + "palette".length
+        editText.setSelection(paletteStart, paletteEnd)
+        assertNull(editText.currentStyleState().activeHighlightHue)
+
+        // 1. Toggle PURPLE applies purple highlight
+        editText.toggleHighlight(HighlightHue.PURPLE)
+        assertEquals(HighlightHue.PURPLE, editText.currentStyleState().activeHighlightHue)
+        assertEquals(
+            "<html>\n<h1>Notes</h1>\n<p>Colour <span style=\"color: #A740DB; background-color: #A740DB33\">palette</span> test</p>\n</html>",
+            editText.flushHtmlNow(),
+        )
+
+        // 2. Toggle different hue (MINT) switches highlight hue without leaving duplicate spans
+        editText.setSelection(paletteStart, paletteEnd)
+        editText.toggleHighlight(HighlightHue.MINT)
+        assertEquals(HighlightHue.MINT, editText.currentStyleState().activeHighlightHue)
+        assertEquals(
+            "<html>\n<h1>Notes</h1>\n<p>Colour <span style=\"color: #00817B; background-color: #00817B33\">palette</span> test</p>\n</html>",
+            editText.flushHtmlNow(),
+        )
+
+        // 3. applyHighlight(MINT) when already MINT keeps MINT (does not clear)
+        editText.setSelection(paletteStart, paletteEnd)
+        editText.applyHighlight(HighlightHue.MINT)
+        assertEquals(HighlightHue.MINT, editText.currentStyleState().activeHighlightHue)
+
+        // 4. Toggle same hue (MINT) clears highlight back to plain text
+        editText.setSelection(paletteStart, paletteEnd)
+        editText.toggleHighlight(HighlightHue.MINT)
+        assertNull(editText.currentStyleState().activeHighlightHue)
+        assertEquals(initial, editText.flushHtmlNow())
+
+        // 5. Collapsed cursor pending highlight toggle applies on subsequent typed text
+        val endPos = editText.editableText.length
+        editText.setSelection(endPos)
+        editText.toggleHighlight(HighlightHue.BLUE)
+        assertEquals(HighlightHue.BLUE, editText.currentStyleState().activeHighlightHue)
+        editText.editableText.insert(editText.selectionStart, "!")
+        assertEquals(
+            "<html>\n<h1>Notes</h1>\n<p>Colour palette test<span style=\"color: #006EE7; background-color: #006EE733\">!</span></p>\n</html>",
+            editText.flushHtmlNow(),
+        )
+    }
+
+    @Test
+    fun toggleInlineCodeAndSetSoftKeyboardHiddenPreserveFocusAndSelection() {
+        val initial = "<html>\n<h1>Code</h1>\n<p>Run gradlew test</p>\n</html>"
+        editText.loadHtml(initial)
+
+        val cmdStart = editText.text.toString().indexOf("gradlew")
+        val cmdEnd = cmdStart + "gradlew".length
+        editText.requestFocus()
+        editText.setSelection(cmdStart, cmdEnd)
+        assertTrue(editText.hasFocus())
+
+        editText.toggleInlineCode()
+        assertTrue(editText.currentStyleState().inlineCode)
+        assertEquals(
+            "<html>\n<h1>Code</h1>\n<p>Run <code>gradlew</code> test</p>\n</html>",
+            editText.flushHtmlNow(),
+        )
+
+        // Swapping to format sheet hides soft keyboard WITHOUT clearing focus or losing selection
+        editText.setSoftKeyboardHidden(true)
+        assertFalse(editText.showSoftInputOnFocus)
+        assertTrue("Focus must be preserved when hiding IME for format sheet", editText.hasFocus())
+        assertEquals(cmdStart, editText.selectionStart)
+        assertEquals(cmdEnd, editText.selectionEnd)
+
+        // Swapping back to keyboard re-enables showSoftInputOnFocus and keeps focus + selection
+        editText.setSoftKeyboardHidden(false)
+        assertTrue(editText.showSoftInputOnFocus)
+        assertTrue(editText.hasFocus())
+        assertEquals(cmdStart, editText.selectionStart)
+        assertEquals(cmdEnd, editText.selectionEnd)
+
+        // Toggle inline code off restores original HTML
+        editText.toggleInlineCode()
+        assertFalse(editText.currentStyleState().inlineCode)
+        assertEquals(initial, editText.flushHtmlNow())
+
+        // Verify content insets preserve 22dp horizontal padding and set parent clipToPadding = false
+        val parentFrame = android.widget.FrameLayout(context).apply {
+            clipToPadding = true
+            addView(editText)
+        }
+        val expectedHorizontalPx = Math.round(22f * context.resources.displayMetrics.density)
+        editText.setContentInsets(topPx = 64, bottomPx = 120)
+        assertFalse(parentFrame.clipToPadding)
+        assertEquals(expectedHorizontalPx, editText.paddingLeft)
+        assertEquals(expectedHorizontalPx, editText.paddingRight)
+        assertEquals(64, editText.paddingTop)
+        assertEquals(120, editText.paddingBottom)
     }
 }

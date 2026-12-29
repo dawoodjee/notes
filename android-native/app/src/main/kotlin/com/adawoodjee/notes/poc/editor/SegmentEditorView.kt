@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.adawoodjee.notes.core.document.DocLine
@@ -56,6 +57,7 @@ class SegmentEditorController {
     private var activeEditorRef: WeakReference<NotesEditText>? = null
     private val segmentEditors = LinkedHashMap<String, WeakReference<NotesEditText>>()
     private var pendingDocument: NoteDocument? = null
+    private var softKeyboardHidden: Boolean = false
 
     private val _styleState = MutableStateFlow(SelectionStyleState())
     val styleState: StateFlow<SelectionStyleState> = _styleState.asStateFlow()
@@ -66,12 +68,16 @@ class SegmentEditorController {
     private val _canRedo = MutableStateFlow(false)
     val canRedo: StateFlow<Boolean> = _canRedo.asStateFlow()
 
+    private val _isFocused = MutableStateFlow(false)
+    val isFocused: StateFlow<Boolean> = _isFocused.asStateFlow()
+
     internal fun bindDocument(document: NoteDocument) {
         pendingDocument = document
     }
 
     internal fun attachSegmentEditor(segmentId: String, editText: NotesEditText, makeActive: Boolean) {
         segmentEditors[segmentId] = WeakReference(editText)
+        editText.showSoftInputOnFocus = !softKeyboardHidden
         editText.onSelectionStyleChanged = { state ->
             if (activeEditorRef?.get() === editText) {
                 _styleState.value = state
@@ -87,10 +93,14 @@ class SegmentEditorController {
             if (hasFocus) {
                 setActiveEditor(editText)
             }
+            val anyFocused = hasAnyFocusedEditor()
+            _isFocused.value = anyFocused
+            editText.externalFocusListener?.invoke(anyFocused)
         }
         if (makeActive || activeEditorRef?.get() == null) {
             setActiveEditor(editText)
         }
+        _isFocused.value = hasAnyFocusedEditor()
     }
 
     internal fun detachSegmentEditor(segmentId: String, editText: NotesEditText) {
@@ -104,7 +114,11 @@ class SegmentEditorController {
             _canUndo.value = fallback?.canUndo ?: false
             _canRedo.value = fallback?.canRedo ?: false
         }
+        _isFocused.value = hasAnyFocusedEditor()
     }
+
+    private fun hasAnyFocusedEditor(): Boolean =
+        segmentEditors.values.any { it.get()?.hasFocus() == true }
 
     private fun setActiveEditor(editText: NotesEditText) {
         activeEditorRef = WeakReference(editText)
@@ -127,6 +141,28 @@ class SegmentEditorController {
 
     fun toggleStrike() {
         activeEditorRef?.get()?.toggleStrike()
+    }
+
+    fun toggleInlineCode() {
+        activeEditorRef?.get()?.toggleInlineCode()
+    }
+
+    fun toggleHighlight(hue: HighlightHue) {
+        activeEditorRef?.get()?.toggleHighlight(hue)
+    }
+
+    fun applyHighlight(hue: HighlightHue) {
+        activeEditorRef?.get()?.applyHighlight(hue)
+    }
+
+    fun setSoftKeyboardHidden(hidden: Boolean) {
+        softKeyboardHidden = hidden
+        for (ref in segmentEditors.values) {
+            ref.get()?.showSoftInputOnFocus = !hidden
+        }
+        val active = activeEditorRef?.get()
+            ?: segmentEditors.values.firstNotNullOfOrNull { it.get() }
+        active?.setSoftKeyboardHidden(hidden)
     }
 
     fun setBlockStyle(kind: String) {
@@ -213,6 +249,10 @@ class SegmentEditorController {
     }
 
     fun dismissKeyboard() {
+        softKeyboardHidden = false
+        for (ref in segmentEditors.values) {
+            ref.get()?.showSoftInputOnFocus = true
+        }
         val editor = activeEditorRef?.get() ?: return
         editor.clearFocus()
         val imm = editor.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
@@ -239,10 +279,18 @@ fun SegmentEditorView(
     reduceMotion: Boolean,
     onContentDirty: () -> Unit,
     modifier: Modifier = Modifier,
+    topInsetDp: Dp = 0.dp,
+    bottomInsetDp: Dp = 48.dp,
+    onFocusChanged: (Boolean) -> Unit = {},
 ) {
-    val density = LocalDensity.current.density
+    val densityObj = LocalDensity.current
+    val density = densityObj.density
+    val topInsetPx = with(densityObj) { topInsetDp.roundToPx() }
+    val bottomInsetPx = with(densityObj) { bottomInsetDp.roundToPx() }
+    val inlineSegmentVerticalPx = with(densityObj) { 6.dp.roundToPx() }
     val editorColors = remember(colors, density) { colors.toEditorStyleColors(density) }
     val latestOnDirty by rememberUpdatedState(onContentDirty)
+    val latestOnFocusChanged by rememberUpdatedState(onFocusChanged)
 
     controller.bindDocument(document)
 
@@ -261,7 +309,11 @@ fun SegmentEditorView(
             editorColors = editorColors,
             reduceMotion = reduceMotion,
             fillViewport = true,
+            makeActiveOnAttach = true,
+            topInsetPx = topInsetPx,
+            bottomInsetPx = bottomInsetPx,
             onContentDirty = { latestOnDirty() },
+            onFocusChanged = { latestOnFocusChanged(it) },
             modifier = modifier.fillMaxSize(),
         )
     } else {
@@ -270,6 +322,9 @@ fun SegmentEditorView(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState()),
         ) {
+            if (topInsetDp > 0.dp) {
+                Spacer(modifier = Modifier.height(topInsetDp))
+            }
             var firstTextAssigned = false
             for (segment in document.segments) {
                 when (segment) {
@@ -283,7 +338,11 @@ fun SegmentEditorView(
                             editorColors = editorColors,
                             reduceMotion = reduceMotion,
                             fillViewport = false,
+                            makeActiveOnAttach = makeActive,
+                            topInsetPx = inlineSegmentVerticalPx,
+                            bottomInsetPx = inlineSegmentVerticalPx,
                             onContentDirty = { latestOnDirty() },
+                            onFocusChanged = { latestOnFocusChanged(it) },
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
@@ -293,7 +352,7 @@ fun SegmentEditorView(
                             colors = colors,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 6.dp),
+                                .padding(horizontal = 22.dp, vertical = 6.dp),
                         )
                     }
                     is ImageSegment -> {
@@ -302,12 +361,14 @@ fun SegmentEditorView(
                             colors = colors,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 6.dp),
+                                .padding(horizontal = 22.dp, vertical = 6.dp),
                         )
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(48.dp))
+            if (bottomInsetDp > 0.dp) {
+                Spacer(modifier = Modifier.height(bottomInsetDp))
+            }
         }
     }
 }
@@ -325,7 +386,11 @@ private fun SingleTextBlockEditor(
     editorColors: EditorStyleColors,
     reduceMotion: Boolean,
     fillViewport: Boolean,
+    makeActiveOnAttach: Boolean,
+    topInsetPx: Int,
+    bottomInsetPx: Int,
     onContentDirty: () -> Unit,
+    onFocusChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val holder = remember(segmentId) { arrayOfNulls<NotesEditText>(1) }
@@ -346,17 +411,21 @@ private fun SingleTextBlockEditor(
                 )
                 isVerticalScrollBarEnabled = fillViewport
                 this.reduceMotion = reduceMotion
+                setContentInsets(topPx = topInsetPx, bottomPx = bottomInsetPx)
                 updateThemeColors(editorColors)
                 loadLines(lines)
                 tag = LoadedSegmentTag(segmentId = segmentId, sourceLinesRef = lines)
                 this.onContentDirty = onContentDirty
+                this.externalFocusListener = onFocusChanged
                 holder[0] = this
-                controller.attachSegmentEditor(segmentId, this, makeActive = fillViewport)
+                controller.attachSegmentEditor(segmentId, this, makeActive = makeActiveOnAttach)
             }
         },
         update = { editText ->
             editText.reduceMotion = reduceMotion
             editText.onContentDirty = onContentDirty
+            editText.externalFocusListener = onFocusChanged
+            editText.setContentInsets(topPx = topInsetPx, bottomPx = bottomInsetPx)
             editText.updateThemeColors(editorColors)
 
             val loadedTag = editText.tag as? LoadedSegmentTag

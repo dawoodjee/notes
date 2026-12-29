@@ -330,6 +330,45 @@ class NoteDaoTest {
         assertNull("trashedAt must be cleared whenever isTrashed is false", restored.trashedAt)
     }
 
+    @Test
+    fun `MIGRATION_1_2 upgrades v1 sync_issues table preserving occurred_at into first_occurred_at`() {
+        val rawDb = androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory().create(
+            androidx.sqlite.db.SupportSQLiteOpenHelper.Configuration.builder(ApplicationProvider.getApplicationContext())
+                .name(null)
+                .callback(
+                    object : androidx.sqlite.db.SupportSQLiteOpenHelper.Callback(1) {
+                        override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                            db.execSQL(
+                                "CREATE TABLE IF NOT EXISTS `sync_issues` (" +
+                                    "`key` TEXT NOT NULL, `note_id` TEXT, `message` TEXT NOT NULL, " +
+                                    "`occurred_at` TEXT NOT NULL, PRIMARY KEY(`key`))",
+                            )
+                        }
+                        override fun onUpgrade(
+                            db: androidx.sqlite.db.SupportSQLiteDatabase,
+                            oldVersion: Int,
+                            newVersion: Int,
+                        ) = Unit
+                    },
+                )
+                .build(),
+        ).writableDatabase
+
+        rawDb.execSQL(
+            "INSERT INTO sync_issues (`key`, `note_id`, `message`, `occurred_at`) " +
+                "VALUES ('note:abc', 'abc', 'Merge issue', '2026-12-28T09:30:00Z')",
+        )
+        NotesDatabaseProvider.MIGRATION_1_2.migrate(rawDb)
+
+        rawDb.query("SELECT key, occurrences, first_occurred_at FROM sync_issues WHERE key = 'note:abc'").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("note:abc", c.getString(0))
+            assertEquals(1, c.getInt(1))
+            assertEquals("2026-12-28T09:30:00Z", c.getString(2))
+        }
+        rawDb.close()
+    }
+
     private fun sampleNote(
         id: String,
         userId: String? = "user-1",

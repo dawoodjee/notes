@@ -16,6 +16,7 @@ import com.adawoodjee.notes.data.db.SyncDao
 import com.adawoodjee.notes.data.db.SyncState
 import com.adawoodjee.notes.data.security.AuthSession
 import com.adawoodjee.notes.data.security.InMemoryVault
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -38,6 +39,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.IOException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -647,6 +651,85 @@ class SyncEngineTest {
 
         val claimed = noteDao.getNoteById("offline-note-before-setup")!!
         assertEquals(testUserId, claimed.userId)
+    }
+
+    @Test
+    fun `connectivity errors set SyncStatus Offline and record zero sync_issues rows`() = runTest {
+        val throwingTransport = object : SyncTransport {
+            var errorToThrow: Throwable = IOException("Network unreachable")
+            override suspend fun pullNotes(updatedAfterIso: String?): List<RemoteNoteDto> = throw errorToThrow
+            override suspend fun pullAllNoteIds(): Set<String> = emptySet()
+            override suspend fun fetchNoteForMerge(noteId: String): RemoteNoteDto? = throw errorToThrow
+            override suspend fun insertNote(dto: RemoteNoteDto) = throw errorToThrow
+            override suspend fun patchNoteConditional(
+                noteId: String,
+                fields: Map<String, Any?>,
+                expectedUpdatedAt: String?,
+            ): Boolean = throw errorToThrow
+            override suspend fun patchNoteColumns(noteId: String, fields: Map<String, Any?>): Boolean = throw errorToThrow
+            override suspend fun deleteNote(noteId: String) = throw errorToThrow
+            override suspend fun fetchUserKey(userId: String): RemoteUserKeyDto? = throw errorToThrow
+            override suspend fun insertUserKey(dto: RemoteUserKeyDto) = throw errorToThrow
+        }
+
+        val engine = SyncEngine(
+            noteDao = noteDao,
+            syncDao = syncDao,
+            vault = vault,
+            transport = throwingTransport,
+        )
+
+        // Direct IOException
+        throwingTransport.errorToThrow = UnknownHostException("Unable to resolve host")
+        engine.syncNow()
+        assertEquals(SyncStatus.Offline, engine.syncStatus.value)
+        assertTrue("Direct IOException must record 0 sync_issues", syncDao.observeIssues().first().isEmpty())
+
+        // Wrapped SocketTimeoutException inside RuntimeException
+        throwingTransport.errorToThrow = IllegalStateException(
+            "Transport wrapper failed",
+            SocketTimeoutException("Read timed out"),
+        )
+        assertTrue(SyncEngine.isConnectivityError(throwingTransport.errorToThrow))
+        engine.syncNow()
+        assertEquals(SyncStatus.Offline, engine.syncStatus.value)
+        assertTrue("Wrapped SocketTimeoutException must record 0 sync_issues", syncDao.observeIssues().first().isEmpty())
+    }
+
+    @Test
+    fun `repeated non-connectivity failure increments occurrences 1 to 4 while preserving firstOccurredAt`() = runTest {
+        val timestamps = ArrayDeque(
+            listOf(
+                "2026-12-29T09:00:00Z",
+                "2026-12-29T09:05:00Z",
+                "2026-12-29T09:10:00Z",
+                "2026-12-29T09:15:00Z",
+            ),
+        )
+        val failingEngine = SyncEngine(
+            noteDao = noteDao,
+            syncDao = syncDao,
+            vault = vault,
+            transport = transport,
+            nowIsoProvider = { timestamps.removeFirst() },
+        )
+
+        for (expectedCount in 1..4) {
+            server.enqueue(jsonResponse("""{"message":"Internal server error $expectedCount"}""", code = 500))
+            failingEngine.syncNow()
+
+            assertTrue(failingEngine.syncStatus.value is SyncStatus.Error)
+            val issue = syncDao.getIssue(SyncEngine.APP_SYNC_ISSUE_KEY)
+            assertNotNull(issue)
+            assertEquals(expectedCount, issue!!.occurrences)
+            assertEquals("2026-12-29T09:00:00Z", issue.firstOccurredAt)
+            assertTrue(issue.message.contains("500"))
+        }
+
+        val finalIssue = syncDao.getIssue(SyncEngine.APP_SYNC_ISSUE_KEY)!!
+        assertEquals("2026-12-29T09:00:00Z", finalIssue.firstOccurredAt)
+        assertEquals("2026-12-29T09:15:00Z", finalIssue.occurredAt)
+        assertEquals(4, finalIssue.occurrences)
     }
 
     private fun jsonResponse(body: String, code: Int = 200): MockResponse =

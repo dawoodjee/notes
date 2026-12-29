@@ -1,6 +1,7 @@
 package com.adawoodjee.notes.poc.editor
 
 import android.graphics.Color
+import android.text.Editable
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import com.adawoodjee.notes.core.document.DocLine
@@ -31,6 +32,7 @@ data class SelectionStyleState(
     val underline: Boolean = false,
     val strike: Boolean = false,
     val inlineCode: Boolean = false,
+    val activeHighlightHue: HighlightHue? = null,
     val listKind: String? = null,
     val listLevel: Int = 0,
     val quote: Boolean = false,
@@ -74,6 +76,9 @@ data class SelectionStyleState(
 }
 
 object SpannableHtmlBridge {
+
+    internal const val HEADING_EXTRA_BOTTOM_DP: Float = 8f
+    internal const val LIST_END_EXTRA_BOTTOM_DP: Float = 6f
 
     private val MARK_TAG_RANK: Map<String, Int> = mapOf(
         "a" to 0,
@@ -121,6 +126,8 @@ object SpannableHtmlBridge {
         val pendingSpans = ArrayList<PendingSpan>(lines.size * 2)
         val orderedCounters = IntArray(MAX_LIST_INDENT_LEVEL + 1)
         val openRuns = LinkedHashMap<String, OpenMarkRun>(4)
+        val headingSpacingPx = (HEADING_EXTRA_BOTTOM_DP * colors.density).roundToInt()
+        val listEndSpacingPx = (LIST_END_EXTRA_BOTTOM_DP * colors.density).roundToInt()
 
         for (lineIndex in lines.indices) {
             if (lineIndex > 0) {
@@ -247,6 +254,16 @@ object SpannableHtmlBridge {
                         flags = Spanned.SPAN_INCLUSIVE_INCLUSIVE,
                     ),
                 )
+                if (lineIndex < lines.lastIndex && !isList(lines[lineIndex + 1]) && listEndSpacingPx > 0) {
+                    pendingSpans.add(
+                        PendingSpan(
+                            span = BlockSpacingSpan(listEndSpacingPx),
+                            start = lineStart,
+                            end = lineEnd,
+                            flags = Spanned.SPAN_INCLUSIVE_INCLUSIVE,
+                        ),
+                    )
+                }
             } else {
                 orderedCounters.fill(0)
                 when {
@@ -295,6 +312,16 @@ object SpannableHtmlBridge {
                                 flags = Spanned.SPAN_INCLUSIVE_INCLUSIVE,
                             ),
                         )
+                        if (hLevel in 1..3 && lineIndex < lines.lastIndex && headingSpacingPx > 0) {
+                            pendingSpans.add(
+                                PendingSpan(
+                                    span = BlockSpacingSpan(headingSpacingPx),
+                                    start = lineStart,
+                                    end = lineEnd,
+                                    flags = Spanned.SPAN_INCLUSIVE_INCLUSIVE,
+                                ),
+                            )
+                        }
                     }
                 }
             }
@@ -524,6 +551,7 @@ object SpannableHtmlBridge {
         val underline = isInlineMarkActive(spanned, inlineSpans, UnderlineMarkSpan::class.java, selStart, selEnd, lineStart)
         val strike = isInlineMarkActive(spanned, inlineSpans, StrikethroughInkSpan::class.java, selStart, selEnd, lineStart)
         val inlineCode = isInlineMarkActive(spanned, inlineSpans, InlineCodeSpan::class.java, selStart, selEnd, lineStart)
+        val activeHighlightHue = resolveActiveHighlightHue(spanned, inlineSpans, selStart, selEnd, lineStart)
 
         return SelectionStyleState(
             headingLevel = headingLevel,
@@ -532,11 +560,99 @@ object SpannableHtmlBridge {
             underline = underline,
             strike = strike,
             inlineCode = inlineCode,
+            activeHighlightHue = activeHighlightHue,
             listKind = listKind,
             listLevel = listLevel,
             quote = quote,
             codeBlock = codeBlock,
         )
+    }
+
+    /**
+     * Reconciles [BlockSpacingSpan] across [editable] after block-style or list mutations
+     * without running HTML serialization.
+     */
+    internal fun refreshBlockSpacingSpans(editable: Editable, density: Float) {
+        val totalLen = editable.length
+        val lineStarts = ArrayList<Int>(16)
+        val lineEnds = ArrayList<Int>(16)
+        var cursor = 0
+        while (true) {
+            val nl = editable.indexOf('\n', cursor)
+            if (nl == -1) {
+                lineStarts.add(cursor)
+                lineEnds.add(totalLen)
+                break
+            } else {
+                lineStarts.add(cursor)
+                lineEnds.add(nl)
+                cursor = nl + 1
+            }
+        }
+
+        val lineCount = lineStarts.size
+        val lineKinds = IntArray(lineCount) // 0 = other, 1 = heading 1..3, 2 = list
+        for (span in editable.getSpans(0, totalLen, HeadingSpan::class.java)) {
+            if (span.level !in 1..3) continue
+            val sStart = editable.getSpanStart(span)
+            val sEnd = editable.getSpanEnd(span)
+            for (i in 0 until lineCount) {
+                if (paragraphSpanCoversLine(sStart, sEnd, lineStarts[i], lineEnds[i])) {
+                    lineKinds[i] = 1
+                }
+            }
+        }
+        for (span in editable.getSpans(0, totalLen, ListLineSpan::class.java)) {
+            val sStart = editable.getSpanStart(span)
+            val sEnd = editable.getSpanEnd(span)
+            for (i in 0 until lineCount) {
+                if (paragraphSpanCoversLine(sStart, sEnd, lineStarts[i], lineEnds[i])) {
+                    lineKinds[i] = 2
+                }
+            }
+        }
+
+        val headingSpacingPx = (HEADING_EXTRA_BOTTOM_DP * density).roundToInt()
+        val listEndSpacingPx = (LIST_END_EXTRA_BOTTOM_DP * density).roundToInt()
+        val existingByLine = arrayOfNulls<BlockSpacingSpan>(lineCount)
+
+        for (existing in editable.getSpans(0, totalLen, BlockSpacingSpan::class.java)) {
+            val sStart = editable.getSpanStart(existing)
+            val sEnd = editable.getSpanEnd(existing)
+            var matchedLine = -1
+            for (i in 0 until lineCount) {
+                if (sStart == lineStarts[i] && sEnd == lineEnds[i] && existingByLine[i] == null) {
+                    matchedLine = i
+                    break
+                }
+            }
+            if (matchedLine >= 0) {
+                existingByLine[matchedLine] = existing
+            } else {
+                editable.removeSpan(existing)
+            }
+        }
+
+        for (i in 0 until lineCount) {
+            val desiredPx = when {
+                i >= lineCount - 1 -> 0
+                lineKinds[i] == 1 -> headingSpacingPx
+                lineKinds[i] == 2 && lineKinds[i + 1] != 2 -> listEndSpacingPx
+                else -> 0
+            }
+            val current = existingByLine[i]
+            if (desiredPx <= 0) {
+                if (current != null) editable.removeSpan(current)
+            } else if (current == null || current.extraBottomPx != desiredPx) {
+                if (current != null) editable.removeSpan(current)
+                editable.setSpan(
+                    BlockSpacingSpan(desiredPx),
+                    lineStarts[i],
+                    lineEnds[i],
+                    Spanned.SPAN_INCLUSIVE_INCLUSIVE,
+                )
+            }
+        }
     }
 
     internal fun paragraphSpanCoversLine(
@@ -624,6 +740,59 @@ object SpannableHtmlBridge {
             }
         }
         return false
+    }
+
+    private fun resolveActiveHighlightHue(
+        spanned: Spanned,
+        candidates: Array<InlineMarkSpan>,
+        selStart: Int,
+        selEnd: Int,
+        lineStart: Int,
+    ): HighlightHue? {
+        if (selStart < selEnd) {
+            var commonHue: HighlightHue? = null
+            var checkedChars = 0
+            var pos = selStart
+            while (pos < selEnd) {
+                if (spanned[pos] != '\n') {
+                    checkedChars++
+                    var hueAtPos: HighlightHue? = null
+                    for (span in candidates) {
+                        if (span !is HighlightMarkSpan) continue
+                        val sStart = spanned.getSpanStart(span)
+                        val sEnd = spanned.getSpanEnd(span)
+                        if (sStart <= pos && sEnd > pos) {
+                            hueAtPos = HighlightPalette.hueOfSpan(span)
+                            if (hueAtPos != null) break
+                        }
+                    }
+                    if (hueAtPos == null) return null
+                    if (commonHue == null) {
+                        commonHue = hueAtPos
+                    } else if (commonHue != hueAtPos) {
+                        return null
+                    }
+                }
+                pos++
+            }
+            if (checkedChars > 0) return commonHue
+        }
+
+        // Collapsed selection
+        for (span in candidates) {
+            if (span !is HighlightMarkSpan) continue
+            val sStart = spanned.getSpanStart(span)
+            val sEnd = spanned.getSpanEnd(span)
+            val active = when {
+                sStart == selStart && sEnd == selStart -> true
+                selStart > lineStart -> sStart < selStart && sEnd >= selStart
+                else -> sStart <= selStart && sEnd > selStart
+            }
+            if (active) {
+                HighlightPalette.hueOfSpan(span)?.let { return it }
+            }
+        }
+        return null
     }
 
     private fun isEditorRelevantSpan(span: Any): Boolean =
@@ -766,6 +935,13 @@ object SpannableHtmlBridge {
                     val b = hex[2].digitToIntOrNull(16) ?: return null
                     Color.rgb(r * 17, g * 17, b * 17)
                 }
+                4 -> {
+                    val r = hex[0].digitToIntOrNull(16) ?: return null
+                    val g = hex[1].digitToIntOrNull(16) ?: return null
+                    val b = hex[2].digitToIntOrNull(16) ?: return null
+                    val a = hex[3].digitToIntOrNull(16) ?: return null
+                    Color.argb(a * 17, r * 17, g * 17, b * 17)
+                }
                 6 -> {
                     val rgb = hex.toIntOrNull(16) ?: return null
                     0xFF000000.toInt() or rgb
@@ -789,8 +965,14 @@ object SpannableHtmlBridge {
                 val g = parts[1].toIntOrNull()?.coerceIn(0, 255) ?: return null
                 val b = parts[2].toIntOrNull()?.coerceIn(0, 255) ?: return null
                 val a = if (parts.size == 4) {
-                    val af = parts[3].toFloatOrNull() ?: return null
-                    (if (af <= 1f) (af * 255f).roundToInt() else af.roundToInt()).coerceIn(0, 255)
+                    val rawA = parts[3]
+                    if (rawA.endsWith("%")) {
+                        val pct = rawA.removeSuffix("%").toFloatOrNull() ?: return null
+                        ((pct / 100f) * 255f).roundToInt().coerceIn(0, 255)
+                    } else {
+                        val af = rawA.toFloatOrNull() ?: return null
+                        (if (af <= 1f) (af * 255f).roundToInt() else af.roundToInt()).coerceIn(0, 255)
+                    }
                 } else {
                     255
                 }

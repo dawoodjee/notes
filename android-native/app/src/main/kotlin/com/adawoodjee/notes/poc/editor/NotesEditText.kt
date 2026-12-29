@@ -13,10 +13,12 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.ViewConfiguration
+import android.view.ViewGroup
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputConnectionWrapper
+import android.view.inputmethod.InputMethodManager
 import androidx.appcompat.widget.AppCompatEditText
 import com.adawoodjee.notes.core.document.DocLine
 import com.adawoodjee.notes.core.document.HtmlCodec
@@ -45,6 +47,9 @@ class NotesEditText @JvmOverloads constructor(
     var onContentDirty: (() -> Unit)? = null
     var onSelectionStyleChanged: ((SelectionStyleState) -> Unit)? = null
     var onHistoryChanged: ((canUndo: Boolean, canRedo: Boolean) -> Unit)? = null
+    internal var externalFocusListener: ((Boolean) -> Unit)? = null
+
+    private val horizontalPaddingPx: Int = (22f * resources.displayMetrics.density).roundToInt()
 
     private val undoStack = UndoRedoStack()
     private val activeAnimators = HashMap<CheckboxListSpan, ValueAnimator>()
@@ -59,8 +64,14 @@ class NotesEditText @JvmOverloads constructor(
     private var lastEmittedCanUndo: Boolean = false
     private var lastEmittedCanRedo: Boolean = false
 
-    // Pending collapsed-cursor inline toggle overrides (e.g. toggling Bold before typing a word)
+    // Pending collapsed-cursor inline toggle overrides (e.g. toggling Bold or Highlight before typing a word)
+    private sealed interface PendingHighlightOverride {
+        data class Apply(val hue: HighlightHue) : PendingHighlightOverride
+        data object Clear : PendingHighlightOverride
+    }
+
     private val pendingInlineToggles = HashMap<String, Boolean>()
+    private var pendingHighlightOverride: PendingHighlightOverride? = null
     private var pendingInlineToggleAnchor: Int = -1
 
     // Touch gesture tracking (checkbox gutter tap & horizontal swipe-to-indent)
@@ -97,12 +108,12 @@ class NotesEditText @JvmOverloads constructor(
             InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
         setHorizontallyScrolling(false)
         isVerticalScrollBarEnabled = true
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-        setLineSpacing(4f * d, 1.15f)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+        setLineSpacing(5f * d, 1.15f)
         setPadding(
-            (16f * d).roundToInt(),
+            horizontalPaddingPx,
             (12f * d).roundToInt(),
-            (16f * d).roundToInt(),
+            horizontalPaddingPx,
             (48f * d).roundToInt(),
         )
         setTextColor(styleColors.foreground)
@@ -137,9 +148,10 @@ class NotesEditText @JvmOverloads constructor(
 
                     if (enterAt >= 0 && enterAt < s.length && s[enterAt] == '\n') {
                         commitPendingTypingSnapshotIfNeeded(forceBoundary = false)
-                        pendingInlineToggles.clear()
+                        clearPendingInlineOverrides()
                         withProgrammaticChange {
                             handleSmartEnter(s, enterAt)
+                            SpannableHtmlBridge.refreshBlockSpacingSpans(s, styleColors.density)
                         }
                         recordUndoBoundaryNow()
                         markContentDirty()
@@ -147,11 +159,15 @@ class NotesEditText @JvmOverloads constructor(
                         return
                     }
 
-                    if (insertedCount > 0 && pendingInlineToggles.isNotEmpty() && insertedStart == pendingInlineToggleAnchor) {
+                    if (
+                        insertedCount > 0 &&
+                        (pendingInlineToggles.isNotEmpty() || pendingHighlightOverride != null) &&
+                        insertedStart == pendingInlineToggleAnchor
+                    ) {
                         withProgrammaticChange {
                             applyPendingInlineTogglesToInsertedRange(s, insertedStart, insertedStart + insertedCount)
                         }
-                        pendingInlineToggles.clear()
+                        clearPendingInlineOverrides()
                     }
 
                     // Zero per-keystroke HTML conversion! Defer snapshot serialization to idle/flush/boundary.
@@ -164,6 +180,36 @@ class NotesEditText @JvmOverloads constructor(
             },
         )
         initialized = true
+    }
+
+    fun setContentInsets(topPx: Int, bottomPx: Int) {
+        val clampedTop = topPx.coerceAtLeast(0)
+        val clampedBottom = bottomPx.coerceAtLeast(0)
+        (parent as? ViewGroup)?.clipToPadding = false
+        if (
+            paddingLeft == horizontalPaddingPx &&
+            paddingTop == clampedTop &&
+            paddingRight == horizontalPaddingPx &&
+            paddingBottom == clampedBottom
+        ) {
+            return
+        }
+        setPadding(horizontalPaddingPx, clampedTop, horizontalPaddingPx, clampedBottom)
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        (parent as? ViewGroup)?.clipToPadding = false
+    }
+
+    fun setSoftKeyboardHidden(hidden: Boolean) {
+        showSoftInputOnFocus = !hidden
+        val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        if (hidden) {
+            imm?.hideSoftInputFromWindow(windowToken, 0)
+        } else if (hasFocus()) {
+            imm?.showSoftInput(this, InputMethodManager.SHOW_IMPLICIT)
+        }
     }
 
     fun updateThemeColors(colors: EditorStyleColors) {
@@ -203,7 +249,7 @@ class NotesEditText @JvmOverloads constructor(
         cancelCheckboxAnimators()
         removeCallbacks(trailingDirtyRunnable)
         removeCallbacks(idleUndoSnapshotRunnable)
-        pendingInlineToggles.clear()
+        clearPendingInlineOverrides()
 
         val normalizedLines = lines.ifEmpty { listOf(DocLine(kind = "h1")) }
         val built = SpannableHtmlBridge.buildSpannable(normalizedLines, styleColors)
@@ -227,14 +273,25 @@ class NotesEditText @JvmOverloads constructor(
             start = selectionStart.coerceAtLeast(0),
             end = selectionEnd.coerceAtLeast(0),
         )
-        if (pendingInlineToggles.isEmpty() || selectionStart != selectionEnd || selectionStart != pendingInlineToggleAnchor) {
+        if (
+            (pendingInlineToggles.isEmpty() && pendingHighlightOverride == null) ||
+            selectionStart != selectionEnd ||
+            selectionStart != pendingInlineToggleAnchor
+        ) {
             return base
+        }
+        val resolvedHighlightHue = when (val override = pendingHighlightOverride) {
+            is PendingHighlightOverride.Apply -> override.hue
+            PendingHighlightOverride.Clear -> null
+            null -> base.activeHighlightHue
         }
         return base.copy(
             bold = pendingInlineToggles["b"] ?: base.bold,
             italic = pendingInlineToggles["i"] ?: base.italic,
             underline = pendingInlineToggles["u"] ?: base.underline,
             strike = pendingInlineToggles["s"] ?: base.strike,
+            inlineCode = pendingInlineToggles["code"] ?: base.inlineCode,
+            activeHighlightHue = resolvedHighlightHue,
         )
     }
 
@@ -292,7 +349,7 @@ class NotesEditText @JvmOverloads constructor(
 
         cancelCheckboxAnimators()
         removeCallbacks(idleUndoSnapshotRunnable)
-        pendingInlineToggles.clear()
+        clearPendingInlineOverrides()
 
         val savedScrollY = scrollY
         val savedSelStart = selectionStart.coerceAtLeast(0)
@@ -340,6 +397,25 @@ class NotesEditText @JvmOverloads constructor(
         }
     }
 
+    fun toggleInlineCode() {
+        toggleInlineStyle(tag = "code", spanClass = InlineCodeSpan::class.java) {
+            InlineCodeSpan(bgColor = styleColors.codeBackground)
+        }
+    }
+
+    fun toggleHighlight(hue: HighlightHue) {
+        val currentHue = currentStyleState().activeHighlightHue
+        if (currentHue == hue) {
+            clearHighlightAtSelection()
+        } else {
+            applyHighlight(hue)
+        }
+    }
+
+    fun applyHighlight(hue: HighlightHue) {
+        setHighlightAtSelection(hue)
+    }
+
     fun setBlockStyle(kind: String) {
         val ed = editableText ?: return
         commitPendingTypingSnapshotIfNeeded(forceBoundary = false)
@@ -384,6 +460,7 @@ class NotesEditText @JvmOverloads constructor(
                 }
             }
             renumberOrderedLists(ed)
+            SpannableHtmlBridge.refreshBlockSpacingSpans(ed, styleColors.density)
         }
 
         recordUndoBoundaryNow()
@@ -429,6 +506,7 @@ class NotesEditText @JvmOverloads constructor(
                 ed.pulseForceRedraw(lStart, lEnd)
             }
             renumberOrderedLists(ed)
+            SpannableHtmlBridge.refreshBlockSpacingSpans(ed, styleColors.density)
         }
 
         recordUndoBoundaryNow()
@@ -487,7 +565,7 @@ class NotesEditText @JvmOverloads constructor(
         super.onSelectionChanged(selStart, selEnd)
         if (!initialized || isApplyingProgrammaticChange) return
         if (selStart != pendingInlineToggleAnchor || selStart != selEnd) {
-            pendingInlineToggles.clear()
+            clearPendingInlineOverrides()
         }
         emitSelectionAndHistoryIfChanged()
     }
@@ -662,15 +740,8 @@ class NotesEditText @JvmOverloads constructor(
         emitSelectionAndHistoryIfChanged()
     }
 
-    private fun invalidateLayoutLine(line: Int) {
-        val l = layout
-        if (l == null || line < 0 || line >= l.lineCount) {
-            invalidate()
-            return
-        }
-        val top = l.getLineTop(line) + totalPaddingTop - scrollY
-        val bottom = l.getLineBottom(line) + totalPaddingTop - scrollY
-        invalidate(0, top, width, bottom)
+    private fun invalidateLayoutLine(@Suppress("UNUSED_PARAMETER") line: Int) {
+        invalidate()
     }
 
     private fun findCheckboxAtTouch(touchX: Float, touchY: Float): Pair<CheckboxListSpan, Int>? {
@@ -864,6 +935,7 @@ class NotesEditText @JvmOverloads constructor(
         withProgrammaticChange {
             ed.removeSpan(listSpan)
             renumberOrderedLists(ed)
+            SpannableHtmlBridge.refreshBlockSpacingSpans(ed, styleColors.density)
             ed.pulseForceRedraw(lStart, lEnd)
         }
 
@@ -890,6 +962,7 @@ class NotesEditText @JvmOverloads constructor(
                 "i" -> current.italic
                 "u" -> current.underline
                 "s" -> current.strike
+                "code" -> current.inlineCode
                 else -> false
             }
             pendingInlineToggles[tag] = !currentlyActive
@@ -904,6 +977,7 @@ class NotesEditText @JvmOverloads constructor(
             "i" -> state.italic
             "u" -> state.underline
             "s" -> state.strike
+            "code" -> state.inlineCode
             else -> false
         }
 
@@ -945,6 +1019,79 @@ class NotesEditText @JvmOverloads constructor(
         emitSelectionAndHistoryIfChanged()
     }
 
+    private fun clearHighlightAtSelection() {
+        setHighlightAtSelection(targetHue = null)
+    }
+
+    private fun setHighlightAtSelection(targetHue: HighlightHue?) {
+        val ed = editableText ?: return
+        val sStart = minOf(selectionStart, selectionEnd).coerceIn(0, ed.length)
+        val sEnd = maxOf(selectionStart, selectionEnd).coerceIn(0, ed.length)
+
+        if (sStart == sEnd) {
+            pendingInlineToggleAnchor = sStart
+            pendingHighlightOverride = if (targetHue != null) {
+                PendingHighlightOverride.Apply(targetHue)
+            } else {
+                PendingHighlightOverride.Clear
+            }
+            emitSelectionAndHistoryIfChanged()
+            return
+        }
+
+        commitPendingTypingSnapshotIfNeeded(forceBoundary = false)
+        withProgrammaticChange {
+            val overlapping = ed.getSpans(sStart, sEnd, HighlightMarkSpan::class.java)
+            for (existing in overlapping) {
+                val eStart = ed.getSpanStart(existing)
+                val eEnd = ed.getSpanEnd(existing)
+                if (eEnd <= sStart || eStart >= sEnd) continue
+                ed.removeSpan(existing)
+                if (eStart < sStart) {
+                    cloneInlineSpan(existing)?.let { beforeClone ->
+                        ed.setSpan(beforeClone, eStart, sStart, Spanned.SPAN_EXCLUSIVE_INCLUSIVE)
+                    }
+                }
+                if (eEnd > sEnd) {
+                    cloneInlineSpan(existing)?.let { afterClone ->
+                        ed.setSpan(afterClone, sEnd, eEnd, Spanned.SPAN_EXCLUSIVE_INCLUSIVE)
+                    }
+                }
+            }
+
+            if (targetHue != null) {
+                for ((segStart, segEnd) in splitRangeOnNewlines(ed, sStart, sEnd)) {
+                    if (segEnd > segStart) {
+                        ed.setSpan(
+                            createHighlightSpan(targetHue),
+                            segStart,
+                            segEnd,
+                            Spanned.SPAN_EXCLUSIVE_INCLUSIVE,
+                        )
+                    }
+                }
+            }
+        }
+
+        recordUndoBoundaryNow()
+        markContentDirty()
+        emitSelectionAndHistoryIfChanged()
+    }
+
+    private fun createHighlightSpan(hue: HighlightHue): HighlightMarkSpan {
+        val (fg, bg) = HighlightPalette.styleColors(hue)
+        return HighlightMarkSpan(
+            bgColor = bg,
+            textColor = fg,
+            sourceMark = HighlightPalette.toMark(hue),
+        )
+    }
+
+    private fun clearPendingInlineOverrides() {
+        pendingInlineToggles.clear()
+        pendingHighlightOverride = null
+    }
+
     private fun applyPendingInlineTogglesToInsertedRange(
         editable: Editable,
         rangeStart: Int,
@@ -956,6 +1103,7 @@ class NotesEditText @JvmOverloads constructor(
                 "i" -> ItalicMarkSpan::class.java
                 "u" -> UnderlineMarkSpan::class.java
                 "s" -> StrikethroughInkSpan::class.java
+                "code" -> InlineCodeSpan::class.java
                 else -> continue
             }
             val factory: () -> InlineMarkSpan = when (tag) {
@@ -963,6 +1111,7 @@ class NotesEditText @JvmOverloads constructor(
                 "i" -> ({ ItalicMarkSpan() })
                 "u" -> ({ UnderlineMarkSpan() })
                 "s" -> ({ StrikethroughInkSpan(StrikethroughInkSpan.withStrikeAlpha(styleColors.foreground)) })
+                "code" -> ({ InlineCodeSpan(bgColor = styleColors.codeBackground) })
                 else -> continue
             }
 
@@ -980,6 +1129,34 @@ class NotesEditText @JvmOverloads constructor(
                         editable.setSpan(factory(), rangeEnd, eEnd, Spanned.SPAN_EXCLUSIVE_INCLUSIVE)
                     }
                 }
+            }
+        }
+
+        val highlightOverride = pendingHighlightOverride
+        if (highlightOverride != null) {
+            for (existing in editable.getSpans(rangeStart, rangeEnd, HighlightMarkSpan::class.java)) {
+                val eStart = editable.getSpanStart(existing)
+                val eEnd = editable.getSpanEnd(existing)
+                if (eEnd <= rangeStart || eStart >= rangeEnd) continue
+                editable.removeSpan(existing)
+                if (eStart < rangeStart) {
+                    cloneInlineSpan(existing)?.let { beforeClone ->
+                        editable.setSpan(beforeClone, eStart, rangeStart, Spanned.SPAN_EXCLUSIVE_INCLUSIVE)
+                    }
+                }
+                if (eEnd > rangeEnd) {
+                    cloneInlineSpan(existing)?.let { afterClone ->
+                        editable.setSpan(afterClone, rangeEnd, eEnd, Spanned.SPAN_EXCLUSIVE_INCLUSIVE)
+                    }
+                }
+            }
+            if (highlightOverride is PendingHighlightOverride.Apply) {
+                editable.setSpan(
+                    createHighlightSpan(highlightOverride.hue),
+                    rangeStart,
+                    rangeEnd,
+                    Spanned.SPAN_EXCLUSIVE_INCLUSIVE,
+                )
             }
         }
     }
@@ -1171,7 +1348,7 @@ class NotesEditText @JvmOverloads constructor(
     private fun applySnapshot(snapshot: EditorSnapshot) {
         cancelCheckboxAnimators()
         removeCallbacks(idleUndoSnapshotRunnable)
-        pendingInlineToggles.clear()
+        clearPendingInlineOverrides()
 
         val lines = HtmlCodec.readLines(snapshot.html)
             ?: NoteDocument.fromHtml(snapshot.html).segments

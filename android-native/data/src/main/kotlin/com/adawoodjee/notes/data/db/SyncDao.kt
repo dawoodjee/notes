@@ -16,6 +16,9 @@ interface SyncDao {
     @Query("DELETE FROM note_sync_base WHERE note_id = :noteId")
     suspend fun clearSyncBase(noteId: String)
 
+    @Query("SELECT * FROM sync_issues WHERE key = :key LIMIT 1")
+    suspend fun getIssue(key: String): SyncIssueEntity?
+
     @Upsert
     suspend fun upsertIssue(issue: SyncIssueEntity)
 

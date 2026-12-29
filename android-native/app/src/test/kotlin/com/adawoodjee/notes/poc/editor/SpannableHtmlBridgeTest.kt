@@ -2,6 +2,7 @@ package com.adawoodjee.notes.poc.editor
 
 import android.app.Application
 import android.graphics.Color
+import android.graphics.Paint
 import android.text.TextPaint
 import android.text.style.MetricAffectingSpan
 import android.text.style.UpdateLayout
@@ -254,6 +255,129 @@ class SpannableHtmlBridgeTest {
         val codeState = SpannableHtmlBridge.activeStyleMask(spannable, codeOffset, codeOffset)
         assertTrue(codeState.codeBlock)
         assertTrue(codeState.isCode)
+    }
+
+    @Test
+    fun highlightPaletteRoundtripsAllFiveHuesAndReportsActiveHighlightHue() {
+        assertEquals(
+            listOf("#A740DB", "#DD002A", "#A96300", "#00817B", "#006EE7"),
+            HighlightHue.entries.map { it.hex },
+        )
+
+        for (hue in HighlightHue.entries) {
+            val (fg, bg) = HighlightPalette.styleColors(hue)
+            assertEquals(0xFF, Color.alpha(fg))
+            assertEquals(0x33, Color.alpha(bg))
+            assertEquals(hue.rgb, fg and 0x00FFFFFF)
+            assertEquals(hue.rgb, bg and 0x00FFFFFF)
+            assertEquals(hue.hex, HighlightPalette.argbToCssHex(fg))
+            assertEquals("${hue.hex}33", HighlightPalette.argbToCssHex(bg))
+            assertEquals(hue, HighlightPalette.hueOfCssColor(hue.hex.lowercase(Locale.ROOT)))
+            assertEquals(hue, HighlightPalette.hueOfCssColor("${hue.hex}33"))
+
+            val openTag = HighlightPalette.htmlOpenTag(hue)
+            assertEquals("<span style=\"color: ${hue.hex}; background-color: ${hue.hex}33\">", openTag)
+
+            val html = "<html>\n<p>Before ${openTag}coloured ${hue.key}</span> after</p>\n</html>"
+            val lines = HtmlCodec.readLines(html)!!
+            val spannable = SpannableHtmlBridge.buildSpannable(lines, defaultColors)
+
+            val targetWord = "coloured ${hue.key}"
+            val wordStart = spannable.toString().indexOf(targetWord)
+            val wordEnd = wordStart + targetWord.length
+            assertEquals(
+                hue,
+                SpannableHtmlBridge.activeStyleMask(spannable, wordStart, wordEnd).activeHighlightHue,
+            )
+            assertEquals(
+                hue,
+                SpannableHtmlBridge.activeStyleMask(spannable, wordStart + 3, wordStart + 3).activeHighlightHue,
+            )
+            assertNull(
+                SpannableHtmlBridge.activeStyleMask(spannable, 1, 1).activeHighlightHue,
+            )
+
+            // Verify programmatic HighlightMarkSpan (sourceMark = null) also serializes identically
+            val freshSpan = HighlightMarkSpan(bgColor = bg, textColor = fg, sourceMark = null)
+            for (existing in spannable.getSpans(0, spannable.length, HighlightMarkSpan::class.java)) {
+                val s = spannable.getSpanStart(existing)
+                val e = spannable.getSpanEnd(existing)
+                spannable.removeSpan(existing)
+                spannable.setSpan(freshSpan, s, e, android.text.Spanned.SPAN_EXCLUSIVE_INCLUSIVE)
+            }
+            assertEquals(html, SpannableHtmlBridge.toHtml(spannable))
+        }
+
+        // Also verify rgba(...) CSS input parses cleanly and maps to activeHighlightHue
+        val rgbaHtml = "<html>\n<p><span style=\"color: #00817b; background-color: rgba(0, 129, 123, 0.2)\">minty</span></p>\n</html>"
+        val rgbaSpannable = SpannableHtmlBridge.buildSpannable(HtmlCodec.readLines(rgbaHtml)!!, defaultColors)
+        assertEquals(
+            HighlightHue.MINT,
+            SpannableHtmlBridge.activeStyleMask(rgbaSpannable, 2, 2).activeHighlightHue,
+        )
+    }
+
+    @Test
+    fun blockSpacingSpanIsNonMetricAppliesOnlyOnNonFinalBlocksAndNeverAltersSerializedHtml() {
+        val html = """
+            <html>
+            <h1>Main Title</h1>
+            <p>Intro paragraph</p>
+            <ul>
+            <li>Item one</li>
+            <li>Item two</li>
+            </ul>
+            <h2>Trailing Heading</h2>
+            </html>
+        """.trimIndent()
+
+        val lines = HtmlCodec.readLines(html)!!
+        val spannable = SpannableHtmlBridge.buildSpannable(lines, defaultColors)
+
+        val spacingSpans = spannable.getSpans(0, spannable.length, BlockSpacingSpan::class.java)
+            .sortedBy { spannable.getSpanStart(it) }
+
+        // Should attach ONLY to <h1> ("Main Title") and final list item ("Item two"),
+        // NOT to "Item one" (middle of list run) and NOT to trailing <h2> (final line of document)!
+        assertEquals(2, spacingSpans.size)
+        for (span in spacingSpans) {
+            val rawSpan: Any = span
+            assertFalse("BlockSpacingSpan MUST NOT be MetricAffectingSpan", rawSpan is MetricAffectingSpan)
+            assertFalse("BlockSpacingSpan MUST NOT implement UpdateLayout", rawSpan is UpdateLayout)
+        }
+
+        val fullText = spannable.toString()
+        val h1Start = fullText.indexOf("Main Title")
+        val h1End = h1Start + "Main Title".length
+        assertEquals(h1Start, spannable.getSpanStart(spacingSpans[0]))
+        assertEquals(h1End, spannable.getSpanEnd(spacingSpans[0]))
+        assertEquals(16, spacingSpans[0].extraBottomPx) // 8dp * 2.0f density
+
+        val itemTwoStart = fullText.indexOf("Item two")
+        val itemTwoEnd = itemTwoStart + "Item two".length
+        assertEquals(itemTwoStart, spannable.getSpanStart(spacingSpans[1]))
+        assertEquals(itemTwoEnd, spannable.getSpanEnd(spacingSpans[1]))
+        assertEquals(12, spacingSpans[1].extraBottomPx) // 6dp * 2.0f density
+
+        // Simulate wrapped visual lines on h1: first visual line does NOT add spacing, final visual line DOES
+        val fmFirstLine = Paint.FontMetricsInt().apply {
+            descent = 10
+            bottom = 12
+        }
+        spacingSpans[0].chooseHeight(spannable, h1Start, h1Start + 4, 0, 0, fmFirstLine)
+        assertEquals(10, fmFirstLine.descent)
+        assertEquals(12, fmFirstLine.bottom)
+
+        val fmLastLine = Paint.FontMetricsInt().apply {
+            descent = 10
+            bottom = 12
+        }
+        spacingSpans[0].chooseHeight(spannable, h1Start + 4, h1End + 1, 0, 0, fmLastLine)
+        assertEquals(26, fmLastLine.descent)
+        assertEquals(28, fmLastLine.bottom)
+
+        // Zero impact on serialized HTML
+        assertEquals(html, SpannableHtmlBridge.toHtml(spannable))
     }
 
     @Test
