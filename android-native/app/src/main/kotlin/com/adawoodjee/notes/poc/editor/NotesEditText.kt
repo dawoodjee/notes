@@ -1,0 +1,1282 @@
+package com.adawoodjee.notes.poc.editor
+
+import android.animation.ValueAnimator
+import android.content.Context
+import android.os.SystemClock
+import android.text.Editable
+import android.text.InputType
+import android.text.Spanned
+import android.text.TextWatcher
+import android.util.AttributeSet
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.ViewConfiguration
+import android.view.inputmethod.BaseInputConnection
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputConnectionWrapper
+import androidx.appcompat.widget.AppCompatEditText
+import com.adawoodjee.notes.core.document.DocLine
+import com.adawoodjee.notes.core.document.HtmlCodec
+import com.adawoodjee.notes.core.document.NoteDocument
+import com.adawoodjee.notes.core.document.TextBlockSegment
+import com.adawoodjee.notes.core.document.sameLines
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.roundToInt
+
+/**
+ * Native rich-text segment editor powered directly by Android's `DynamicLayout` —
+ * zero WebView, zero RN bridge, and zero per-keystroke HTML serialization.
+ */
+class NotesEditText @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = android.R.attr.editTextStyle,
+) : AppCompatEditText(context, attrs, defStyleAttr) {
+
+    var styleColors: EditorStyleColors = defaultStyleColors(resources.displayMetrics.density)
+        private set
+
+    var reduceMotion: Boolean = false
+
+    var onContentDirty: (() -> Unit)? = null
+    var onSelectionStyleChanged: ((SelectionStyleState) -> Unit)? = null
+    var onHistoryChanged: ((canUndo: Boolean, canRedo: Boolean) -> Unit)? = null
+
+    private val undoStack = UndoRedoStack()
+    private val activeAnimators = HashMap<CheckboxListSpan, ValueAnimator>()
+
+    private var initialized: Boolean = false
+    private var isApplyingProgrammaticChange: Boolean = false
+    private var hasUncommittedTypingSnapshot: Boolean = false
+    private var isDirtySinceLastFlush: Boolean = false
+    private var lastUserInputUptimeMs: Long = 0L
+
+    private var lastEmittedStyleState: SelectionStyleState? = null
+    private var lastEmittedCanUndo: Boolean = false
+    private var lastEmittedCanRedo: Boolean = false
+
+    // Pending collapsed-cursor inline toggle overrides (e.g. toggling Bold before typing a word)
+    private val pendingInlineToggles = HashMap<String, Boolean>()
+    private var pendingInlineToggleAnchor: Int = -1
+
+    // Touch gesture tracking (checkbox gutter tap & horizontal swipe-to-indent)
+    private val touchSlop: Int = ViewConfiguration.get(context).scaledTouchSlop
+    private var downOnCheckboxSpan: CheckboxListSpan? = null
+    private var downCheckboxLine: Int = -1
+    private var touchDownX: Float = 0f
+    private var touchDownY: Float = 0f
+    private var touchDownRawX: Float = 0f
+    private var touchDownTime: Long = 0L
+    private var touchDownLineStart: Int = -1
+    private var wasFocusedOnTouchDown: Boolean = false
+
+    private val trailingDirtyRunnable = Runnable {
+        onContentDirty?.invoke()
+    }
+
+    private val idleUndoSnapshotRunnable = Runnable {
+        commitPendingTypingSnapshotIfNeeded(forceBoundary = false)
+    }
+
+    val canUndo: Boolean
+        get() = hasUncommittedTypingSnapshot || undoStack.canUndo
+
+    val canRedo: Boolean
+        get() = !hasUncommittedTypingSnapshot && undoStack.canRedo
+
+    init {
+        val d = resources.displayMetrics.density
+        background = null
+        gravity = Gravity.TOP or Gravity.START
+        inputType = InputType.TYPE_CLASS_TEXT or
+            InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+            InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        setHorizontallyScrolling(false)
+        isVerticalScrollBarEnabled = true
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+        setLineSpacing(4f * d, 1.15f)
+        setPadding(
+            (16f * d).roundToInt(),
+            (12f * d).roundToInt(),
+            (16f * d).roundToInt(),
+            (48f * d).roundToInt(),
+        )
+        setTextColor(styleColors.foreground)
+        setHintTextColor(styleColors.mutedForeground)
+        highlightColor = (styleColors.limeTint and 0x00FFFFFF) or 0x38000000
+
+        addTextChangedListener(
+            object : TextWatcher {
+                private var pendingEnterOffset: Int = -1
+                private var insertedStart: Int = -1
+                private var insertedCount: Int = 0
+
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    if (isApplyingProgrammaticChange || s == null) return
+                    insertedStart = start
+                    insertedCount = count
+                    pendingEnterOffset = if (count == 1 && before == 0 && s[start] == '\n') {
+                        start
+                    } else {
+                        -1
+                    }
+                }
+
+                override fun afterTextChanged(s: Editable?) {
+                    if (isApplyingProgrammaticChange || s == null) return
+
+                    lastUserInputUptimeMs = SystemClock.uptimeMillis()
+                    val enterAt = pendingEnterOffset
+                    pendingEnterOffset = -1
+
+                    if (enterAt >= 0 && enterAt < s.length && s[enterAt] == '\n') {
+                        commitPendingTypingSnapshotIfNeeded(forceBoundary = false)
+                        pendingInlineToggles.clear()
+                        withProgrammaticChange {
+                            handleSmartEnter(s, enterAt)
+                        }
+                        recordUndoBoundaryNow()
+                        markContentDirty()
+                        emitSelectionAndHistoryIfChanged()
+                        return
+                    }
+
+                    if (insertedCount > 0 && pendingInlineToggles.isNotEmpty() && insertedStart == pendingInlineToggleAnchor) {
+                        withProgrammaticChange {
+                            applyPendingInlineTogglesToInsertedRange(s, insertedStart, insertedStart + insertedCount)
+                        }
+                        pendingInlineToggles.clear()
+                    }
+
+                    // Zero per-keystroke HTML conversion! Defer snapshot serialization to idle/flush/boundary.
+                    hasUncommittedTypingSnapshot = true
+                    removeCallbacks(idleUndoSnapshotRunnable)
+                    postDelayed(idleUndoSnapshotRunnable, UndoRedoStack.DEFAULT_COALESCE_WINDOW_MS)
+                    markContentDirty()
+                    emitSelectionAndHistoryIfChanged()
+                }
+            },
+        )
+        initialized = true
+    }
+
+    fun updateThemeColors(colors: EditorStyleColors) {
+        if (styleColors == colors) return
+        styleColors = colors
+        setTextColor(colors.foreground)
+        setHintTextColor(colors.mutedForeground)
+        highlightColor = (colors.limeTint and 0x00FFFFFF) or 0x38000000
+
+        val ed = editableText ?: return
+        if (ed.isEmpty() && ed.getSpans(0, 0, Any::class.java).isEmpty()) return
+        val savedSelStart = selectionStart.coerceAtLeast(0)
+        val savedSelEnd = selectionEnd.coerceAtLeast(0)
+        val savedScrollY = scrollY
+        val lines = SpannableHtmlBridge.toDocLines(ed)
+        withProgrammaticChange {
+            setText(SpannableHtmlBridge.buildSpannable(lines, colors), BufferType.EDITABLE)
+            val len = editableText.length
+            setSelection(savedSelStart.coerceIn(0, len), savedSelEnd.coerceIn(0, len))
+            scrollTo(scrollX, savedScrollY)
+        }
+    }
+
+    fun loadHtml(html: String) {
+        val directLines = HtmlCodec.readLines(html)
+        val lines = if (directLines != null) {
+            directLines
+        } else {
+            val doc = NoteDocument.fromHtml(html)
+            doc.segments.filterIsInstance<TextBlockSegment>().flatMap { it.lines }
+                .ifEmpty { listOf(DocLine(kind = "h1")) }
+        }
+        loadLines(lines, canonicalInitialHtml = HtmlCodec.writeLines(lines))
+    }
+
+    fun loadLines(lines: List<DocLine>, canonicalInitialHtml: String? = null) {
+        cancelCheckboxAnimators()
+        removeCallbacks(trailingDirtyRunnable)
+        removeCallbacks(idleUndoSnapshotRunnable)
+        pendingInlineToggles.clear()
+
+        val normalizedLines = lines.ifEmpty { listOf(DocLine(kind = "h1")) }
+        val built = SpannableHtmlBridge.buildSpannable(normalizedLines, styleColors)
+        withProgrammaticChange {
+            setText(built, BufferType.EDITABLE)
+            setSelection(0)
+        }
+
+        val initialHtml = canonicalInitialHtml ?: HtmlCodec.writeLines(normalizedLines)
+        undoStack.reset(EditorSnapshot(html = initialHtml, selectionStart = 0, selectionEnd = 0))
+        hasUncommittedTypingSnapshot = false
+        isDirtySinceLastFlush = false
+        lastUserInputUptimeMs = 0L
+        emitSelectionAndHistoryIfChanged(force = true)
+    }
+
+    fun currentStyleState(): SelectionStyleState {
+        val ed = editableText ?: return SelectionStyleState()
+        val base = SpannableHtmlBridge.activeStyleMask(
+            spanned = ed,
+            start = selectionStart.coerceAtLeast(0),
+            end = selectionEnd.coerceAtLeast(0),
+        )
+        if (pendingInlineToggles.isEmpty() || selectionStart != selectionEnd || selectionStart != pendingInlineToggleAnchor) {
+            return base
+        }
+        return base.copy(
+            bold = pendingInlineToggles["b"] ?: base.bold,
+            italic = pendingInlineToggles["i"] ?: base.italic,
+            underline = pendingInlineToggles["u"] ?: base.underline,
+            strike = pendingInlineToggles["s"] ?: base.strike,
+        )
+    }
+
+    fun isComposing(): Boolean {
+        val ed = text ?: return false
+        if (BaseInputConnection.getComposingSpanStart(ed) != -1 &&
+            BaseInputConnection.getComposingSpanEnd(ed) != -1
+        ) {
+            return true
+        }
+        return ed.getSpans(0, ed.length, Any::class.java).any { span ->
+            (ed.getSpanFlags(span) and Spanned.SPAN_COMPOSING) != 0
+        }
+    }
+
+    fun isUserTypingIdle(idleMs: Long = 1_500L): Boolean {
+        if (lastUserInputUptimeMs == 0L) return true
+        return (SystemClock.uptimeMillis() - lastUserInputUptimeMs) >= idleMs
+    }
+
+    /**
+     * Serializes the live `Spanned` buffer to wire HTML ONLY on demand (idle debounce, Back, `ON_PAUSE`).
+     */
+    fun flushHtmlNow(): String {
+        removeCallbacks(trailingDirtyRunnable)
+        removeCallbacks(idleUndoSnapshotRunnable)
+        isDirtySinceLastFlush = false
+
+        val ed = editableText ?: return HtmlCodec.toEnrichedHtml("")
+        val html = SpannableHtmlBridge.toHtml(ed)
+        if (hasUncommittedTypingSnapshot) {
+            val sStart = selectionStart.coerceIn(0, ed.length)
+            val sEnd = selectionEnd.coerceIn(0, ed.length)
+            undoStack.record(
+                EditorSnapshot(html = html, selectionStart = sStart, selectionEnd = sEnd),
+                forceBoundary = false,
+            )
+            hasUncommittedTypingSnapshot = false
+            emitSelectionAndHistoryIfChanged()
+        }
+        return html
+    }
+
+    /**
+     * Applies an incoming remote sync update ONLY when not mid-IME-composition and user typing is idle.
+     * Preserves `scrollY` and clamps cursor selection safely.
+     */
+    fun applyRemoteUpdate(lines: List<DocLine>): Boolean {
+        if (isComposing() || !isUserTypingIdle()) return false
+
+        val ed = editableText
+        if (ed != null && sameLines(SpannableHtmlBridge.toDocLines(ed), lines)) {
+            return true
+        }
+
+        cancelCheckboxAnimators()
+        removeCallbacks(idleUndoSnapshotRunnable)
+        pendingInlineToggles.clear()
+
+        val savedScrollY = scrollY
+        val savedSelStart = selectionStart.coerceAtLeast(0)
+        val savedSelEnd = selectionEnd.coerceAtLeast(0)
+
+        val normalizedLines = lines.ifEmpty { listOf(DocLine(kind = "h1")) }
+        val built = SpannableHtmlBridge.buildSpannable(normalizedLines, styleColors)
+        var clampedStart = 0
+        var clampedEnd = 0
+
+        withProgrammaticChange {
+            setText(built, BufferType.EDITABLE)
+            val newLen = editableText.length
+            clampedStart = savedSelStart.coerceIn(0, newLen)
+            clampedEnd = savedSelEnd.coerceIn(0, newLen)
+            setSelection(clampedStart, clampedEnd)
+            scrollTo(scrollX, savedScrollY)
+        }
+
+        val remoteHtml = HtmlCodec.writeLines(normalizedLines)
+        undoStack.record(
+            EditorSnapshot(html = remoteHtml, selectionStart = clampedStart, selectionEnd = clampedEnd),
+            forceBoundary = true,
+        )
+        hasUncommittedTypingSnapshot = false
+        emitSelectionAndHistoryIfChanged()
+        return true
+    }
+
+    fun toggleBold() {
+        toggleInlineStyle(tag = "b", spanClass = BoldMarkSpan::class.java) { BoldMarkSpan() }
+    }
+
+    fun toggleItalic() {
+        toggleInlineStyle(tag = "i", spanClass = ItalicMarkSpan::class.java) { ItalicMarkSpan() }
+    }
+
+    fun toggleUnderline() {
+        toggleInlineStyle(tag = "u", spanClass = UnderlineMarkSpan::class.java) { UnderlineMarkSpan() }
+    }
+
+    fun toggleStrike() {
+        toggleInlineStyle(tag = "s", spanClass = StrikethroughInkSpan::class.java) {
+            StrikethroughInkSpan(StrikethroughInkSpan.withStrikeAlpha(styleColors.foreground))
+        }
+    }
+
+    fun setBlockStyle(kind: String) {
+        val ed = editableText ?: return
+        commitPendingTypingSnapshotIfNeeded(forceBoundary = false)
+
+        val selStart = minOf(selectionStart, selectionEnd).coerceIn(0, ed.length)
+        val selEnd = maxOf(selectionStart, selectionEnd).coerceIn(0, ed.length)
+        val ranges = collectLineRanges(ed, selStart, selEnd)
+
+        withProgrammaticChange {
+            for ((lStart, lEnd) in ranges) {
+                clearBlockSpansOnLine(ed, lStart, lEnd)
+                when (kind) {
+                    "h1", "h2", "h3", "h4", "h5", "h6" -> {
+                        val level = kind[1] - '0'
+                        ed.setSpan(HeadingSpan(level), lStart, lEnd, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+                    }
+                    "blockquote" -> {
+                        ed.setSpan(
+                            QuoteSpan(
+                                barColor = styleColors.limeTint,
+                                textColor = styleColors.mutedForeground,
+                                density = styleColors.density,
+                            ),
+                            lStart,
+                            lEnd,
+                            Spanned.SPAN_INCLUSIVE_INCLUSIVE,
+                        )
+                        ed.pulseForceRedraw(lStart, lEnd)
+                    }
+                    "codeblock" -> {
+                        ed.setSpan(
+                            CodeBlockSpan(bgColor = styleColors.codeBackground, density = styleColors.density),
+                            lStart,
+                            lEnd,
+                            Spanned.SPAN_INCLUSIVE_INCLUSIVE,
+                        )
+                        ed.setSpan(CodeBlockMonoSpan(), lStart, lEnd, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+                    }
+                    "p" -> {
+                        ed.pulseForceRedraw(lStart, lEnd)
+                    }
+                }
+            }
+            renumberOrderedLists(ed)
+        }
+
+        recordUndoBoundaryNow()
+        markContentDirty()
+        emitSelectionAndHistoryIfChanged()
+    }
+
+    fun toggleList(kind: String) {
+        val normalizedKind = when (kind) {
+            "bullet", "ul" -> "ul"
+            "numbered", "ol" -> "ol"
+            "dash" -> "dash"
+            "checkbox" -> "checkbox"
+            else -> return
+        }
+
+        val ed = editableText ?: return
+        commitPendingTypingSnapshotIfNeeded(forceBoundary = false)
+
+        val selStart = minOf(selectionStart, selectionEnd).coerceIn(0, ed.length)
+        val selEnd = maxOf(selectionStart, selectionEnd).coerceIn(0, ed.length)
+        val ranges = collectLineRanges(ed, selStart, selEnd)
+
+        val allAlreadyTargetKind = ranges.all { (lStart, lEnd) ->
+            findListSpanForLine(ed, lStart, lEnd)?.kind == normalizedKind
+        }
+
+        withProgrammaticChange {
+            for ((lStart, lEnd) in ranges) {
+                val existingList = findListSpanForLine(ed, lStart, lEnd)
+                val preservedLevel = existingList?.level ?: 0
+                clearBlockSpansOnLine(ed, lStart, lEnd)
+
+                if (!allAlreadyTargetKind) {
+                    val newSpan = createListSpan(
+                        kind = normalizedKind,
+                        level = preservedLevel,
+                        checked = false,
+                        number = 1,
+                    )
+                    ed.setSpan(newSpan, lStart, lEnd, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+                }
+                ed.pulseForceRedraw(lStart, lEnd)
+            }
+            renumberOrderedLists(ed)
+        }
+
+        recordUndoBoundaryNow()
+        markContentDirty()
+        emitSelectionAndHistoryIfChanged()
+    }
+
+    fun indentList() {
+        indentOrOutdentSelection(delta = 1)
+    }
+
+    fun outdentList() {
+        indentOrOutdentSelection(delta = -1)
+    }
+
+    fun indentOrOutdentLineAt(lineStart: Int, delta: Int): Boolean {
+        val ed = editableText ?: return false
+        val lStart = SpannableHtmlBridge.findParagraphStart(ed, lineStart.coerceIn(0, ed.length))
+        val lEnd = SpannableHtmlBridge.findParagraphEnd(ed, lStart)
+        val existing = findListSpanForLine(ed, lStart, lEnd) ?: return false
+        val nextLevel = (existing.level + delta).coerceIn(0, MAX_LIST_INDENT_LEVEL)
+        if (nextLevel == existing.level) return false
+
+        commitPendingTypingSnapshotIfNeeded(forceBoundary = false)
+        withProgrammaticChange {
+            ed.removeSpan(existing)
+            val replacement = createListSpan(
+                kind = existing.kind,
+                level = nextLevel,
+                checked = (existing as? CheckboxListSpan)?.checked == true,
+                number = (existing as? NumberedListSpan)?.number ?: 1,
+            )
+            ed.setSpan(replacement, lStart, lEnd, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+            renumberOrderedLists(ed)
+            ed.pulseForceRedraw(lStart, lEnd)
+        }
+        recordUndoBoundaryNow()
+        markContentDirty()
+        emitSelectionAndHistoryIfChanged()
+        return true
+    }
+
+    fun undo() {
+        commitPendingTypingSnapshotIfNeeded(forceBoundary = false)
+        val target = undoStack.undo() ?: return
+        applySnapshot(target)
+    }
+
+    fun redo() {
+        if (hasUncommittedTypingSnapshot) return
+        val target = undoStack.redo() ?: return
+        applySnapshot(target)
+    }
+
+    override fun onSelectionChanged(selStart: Int, selEnd: Int) {
+        super.onSelectionChanged(selStart, selEnd)
+        if (!initialized || isApplyingProgrammaticChange) return
+        if (selStart != pendingInlineToggleAnchor || selStart != selEnd) {
+            pendingInlineToggles.clear()
+        }
+        emitSelectionAndHistoryIfChanged()
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_DEL && tryExitEmptyListOnBackspace()) {
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? {
+        val base = super.onCreateInputConnection(outAttrs) ?: return null
+        return object : InputConnectionWrapper(base, true) {
+            override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
+                if (beforeLength == 1 && afterLength == 0 && tryExitEmptyListOnBackspace()) {
+                    return true
+                }
+                return super.deleteSurroundingText(beforeLength, afterLength)
+            }
+
+            override fun sendKeyEvent(event: KeyEvent): Boolean {
+                if (
+                    event.action == KeyEvent.ACTION_DOWN &&
+                    event.keyCode == KeyEvent.KEYCODE_DEL &&
+                    tryExitEmptyListOnBackspace()
+                ) {
+                    return true
+                }
+                return super.sendKeyEvent(event)
+            }
+        }
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                touchDownX = event.x
+                touchDownY = event.y
+                touchDownRawX = event.rawX
+                touchDownTime = event.eventTime
+                wasFocusedOnTouchDown = isFocused
+                touchDownLineStart = resolveLineStartAtTouch(event.x, event.y)
+
+                val hitCheckbox = findCheckboxAtTouch(event.x, event.y)
+                if (hitCheckbox != null) {
+                    downOnCheckboxSpan = hitCheckbox.first
+                    downCheckboxLine = hitCheckbox.second
+                    // Consume ACTION_DOWN without calling super so an unfocused tap never opens the IME!
+                    return true
+                }
+                downOnCheckboxSpan = null
+                downCheckboxLine = -1
+            }
+
+            MotionEvent.ACTION_MOVE -> {
+                val activeCheckbox = downOnCheckboxSpan
+                if (activeCheckbox != null) {
+                    val dist = hypot(event.x - touchDownX, event.y - touchDownY)
+                    if (dist > touchSlop) {
+                        downOnCheckboxSpan = null
+                        downCheckboxLine = -1
+                        // Hand off gesture to super (e.g. vertical scroll) if user dragged away.
+                        val synthDown = MotionEvent.obtain(
+                            touchDownTime,
+                            touchDownTime,
+                            MotionEvent.ACTION_DOWN,
+                            touchDownX,
+                            touchDownY,
+                            0,
+                        )
+                        super.onTouchEvent(synthDown)
+                        synthDown.recycle()
+                    } else {
+                        return true
+                    }
+                }
+            }
+
+            MotionEvent.ACTION_UP -> {
+                val activeCheckbox = downOnCheckboxSpan
+                if (activeCheckbox != null) {
+                    val dist = hypot(event.x - touchDownX, event.y - touchDownY)
+                    val duration = event.eventTime - touchDownTime
+                    downOnCheckboxSpan = null
+                    val targetLine = downCheckboxLine
+                    downCheckboxLine = -1
+
+                    if (dist <= touchSlop && duration <= ViewConfiguration.getLongPressTimeout()) {
+                        toggleCheckboxWithAnimation(activeCheckbox, targetLine)
+                        return true
+                    }
+                }
+
+                // Horizontal swipe-to-indent gesture
+                val dx = event.x - touchDownX
+                val dy = event.y - touchDownY
+                val absDx = abs(dx)
+                val absDy = abs(dy)
+                val duration = event.eventTime - touchDownTime
+                val density = styleColors.density
+                val minSwipePx = 48f * density
+                val backEdgeMarginPx = 24f * density
+                val screenWidth = resources.displayMetrics.widthPixels
+                val awayFromSystemBackEdge = touchDownRawX >= backEdgeMarginPx &&
+                    (screenWidth <= 0 || touchDownRawX <= screenWidth - backEdgeMarginPx)
+
+                if (
+                    touchDownLineStart >= 0 &&
+                    awayFromSystemBackEdge &&
+                    duration in 0..500 &&
+                    absDx >= minSwipePx &&
+                    absDx >= 2f * absDy
+                ) {
+                    val cancelEvent = MotionEvent.obtain(event).apply {
+                        action = MotionEvent.ACTION_CANCEL
+                    }
+                    super.onTouchEvent(cancelEvent)
+                    cancelEvent.recycle()
+                    if (!wasFocusedOnTouchDown && isFocused) {
+                        clearFocus()
+                    }
+
+                    val delta = if (dx > 0f) 1 else -1
+                    indentOrOutdentLineAt(touchDownLineStart, delta)
+                    return true
+                }
+            }
+
+            MotionEvent.ACTION_CANCEL -> {
+                downOnCheckboxSpan = null
+                downCheckboxLine = -1
+            }
+        }
+
+        return super.onTouchEvent(event)
+    }
+
+    override fun onDetachedFromWindow() {
+        removeCallbacks(trailingDirtyRunnable)
+        removeCallbacks(idleUndoSnapshotRunnable)
+        cancelCheckboxAnimators()
+        super.onDetachedFromWindow()
+    }
+
+    private fun toggleCheckboxWithAnimation(span: CheckboxListSpan, layoutLine: Int) {
+        commitPendingTypingSnapshotIfNeeded(forceBoundary = false)
+        lastUserInputUptimeMs = SystemClock.uptimeMillis()
+
+        val nextChecked = !span.checked
+        span.checked = nextChecked
+        val targetProgress = if (nextChecked) 1f else 0f
+
+        activeAnimators.remove(span)?.cancel()
+        if (reduceMotion) {
+            span.animProgress = targetProgress
+            invalidateLayoutLine(layoutLine)
+        } else {
+            val animator = ValueAnimator.ofFloat(span.animProgress, targetProgress).apply {
+                duration = 180L
+                addUpdateListener { anim ->
+                    span.animProgress = anim.animatedValue as Float
+                    invalidateLayoutLine(layoutLine)
+                }
+            }
+            activeAnimators[span] = animator
+            animator.start()
+        }
+
+        recordUndoBoundaryNow()
+        markContentDirty()
+        emitSelectionAndHistoryIfChanged()
+    }
+
+    private fun invalidateLayoutLine(line: Int) {
+        val l = layout
+        if (l == null || line < 0 || line >= l.lineCount) {
+            invalidate()
+            return
+        }
+        val top = l.getLineTop(line) + totalPaddingTop - scrollY
+        val bottom = l.getLineBottom(line) + totalPaddingTop - scrollY
+        invalidate(0, top, width, bottom)
+    }
+
+    private fun findCheckboxAtTouch(touchX: Float, touchY: Float): Pair<CheckboxListSpan, Int>? {
+        val l = layout ?: return null
+        val ed = editableText ?: return null
+        val lx = touchX - totalPaddingLeft + scrollX
+        val ly = (touchY - totalPaddingTop + scrollY).toInt()
+        if (ly < 0 || ly > l.height) return null
+
+        val line = l.getLineForVertical(ly)
+        val lineTop = l.getLineTop(line)
+        val lineBottom = l.getLineBottom(line)
+        val lineStartOffset = l.getLineStart(line)
+        val paraStart = SpannableHtmlBridge.findParagraphStart(ed, lineStartOffset)
+        if (l.getLineForOffset(paraStart) != line) return null
+        val paraEnd = SpannableHtmlBridge.findParagraphEnd(ed, paraStart)
+
+        val checkbox = findListSpanForLine(ed, paraStart, paraEnd) as? CheckboxListSpan ?: return null
+        return if (checkbox.hitTestCheckbox(lx, lineTop, lineBottom, styleColors.density)) {
+            checkbox to line
+        } else {
+            null
+        }
+    }
+
+    private fun resolveLineStartAtTouch(touchX: Float, touchY: Float): Int {
+        val l = layout ?: return -1
+        val ed = editableText ?: return -1
+        val ly = (touchY - totalPaddingTop + scrollY).toInt().coerceIn(0, l.height.coerceAtLeast(0))
+        val line = l.getLineForVertical(ly)
+        return SpannableHtmlBridge.findParagraphStart(ed, l.getLineStart(line))
+    }
+
+    private fun handleSmartEnter(editable: Editable, nlPos: Int) {
+        val prevLineStart = SpannableHtmlBridge.findParagraphStart(editable, nlPos)
+        val nextLineStart = nlPos + 1
+        val nextLineEnd = SpannableHtmlBridge.findParagraphEnd(editable, nextLineStart)
+
+        // Split any inline mark spans so no inline mark crosses '\n'.
+        val crossingInlines = editable.getSpans(prevLineStart, nextLineEnd, InlineMarkSpan::class.java)
+        for (inlineSpan in crossingInlines) {
+            val iStart = editable.getSpanStart(inlineSpan)
+            val iEnd = editable.getSpanEnd(inlineSpan)
+            if (iStart <= nlPos && iEnd > nlPos) {
+                editable.removeSpan(inlineSpan)
+                if (nlPos > iStart) {
+                    editable.setSpan(inlineSpan, iStart, nlPos, Spanned.SPAN_EXCLUSIVE_INCLUSIVE)
+                }
+                if (iEnd > nextLineStart) {
+                    cloneInlineSpan(inlineSpan)?.let { cloned ->
+                        editable.setSpan(cloned, nextLineStart, iEnd, Spanned.SPAN_EXCLUSIVE_INCLUSIVE)
+                    }
+                }
+            }
+        }
+
+        // Identify paragraph spans that belonged to the split line (expanded across nlPos..nextLineEnd).
+        var splitListSpan: ListLineSpan? = null
+        var splitHeadingSpan: HeadingSpan? = null
+        var splitQuoteSpan: QuoteSpan? = null
+        var splitCodeBlockSpan: CodeBlockSpan? = null
+        var splitCodeMonoSpan: CodeBlockMonoSpan? = null
+        var splitAlignSpan: ParagraphAlignSpan? = null
+
+        val paraSpans = editable.getSpans(prevLineStart, nextLineEnd, Any::class.java)
+        for (span in paraSpans) {
+            val sStart = editable.getSpanStart(span)
+            val sEnd = editable.getSpanEnd(span)
+            if (sStart <= nlPos && sEnd >= nextLineEnd) {
+                when (span) {
+                    is ListLineSpan -> splitListSpan = span
+                    is HeadingSpan -> splitHeadingSpan = span
+                    is QuoteSpan -> splitQuoteSpan = span
+                    is CodeBlockSpan -> splitCodeBlockSpan = span
+                    is CodeBlockMonoSpan -> splitCodeMonoSpan = span
+                    is ParagraphAlignSpan -> splitAlignSpan = span
+                }
+            }
+        }
+
+        val wasEmptyLineBeforeEnter = (prevLineStart == nlPos && nextLineEnd == nextLineStart)
+
+        if (splitListSpan != null) {
+            if (wasEmptyLineBeforeEnter) {
+                // Consume the inserted newline and either outdent (if level > 0) or exit list to plain <p>.
+                editable.delete(nlPos, nextLineStart)
+                editable.removeSpan(splitListSpan)
+                if (splitListSpan.level > 0) {
+                    val outdented = createListSpan(
+                        kind = splitListSpan.kind,
+                        level = splitListSpan.level - 1,
+                        checked = false,
+                        number = 1,
+                    )
+                    editable.setSpan(outdented, prevLineStart, prevLineStart, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+                }
+                renumberOrderedLists(editable)
+                editable.pulseForceRedraw(prevLineStart, prevLineStart)
+                setSelection(prevLineStart)
+                return
+            }
+
+            // Non-empty list item: clamp previous item to [prevLineStart, nlPos] and continue list on next line.
+            editable.setSpan(splitListSpan, prevLineStart, nlPos, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+            val continued = createListSpan(
+                kind = splitListSpan.kind,
+                level = splitListSpan.level,
+                checked = false,
+                number = 1,
+            )
+            editable.setSpan(continued, nextLineStart, nextLineEnd, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+            renumberOrderedLists(editable)
+            editable.pulseForceRedraw(nextLineStart, nextLineEnd)
+            setSelection(nextLineStart)
+            return
+        }
+
+        if (splitHeadingSpan != null) {
+            // Clamp heading strictly to the upper line so the new line starts as plain <p>.
+            editable.setSpan(splitHeadingSpan, prevLineStart, nlPos, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+            setSelection(nextLineStart)
+            return
+        }
+
+        if (splitQuoteSpan != null) {
+            if (wasEmptyLineBeforeEnter) {
+                editable.delete(nlPos, nextLineStart)
+                editable.removeSpan(splitQuoteSpan)
+                editable.pulseForceRedraw(prevLineStart, prevLineStart)
+                setSelection(prevLineStart)
+                return
+            }
+            editable.setSpan(splitQuoteSpan, prevLineStart, nlPos, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+            val nextQuote = QuoteSpan(
+                barColor = styleColors.limeTint,
+                textColor = styleColors.mutedForeground,
+                density = styleColors.density,
+            )
+            editable.setSpan(nextQuote, nextLineStart, nextLineEnd, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+            editable.pulseForceRedraw(nextLineStart, nextLineEnd)
+            setSelection(nextLineStart)
+            return
+        }
+
+        if (splitCodeBlockSpan != null) {
+            editable.setSpan(splitCodeBlockSpan, prevLineStart, nlPos, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+            splitCodeMonoSpan?.let {
+                editable.setSpan(it, prevLineStart, nlPos, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+            }
+            editable.setSpan(
+                CodeBlockSpan(bgColor = styleColors.codeBackground, density = styleColors.density),
+                nextLineStart,
+                nextLineEnd,
+                Spanned.SPAN_INCLUSIVE_INCLUSIVE,
+            )
+            editable.setSpan(
+                CodeBlockMonoSpan(),
+                nextLineStart,
+                nextLineEnd,
+                Spanned.SPAN_INCLUSIVE_INCLUSIVE,
+            )
+            setSelection(nextLineStart)
+            return
+        }
+
+        if (splitAlignSpan != null) {
+            editable.setSpan(splitAlignSpan, prevLineStart, nlPos, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+            editable.setSpan(
+                ParagraphAlignSpan(splitAlignSpan.align),
+                nextLineStart,
+                nextLineEnd,
+                Spanned.SPAN_INCLUSIVE_INCLUSIVE,
+            )
+        }
+    }
+
+    private fun tryExitEmptyListOnBackspace(): Boolean {
+        val ed = editableText ?: return false
+        if (selectionStart != selectionEnd) return false
+        val pos = selectionStart
+        if (pos < 0) return false
+
+        val lStart = SpannableHtmlBridge.findParagraphStart(ed, pos)
+        val lEnd = SpannableHtmlBridge.findParagraphEnd(ed, pos)
+        if (pos != lStart || lStart != lEnd) return false
+
+        val listSpan = findListSpanForLine(ed, lStart, lEnd) ?: return false
+        commitPendingTypingSnapshotIfNeeded(forceBoundary = false)
+        lastUserInputUptimeMs = SystemClock.uptimeMillis()
+
+        withProgrammaticChange {
+            ed.removeSpan(listSpan)
+            renumberOrderedLists(ed)
+            ed.pulseForceRedraw(lStart, lEnd)
+        }
+
+        recordUndoBoundaryNow()
+        markContentDirty()
+        emitSelectionAndHistoryIfChanged()
+        return true
+    }
+
+    private fun <T : InlineMarkSpan> toggleInlineStyle(
+        tag: String,
+        spanClass: Class<T>,
+        factory: () -> T,
+    ) {
+        val ed = editableText ?: return
+        val sStart = minOf(selectionStart, selectionEnd).coerceIn(0, ed.length)
+        val sEnd = maxOf(selectionStart, selectionEnd).coerceIn(0, ed.length)
+
+        if (sStart == sEnd) {
+            pendingInlineToggleAnchor = sStart
+            val current = currentStyleState()
+            val currentlyActive = when (tag) {
+                "b" -> current.bold
+                "i" -> current.italic
+                "u" -> current.underline
+                "s" -> current.strike
+                else -> false
+            }
+            pendingInlineToggles[tag] = !currentlyActive
+            emitSelectionAndHistoryIfChanged()
+            return
+        }
+
+        commitPendingTypingSnapshotIfNeeded(forceBoundary = false)
+        val state = SpannableHtmlBridge.activeStyleMask(ed, sStart, sEnd)
+        val shouldRemove = when (tag) {
+            "b" -> state.bold
+            "i" -> state.italic
+            "u" -> state.underline
+            "s" -> state.strike
+            else -> false
+        }
+
+        withProgrammaticChange {
+            val overlapping = ed.getSpans(sStart, sEnd, spanClass)
+            for (existing in overlapping) {
+                val eStart = ed.getSpanStart(existing)
+                val eEnd = ed.getSpanEnd(existing)
+                if (eEnd <= sStart || eStart >= sEnd) continue
+                ed.removeSpan(existing)
+                if (shouldRemove) {
+                    if (eStart < sStart) {
+                        ed.setSpan(factory(), eStart, sStart, Spanned.SPAN_EXCLUSIVE_INCLUSIVE)
+                    }
+                    if (eEnd > sEnd) {
+                        ed.setSpan(factory(), sEnd, eEnd, Spanned.SPAN_EXCLUSIVE_INCLUSIVE)
+                    }
+                } else {
+                    if (eStart < sStart) {
+                        ed.setSpan(factory(), eStart, sStart, Spanned.SPAN_EXCLUSIVE_INCLUSIVE)
+                    }
+                    if (eEnd > sEnd) {
+                        ed.setSpan(factory(), sEnd, eEnd, Spanned.SPAN_EXCLUSIVE_INCLUSIVE)
+                    }
+                }
+            }
+
+            if (!shouldRemove) {
+                for ((segStart, segEnd) in splitRangeOnNewlines(ed, sStart, sEnd)) {
+                    if (segEnd > segStart) {
+                        ed.setSpan(factory(), segStart, segEnd, Spanned.SPAN_EXCLUSIVE_INCLUSIVE)
+                    }
+                }
+            }
+        }
+
+        recordUndoBoundaryNow()
+        markContentDirty()
+        emitSelectionAndHistoryIfChanged()
+    }
+
+    private fun applyPendingInlineTogglesToInsertedRange(
+        editable: Editable,
+        rangeStart: Int,
+        rangeEnd: Int,
+    ) {
+        for ((tag, enabled) in pendingInlineToggles) {
+            val spanClass: Class<out InlineMarkSpan> = when (tag) {
+                "b" -> BoldMarkSpan::class.java
+                "i" -> ItalicMarkSpan::class.java
+                "u" -> UnderlineMarkSpan::class.java
+                "s" -> StrikethroughInkSpan::class.java
+                else -> continue
+            }
+            val factory: () -> InlineMarkSpan = when (tag) {
+                "b" -> ({ BoldMarkSpan() })
+                "i" -> ({ ItalicMarkSpan() })
+                "u" -> ({ UnderlineMarkSpan() })
+                "s" -> ({ StrikethroughInkSpan(StrikethroughInkSpan.withStrikeAlpha(styleColors.foreground)) })
+                else -> continue
+            }
+
+            if (enabled) {
+                editable.setSpan(factory(), rangeStart, rangeEnd, Spanned.SPAN_EXCLUSIVE_INCLUSIVE)
+            } else {
+                for (existing in editable.getSpans(rangeStart, rangeEnd, spanClass)) {
+                    val eStart = editable.getSpanStart(existing)
+                    val eEnd = editable.getSpanEnd(existing)
+                    editable.removeSpan(existing)
+                    if (eStart < rangeStart) {
+                        editable.setSpan(factory(), eStart, rangeStart, Spanned.SPAN_EXCLUSIVE_INCLUSIVE)
+                    }
+                    if (eEnd > rangeEnd) {
+                        editable.setSpan(factory(), rangeEnd, eEnd, Spanned.SPAN_EXCLUSIVE_INCLUSIVE)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun indentOrOutdentSelection(delta: Int) {
+        val ed = editableText ?: return
+        val selStart = minOf(selectionStart, selectionEnd).coerceIn(0, ed.length)
+        val selEnd = maxOf(selectionStart, selectionEnd).coerceIn(0, ed.length)
+        val ranges = collectLineRanges(ed, selStart, selEnd)
+
+        var anyChanged = false
+        commitPendingTypingSnapshotIfNeeded(forceBoundary = false)
+
+        withProgrammaticChange {
+            for ((lStart, lEnd) in ranges) {
+                val existing = findListSpanForLine(ed, lStart, lEnd) ?: continue
+                val nextLevel = (existing.level + delta).coerceIn(0, MAX_LIST_INDENT_LEVEL)
+                if (nextLevel != existing.level) {
+                    ed.removeSpan(existing)
+                    val updated = createListSpan(
+                        kind = existing.kind,
+                        level = nextLevel,
+                        checked = (existing as? CheckboxListSpan)?.checked == true,
+                        number = (existing as? NumberedListSpan)?.number ?: 1,
+                    )
+                    ed.setSpan(updated, lStart, lEnd, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+                    ed.pulseForceRedraw(lStart, lEnd)
+                    anyChanged = true
+                }
+            }
+            if (anyChanged) {
+                renumberOrderedLists(ed)
+            }
+        }
+
+        if (anyChanged) {
+            recordUndoBoundaryNow()
+            markContentDirty()
+            emitSelectionAndHistoryIfChanged()
+        }
+    }
+
+    private fun clearBlockSpansOnLine(editable: Editable, lStart: Int, lEnd: Int) {
+        val candidates = editable.getSpans(lStart, lEnd, Any::class.java)
+        for (span in candidates) {
+            val isBlockSpan = span is HeadingSpan ||
+                span is ListLineSpan ||
+                span is QuoteSpan ||
+                span is CodeBlockSpan ||
+                span is CodeBlockMonoSpan
+            if (!isBlockSpan) continue
+            val sStart = editable.getSpanStart(span)
+            val sEnd = editable.getSpanEnd(span)
+            if (SpannableHtmlBridge.paragraphSpanCoversLine(sStart, sEnd, lStart, lEnd)) {
+                editable.removeSpan(span)
+            }
+        }
+    }
+
+    private fun findListSpanForLine(spanned: Spanned, lStart: Int, lEnd: Int): ListLineSpan? {
+        val candidates = spanned.getSpans(lStart, lEnd, ListLineSpan::class.java)
+        for (span in candidates) {
+            val sStart = spanned.getSpanStart(span)
+            val sEnd = spanned.getSpanEnd(span)
+            if (SpannableHtmlBridge.paragraphSpanCoversLine(sStart, sEnd, lStart, lEnd)) {
+                return span
+            }
+        }
+        return null
+    }
+
+    private fun renumberOrderedLists(editable: Editable) {
+        val counters = IntArray(MAX_LIST_INDENT_LEVEL + 1)
+        var cursor = 0
+        val totalLen = editable.length
+        while (true) {
+            val nl = editable.indexOf('\n', cursor)
+            val lStart = cursor
+            val lEnd = if (nl == -1) totalLen else nl
+
+            val listSpan = findListSpanForLine(editable, lStart, lEnd)
+            if (listSpan == null) {
+                counters.fill(0)
+            } else {
+                val lvl = listSpan.level.coerceIn(0, MAX_LIST_INDENT_LEVEL)
+                for (deeper in (lvl + 1)..MAX_LIST_INDENT_LEVEL) {
+                    counters[deeper] = 0
+                }
+                if (listSpan is NumberedListSpan) {
+                    counters[lvl] += 1
+                    val expected = counters[lvl]
+                    if (listSpan.number != expected) {
+                        editable.removeSpan(listSpan)
+                        editable.setSpan(
+                            NumberedListSpan(
+                                level = lvl,
+                                number = expected,
+                                color = styleColors.mutedForeground,
+                                density = styleColors.density,
+                            ),
+                            lStart,
+                            lEnd,
+                            Spanned.SPAN_INCLUSIVE_INCLUSIVE,
+                        )
+                        editable.pulseForceRedraw(lStart, lEnd)
+                    }
+                } else {
+                    counters[lvl] = 0
+                }
+            }
+
+            if (nl == -1) break
+            cursor = nl + 1
+        }
+    }
+
+    private fun createListSpan(
+        kind: String,
+        level: Int,
+        checked: Boolean,
+        number: Int,
+    ): Any {
+        val clamped = level.coerceIn(0, MAX_LIST_INDENT_LEVEL)
+        return when (kind) {
+            "ul" -> BulletListSpan(level = clamped, color = styleColors.foreground, density = styleColors.density)
+            "dash" -> DashListSpan(level = clamped, color = styleColors.mutedForeground, density = styleColors.density)
+            "ol" -> NumberedListSpan(
+                level = clamped,
+                number = number,
+                color = styleColors.mutedForeground,
+                density = styleColors.density,
+            )
+            "checkbox" -> CheckboxListSpan(
+                level = clamped,
+                checked = checked,
+                strokeColor = styleColors.mutedForeground,
+                fillColor = styleColors.limeTint,
+                checkCutoutColor = styleColors.background,
+                density = styleColors.density,
+            )
+            else -> BulletListSpan(level = clamped, color = styleColors.foreground, density = styleColors.density)
+        }
+    }
+
+    private fun cloneInlineSpan(span: InlineMarkSpan): InlineMarkSpan? = when (span) {
+        is BoldMarkSpan -> BoldMarkSpan(span.sourceMark)
+        is ItalicMarkSpan -> ItalicMarkSpan(span.sourceMark)
+        is UnderlineMarkSpan -> UnderlineMarkSpan(span.sourceMark)
+        is StrikethroughInkSpan -> StrikethroughInkSpan(span.inkColorWithAlpha, span.sourceMark)
+        is InlineCodeSpan -> InlineCodeSpan(span.bgColor, span.sourceMark)
+        is HighlightMarkSpan -> HighlightMarkSpan(span.bgColor, span.textColor, span.sourceMark)
+        is LinkMarkSpan -> LinkMarkSpan(span.url, span.linkColor, span.sourceMark)
+        else -> null
+    }
+
+    private fun collectLineRanges(text: CharSequence, selStart: Int, selEnd: Int): List<Pair<Int, Int>> {
+        val firstLineStart = SpannableHtmlBridge.findParagraphStart(text, selStart)
+        val lastAnchor = if (selEnd > selStart && text[selEnd - 1] == '\n') selEnd - 1 else selEnd
+        val lastLineEnd = SpannableHtmlBridge.findParagraphEnd(text, lastAnchor)
+
+        val ranges = ArrayList<Pair<Int, Int>>(4)
+        var cursor = firstLineStart
+        while (true) {
+            val lEnd = SpannableHtmlBridge.findParagraphEnd(text, cursor)
+            ranges.add(cursor to lEnd)
+            if (lEnd >= lastLineEnd || lEnd >= text.length) break
+            cursor = lEnd + 1
+        }
+        return ranges
+    }
+
+    private fun splitRangeOnNewlines(text: CharSequence, start: Int, end: Int): List<Pair<Int, Int>> {
+        val parts = ArrayList<Pair<Int, Int>>(2)
+        var segStart = start
+        var i = start
+        while (i < end) {
+            if (text[i] == '\n') {
+                if (i > segStart) parts.add(segStart to i)
+                segStart = i + 1
+            }
+            i++
+        }
+        if (end > segStart) {
+            parts.add(segStart to end)
+        }
+        return parts
+    }
+
+    private fun applySnapshot(snapshot: EditorSnapshot) {
+        cancelCheckboxAnimators()
+        removeCallbacks(idleUndoSnapshotRunnable)
+        pendingInlineToggles.clear()
+
+        val lines = HtmlCodec.readLines(snapshot.html)
+            ?: NoteDocument.fromHtml(snapshot.html).segments
+                .filterIsInstance<TextBlockSegment>()
+                .flatMap { it.lines }
+                .ifEmpty { listOf(DocLine(kind = "h1")) }
+
+        val savedScrollY = scrollY
+        withProgrammaticChange {
+            setText(SpannableHtmlBridge.buildSpannable(lines, styleColors), BufferType.EDITABLE)
+            val newLen = editableText.length
+            setSelection(
+                snapshot.selectionStart.coerceIn(0, newLen),
+                snapshot.selectionEnd.coerceIn(0, newLen),
+            )
+            scrollTo(scrollX, savedScrollY)
+        }
+
+        hasUncommittedTypingSnapshot = false
+        markContentDirty()
+        emitSelectionAndHistoryIfChanged()
+    }
+
+    private fun commitPendingTypingSnapshotIfNeeded(forceBoundary: Boolean) {
+        if (!hasUncommittedTypingSnapshot) return
+        removeCallbacks(idleUndoSnapshotRunnable)
+        val ed = editableText ?: return
+        val html = SpannableHtmlBridge.toHtml(ed)
+        val sStart = selectionStart.coerceIn(0, ed.length)
+        val sEnd = selectionEnd.coerceIn(0, ed.length)
+        undoStack.record(
+            EditorSnapshot(html = html, selectionStart = sStart, selectionEnd = sEnd),
+            forceBoundary = forceBoundary,
+        )
+        hasUncommittedTypingSnapshot = false
+    }
+
+    private fun recordUndoBoundaryNow() {
+        removeCallbacks(idleUndoSnapshotRunnable)
+        val ed = editableText ?: return
+        val html = SpannableHtmlBridge.toHtml(ed)
+        val sStart = selectionStart.coerceIn(0, ed.length)
+        val sEnd = selectionEnd.coerceIn(0, ed.length)
+        undoStack.record(
+            EditorSnapshot(html = html, selectionStart = sStart, selectionEnd = sEnd),
+            forceBoundary = true,
+        )
+        hasUncommittedTypingSnapshot = false
+    }
+
+    private fun markContentDirty() {
+        if (!isDirtySinceLastFlush) {
+            isDirtySinceLastFlush = true
+            onContentDirty?.invoke()
+        } else {
+            removeCallbacks(trailingDirtyRunnable)
+            postDelayed(trailingDirtyRunnable, DIRTY_DEBOUNCE_MS)
+        }
+    }
+
+    private fun emitSelectionAndHistoryIfChanged(force: Boolean = false) {
+        val nextStyle = currentStyleState()
+        if (force || nextStyle != lastEmittedStyleState) {
+            lastEmittedStyleState = nextStyle
+            onSelectionStyleChanged?.invoke(nextStyle)
+        }
+
+        val nextCanUndo = canUndo
+        val nextCanRedo = canRedo
+        if (force || nextCanUndo != lastEmittedCanUndo || nextCanRedo != lastEmittedCanRedo) {
+            lastEmittedCanUndo = nextCanUndo
+            lastEmittedCanRedo = nextCanRedo
+            onHistoryChanged?.invoke(nextCanUndo, nextCanRedo)
+        }
+    }
+
+    private fun cancelCheckboxAnimators() {
+        for (animator in activeAnimators.values) {
+            animator.cancel()
+        }
+        activeAnimators.clear()
+    }
+
+    private inline fun withProgrammaticChange(block: () -> Unit) {
+        val prev = isApplyingProgrammaticChange
+        isApplyingProgrammaticChange = true
+        try {
+            block()
+        } finally {
+            isApplyingProgrammaticChange = prev
+        }
+    }
+
+    companion object {
+        private const val DIRTY_DEBOUNCE_MS: Long = 200L
+
+        fun defaultStyleColors(density: Float): EditorStyleColors = EditorStyleColors(
+            foreground = 0xFF2A2C26.toInt(),
+            mutedForeground = 0xFF66695F.toInt(),
+            limeTint = 0xFF6A8D29.toInt(),
+            background = 0xFFFAFAF6.toInt(),
+            codeBackground = 0xFFE9EBE2.toInt(),
+            highlightDefaultBg = 0x88FEF08A.toInt(),
+            linkColor = 0xFF6A8D29.toInt(),
+            density = density,
+        )
+    }
+}

@@ -1,0 +1,627 @@
+package com.adawoodjee.notes.poc.editor
+
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.text.Editable
+import android.text.Layout
+import android.text.Spanned
+import android.text.TextPaint
+import android.text.style.AlignmentSpan
+import android.text.style.CharacterStyle
+import android.text.style.LeadingMarginSpan
+import android.text.style.LineBackgroundSpan
+import android.text.style.MetricAffectingSpan
+import android.text.style.StyleSpan
+import android.text.style.TypefaceSpan
+import android.text.style.UnderlineSpan
+import android.text.style.UpdateAppearance
+import com.adawoodjee.notes.core.document.HtmlCodec
+import com.adawoodjee.notes.core.document.Mark
+import java.util.Locale
+import kotlin.math.roundToInt
+
+internal const val LIST_INDENT_STEP_DP: Float = 24f
+internal const val LIST_GUTTER_WIDTH_DP: Float = 28f
+internal const val MAX_LIST_INDENT_LEVEL: Int = 8
+internal const val OBJECT_REPLACEMENT_CHAR: Char = '\uFFFC'
+
+/**
+ * Ephemeral [MetricAffectingSpan] attached and immediately removed over a single paragraph range
+ * ONLY when a non-metric paragraph span (list, checkbox, quote) is added, removed, or indented.
+ * Never attached during ordinary typing (preserving the Expo patch 0017 fast path).
+ */
+class ForceRedrawSpan : MetricAffectingSpan() {
+    override fun updateDrawState(tp: TextPaint) = Unit
+    override fun updateMeasureState(textPaint: TextPaint) = Unit
+}
+
+internal fun Editable.pulseForceRedraw(start: Int, end: Int) {
+    val clampedStart = start.coerceIn(0, length)
+    val clampedEnd = end.coerceIn(clampedStart, length)
+    val pulse = ForceRedrawSpan()
+    setSpan(pulse, clampedStart, clampedEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    removeSpan(pulse)
+}
+
+/**
+ * Heading paragraph span (`h1`..`h6`). Only applied to short heading lines.
+ */
+class HeadingSpan(val level: Int) : MetricAffectingSpan() {
+    init {
+        require(level in 1..6) { "Heading level must be in 1..6, got $level" }
+    }
+
+    private val sizeMultiplier: Float = when (level) {
+        1 -> 1.50f
+        2 -> 1.25f
+        3 -> 1.08f
+        4 -> 1.04f
+        else -> 1.00f
+    }
+
+    override fun updateDrawState(tp: TextPaint) {
+        applyHeadingPaint(tp)
+    }
+
+    override fun updateMeasureState(textPaint: TextPaint) {
+        applyHeadingPaint(textPaint)
+    }
+
+    private fun applyHeadingPaint(tp: TextPaint) {
+        tp.textSize *= sizeMultiplier
+        tp.isFakeBoldText = true
+    }
+}
+
+/**
+ * Preserves `style="text-align: ..."` across `Spanned` <-> `DocLine` conversions.
+ */
+class ParagraphAlignSpan(val align: String) : AlignmentSpan {
+    override fun getAlignment(): Layout.Alignment = when (align.lowercase(Locale.ROOT)) {
+        "center" -> Layout.Alignment.ALIGN_CENTER
+        "right", "end" -> Layout.Alignment.ALIGN_OPPOSITE
+        else -> Layout.Alignment.ALIGN_NORMAL
+    }
+}
+
+/**
+ * Common contract for paragraph list spans (`ul`, `dash`, `ol`, `checkbox`).
+ * Implementations MUST NOT implement [MetricAffectingSpan].
+ */
+interface ListLineSpan {
+    val level: Int
+    val kind: String
+}
+
+/**
+ * Bullet list item span (`<ul><li>`). Implements [LeadingMarginSpan] ONLY — never [MetricAffectingSpan].
+ */
+class BulletListSpan(
+    override val level: Int,
+    val color: Int,
+    val density: Float,
+) : LeadingMarginSpan, ListLineSpan {
+
+    override val kind: String = "ul"
+
+    override fun getLeadingMargin(first: Boolean): Int =
+        ((level.coerceIn(0, MAX_LIST_INDENT_LEVEL) * LIST_INDENT_STEP_DP + LIST_GUTTER_WIDTH_DP) * density).roundToInt()
+
+    override fun drawLeadingMargin(
+        c: Canvas,
+        p: Paint,
+        x: Int,
+        dir: Int,
+        top: Int,
+        baseline: Int,
+        bottom: Int,
+        text: CharSequence,
+        start: Int,
+        end: Int,
+        first: Boolean,
+        layout: Layout?,
+    ) {
+        if (!first) return
+        if (text is Spanned && text.getSpanStart(this) != start) return
+
+        val oldStyle = p.style
+        val oldColor = p.color
+        val oldAntiAlias = p.isAntiAlias
+
+        p.style = Paint.Style.FILL
+        p.color = color
+        p.isAntiAlias = true
+
+        val clampedLevel = level.coerceIn(0, MAX_LIST_INDENT_LEVEL)
+        val cx = x + dir * ((clampedLevel * LIST_INDENT_STEP_DP + LIST_GUTTER_WIDTH_DP * 0.5f) * density)
+        val cy = baseline + (p.ascent() + p.descent()) * 0.5f
+        val radius = 2.6f * density
+        c.drawCircle(cx, cy, radius, p)
+
+        p.style = oldStyle
+        p.color = oldColor
+        p.isAntiAlias = oldAntiAlias
+    }
+}
+
+/**
+ * Dashed list item span (`<ul data-type="dash"><li>`). Implements [LeadingMarginSpan] ONLY.
+ */
+class DashListSpan(
+    override val level: Int,
+    val color: Int,
+    val density: Float,
+) : LeadingMarginSpan, ListLineSpan {
+
+    override val kind: String = "dash"
+
+    override fun getLeadingMargin(first: Boolean): Int =
+        ((level.coerceIn(0, MAX_LIST_INDENT_LEVEL) * LIST_INDENT_STEP_DP + LIST_GUTTER_WIDTH_DP) * density).roundToInt()
+
+    override fun drawLeadingMargin(
+        c: Canvas,
+        p: Paint,
+        x: Int,
+        dir: Int,
+        top: Int,
+        baseline: Int,
+        bottom: Int,
+        text: CharSequence,
+        start: Int,
+        end: Int,
+        first: Boolean,
+        layout: Layout?,
+    ) {
+        if (!first) return
+        if (text is Spanned && text.getSpanStart(this) != start) return
+
+        val oldStyle = p.style
+        val oldColor = p.color
+        val oldStrokeWidth = p.strokeWidth
+        val oldCap = p.strokeCap
+        val oldAntiAlias = p.isAntiAlias
+
+        p.style = Paint.Style.STROKE
+        p.color = color
+        p.strokeWidth = 1.75f * density
+        p.strokeCap = Paint.Cap.ROUND
+        p.isAntiAlias = true
+
+        val clampedLevel = level.coerceIn(0, MAX_LIST_INDENT_LEVEL)
+        val cx = x + dir * ((clampedLevel * LIST_INDENT_STEP_DP + LIST_GUTTER_WIDTH_DP * 0.5f) * density)
+        val cy = baseline + (p.ascent() + p.descent()) * 0.5f
+        val halfWidth = 3.5f * density
+        c.drawLine(cx - halfWidth, cy, cx + halfWidth, cy, p)
+
+        p.style = oldStyle
+        p.color = oldColor
+        p.strokeWidth = oldStrokeWidth
+        p.strokeCap = oldCap
+        p.isAntiAlias = oldAntiAlias
+    }
+}
+
+/**
+ * Numbered list item span (`<ol><li>`). Implements [LeadingMarginSpan] ONLY.
+ */
+class NumberedListSpan(
+    override val level: Int,
+    val number: Int,
+    val color: Int,
+    val density: Float,
+) : LeadingMarginSpan, ListLineSpan {
+
+    override val kind: String = "ol"
+
+    override fun getLeadingMargin(first: Boolean): Int =
+        ((level.coerceIn(0, MAX_LIST_INDENT_LEVEL) * LIST_INDENT_STEP_DP + LIST_GUTTER_WIDTH_DP) * density).roundToInt()
+
+    override fun drawLeadingMargin(
+        c: Canvas,
+        p: Paint,
+        x: Int,
+        dir: Int,
+        top: Int,
+        baseline: Int,
+        bottom: Int,
+        text: CharSequence,
+        start: Int,
+        end: Int,
+        first: Boolean,
+        layout: Layout?,
+    ) {
+        if (!first) return
+        if (text is Spanned && text.getSpanStart(this) != start) return
+
+        val oldStyle = p.style
+        val oldColor = p.color
+        val oldAlign = p.textAlign
+        val oldAntiAlias = p.isAntiAlias
+
+        p.style = Paint.Style.FILL
+        p.color = color
+        p.isAntiAlias = true
+        p.textAlign = if (dir >= 0) Paint.Align.RIGHT else Paint.Align.LEFT
+
+        val clampedLevel = level.coerceIn(0, MAX_LIST_INDENT_LEVEL)
+        val labelRight = x + dir * ((clampedLevel * LIST_INDENT_STEP_DP + LIST_GUTTER_WIDTH_DP - 6f) * density)
+        c.drawText("$number.", labelRight, baseline.toFloat(), p)
+
+        p.style = oldStyle
+        p.color = oldColor
+        p.textAlign = oldAlign
+        p.isAntiAlias = oldAntiAlias
+    }
+}
+
+/**
+ * Interactive circular checkbox list span (`<ul data-type="checkbox"><li [checked]>`).
+ * Implements [LeadingMarginSpan] ONLY — never [MetricAffectingSpan].
+ * Uses direct hardware-accelerated stroke in [checkCutoutColor] without software layer overhead.
+ */
+class CheckboxListSpan(
+    override val level: Int,
+    var checked: Boolean,
+    val strokeColor: Int,
+    val fillColor: Int,
+    val checkCutoutColor: Int,
+    val density: Float,
+    var animProgress: Float = if (checked) 1f else 0f,
+) : LeadingMarginSpan, ListLineSpan {
+
+    override val kind: String = "checkbox"
+
+    private val tickPath: Path = Path()
+
+    override fun getLeadingMargin(first: Boolean): Int =
+        ((level.coerceIn(0, MAX_LIST_INDENT_LEVEL) * LIST_INDENT_STEP_DP + LIST_GUTTER_WIDTH_DP) * density).roundToInt()
+
+    override fun drawLeadingMargin(
+        c: Canvas,
+        p: Paint,
+        x: Int,
+        dir: Int,
+        top: Int,
+        baseline: Int,
+        bottom: Int,
+        text: CharSequence,
+        start: Int,
+        end: Int,
+        first: Boolean,
+        layout: Layout?,
+    ) {
+        if (!first) return
+        if (text is Spanned && text.getSpanStart(this) != start) return
+
+        val oldStyle = p.style
+        val oldColor = p.color
+        val oldStrokeWidth = p.strokeWidth
+        val oldCap = p.strokeCap
+        val oldJoin = p.strokeJoin
+        val oldAntiAlias = p.isAntiAlias
+
+        p.isAntiAlias = true
+        val progress = animProgress.coerceIn(0f, 1f)
+        val clampedLevel = level.coerceIn(0, MAX_LIST_INDENT_LEVEL)
+        val cx = x + dir * ((clampedLevel * LIST_INDENT_STEP_DP + LIST_GUTTER_WIDTH_DP * 0.5f) * density)
+        val cy = baseline + (p.ascent() + p.descent()) * 0.5f
+        val radius = 8.5f * density
+
+        if (progress < 1f) {
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = 1.75f * density
+            p.color = strokeColor
+            c.drawCircle(cx, cy, radius, p)
+        }
+
+        if (progress > 0f) {
+            val fillAlpha = (Color.alpha(fillColor) * progress).roundToInt().coerceIn(0, 255)
+            val animatedFill = (fillColor and 0x00FFFFFF) or (fillAlpha shl 24)
+            val scaledRadius = radius * (0.86f + 0.14f * progress)
+
+            p.style = Paint.Style.FILL
+            p.color = animatedFill
+            c.drawCircle(cx, cy, scaledRadius, p)
+
+            // Crisp tick cutout rendered directly in background/cutout ink (hardware-accelerated safe)
+            val x1 = cx - radius * 0.42f
+            val y1 = cy + radius * 0.02f
+            val x2 = cx - radius * 0.10f
+            val y2 = cy + radius * 0.34f
+            val x3 = cx + radius * 0.46f
+            val y3 = cy - radius * 0.30f
+
+            tickPath.reset()
+            tickPath.moveTo(x1, y1)
+            if (progress <= 0.42f) {
+                val segT = (progress / 0.42f).coerceIn(0f, 1f)
+                tickPath.lineTo(x1 + (x2 - x1) * segT, y1 + (y2 - y1) * segT)
+            } else {
+                tickPath.lineTo(x2, y2)
+                val segT = ((progress - 0.42f) / 0.58f).coerceIn(0f, 1f)
+                tickPath.lineTo(x2 + (x3 - x2) * segT, y2 + (y3 - y2) * segT)
+            }
+
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = 2.0f * density
+            p.strokeCap = Paint.Cap.ROUND
+            p.strokeJoin = Paint.Join.ROUND
+            p.color = checkCutoutColor
+            c.drawPath(tickPath, p)
+        }
+
+        p.style = oldStyle
+        p.color = oldColor
+        p.strokeWidth = oldStrokeWidth
+        p.strokeCap = oldCap
+        p.strokeJoin = oldJoin
+        p.isAntiAlias = oldAntiAlias
+    }
+
+    /**
+     * Hit-tests whether a touch at layout-relative [x] within `[lineTop, lineBottom]`
+     * lands inside this checkbox's 40dp gutter target.
+     */
+    fun hitTestCheckbox(x: Float, lineTop: Int, lineBottom: Int, density: Float): Boolean {
+        if (lineBottom < lineTop) return false
+        val clampedLevel = level.coerceIn(0, MAX_LIST_INDENT_LEVEL)
+        val centerX = (clampedLevel * LIST_INDENT_STEP_DP + LIST_GUTTER_WIDTH_DP * 0.5f) * density
+        val hitHalfWidth = 20f * density
+        return x >= (centerX - hitHalfWidth) && x <= (centerX + hitHalfWidth)
+    }
+}
+
+/**
+ * Blockquote paragraph span (`<blockquote><p>`).
+ * Extends [CharacterStyle] and implements [LeadingMarginSpan] + [UpdateAppearance] ONLY —
+ * NEVER [MetricAffectingSpan]!
+ */
+class QuoteSpan(
+    val barColor: Int,
+    val textColor: Int,
+    val density: Float,
+) : CharacterStyle(), LeadingMarginSpan, UpdateAppearance {
+
+    private val barRect = RectF()
+
+    override fun getLeadingMargin(first: Boolean): Int = (16f * density).roundToInt()
+
+    override fun drawLeadingMargin(
+        c: Canvas,
+        p: Paint,
+        x: Int,
+        dir: Int,
+        top: Int,
+        baseline: Int,
+        bottom: Int,
+        text: CharSequence,
+        start: Int,
+        end: Int,
+        first: Boolean,
+        layout: Layout?,
+    ) {
+        val oldStyle = p.style
+        val oldColor = p.color
+        val oldAntiAlias = p.isAntiAlias
+
+        p.style = Paint.Style.FILL
+        p.color = barColor
+        p.isAntiAlias = true
+
+        val barWidth = 3f * density
+        val barOffset = 2f * density
+        val left = if (dir >= 0) x + barOffset else x - barOffset - barWidth
+        val right = left + barWidth
+        barRect.set(left, top + 1f * density, right, bottom - 1f * density)
+        c.drawRoundRect(barRect, barWidth * 0.5f, barWidth * 0.5f, p)
+
+        p.style = oldStyle
+        p.color = oldColor
+        p.isAntiAlias = oldAntiAlias
+    }
+
+    override fun updateDrawState(tp: TextPaint) {
+        tp.color = textColor
+    }
+}
+
+/**
+ * Code block paragraph background & margin span (`<codeblock><p>`), paired with [CodeBlockMonoSpan].
+ */
+class CodeBlockSpan(
+    val bgColor: Int,
+    val density: Float,
+) : LeadingMarginSpan, LineBackgroundSpan {
+
+    private val bgRect = RectF()
+
+    override fun getLeadingMargin(first: Boolean): Int = (12f * density).roundToInt()
+
+    override fun drawLeadingMargin(
+        c: Canvas,
+        p: Paint,
+        x: Int,
+        dir: Int,
+        top: Int,
+        baseline: Int,
+        bottom: Int,
+        text: CharSequence,
+        start: Int,
+        end: Int,
+        first: Boolean,
+        layout: Layout?,
+    ) = Unit
+
+    override fun drawBackground(
+        canvas: Canvas,
+        paint: Paint,
+        left: Int,
+        right: Int,
+        top: Int,
+        baseline: Int,
+        bottom: Int,
+        text: CharSequence,
+        start: Int,
+        end: Int,
+        lineNumber: Int,
+    ) {
+        val oldColor = paint.color
+        val oldStyle = paint.style
+        paint.color = bgColor
+        paint.style = Paint.Style.FILL
+        val radius = 6f * density
+        bgRect.set(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat())
+        canvas.drawRoundRect(bgRect, radius, radius, paint)
+        paint.color = oldColor
+        paint.style = oldStyle
+    }
+}
+
+/**
+ * Monospace typeface companion span applied exclusively to `<codeblock>` paragraphs so
+ * [SpannableHtmlBridge.toDocLines] distinguishes block code from inline [InlineCodeSpan].
+ */
+class CodeBlockMonoSpan : TypefaceSpan("monospace")
+
+/**
+ * Roundtrippable inline mark contract mapping Android spans back to `:core` [Mark] values.
+ */
+interface InlineMarkSpan {
+    fun toMark(): Mark
+}
+
+class BoldMarkSpan(
+    val sourceMark: Mark? = null,
+) : StyleSpan(Typeface.BOLD), InlineMarkSpan {
+    override fun toMark(): Mark = sourceMark ?: Mark(tag = "b", key = "", open = "<b>")
+}
+
+class ItalicMarkSpan(
+    val sourceMark: Mark? = null,
+) : StyleSpan(Typeface.ITALIC), InlineMarkSpan {
+    override fun toMark(): Mark = sourceMark ?: Mark(tag = "i", key = "", open = "<i>")
+}
+
+class UnderlineMarkSpan(
+    val sourceMark: Mark? = null,
+) : UnderlineSpan(), InlineMarkSpan {
+    override fun toMark(): Mark = sourceMark ?: Mark(tag = "u", key = "", open = "<u>")
+}
+
+/**
+ * Strikethrough span that BOTH draws the strike line AND dims text ink to 68% alpha (Expo patch 0016).
+ */
+class StrikethroughInkSpan(
+    val inkColorWithAlpha: Int,
+    val sourceMark: Mark? = null,
+) : CharacterStyle(), UpdateAppearance, InlineMarkSpan {
+
+    override fun updateDrawState(tp: TextPaint) {
+        tp.isStrikeThruText = true
+        tp.color = inkColorWithAlpha
+    }
+
+    override fun toMark(): Mark = sourceMark ?: Mark(tag = "s", key = "", open = "<s>")
+
+    companion object {
+        const val STRIKE_ALPHA_FACTOR: Float = 0.68f
+
+        fun withStrikeAlpha(baseColor: Int): Int {
+            val baseAlpha = Color.alpha(baseColor)
+            val targetAlpha = (baseAlpha * STRIKE_ALPHA_FACTOR).roundToInt().coerceIn(0, 255)
+            return (baseColor and 0x00FFFFFF) or (targetAlpha shl 24)
+        }
+    }
+}
+
+class InlineCodeSpan(
+    val bgColor: Int,
+    val sourceMark: Mark? = null,
+) : MetricAffectingSpan(), InlineMarkSpan {
+
+    override fun updateDrawState(tp: TextPaint) {
+        applyCodePaint(tp)
+        tp.bgColor = bgColor
+    }
+
+    override fun updateMeasureState(textPaint: TextPaint) {
+        applyCodePaint(textPaint)
+    }
+
+    private fun applyCodePaint(tp: TextPaint) {
+        tp.typeface = Typeface.MONOSPACE
+        tp.textSize *= 0.92f
+    }
+
+    override fun toMark(): Mark = sourceMark ?: Mark(tag = "code", key = "", open = "<code>")
+}
+
+class HighlightMarkSpan(
+    val bgColor: Int,
+    val textColor: Int? = null,
+    val sourceMark: Mark? = null,
+) : CharacterStyle(), UpdateAppearance, InlineMarkSpan {
+
+    override fun updateDrawState(tp: TextPaint) {
+        tp.bgColor = bgColor
+        if (textColor != null) {
+            tp.color = textColor
+        }
+    }
+
+    override fun toMark(): Mark {
+        sourceMark?.let { return it }
+        val bgHex = colorToCssHex(bgColor)
+        val declarations = ArrayList<String>(2)
+        val keyDeclarations = ArrayList<String>(2)
+        declarations.add("background-color: $bgHex")
+        keyDeclarations.add("background-color:$bgHex")
+        if (textColor != null) {
+            val fgHex = colorToCssHex(textColor)
+            declarations.add("color: $fgHex")
+            keyDeclarations.add("color:$fgHex")
+        }
+        keyDeclarations.sort()
+        val styleAttr = declarations.joinToString("; ")
+        val key = "style=${keyDeclarations.joinToString(";")}"
+        return Mark(
+            tag = "span",
+            key = key,
+            open = "<span style=\"${HtmlCodec.escapeAttr(styleAttr)}\">",
+        )
+    }
+}
+
+class LinkMarkSpan(
+    val url: String,
+    val linkColor: Int,
+    val sourceMark: Mark? = null,
+) : CharacterStyle(), UpdateAppearance, InlineMarkSpan {
+
+    override fun updateDrawState(tp: TextPaint) {
+        tp.color = linkColor
+        tp.isUnderlineText = true
+    }
+
+    override fun toMark(): Mark =
+        sourceMark ?: Mark(
+            tag = "a",
+            key = "href=$url",
+            open = "<a href=\"${HtmlCodec.escapeAttr(url)}\">",
+        )
+}
+
+/**
+ * Preserves inline void/atom HTML tokens (`<br>`, `<img ...>`) attached to [OBJECT_REPLACEMENT_CHAR]
+ * inside a paragraph line so `Spanned` <-> `DocLine` roundtrips losslessly.
+ */
+class AtomUnitSpan(
+    val rawHtml: String,
+)
+
+private fun colorToCssHex(color: Int): String =
+    String.format(Locale.ROOT, "#%06x", color and 0x00FFFFFF)

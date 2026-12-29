@@ -1,0 +1,326 @@
+package com.adawoodjee.notes.poc.editor
+
+import android.app.Application
+import android.graphics.Color
+import android.text.TextPaint
+import android.text.style.MetricAffectingSpan
+import android.text.style.UpdateLayout
+import com.adawoodjee.notes.core.document.DocLine
+import com.adawoodjee.notes.core.document.DocUnit
+import com.adawoodjee.notes.core.document.HtmlCodec
+import com.adawoodjee.notes.core.document.Mark
+import com.adawoodjee.notes.core.document.sameLines
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.util.Locale
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [34])
+class SpannableHtmlBridgeTest {
+
+    private val defaultColors = EditorStyleColors(
+        foreground = 0xFF2A2C26.toInt(),
+        mutedForeground = 0xFF66695F.toInt(),
+        limeTint = 0xFF6A8D29.toInt(),
+        background = 0xFFFAFAF6.toInt(),
+        codeBackground = 0xFFE9EBE2.toInt(),
+        highlightDefaultBg = 0x88FEF08A.toInt(),
+        linkColor = 0xFF6A8D29.toInt(),
+        density = 2.0f,
+    )
+
+    @Test
+    fun roundtripsHeadingsParagraphsInlineMarksQuotesAndCodeBlocks() {
+        val html = """
+            <html>
+            <h1>Heading One</h1>
+            <h2>Heading Two</h2>
+            <h3>Heading Three</h3>
+            <p>Plain with <b>bold</b>, <i>italic</i>, <u>underline</u>, <s>strike</s>, and <code>inline()</code>.</p>
+            <p>With <span style="background-color: #fef08a">highlight</span> and <a href="https://example.com/?a=1&amp;b=2"><b>linked</b></a> text<br><img src="att-1"></p>
+            <br>
+            <blockquote>
+            <p>Quoted wisdom</p>
+            <p>Second quote line</p>
+            </blockquote>
+            <codeblock>
+            <p>val answer = 42 &lt; 100</p>
+            </codeblock>
+            </html>
+        """.trimIndent()
+
+        val originalLines = HtmlCodec.readLines(html)
+        assertNotNull(originalLines)
+
+        val spannable = SpannableHtmlBridge.buildSpannable(originalLines!!, defaultColors)
+        val roundtrippedLines = SpannableHtmlBridge.toDocLines(spannable)
+
+        assertTrue(
+            "Expected DocLines to roundtrip identically",
+            sameLines(originalLines, roundtrippedLines),
+        )
+        assertEquals(html, SpannableHtmlBridge.toHtml(spannable))
+    }
+
+    @Test
+    fun roundtripsAllListTypesSequentialNumbersChecklistsAndIndentGaps() {
+        val html = """
+            <html>
+            <ul>
+            <li>Bullet one<ul data-type="dash">
+            <li>Dash nested<ul data-indent="1">
+            <li>Gap nested level 3</li>
+            </ul>
+            </li>
+            </ul>
+            </li>
+            </ul>
+            <ol>
+            <li>First<ol>
+            <li>Sub first</li>
+            <li>Sub second</li>
+            </ol>
+            </li>
+            <li>Second</li>
+            <li>Third</li>
+            </ol>
+            <p>Separator</p>
+            <ol>
+            <li>Restarted first</li>
+            </ol>
+            <ul data-type="checkbox">
+            <li checked>Done task</li>
+            <li>Open task</li>
+            </ul>
+            </html>
+        """.trimIndent()
+
+        val lines = HtmlCodec.readLines(html)
+        assertNotNull(lines)
+
+        val spannable = SpannableHtmlBridge.buildSpannable(lines!!, defaultColors)
+
+        val numberedSpans = spannable.getSpans(0, spannable.length, NumberedListSpan::class.java)
+            .sortedBy { spannable.getSpanStart(it) }
+        assertEquals(
+            listOf(0 to 1, 1 to 1, 1 to 2, 0 to 2, 0 to 3, 0 to 1),
+            numberedSpans.map { it.level to it.number },
+        )
+
+        val checkboxSpans = spannable.getSpans(0, spannable.length, CheckboxListSpan::class.java)
+            .sortedBy { spannable.getSpanStart(it) }
+        assertEquals(listOf(true, false), checkboxSpans.map { it.checked })
+
+        val roundtrippedHtml = SpannableHtmlBridge.toHtml(spannable)
+        assertEquals(html, roundtrippedHtml)
+    }
+
+    @Test
+    fun listCheckboxAndQuoteSpansAreNeverMetricAffectingSpans() {
+        val html = """
+            <html>
+            <ul>
+            <li>Bullet</li>
+            </ul>
+            <ul data-type="dash">
+            <li>Dash</li>
+            </ul>
+            <ol>
+            <li>Numbered</li>
+            </ol>
+            <ul data-type="checkbox">
+            <li checked>Checked</li>
+            <li>Unchecked</li>
+            </ul>
+            <blockquote>
+            <p>Quote text</p>
+            </blockquote>
+            </html>
+        """.trimIndent()
+
+        val lines = HtmlCodec.readLines(html)!!
+        val spannable = SpannableHtmlBridge.buildSpannable(lines, defaultColors)
+
+        val bullets = spannable.getSpans(0, spannable.length, BulletListSpan::class.java)
+        val dashes = spannable.getSpans(0, spannable.length, DashListSpan::class.java)
+        val numbered = spannable.getSpans(0, spannable.length, NumberedListSpan::class.java)
+        val checkboxes = spannable.getSpans(0, spannable.length, CheckboxListSpan::class.java)
+        val quotes = spannable.getSpans(0, spannable.length, QuoteSpan::class.java)
+
+        assertTrue(bullets.isNotEmpty())
+        assertTrue(dashes.isNotEmpty())
+        assertTrue(numbered.isNotEmpty())
+        assertEquals(2, checkboxes.size)
+        assertTrue(quotes.isNotEmpty())
+
+        val allNonMetricSpans: List<Any> = buildList {
+            addAll(bullets)
+            addAll(dashes)
+            addAll(numbered)
+            addAll(checkboxes)
+            addAll(quotes)
+        }
+
+        for (span in allNonMetricSpans) {
+            assertFalse(
+                "${span::class.simpleName} MUST NOT extend MetricAffectingSpan (patch 0017 invariant)",
+                span is MetricAffectingSpan,
+            )
+            assertFalse(
+                "${span::class.simpleName} MUST NOT implement UpdateLayout (patch 0017 invariant)",
+                span is UpdateLayout,
+            )
+        }
+    }
+
+    @Test
+    fun strikethroughInkSpanApplies68PercentAlphaAndStrikeThru() {
+        val html = "<html>\n<p><s>struck item</s></p>\n</html>"
+        val lines = HtmlCodec.readLines(html)!!
+        val spannable = SpannableHtmlBridge.buildSpannable(lines, defaultColors)
+
+        val strikeSpans = spannable.getSpans(0, spannable.length, StrikethroughInkSpan::class.java)
+        assertEquals(1, strikeSpans.size)
+
+        val paint = TextPaint().apply { color = defaultColors.foreground }
+        strikeSpans[0].updateDrawState(paint)
+
+        assertTrue(paint.isStrikeThruText)
+        val alphaRatio = Color.alpha(paint.color) / 255f
+        assertEquals(0.68f, alphaRatio, 0.015f)
+    }
+
+    @Test
+    fun activeStyleMaskAccuratelyReportsHeadingBoldItalicStrikeListQuoteAndCode() {
+        val html = """
+            <html>
+            <h2>Section</h2>
+            <p>Normal <b><i>emphasis</i></b> and <u><s>crossed</s></u></p>
+            <ul data-type="checkbox" data-indent="2">
+            <li checked>Indented task</li>
+            </ul>
+            <blockquote>
+            <p>Quote line</p>
+            </blockquote>
+            <codeblock>
+            <p>fun main() {}</p>
+            </codeblock>
+            </html>
+        """.trimIndent()
+
+        val spannable = SpannableHtmlBridge.buildSpannable(HtmlCodec.readLines(html)!!, defaultColors)
+        val fullText = spannable.toString()
+
+        val h2Offset = fullText.indexOf("Section") + 2
+        val h2State = SpannableHtmlBridge.activeStyleMask(spannable, h2Offset, h2Offset)
+        assertEquals(2, h2State.headingLevel)
+        assertNull(h2State.listKind)
+        assertFalse(h2State.bold)
+
+        val empStart = fullText.indexOf("emphasis")
+        val empEnd = empStart + "emphasis".length
+        val empState = SpannableHtmlBridge.activeStyleMask(spannable, empStart, empEnd)
+        assertTrue(empState.bold)
+        assertTrue(empState.italic)
+        assertFalse(empState.underline)
+        assertEquals(0, empState.headingLevel)
+
+        val crossedStart = fullText.indexOf("crossed")
+        val crossedState = SpannableHtmlBridge.activeStyleMask(
+            spannable,
+            crossedStart,
+            crossedStart + "crossed".length,
+        )
+        assertTrue(crossedState.underline)
+        assertTrue(crossedState.strike)
+
+        val taskOffset = fullText.indexOf("Indented") + 3
+        val taskState = SpannableHtmlBridge.activeStyleMask(spannable, taskOffset, taskOffset)
+        assertEquals("checkbox", taskState.listKind)
+        assertEquals(2, taskState.listLevel)
+
+        val quoteOffset = fullText.indexOf("Quote") + 2
+        val quoteState = SpannableHtmlBridge.activeStyleMask(spannable, quoteOffset, quoteOffset)
+        assertTrue(quoteState.quote)
+
+        val codeOffset = fullText.indexOf("main") + 1
+        val codeState = SpannableHtmlBridge.activeStyleMask(spannable, codeOffset, codeOffset)
+        assertTrue(codeState.codeBlock)
+        assertTrue(codeState.isCode)
+    }
+
+    @Test
+    fun benchmark5000LineMixedDocumentUnderThreshold() {
+        val boldMark = Mark(tag = "b", key = "", open = "<b>")
+        val strikeMark = Mark(tag = "s", key = "", open = "<s>")
+
+        fun unitsOf(text: String, marks: List<Mark> = emptyList()): List<DocUnit> =
+            text.map { ch -> DocUnit(ch = ch.toString(), marks = marks) }
+
+        val lines = ArrayList<DocLine>(5_000)
+        for (i in 0 until 5_000) {
+            val line = when (i % 5) {
+                0 -> DocLine(
+                    kind = if (i == 0) "h1" else "h2",
+                    units = unitsOf("Section heading number $i"),
+                )
+                1 -> DocLine(
+                    kind = "p",
+                    units = unitsOf("Paragraph body line $i with ") +
+                        unitsOf("bold tokens", listOf(boldMark)) +
+                        unitsOf(" and plain words."),
+                )
+                2 -> DocLine(
+                    kind = "ul",
+                    level = i % 3,
+                    units = unitsOf("Bullet point item $i in stress test"),
+                )
+                3 -> DocLine(
+                    kind = "checkbox",
+                    level = i % 2,
+                    checked = (i % 2 == 0),
+                    units = unitsOf(
+                        "Checklist task item $i",
+                        if (i % 2 == 0) listOf(strikeMark) else emptyList(),
+                    ),
+                )
+                else -> DocLine(
+                    kind = "ol",
+                    level = 0,
+                    units = unitsOf("Ordered step $i for throughput measurement"),
+                )
+            }
+            lines.add(line)
+        }
+
+        val t0 = System.nanoTime()
+        val spannable = SpannableHtmlBridge.buildSpannable(lines, defaultColors)
+        val buildMs = (System.nanoTime() - t0) / 1_000_000.0
+
+        val t1 = System.nanoTime()
+        val roundtripped = SpannableHtmlBridge.toDocLines(spannable)
+        val toDocLinesMs = (System.nanoTime() - t1) / 1_000_000.0
+
+        println(
+            String.format(
+                Locale.US,
+                "BENCHMARK_5000_LINES: buildSpannable=%.2fms, toDocLines=%.2fms, chars=%d",
+                buildMs,
+                toDocLinesMs,
+                spannable.length,
+            ),
+        )
+
+        assertEquals(5_000, roundtripped.size)
+        assertTrue(sameLines(lines, roundtripped))
+        assertTrue("buildSpannable took ${buildMs}ms (> 3000ms)", buildMs < 3_000.0)
+        assertTrue("toDocLines took ${toDocLinesMs}ms (> 3000ms)", toDocLinesMs < 3_000.0)
+    }
+}

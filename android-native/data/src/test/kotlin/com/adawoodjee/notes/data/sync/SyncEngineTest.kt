@@ -1,0 +1,683 @@
+package com.adawoodjee.notes.data.sync
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.adawoodjee.notes.core.crypto.Envelope
+import com.adawoodjee.notes.core.crypto.Keys
+import com.adawoodjee.notes.core.crypto.RecoveryFormat
+import com.adawoodjee.notes.core.sync.DirtyColumns
+import com.adawoodjee.notes.core.sync.NoteColumn
+import com.adawoodjee.notes.data.db.NoteDao
+import com.adawoodjee.notes.data.db.NoteEntity
+import com.adawoodjee.notes.data.db.NoteSyncBaseEntity
+import com.adawoodjee.notes.data.db.NotesDatabase
+import com.adawoodjee.notes.data.db.NotesDatabaseProvider
+import com.adawoodjee.notes.data.db.SyncDao
+import com.adawoodjee.notes.data.db.SyncState
+import com.adawoodjee.notes.data.security.AuthSession
+import com.adawoodjee.notes.data.security.InMemoryVault
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class SyncEngineTest {
+    private lateinit var database: NotesDatabase
+    private lateinit var noteDao: NoteDao
+    private lateinit var syncDao: SyncDao
+    private lateinit var vault: InMemoryVault
+    private lateinit var server: MockWebServer
+    private lateinit var authClient: SupabaseAuthClient
+    private lateinit var transport: SupabaseSyncTransport
+    private lateinit var syncEngine: SyncEngine
+    private lateinit var repository: NoteRepository
+
+    private val testUserId = "11111111-1111-1111-1111-111111111111"
+    private val anonKey = "anon-test-key"
+
+    @Before
+    fun setUp() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        database = NotesDatabaseProvider.openInMemory(context)
+        noteDao = database.noteDao()
+        syncDao = database.syncDao()
+        vault = InMemoryVault()
+        vault.setSession(
+            AuthSession(
+                accessToken = "valid-access-token",
+                refreshToken = "valid-refresh-token",
+                expiresAtEpochSec = (System.currentTimeMillis() / 1000L) + 3600L,
+                userId = testUserId,
+                email = "tester@example.com",
+            ),
+        )
+
+        server = MockWebServer()
+        server.start()
+        val baseUrl = server.url("/").toString()
+        authClient = SupabaseAuthClient(baseUrl = baseUrl, anonKey = anonKey)
+        transport = SupabaseSyncTransport(
+            baseUrl = baseUrl,
+            anonKey = anonKey,
+            vault = vault,
+            authClient = authClient,
+        )
+        syncEngine = SyncEngine(
+            noteDao = noteDao,
+            syncDao = syncDao,
+            vault = vault,
+            transport = transport,
+        )
+        repository = NoteRepository(
+            noteDao = noteDao,
+            syncDao = syncDao,
+            vault = vault,
+            syncEngine = syncEngine,
+        )
+    }
+
+    @After
+    fun tearDown() {
+        server.shutdown()
+        database.close()
+    }
+
+    @Test
+    fun `upload encrypts title and body as enc_v1 envelopes before leaving device`() = runTest {
+        val dataKey = vault.getOrCreateDataKey()
+        val noteId = repository.createBlankNote()
+        val plainBody = "<html>\n<h1>Top Secret Plan</h1>\n<p>Launch at dawn</p>\n</html>"
+        repository.saveNoteBody(noteId, plainBody)
+
+        // 1. fetchNoteForMerge -> [] (not on server yet)
+        server.enqueue(jsonResponse("[]"))
+        // 2. insertNote -> returns representation
+        server.enqueue(jsonResponse("""[{"id":"$noteId"}]"""))
+        // 3. pullNotes -> []
+        server.enqueue(jsonResponse("[]"))
+        // 4. pullAllNoteIds -> [{"id": noteId}]
+        server.enqueue(jsonResponse("""[{"id":"$noteId"}]"""))
+
+        syncEngine.syncNow()
+
+        val fetchReq = server.takeRequest()
+        assertEquals("GET", fetchReq.method)
+        val insertReq = server.takeRequest()
+        assertEquals("POST", insertReq.method)
+        assertEquals("/rest/v1/notes", insertReq.requestUrl!!.encodedPath)
+
+        val wireText = insertReq.body.readUtf8()
+        assertFalse("Plaintext title must NEVER leave device", wireText.contains("Top Secret Plan"))
+        assertFalse("Plaintext body must NEVER leave device", wireText.contains("Launch at dawn"))
+
+        val payload = Json.parseToJsonElement(wireText).jsonObject
+        val encryptedTitle = payload["title"]!!.jsonPrimitive.content
+        val encryptedBody = payload["body"]!!.jsonPrimitive.content
+        assertTrue(encryptedTitle.startsWith("enc:v1:"))
+        assertTrue(encryptedBody.startsWith("enc:v1:"))
+        assertEquals("Top Secret Plan", Envelope.decrypt(encryptedTitle, dataKey))
+        assertEquals(plainBody, Envelope.decrypt(encryptedBody, dataKey))
+
+        val savedLocal = noteDao.getNoteById(noteId)!!
+        assertEquals(SyncState.CLEAN, savedLocal.syncState)
+        assertEquals("", savedLocal.dirtyColumns)
+        assertEquals(plainBody, syncDao.getSyncBase(noteId)?.bodyHtml)
+        assertTrue(syncEngine.syncStatus.value is SyncStatus.Synced)
+    }
+
+    @Test
+    fun `pin toggle sends metadata-only PATCH with ONLY is_pinned and updated_at`() = runTest {
+        val noteId = "22222222-2222-2222-2222-222222222222"
+        val bodyHtml = "<html>\n<h1>Existing Synced Note</h1>\n<p>Body untouched</p>\n</html>"
+        noteDao.upsertNote(
+            NoteEntity(
+                id = noteId,
+                userId = testUserId,
+                title = "Existing Synced Note",
+                snippet = "Body untouched",
+                bodyHtml = bodyHtml,
+                bodyPlain = "Existing Synced Note\n\nBody untouched",
+                folderId = null,
+                isPinned = false,
+                isTrashed = false,
+                trashedAt = null,
+                isHiddenFromApi = false,
+                createdAt = "2026-12-29T08:00:00Z",
+                updatedAt = "2026-12-29T08:00:00Z",
+                serverUpdatedAt = "2026-12-29T08:00:00Z",
+                dirtyColumns = "",
+                syncState = SyncState.CLEAN,
+                decryptFailed = false,
+            ),
+        )
+
+        repository.togglePin(noteId)
+        val afterPin = noteDao.getNoteById(noteId)!!
+        assertTrue(afterPin.isPinned)
+        assertTrue(DirtyColumns.isMetadataOnly(afterPin.dirtyColumns))
+
+        // 1. patchNoteColumns -> [{"id": noteId}]
+        server.enqueue(jsonResponse("""[{"id":"$noteId"}]"""))
+        // 2. pullNotes -> []
+        server.enqueue(jsonResponse("[]"))
+        // 3. pullAllNoteIds -> [{"id": noteId}]
+        server.enqueue(jsonResponse("""[{"id":"$noteId"}]"""))
+
+        syncEngine.syncNow()
+
+        val patchReq = server.takeRequest()
+        assertEquals("PATCH", patchReq.method)
+        assertEquals("/rest/v1/notes", patchReq.requestUrl!!.encodedPath)
+        assertEquals("eq.$noteId", patchReq.requestUrl!!.queryParameter("id"))
+        assertNull("Metadata-only PATCH should not require CAS updated_at filter", patchReq.requestUrl!!.queryParameter("updated_at"))
+
+        val patchJson = Json.parseToJsonElement(patchReq.body.readUtf8()).jsonObject
+        assertEquals(setOf("is_pinned", "updated_at"), patchJson.keys)
+        assertTrue(patchJson["is_pinned"]!!.jsonPrimitive.boolean)
+        assertFalse("body must NOT be sent on pin toggle", "body" in patchJson)
+        assertFalse("title must NOT be sent on pin toggle", "title" in patchJson)
+
+        val cleaned = noteDao.getNoteById(noteId)!!
+        assertEquals(SyncState.CLEAN, cleaned.syncState)
+        assertEquals("", cleaned.dirtyColumns)
+    }
+
+    @Test
+    fun `CAS conflict retries 3-way line merge and preserves mid-flight typing via writeBackLocal`() = runTest {
+        val dataKey = vault.getOrCreateDataKey()
+        val noteId = "33333333-3333-3333-3333-333333333333"
+        val baseHtml = "<html>\n<h1>Project Notes</h1>\n<p>Line one</p>\n<p>Line two</p>\n</html>"
+        val localEditHtml = "<html>\n<h1>Project Notes</h1>\n<p>Line one edited locally</p>\n<p>Line two</p>\n</html>"
+        val remoteV1Html = baseHtml
+        val remoteV2Html = "<html>\n<h1>Project Notes</h1>\n<p>Line one</p>\n<p>Line two edited on tablet</p>\n</html>"
+        val midFlightTypedHtml =
+            "<html>\n<h1>Project Notes</h1>\n<p>Line one edited locally</p>\n<p>Line two</p>\n<p>Typed mid-flight</p>\n</html>"
+
+        syncDao.setSyncBase(
+            NoteSyncBaseEntity(
+                noteId = noteId,
+                bodyHtml = baseHtml,
+                updatedAt = "2026-12-29T08:00:00Z",
+            ),
+        )
+        noteDao.upsertNote(
+            NoteEntity(
+                id = noteId,
+                userId = testUserId,
+                title = "Project Notes",
+                snippet = "Line one edited locally",
+                bodyHtml = localEditHtml,
+                bodyPlain = "Project Notes\n\nLine one edited locally\n\nLine two",
+                folderId = null,
+                isPinned = false,
+                isTrashed = false,
+                trashedAt = null,
+                isHiddenFromApi = false,
+                createdAt = "2026-12-29T08:00:00Z",
+                updatedAt = "2026-12-29T08:05:00Z",
+                serverUpdatedAt = "2026-12-29T08:00:00Z",
+                dirtyColumns = DirtyColumns.encode(setOf(NoteColumn.BODY, NoteColumn.TITLE, NoteColumn.UPDATED_AT)),
+                syncState = SyncState.DIRTY,
+                decryptFailed = false,
+            ),
+        )
+
+        val fetchCount = AtomicInteger(0)
+        val patchCount = AtomicInteger(0)
+        val recordedPatches = CopyOnWriteArrayList<String>()
+
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.requestUrl!!.encodedPath
+                return when {
+                    request.method == "GET" && path == "/rest/v1/notes" && request.requestUrl!!.queryParameter("id") != null -> {
+                        val n = fetchCount.incrementAndGet()
+                        val html = if (n == 1) remoteV1Html else remoteV2Html
+                        val ts = if (n == 1) "2026-12-29T08:00:00Z" else "2026-12-29T08:04:00Z"
+                        jsonResponse(
+                            """
+                            [{
+                              "id": "$noteId",
+                              "user_id": "$testUserId",
+                              "body": "${Envelope.encrypt(html, dataKey)}",
+                              "title": "${Envelope.encrypt("Project Notes", dataKey)}",
+                              "created_at": "2026-12-29T08:00:00Z",
+                              "updated_at": "$ts",
+                              "is_trashed": false,
+                              "trashed_at": null,
+                              "is_pinned": false,
+                              "folder_id": null,
+                              "is_hidden_from_api": false
+                            }]
+                            """.trimIndent(),
+                        )
+                    }
+                    request.method == "PATCH" && path == "/rest/v1/notes" -> {
+                        val body = request.body.readUtf8()
+                        recordedPatches.add(body)
+                        val p = patchCount.incrementAndGet()
+                        if (p == 1) {
+                            // Tablet wrote remoteV2Html right before our first PATCH landed!
+                            jsonResponse("[]")
+                        } else {
+                            // Simulate user typing an extra line locally while the 2nd PATCH is on the network!
+                            runBlocking {
+                                repository.saveNoteBody(noteId, midFlightTypedHtml)
+                            }
+                            jsonResponse("""[{"id":"$noteId"}]""")
+                        }
+                    }
+                    request.method == "GET" && path == "/rest/v1/notes" && request.requestUrl!!.queryParameter("select") == "id" -> {
+                        jsonResponse("""[{"id":"$noteId"}]""")
+                    }
+                    request.method == "GET" && path == "/rest/v1/notes" -> {
+                        jsonResponse("[]")
+                    }
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+
+        syncEngine.syncNow()
+
+        assertEquals("Should have fetched remote twice (initial + retry after CAS [])", 2, fetchCount.get())
+        assertEquals("Should have sent 2 conditional PATCHes", 2, patchCount.get())
+
+        val secondPatchJson = Json.parseToJsonElement(recordedPatches[1]).jsonObject
+        val uploadedMergedBody = Envelope.decrypt(secondPatchJson["body"]!!.jsonPrimitive.content, dataKey)
+        assertTrue(uploadedMergedBody.contains("Line one edited locally"))
+        assertTrue(uploadedMergedBody.contains("Line two edited on tablet"))
+
+        // note_sync_base MUST match what was confirmed written to the server
+        val baseAfter = syncDao.getSyncBase(noteId)
+        assertNotNull(baseAfter)
+        assertEquals(uploadedMergedBody, baseAfter!!.bodyHtml)
+
+        // Local row MUST combine the 3-way merge AND the mid-flight keystroke via writeBackLocal!
+        val localAfter = noteDao.getNoteById(noteId)!!
+        assertTrue("Local edit preserved", localAfter.bodyHtml.contains("Line one edited locally"))
+        assertTrue("Remote tablet edit merged in", localAfter.bodyHtml.contains("Line two edited on tablet"))
+        assertTrue("Mid-flight typing preserved by WriteBackMerger", localAfter.bodyHtml.contains("Typed mid-flight"))
+        assertEquals(
+            "Note remains dirty so mid-flight typing uploads on next cycle",
+            SyncState.DIRTY,
+            localAfter.syncState,
+        )
+    }
+
+    @Test
+    fun `wrong decryption key marks decryptFailed true and NEVER overwrites or deletes the note`() = runTest {
+        val foreignKey = Keys.generateDataKey()
+        val noteId = "44444444-4444-4444-4444-444444444444"
+        val remoteCipherBody = Envelope.encrypt("<html>\n<h1>Foreign Secret</h1>\n</html>", foreignKey)
+        val remoteCipherTitle = Envelope.encrypt("Foreign Secret", foreignKey)
+
+        // Pull returns a note encrypted under foreignKey (different from vault's local key)
+        server.enqueue(
+            jsonResponse(
+                """
+                [{
+                  "id": "$noteId",
+                  "user_id": "$testUserId",
+                  "body": "$remoteCipherBody",
+                  "title": "$remoteCipherTitle",
+                  "created_at": "2026-12-29T08:00:00Z",
+                  "updated_at": "2026-12-29T08:00:00Z",
+                  "is_trashed": false,
+                  "trashed_at": null,
+                  "is_pinned": false,
+                  "folder_id": null,
+                  "is_hidden_from_api": false
+                }]
+                """.trimIndent(),
+            ),
+        )
+        server.enqueue(jsonResponse("""[{"id":"$noteId"}]"""))
+
+        syncEngine.syncNow()
+
+        val local = noteDao.getNoteById(noteId)
+        assertNotNull(local)
+        assertTrue(local!!.decryptFailed)
+        assertEquals(SyncState.DECRYPT_FAILED, local.syncState)
+        assertEquals("", local.bodyHtml)
+
+        // Opening and backing out must NOT delete a decryptFailed note even though bodyHtml is empty
+        repository.deleteIfBlank(noteId)
+        assertNotNull("deleteIfBlank must never delete a decryptFailed note", noteDao.getNoteById(noteId))
+
+        // Subsequent sync must NOT push/overwrite the remote note even if dirtyColumns were somehow set
+        noteDao.upsertNote(local.copy(dirtyColumns = DirtyColumns.WILDCARD))
+        server.enqueue(jsonResponse("[]"))
+        server.enqueue(jsonResponse("""[{"id":"$noteId"}]"""))
+        val requestsBeforeSecondSync = server.requestCount
+        syncEngine.syncNow()
+        val requestsDuringSecondSync = server.requestCount - requestsBeforeSecondSync
+        assertEquals("Only pullNotes + pullAllNoteIds (2 GETs); zero PATCH/POST/DELETE!", 2, requestsDuringSecondSync)
+        repeat(2) {
+            val req = server.takeRequest()
+            assertEquals("GET", req.method)
+        }
+    }
+
+    @Test
+    fun `unlockWithRecoveryCode unwraps words12 and legacy crockford25 adopts key and claims unowned notes`() = runTest {
+        // Test 1: words12 format
+        val accountKeyWords = Keys.generateDataKey()
+        val wordsCode = Keys.generateRecoveryCode()
+        val wordsSalt = Keys.generateSalt()
+        val wordsWrapped = Keys.wrapDataKeyWithRecoveryCode(
+            dataKey = accountKeyWords,
+            code = wordsCode,
+            saltB64 = wordsSalt,
+            format = RecoveryFormat.WORDS12,
+        )
+        val wordsFp = Keys.keyFingerprint(accountKeyWords)
+
+        // Create an unowned pre-sign-in note locally
+        val unownedNote = NoteEntity(
+            id = "55555555-5555-5555-5555-555555555555",
+            userId = null,
+            title = "Offline Draft",
+            snippet = "Written before sign-in",
+            bodyHtml = "<html>\n<h1>Offline Draft</h1>\n<p>Written before sign-in</p>\n</html>",
+            bodyPlain = "Offline Draft\n\nWritten before sign-in",
+            folderId = null,
+            isPinned = false,
+            isTrashed = false,
+            trashedAt = null,
+            isHiddenFromApi = false,
+            createdAt = "2026-12-29T07:00:00Z",
+            updatedAt = "2026-12-29T07:00:00Z",
+            serverUpdatedAt = null,
+            dirtyColumns = DirtyColumns.WILDCARD,
+            syncState = SyncState.DIRTY,
+            decryptFailed = false,
+        )
+        noteDao.upsertNote(unownedNote)
+
+        // Queue responses for unlockWithRecoveryCode (fetchUserKey + syncNow push/pull)
+        server.enqueue(
+            jsonResponse(
+                """
+                [{
+                  "user_id": "$testUserId",
+                  "recovery_wrapped_key": "$wordsWrapped",
+                  "recovery_salt": "$wordsSalt",
+                  "kdf_params": { "alg": "hkdf-sha256", "format": "words12" },
+                  "key_fingerprint": "$wordsFp"
+                }]
+                """.trimIndent(),
+            ),
+        )
+        // syncNow: fetchNoteForMerge(unownedNote) -> [] -> insertNote -> pullNotes -> pullAllNoteIds
+        server.enqueue(jsonResponse("[]"))
+        server.enqueue(jsonResponse("""[{"id":"${unownedNote.id}"}]"""))
+        server.enqueue(jsonResponse("[]"))
+        server.enqueue(jsonResponse("""[{"id":"${unownedNote.id}"}]"""))
+
+        val resWords = syncEngine.unlockWithRecoveryCode(wordsCode.uppercase().replace('-', ' '))
+        assertTrue("words12 unlock should succeed", resWords.isSuccess)
+        assertTrue(vault.hasAdoptedAccountKey())
+        assertArrayEquals(accountKeyWords, vault.getOrCreateDataKey())
+
+        val claimed = noteDao.getNoteById(unownedNote.id)!!
+        assertEquals(testUserId, claimed.userId)
+        assertEquals(SyncState.CLEAN, claimed.syncState)
+
+        // Drain requests from Test 1 and verify the claimed note was encrypted under accountKeyWords!
+        server.takeRequest() // fetchUserKey
+        server.takeRequest() // fetchNoteForMerge
+        val insertClaimedReq = server.takeRequest()
+        val insertedJson = Json.parseToJsonElement(insertClaimedReq.body.readUtf8()).jsonObject
+        assertEquals(
+            "Offline Draft",
+            Envelope.decrypt(insertedJson["title"]!!.jsonPrimitive.content, accountKeyWords),
+        )
+        server.takeRequest() // pullNotes
+        server.takeRequest() // pullAllNoteIds
+
+        // Test 2: Legacy crockford25 format (format = null / omitted in kdf_params!)
+        val legacyAccountKey = Keys.generateDataKey()
+        val legacyCode = Keys.generateLegacyRecoveryCode()
+        val legacySalt = Keys.generateSalt()
+        val legacyWrapped = Keys.wrapDataKeyWithRecoveryCode(
+            dataKey = legacyAccountKey,
+            code = legacyCode,
+            saltB64 = legacySalt,
+            format = RecoveryFormat.CROCKFORD25,
+        )
+        val legacyFp = Keys.keyFingerprint(legacyAccountKey)
+
+        // First verify checkRemoteKeyState detects NeedsRecoveryCode(CROCKFORD25)
+        server.enqueue(
+            jsonResponse(
+                """
+                [{
+                  "user_id": "$testUserId",
+                  "recovery_wrapped_key": "$legacyWrapped",
+                  "recovery_salt": "$legacySalt",
+                  "kdf_params": { "alg": "hkdf-sha256" },
+                  "key_fingerprint": "$legacyFp"
+                }]
+                """.trimIndent(),
+            ),
+        )
+        val keyState = syncEngine.checkRemoteKeyState()
+        assertTrue(keyState is RemoteKeyState.NeedsRecoveryCode)
+        assertEquals(RecoveryFormat.CROCKFORD25, (keyState as RemoteKeyState.NeedsRecoveryCode).format)
+
+        // Wrong code fails cleanly without adopting
+        server.enqueue(
+            jsonResponse(
+                """
+                [{
+                  "user_id": "$testUserId",
+                  "recovery_wrapped_key": "$legacyWrapped",
+                  "recovery_salt": "$legacySalt",
+                  "kdf_params": { "alg": "hkdf-sha256" },
+                  "key_fingerprint": "$legacyFp"
+                }]
+                """.trimIndent(),
+            ),
+        )
+        val wrongRes = syncEngine.unlockWithRecoveryCode("00000-00000-00000-00000-00000")
+        assertTrue(wrongRes.isFailure)
+        assertArrayEquals("Key must not change on failed unlock", accountKeyWords, vault.getOrCreateDataKey())
+
+        // Valid legacy code (even with lowercase / confusable O->0, I/L->1) unlocks and adopts!
+        server.enqueue(
+            jsonResponse(
+                """
+                [{
+                  "user_id": "$testUserId",
+                  "recovery_wrapped_key": "$legacyWrapped",
+                  "recovery_salt": "$legacySalt",
+                  "kdf_params": { "alg": "hkdf-sha256" },
+                  "key_fingerprint": "$legacyFp"
+                }]
+                """.trimIndent(),
+            ),
+        )
+        server.enqueue(jsonResponse("[]"))
+        server.enqueue(jsonResponse("""[{"id":"${unownedNote.id}"}]"""))
+
+        val legacyRes = syncEngine.unlockWithRecoveryCode(legacyCode.lowercase())
+        assertTrue("Legacy crockford25 unlock should succeed", legacyRes.isSuccess)
+        assertArrayEquals(legacyAccountKey, vault.getOrCreateDataKey())
+    }
+
+    @Test
+    fun `hard-delete reconciliation removes clean synced notes missing from server while keeping dirty and unowned notes`() = runTest {
+        // 1. Clean synced note that was deleted on another device (missing from server IDs) -> SHOULD BE REMOVED
+        noteDao.upsertNote(
+            makeNote(
+                id = "clean-deleted-remotely",
+                userId = testUserId,
+                dirtyColumns = "",
+                syncState = SyncState.CLEAN,
+                serverUpdatedAt = "2026-12-29T08:00:00Z",
+            ),
+        )
+        // 2. Clean synced note still present on server -> SHOULD BE KEPT
+        noteDao.upsertNote(
+            makeNote(
+                id = "clean-still-on-server",
+                userId = testUserId,
+                dirtyColumns = "",
+                syncState = SyncState.CLEAN,
+                serverUpdatedAt = "2026-12-29T08:00:00Z",
+            ),
+        )
+        // 3. Unowned local-only note (clean or dirty) -> MUST BE KEPT
+        noteDao.upsertNote(
+            makeNote(
+                id = "unowned-local-note",
+                userId = null,
+                dirtyColumns = DirtyColumns.WILDCARD,
+                syncState = SyncState.DIRTY,
+                serverUpdatedAt = null,
+            ),
+        )
+        noteDao.upsertNote(
+            makeNote(
+                id = "unowned-clean-note",
+                userId = null,
+                dirtyColumns = "",
+                syncState = SyncState.CLEAN,
+                serverUpdatedAt = null,
+            ),
+        )
+
+        // Simulate a note becoming dirty locally right while pullNotes is running, before pullAllNoteIds reconciles!
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val select = request.requestUrl!!.queryParameter("select")
+                return when (select) {
+                    "*" -> {
+                        // User creates a brand-new dirty note mid-pull that server doesn't have yet!
+                        runBlocking {
+                            noteDao.upsertNote(
+                                makeNote(
+                                    id = "dirty-created-mid-sync",
+                                    userId = testUserId,
+                                    dirtyColumns = DirtyColumns.WILDCARD,
+                                    syncState = SyncState.DIRTY,
+                                    serverUpdatedAt = null,
+                                ),
+                            )
+                        }
+                        jsonResponse("[]")
+                    }
+                    "id" -> jsonResponse("""[{"id":"clean-still-on-server"}]""")
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+
+        syncEngine.syncNow()
+
+        assertNull(
+            "Clean synced note missing from server must be reconciled (deleted)",
+            noteDao.getNoteById("clean-deleted-remotely"),
+        )
+        assertNotNull(noteDao.getNoteById("clean-still-on-server"))
+        assertNotNull("Unowned dirty note must be preserved", noteDao.getNoteById("unowned-local-note"))
+        assertNotNull("Unowned clean note must be preserved", noteDao.getNoteById("unowned-clean-note"))
+        assertNotNull("Dirty note missing from server must NEVER be deleted", noteDao.getNoteById("dirty-created-mid-sync"))
+    }
+
+    @Test
+    fun `setupNewAccountKey generates 12-word recovery code uploads user_keys and claims unowned notes`() = runTest {
+        val localKey = vault.getOrCreateDataKey()
+        noteDao.upsertNote(
+            makeNote(
+                id = "offline-note-before-setup",
+                userId = null,
+                dirtyColumns = DirtyColumns.WILDCARD,
+                syncState = SyncState.DIRTY,
+                serverUpdatedAt = null,
+            ),
+        )
+
+        server.enqueue(jsonResponse("""[{"user_id":"$testUserId"}]"""))
+
+        val recoveryCode = syncEngine.setupNewAccountKey()
+        assertTrue(Keys.isWellFormedRecoveryCode(recoveryCode, RecoveryFormat.WORDS12))
+        assertTrue(vault.hasAdoptedAccountKey())
+
+        val req = server.takeRequest()
+        assertEquals("POST", req.method)
+        assertEquals("/rest/v1/user_keys", req.requestUrl!!.encodedPath)
+        val uploadedKey = Json.decodeFromString<RemoteUserKeyDto>(req.body.readUtf8())
+        assertEquals(testUserId, uploadedKey.user_id)
+        assertEquals("hkdf-sha256", uploadedKey.kdf_params.alg)
+        assertEquals("words12", uploadedKey.kdf_params.format)
+        assertEquals(Keys.keyFingerprint(localKey), uploadedKey.key_fingerprint)
+
+        val roundTripped = Keys.unwrapDataKeyWithRecoveryCode(
+            wrapped = uploadedKey.recovery_wrapped_key,
+            code = recoveryCode,
+            saltB64 = uploadedKey.recovery_salt,
+            format = RecoveryFormat.WORDS12,
+        )
+        assertArrayEquals(localKey, roundTripped)
+
+        val claimed = noteDao.getNoteById("offline-note-before-setup")!!
+        assertEquals(testUserId, claimed.userId)
+    }
+
+    private fun jsonResponse(body: String, code: Int = 200): MockResponse =
+        MockResponse()
+            .setResponseCode(code)
+            .addHeader("Content-Type", "application/json")
+            .setBody(body)
+
+    private fun makeNote(
+        id: String,
+        userId: String?,
+        dirtyColumns: String,
+        syncState: String,
+        serverUpdatedAt: String?,
+    ): NoteEntity = NoteEntity(
+        id = id,
+        userId = userId,
+        title = "Note $id",
+        snippet = "Body $id",
+        bodyHtml = "<html>\n<h1>Note $id</h1>\n<p>Body $id</p>\n</html>",
+        bodyPlain = "Note $id\n\nBody $id",
+        folderId = null,
+        isPinned = false,
+        isTrashed = false,
+        trashedAt = null,
+        isHiddenFromApi = false,
+        createdAt = "2026-12-29T08:00:00Z",
+        updatedAt = "2026-12-29T08:00:00Z",
+        serverUpdatedAt = serverUpdatedAt,
+        dirtyColumns = dirtyColumns,
+        syncState = syncState,
+        decryptFailed = false,
+    )
+}

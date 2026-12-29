@@ -1,0 +1,168 @@
+import groovy.json.JsonSlurper
+import java.util.Properties
+
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
+}
+
+fun readDotEnv(file: java.io.File): Map<String, String> {
+    if (!file.exists()) return emptyMap()
+    val map = mutableMapOf<String, String>()
+    file.forEachLine { raw ->
+        val line = raw.trim()
+        if (line.isEmpty() || line.startsWith("#")) return@forEachLine
+        val idx = line.indexOf('=')
+        if (idx <= 0) return@forEachLine
+        val key = line.substring(0, idx).trim()
+        var value = line.substring(idx + 1).trim()
+        if ((value.startsWith("\"") && value.endsWith("\"")) ||
+            (value.startsWith("'") && value.endsWith("'"))
+        ) {
+            value = value.substring(1, value.length - 1)
+        }
+        map[key] = value
+    }
+    return map
+}
+
+@Suppress("UNCHECKED_CAST")
+fun readEasLiveEnv(file: java.io.File): Map<String, String> {
+    if (!file.exists()) return emptyMap()
+    val root = JsonSlurper().parse(file) as? Map<String, Any?> ?: return emptyMap()
+    val build = root["build"] as? Map<String, Any?> ?: return emptyMap()
+    val live = build["live"] as? Map<String, Any?> ?: return emptyMap()
+    val env = live["env"] as? Map<String, Any?> ?: return emptyMap()
+    return env.mapValues { it.value?.toString().orEmpty() }
+}
+
+fun String.asBuildConfigString(): String =
+    "\"" + replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
+val repoRoot = rootProject.projectDir.parentFile
+val devEnv = readDotEnv(File(repoRoot, ".env"))
+val liveEnv = readEasLiveEnv(File(repoRoot, "eas.json"))
+val localProps = Properties().apply {
+    val f = File(rootProject.projectDir, "local.properties")
+    if (f.exists()) f.inputStream().use(::load)
+}
+
+val devSupabaseUrl = (devEnv["EXPO_PUBLIC_SUPABASE_URL"] ?: "http://127.0.0.1:54321")
+val devSupabaseAnonKey = (devEnv["EXPO_PUBLIC_SUPABASE_ANON_KEY"] ?: "")
+val liveSupabaseUrl = (liveEnv["EXPO_PUBLIC_SUPABASE_URL"] ?: "https://svbrvtnldkjwtnppsugi.supabase.co")
+val liveSupabaseAnonKey = (liveEnv["EXPO_PUBLIC_SUPABASE_ANON_KEY"] ?: "")
+
+android {
+    namespace = "com.adawoodjee.notes.poc"
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = "com.adawoodjee.notes.poc"
+        minSdk = 24
+        targetSdk = 36
+        versionCode = 1
+        versionName = "0.5.3-poc1"
+        vectorDrawables.useSupportLibrary = true
+    }
+
+    flavorDimensions += "stack"
+    productFlavors {
+        create("dev") {
+            dimension = "stack"
+            applicationIdSuffix = ".dev"
+            resValue("string", "app_name", "Notes PoC (Dev)")
+            buildConfigField("String", "STACK_NAME", "dev".asBuildConfigString())
+            buildConfigField("String", "SUPABASE_URL", devSupabaseUrl.asBuildConfigString())
+            buildConfigField("String", "SUPABASE_ANON_KEY", devSupabaseAnonKey.asBuildConfigString())
+            buildConfigField("boolean", "IS_DEV_STACK", "true")
+            manifestPlaceholders["deepLinkScheme"] = "notes-poc"
+            manifestPlaceholders["allowCleartext"] = "true"
+        }
+        create("live") {
+            dimension = "stack"
+            resValue("string", "app_name", "Notes PoC")
+            buildConfigField("String", "STACK_NAME", "live".asBuildConfigString())
+            buildConfigField("String", "SUPABASE_URL", liveSupabaseUrl.asBuildConfigString())
+            buildConfigField("String", "SUPABASE_ANON_KEY", liveSupabaseAnonKey.asBuildConfigString())
+            buildConfigField("boolean", "IS_DEV_STACK", "false")
+            manifestPlaceholders["deepLinkScheme"] = "notes-poc"
+            manifestPlaceholders["allowCleartext"] = "false"
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+            // PoC uses debug signing so release APKs install immediately for side-by-side testing.
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a")
+            isUniversalApk = true
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+        isCoreLibraryDesugaringEnabled = true
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+
+    packaging {
+        resources {
+            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
+    }
+}
+
+dependencies {
+    implementation(project(":data"))
+    coreLibraryDesugaring(libs.desugar.jdk.libs)
+
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.appcompat)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.compose.ui)
+    implementation(libs.androidx.compose.ui.tooling.preview)
+    implementation(libs.androidx.compose.foundation)
+    implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.compose.material.icons.extended)
+    debugImplementation(libs.androidx.compose.ui.tooling)
+
+    implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.kotlinx.serialization.json)
+
+    testImplementation(libs.junit4)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core.ktx)
+}

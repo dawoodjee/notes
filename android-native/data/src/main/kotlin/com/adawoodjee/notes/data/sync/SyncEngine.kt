@@ -1,0 +1,811 @@
+package com.adawoodjee.notes.data.sync
+
+import androidx.room.withTransaction
+import com.adawoodjee.notes.core.crypto.Envelope
+import com.adawoodjee.notes.core.crypto.Keys
+import com.adawoodjee.notes.core.crypto.RecoveryFormat
+import com.adawoodjee.notes.core.crypto.WrongRecoveryCodeError
+import com.adawoodjee.notes.core.document.HtmlCodec
+import com.adawoodjee.notes.core.sync.DirtyColumns
+import com.adawoodjee.notes.core.sync.NoteColumn
+import com.adawoodjee.notes.core.sync.NoteMerger
+import com.adawoodjee.notes.core.sync.UploadOutcome
+import com.adawoodjee.notes.data.db.NoteDao
+import com.adawoodjee.notes.data.db.NoteEntity
+import com.adawoodjee.notes.data.db.NoteSyncBaseEntity
+import com.adawoodjee.notes.data.db.NotesDatabase
+import com.adawoodjee.notes.data.db.SyncDao
+import com.adawoodjee.notes.data.db.SyncIssueEntity
+import com.adawoodjee.notes.data.db.SyncMetaEntity
+import com.adawoodjee.notes.data.db.SyncState
+import com.adawoodjee.notes.data.security.Vault
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.io.IOException
+import java.time.Instant
+
+/**
+ * Orchestrates encrypted push/pull synchronization, 3-way line-level CAS merging,
+ * metadata-only PATCH optimization, remote hard-delete reconciliation, and recovery-key adoption.
+ */
+class SyncEngine(
+    private val noteDao: NoteDao,
+    private val syncDao: SyncDao,
+    private val vault: Vault,
+    private val transport: SyncTransport,
+    private val database: NotesDatabase? = null,
+    private val nowIsoProvider: () -> String = { Instant.now().toString() },
+) {
+    private val syncMutex = Mutex()
+    private val _syncStatus = MutableStateFlow<SyncStatus>(SyncStatus.Idle)
+    val syncStatus: StateFlow<SyncStatus> = _syncStatus.asStateFlow()
+
+    suspend fun syncNow() {
+        syncMutex.withLock {
+            if (vault.getSession() == null) return@withLock
+            _syncStatus.value = SyncStatus.Syncing
+            try {
+                pushDirtyNotes()
+                pullAndReconcileNotes()
+                syncDao.clearIssue(APP_SYNC_ISSUE_KEY)
+                _syncStatus.value = SyncStatus.Synced(nowIsoProvider())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: IOException) {
+                _syncStatus.value = SyncStatus.Offline
+            } catch (e: Exception) {
+                val message = e.message ?: "Sync failed"
+                syncDao.upsertIssue(
+                    SyncIssueEntity(
+                        key = APP_SYNC_ISSUE_KEY,
+                        noteId = null,
+                        message = message,
+                        occurredAt = nowIsoProvider(),
+                    ),
+                )
+                _syncStatus.value = SyncStatus.Error(message)
+            }
+        }
+    }
+
+    suspend fun deleteNotePermanently(noteId: String) {
+        val existing = noteDao.getNoteById(noteId)
+        if (existing?.decryptFailed == true) return
+        runInDbTransaction {
+            noteDao.deleteById(noteId)
+            syncDao.clearSyncBase(noteId)
+            syncDao.clearIssue(noteIssueKey(noteId))
+        }
+        if (existing?.userId != null && vault.getSession() != null) {
+            try {
+                transport.deleteNote(noteId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: IOException) {
+                // Local deletion succeeded; remote deletion will be retried or is offline.
+            }
+        }
+    }
+
+    suspend fun checkRemoteKeyState(): RemoteKeyState {
+        val session = vault.getSession() ?: throw IllegalStateException("Not authenticated")
+        val remote = transport.fetchUserKey(session.userId) ?: return RemoteKeyState.None
+        val localKey = vault.getOrCreateDataKey()
+        val localFingerprint = Keys.keyFingerprint(localKey)
+        return if (localFingerprint == remote.key_fingerprint) {
+            if (!vault.hasAdoptedAccountKey()) {
+                vault.setDataKey(localKey, adoptedForAccount = true)
+            }
+            RemoteKeyState.MatchesLocal
+        } else {
+            val format = RecoveryFormat.fromWire(remote.kdf_params.format)
+            RemoteKeyState.NeedsRecoveryCode(format = format, remote = remote)
+        }
+    }
+
+    /**
+     * Generates a 12-word recovery code + salt, wraps the local `dataKey`, uploads `user_keys`,
+     * claims any pre-sign-in unowned notes, and returns the recovery code once for display.
+     */
+    suspend fun setupNewAccountKey(): String {
+        val session = vault.getSession() ?: throw IllegalStateException("Not authenticated")
+        val dataKey = vault.getOrCreateDataKey()
+        val recoveryCode = Keys.generateRecoveryCode()
+        val salt = Keys.generateSalt()
+        val format = RecoveryFormat.CURRENT
+        val wrapped = Keys.wrapDataKeyWithRecoveryCode(
+            dataKey = dataKey,
+            code = recoveryCode,
+            saltB64 = salt,
+            format = format,
+        )
+        val fingerprint = Keys.keyFingerprint(dataKey)
+        transport.insertUserKey(
+            RemoteUserKeyDto(
+                user_id = session.userId,
+                recovery_wrapped_key = wrapped,
+                recovery_salt = salt,
+                kdf_params = KdfParamsDto(alg = "hkdf-sha256", format = format.wireName),
+                key_fingerprint = fingerprint,
+            ),
+        )
+        vault.setDataKey(dataKey, adoptedForAccount = true)
+        noteDao.claimUnownedNotes(userId = session.userId, nowIso = nowIsoProvider())
+        return recoveryCode
+    }
+
+    /**
+     * Fetches `user_keys`, resolves `kdf_params.format` (`words12` or legacy `crockford25` when null),
+     * unwraps `dataKey`, verifies `key_fingerprint`, adopts the key into [vault], claims unowned notes,
+     * and runs [syncNow].
+     */
+    suspend fun unlockWithRecoveryCode(code: String): Result<Unit> {
+        return try {
+            val session = vault.getSession()
+                ?: return Result.failure(IllegalStateException("Not authenticated"))
+            val remote = transport.fetchUserKey(session.userId)
+                ?: return Result.failure(IllegalStateException("No encryption key found for this account"))
+            val format = RecoveryFormat.fromWire(remote.kdf_params.format)
+            val unwrappedKey = Keys.unwrapDataKeyWithRecoveryCode(
+                wrapped = remote.recovery_wrapped_key,
+                code = code,
+                saltB64 = remote.recovery_salt,
+                format = format,
+            )
+            if (unwrappedKey.size != Keys.KEY_BYTES) {
+                return Result.failure(WrongRecoveryCodeError("Invalid unwrapped key size"))
+            }
+            val fingerprint = Keys.keyFingerprint(unwrappedKey)
+            if (fingerprint != remote.key_fingerprint) {
+                return Result.failure(WrongRecoveryCodeError("Key fingerprint does not match account"))
+            }
+
+            vault.setDataKey(unwrappedKey, adoptedForAccount = true)
+            syncDao.clearMeta(META_LAST_PULL_CURSOR)
+            noteDao.claimUnownedNotes(userId = session.userId, nowIso = nowIsoProvider())
+            syncNow()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    private suspend fun pushDirtyNotes() {
+        val dirtySnapshot = noteDao.getDirtyNotes()
+        for (item in dirtySnapshot) {
+            val note = noteDao.getNoteById(item.id) ?: continue
+            // NEVER overwrite unreadable notes or leak unclaimed pre-sign-in notes.
+            if (note.decryptFailed) continue
+            if (note.userId == null) continue
+
+            val dirtyCols = DirtyColumns.decode(note.dirtyColumns)
+            if (dirtyCols.isEmpty()) continue
+
+            // Fast path: metadata-only PATCH (never touches body or title!)
+            if (DirtyColumns.isMetadataOnly(dirtyCols) && NoteColumn.TITLE !in dirtyCols) {
+                val metaFields = buildMetadataOnlyFields(note, dirtyCols)
+                val updatedOnServer = transport.patchNoteColumns(note.id, metaFields)
+                if (updatedOnServer) {
+                    runInDbTransaction {
+                        val current = noteDao.getNoteById(note.id) ?: return@runInDbTransaction
+                        val unchangedWhileInFlight =
+                            current.updatedAt == note.updatedAt && current.dirtyColumns == note.dirtyColumns
+                        if (unchangedWhileInFlight) {
+                            noteDao.upsertNote(
+                                current.copy(
+                                    serverUpdatedAt = note.updatedAt,
+                                    dirtyColumns = "",
+                                    syncState = SyncState.CLEAN,
+                                ),
+                            )
+                        } else {
+                            noteDao.upsertNote(current.copy(serverUpdatedAt = note.updatedAt))
+                        }
+                        syncDao.clearIssue(noteIssueKey(note.id))
+                    }
+                    continue
+                }
+                // Server returned false (row does not exist server-side yet) -> fall through to full insert/CAS loop.
+            }
+
+            pushNoteBodyWithCas(note.id)
+        }
+    }
+
+    private suspend fun pushNoteBodyWithCas(noteId: String) {
+        var succeeded = false
+        for (attempt in 0 until UPLOAD_CAS_ATTEMPTS) {
+            val localAtStart = noteDao.getNoteById(noteId) ?: return
+            if (localAtStart.decryptFailed || localAtStart.userId == null) return
+            val dirtyCols = DirtyColumns.decode(localAtStart.dirtyColumns)
+            if (dirtyCols.isEmpty()) return
+
+            val dataKey = vault.getOrCreateDataKey()
+            val remote = transport.fetchNoteForMerge(noteId)
+
+            if (remote == null) {
+                val dto = RemoteNoteDto(
+                    id = localAtStart.id,
+                    user_id = localAtStart.userId,
+                    body = Envelope.encrypt(localAtStart.bodyHtml, dataKey),
+                    title = Envelope.encrypt(localAtStart.title, dataKey),
+                    created_at = localAtStart.createdAt,
+                    updated_at = localAtStart.updatedAt,
+                    is_trashed = localAtStart.isTrashed,
+                    trashed_at = localAtStart.trashedAt,
+                    is_pinned = localAtStart.isPinned,
+                    folder_id = localAtStart.folderId,
+                    is_hidden_from_api = localAtStart.isHiddenFromApi,
+                )
+                try {
+                    transport.insertNote(dto)
+                } catch (e: SupabaseHttpException) {
+                    if (e.isDuplicateKey) continue
+                    throw e
+                }
+
+                runInDbTransaction {
+                    applyWriteBackAfterConfirmedUpload(
+                        localAtStart = localAtStart,
+                        uploadedBodyHtml = localAtStart.bodyHtml,
+                        serverUpdatedAt = localAtStart.updatedAt,
+                        uploadOutcome = UploadOutcome.CLEAN,
+                    )
+                    syncDao.setSyncBase(
+                        NoteSyncBaseEntity(
+                            noteId = localAtStart.id,
+                            bodyHtml = localAtStart.bodyHtml,
+                            updatedAt = localAtStart.updatedAt,
+                        ),
+                    )
+                }
+                succeeded = true
+                break
+            }
+
+            val remotePlain = try {
+                Envelope.decrypt(remote.body, dataKey)
+            } catch (_: Exception) {
+                syncDao.upsertIssue(
+                    SyncIssueEntity(
+                        key = noteIssueKey(noteId),
+                        noteId = noteId,
+                        message = "Cannot merge note: remote content could not be decrypted.",
+                        occurredAt = nowIsoProvider(),
+                    ),
+                )
+                // Abort without overwriting remote ciphertext or local plaintext.
+                return
+            }
+
+            val ancestor = syncDao.getSyncBase(noteId)?.bodyHtml
+            val plan = NoteMerger.planUpload(
+                ancestor = ancestor,
+                local = localAtStart.bodyHtml,
+                server = remotePlain,
+            )
+            val mergedTitle = if (plan.body == localAtStart.bodyHtml) {
+                localAtStart.title
+            } else {
+                HtmlCodec.parseTitleAndSnippet(plan.body).title
+            }
+
+            val effectiveUpdatedAt = if (
+                plan.body != remotePlain &&
+                localAtStart.updatedAt == remote.updated_at
+            ) {
+                advanceTimestampPast(remote.updated_at)
+            } else {
+                localAtStart.updatedAt
+            }
+
+            val patchFields = buildBodyPatchFields(
+                note = localAtStart,
+                dirtyCols = dirtyCols,
+                encryptedBody = Envelope.encrypt(plan.body, dataKey),
+                encryptedTitle = Envelope.encrypt(mergedTitle, dataKey),
+                effectiveUpdatedAt = effectiveUpdatedAt,
+            )
+
+            val patched = transport.patchNoteConditional(
+                noteId = noteId,
+                fields = patchFields,
+                expectedUpdatedAt = remote.updated_at,
+            )
+            if (!patched) {
+                // Another device wrote concurrently; re-read and re-merge.
+                continue
+            }
+
+            runInDbTransaction {
+                applyWriteBackAfterConfirmedUpload(
+                    localAtStart = localAtStart,
+                    uploadedBodyHtml = plan.body,
+                    serverUpdatedAt = effectiveUpdatedAt,
+                    uploadOutcome = plan.outcome,
+                )
+                syncDao.setSyncBase(
+                    NoteSyncBaseEntity(
+                        noteId = noteId,
+                        bodyHtml = plan.body,
+                        updatedAt = effectiveUpdatedAt,
+                    ),
+                )
+            }
+            succeeded = true
+            break
+        }
+
+        if (!succeeded) {
+            val msg = "Note $noteId kept changing on the server during upload; will retry"
+            syncDao.upsertIssue(
+                SyncIssueEntity(
+                    key = noteIssueKey(noteId),
+                    noteId = noteId,
+                    message = msg,
+                    occurredAt = nowIsoProvider(),
+                ),
+            )
+            throw IllegalStateException(msg)
+        }
+    }
+
+    private suspend fun applyWriteBackAfterConfirmedUpload(
+        localAtStart: NoteEntity,
+        uploadedBodyHtml: String,
+        serverUpdatedAt: String,
+        uploadOutcome: UploadOutcome,
+    ) {
+        val rowNow = noteDao.getNoteById(localAtStart.id) ?: return
+        val wb = NoteMerger.writeBackLocal(
+            readAtStart = localAtStart.bodyHtml,
+            rowNow = rowNow.bodyHtml,
+            merged = uploadedBodyHtml,
+        )
+
+        val typedMidFlight = rowNow.bodyHtml != localAtStart.bodyHtml
+        val finalBody = wb.body ?: rowNow.bodyHtml
+        val parsed = HtmlCodec.parseTitleAndSnippet(finalBody)
+        val finalPlain = HtmlCodec.toPlainText(finalBody)
+
+        val remainingDirty = LinkedHashSet<NoteColumn>()
+        if (typedMidFlight && finalBody != uploadedBodyHtml) {
+            remainingDirty.add(NoteColumn.BODY)
+            remainingDirty.add(NoteColumn.TITLE)
+            remainingDirty.add(NoteColumn.UPDATED_AT)
+        }
+        if (rowNow.isPinned != localAtStart.isPinned) {
+            remainingDirty.add(NoteColumn.IS_PINNED)
+            remainingDirty.add(NoteColumn.UPDATED_AT)
+        }
+        if (rowNow.isTrashed != localAtStart.isTrashed || rowNow.trashedAt != localAtStart.trashedAt) {
+            remainingDirty.add(NoteColumn.IS_TRASHED)
+            remainingDirty.add(NoteColumn.TRASHED_AT)
+            remainingDirty.add(NoteColumn.UPDATED_AT)
+        }
+        if (rowNow.folderId != localAtStart.folderId) {
+            remainingDirty.add(NoteColumn.FOLDER_ID)
+            remainingDirty.add(NoteColumn.UPDATED_AT)
+        }
+        if (rowNow.isHiddenFromApi != localAtStart.isHiddenFromApi) {
+            remainingDirty.add(NoteColumn.IS_HIDDEN_FROM_API)
+            remainingDirty.add(NoteColumn.UPDATED_AT)
+        }
+
+        val nextUpdatedAt = if (remainingDirty.isNotEmpty() && rowNow.updatedAt > serverUpdatedAt) {
+            rowNow.updatedAt
+        } else {
+            serverUpdatedAt
+        }
+
+        noteDao.upsertNote(
+            rowNow.copy(
+                title = parsed.title,
+                snippet = parsed.snippet,
+                bodyHtml = finalBody,
+                bodyPlain = finalPlain,
+                updatedAt = nextUpdatedAt,
+                serverUpdatedAt = serverUpdatedAt,
+                dirtyColumns = DirtyColumns.encode(remainingDirty),
+                syncState = if (remainingDirty.isEmpty()) SyncState.CLEAN else SyncState.DIRTY,
+            ),
+        )
+
+        when {
+            uploadOutcome == UploadOutcome.OVERWROTE || wb.outcome == UploadOutcome.OVERWROTE -> {
+                syncDao.upsertIssue(
+                    SyncIssueEntity(
+                        key = noteIssueKey(localAtStart.id),
+                        noteId = localAtStart.id,
+                        message = OVERWROTE_ISSUE_MESSAGE,
+                        occurredAt = nowIsoProvider(),
+                    ),
+                )
+            }
+            uploadOutcome == UploadOutcome.PARTIAL || wb.outcome == UploadOutcome.PARTIAL -> {
+                syncDao.upsertIssue(
+                    SyncIssueEntity(
+                        key = noteIssueKey(localAtStart.id),
+                        noteId = localAtStart.id,
+                        message = PARTIAL_MERGE_ISSUE_MESSAGE,
+                        occurredAt = nowIsoProvider(),
+                    ),
+                )
+            }
+            else -> syncDao.clearIssue(noteIssueKey(localAtStart.id))
+        }
+    }
+
+    private suspend fun pullAndReconcileNotes() {
+        val lastPullCursor = syncDao.getMeta(META_LAST_PULL_CURSOR)
+        val remoteNotes = transport.pullNotes(lastPullCursor)
+        val dataKey = vault.getOrCreateDataKey()
+
+        var allDecryptedCleanly = true
+        var maxUpdatedAt: String? = lastPullCursor
+
+        for (remote in remoteNotes) {
+            val decrypted = try {
+                val plainBody = Envelope.decrypt(remote.body, dataKey)
+                val plainTitle = if (remote.title.isNotEmpty()) {
+                    Envelope.decrypt(remote.title, dataKey)
+                } else {
+                    HtmlCodec.parseTitleAndSnippet(plainBody).title
+                }
+                plainBody to plainTitle
+            } catch (_: Exception) {
+                null
+            }
+
+            if (decrypted == null) {
+                allDecryptedCleanly = false
+                syncDao.upsertIssue(
+                    SyncIssueEntity(
+                        key = noteIssueKey(remote.id),
+                        noteId = remote.id,
+                        message = "Note could not be decrypted with this device's key.",
+                        occurredAt = nowIsoProvider(),
+                    ),
+                )
+                runInDbTransaction {
+                    val existing = noteDao.getNoteById(remote.id)
+                    val remoteTs = remote.updated_at ?: remote.created_at
+                    if (existing == null) {
+                        noteDao.upsertNote(
+                            NoteEntity(
+                                id = remote.id,
+                                userId = remote.user_id,
+                                title = "",
+                                snippet = "",
+                                bodyHtml = "",
+                                bodyPlain = "",
+                                folderId = remote.folder_id,
+                                isPinned = remote.is_pinned,
+                                isTrashed = remote.is_trashed,
+                                trashedAt = remote.trashed_at,
+                                isHiddenFromApi = remote.is_hidden_from_api,
+                                createdAt = remote.created_at,
+                                updatedAt = remoteTs,
+                                serverUpdatedAt = remote.updated_at,
+                                dirtyColumns = "",
+                                syncState = SyncState.DECRYPT_FAILED,
+                                decryptFailed = true,
+                            ),
+                        )
+                    } else if (existing.decryptFailed || existing.bodyHtml.isEmpty()) {
+                        noteDao.upsertNote(
+                            existing.copy(
+                                userId = remote.user_id ?: existing.userId,
+                                folderId = remote.folder_id,
+                                isPinned = remote.is_pinned,
+                                isTrashed = remote.is_trashed,
+                                trashedAt = remote.trashed_at,
+                                isHiddenFromApi = remote.is_hidden_from_api,
+                                updatedAt = remoteTs,
+                                serverUpdatedAt = remote.updated_at,
+                                syncState = SyncState.DECRYPT_FAILED,
+                                decryptFailed = true,
+                            ),
+                        )
+                    } else {
+                        // NEVER overwrite valid local plaintext if we already have one!
+                        noteDao.upsertNote(
+                            existing.copy(
+                                syncState = SyncState.DECRYPT_FAILED,
+                                decryptFailed = true,
+                            ),
+                        )
+                    }
+                }
+                continue
+            }
+
+            val (remoteBodyHtml, remoteTitle) = decrypted
+            if (remote.updated_at != null && (maxUpdatedAt == null || remote.updated_at > maxUpdatedAt!!)) {
+                maxUpdatedAt = remote.updated_at
+            }
+
+            val parsed = HtmlCodec.parseTitleAndSnippet(remoteBodyHtml)
+            val resolvedTitle = remoteTitle.ifEmpty { parsed.title }
+            val plainText = HtmlCodec.toPlainText(remoteBodyHtml)
+            val remoteTs = remote.updated_at ?: remote.created_at
+
+            runInDbTransaction {
+                val local = noteDao.getNoteById(remote.id)
+                when {
+                    local == null -> {
+                        noteDao.upsertNote(
+                            NoteEntity(
+                                id = remote.id,
+                                userId = remote.user_id,
+                                title = resolvedTitle,
+                                snippet = parsed.snippet,
+                                bodyHtml = remoteBodyHtml,
+                                bodyPlain = plainText,
+                                folderId = remote.folder_id,
+                                isPinned = remote.is_pinned,
+                                isTrashed = remote.is_trashed,
+                                trashedAt = remote.trashed_at,
+                                isHiddenFromApi = remote.is_hidden_from_api,
+                                createdAt = remote.created_at,
+                                updatedAt = remoteTs,
+                                serverUpdatedAt = remote.updated_at,
+                                dirtyColumns = "",
+                                syncState = SyncState.CLEAN,
+                                decryptFailed = false,
+                            ),
+                        )
+                        syncDao.setSyncBase(
+                            NoteSyncBaseEntity(
+                                noteId = remote.id,
+                                bodyHtml = remoteBodyHtml,
+                                updatedAt = remoteTs,
+                            ),
+                        )
+                        syncDao.clearIssue(noteIssueKey(remote.id))
+                    }
+
+                    local.dirtyColumns.isEmpty() -> {
+                        if (local.decryptFailed || local.serverUpdatedAt != remote.updated_at) {
+                            noteDao.upsertNote(
+                                local.copy(
+                                    userId = remote.user_id,
+                                    title = resolvedTitle,
+                                    snippet = parsed.snippet,
+                                    bodyHtml = remoteBodyHtml,
+                                    bodyPlain = plainText,
+                                    folderId = remote.folder_id,
+                                    isPinned = remote.is_pinned,
+                                    isTrashed = remote.is_trashed,
+                                    trashedAt = remote.trashed_at,
+                                    isHiddenFromApi = remote.is_hidden_from_api,
+                                    createdAt = remote.created_at,
+                                    updatedAt = remoteTs,
+                                    serverUpdatedAt = remote.updated_at,
+                                    dirtyColumns = "",
+                                    syncState = SyncState.CLEAN,
+                                    decryptFailed = false,
+                                ),
+                            )
+                            syncDao.setSyncBase(
+                                NoteSyncBaseEntity(
+                                    noteId = remote.id,
+                                    bodyHtml = remoteBodyHtml,
+                                    updatedAt = remoteTs,
+                                ),
+                            )
+                            syncDao.clearIssue(noteIssueKey(remote.id))
+                        }
+                    }
+
+                    else -> {
+                        mergeIncomingIntoDirtyLocal(
+                            local = local,
+                            remote = remote,
+                            remoteBodyHtml = remoteBodyHtml,
+                            remoteTitle = resolvedTitle,
+                            remoteSnippet = parsed.snippet,
+                            remotePlain = plainText,
+                            remoteTs = remoteTs,
+                        )
+                    }
+                }
+            }
+        }
+
+        // Reconcile remote hard deletes: delete local clean owned notes missing from server IDs.
+        val remoteIds = transport.pullAllNoteIds()
+        for (localId in noteDao.getAllLocalIds()) {
+            if (localId in remoteIds) continue
+            runInDbTransaction {
+                val local = noteDao.getNoteById(localId) ?: return@runInDbTransaction
+                val isCleanSyncedAndOwned =
+                    local.userId != null &&
+                        local.dirtyColumns.isEmpty() &&
+                        local.syncState == SyncState.CLEAN &&
+                        !local.decryptFailed
+                if (isCleanSyncedAndOwned) {
+                    noteDao.deleteById(localId)
+                    syncDao.clearSyncBase(localId)
+                    syncDao.clearIssue(noteIssueKey(localId))
+                }
+            }
+        }
+
+        if (allDecryptedCleanly && maxUpdatedAt != null) {
+            syncDao.setMeta(SyncMetaEntity(key = META_LAST_PULL_CURSOR, value = maxUpdatedAt!!))
+        }
+    }
+
+    private suspend fun mergeIncomingIntoDirtyLocal(
+        local: NoteEntity,
+        remote: RemoteNoteDto,
+        remoteBodyHtml: String,
+        remoteTitle: String,
+        remoteSnippet: String,
+        remotePlain: String,
+        remoteTs: String,
+    ) {
+        val dirtyCols = DirtyColumns.decode(local.dirtyColumns)
+        val hasAll = NoteColumn.ALL in dirtyCols
+
+        val (mergedBody, mergedTitle, mergedSnippet, mergedPlain) = if (DirtyColumns.changesBody(dirtyCols)) {
+            val ancestor = syncDao.getSyncBase(remote.id)?.bodyHtml
+            val plan = NoteMerger.planUpload(
+                ancestor = ancestor,
+                local = local.bodyHtml,
+                server = remoteBodyHtml,
+            )
+            val p = HtmlCodec.parseTitleAndSnippet(plan.body)
+            Quadruple(plan.body, p.title, p.snippet, HtmlCodec.toPlainText(plan.body))
+        } else {
+            Quadruple(remoteBodyHtml, remoteTitle, remoteSnippet, remotePlain)
+        }
+
+        val mergedPinned = if (hasAll || NoteColumn.IS_PINNED in dirtyCols) local.isPinned else remote.is_pinned
+        val mergedTrashed = if (hasAll || NoteColumn.IS_TRASHED in dirtyCols) local.isTrashed else remote.is_trashed
+        val mergedTrashedAt =
+            if (hasAll || NoteColumn.TRASHED_AT in dirtyCols || NoteColumn.IS_TRASHED in dirtyCols) {
+                local.trashedAt
+            } else {
+                remote.trashed_at
+            }
+        val mergedFolderId = if (hasAll || NoteColumn.FOLDER_ID in dirtyCols) local.folderId else remote.folder_id
+        val mergedHidden =
+            if (hasAll || NoteColumn.IS_HIDDEN_FROM_API in dirtyCols) {
+                local.isHiddenFromApi
+            } else {
+                remote.is_hidden_from_api
+            }
+
+        val stillDirty = LinkedHashSet<NoteColumn>()
+        if (mergedBody != remoteBodyHtml) {
+            stillDirty.add(NoteColumn.BODY)
+            stillDirty.add(NoteColumn.TITLE)
+            stillDirty.add(NoteColumn.UPDATED_AT)
+        }
+        if (mergedPinned != remote.is_pinned) {
+            stillDirty.add(NoteColumn.IS_PINNED)
+            stillDirty.add(NoteColumn.UPDATED_AT)
+        }
+        if (mergedTrashed != remote.is_trashed || mergedTrashedAt != remote.trashed_at) {
+            stillDirty.add(NoteColumn.IS_TRASHED)
+            stillDirty.add(NoteColumn.TRASHED_AT)
+            stillDirty.add(NoteColumn.UPDATED_AT)
+        }
+        if (mergedFolderId != remote.folder_id) {
+            stillDirty.add(NoteColumn.FOLDER_ID)
+            stillDirty.add(NoteColumn.UPDATED_AT)
+        }
+        if (mergedHidden != remote.is_hidden_from_api) {
+            stillDirty.add(NoteColumn.IS_HIDDEN_FROM_API)
+            stillDirty.add(NoteColumn.UPDATED_AT)
+        }
+
+        val nextUpdatedAt = if (stillDirty.isEmpty()) remoteTs else maxOf(local.updatedAt, remoteTs)
+
+        noteDao.upsertNote(
+            local.copy(
+                userId = remote.user_id ?: local.userId,
+                title = mergedTitle,
+                snippet = mergedSnippet,
+                bodyHtml = mergedBody,
+                bodyPlain = mergedPlain,
+                folderId = mergedFolderId,
+                isPinned = mergedPinned,
+                isTrashed = mergedTrashed,
+                trashedAt = mergedTrashedAt,
+                isHiddenFromApi = mergedHidden,
+                updatedAt = nextUpdatedAt,
+                serverUpdatedAt = remote.updated_at,
+                dirtyColumns = DirtyColumns.encode(stillDirty),
+                syncState = if (stillDirty.isEmpty()) SyncState.CLEAN else SyncState.DIRTY,
+                decryptFailed = false,
+            ),
+        )
+        syncDao.setSyncBase(
+            NoteSyncBaseEntity(
+                noteId = remote.id,
+                bodyHtml = remoteBodyHtml,
+                updatedAt = remoteTs,
+            ),
+        )
+    }
+
+    private fun buildMetadataOnlyFields(
+        note: NoteEntity,
+        dirtyCols: Set<NoteColumn>,
+    ): Map<String, Any?> {
+        val out = LinkedHashMap<String, Any?>()
+        if (NoteColumn.IS_PINNED in dirtyCols) out["is_pinned"] = note.isPinned
+        if (NoteColumn.IS_TRASHED in dirtyCols) out["is_trashed"] = note.isTrashed
+        if (NoteColumn.TRASHED_AT in dirtyCols) out["trashed_at"] = note.trashedAt
+        if (NoteColumn.FOLDER_ID in dirtyCols) out["folder_id"] = note.folderId
+        if (NoteColumn.IS_HIDDEN_FROM_API in dirtyCols) out["is_hidden_from_api"] = note.isHiddenFromApi
+        out["updated_at"] = note.updatedAt
+        return out
+    }
+
+    private fun buildBodyPatchFields(
+        note: NoteEntity,
+        dirtyCols: Set<NoteColumn>,
+        encryptedBody: String,
+        encryptedTitle: String,
+        effectiveUpdatedAt: String,
+    ): Map<String, Any?> {
+        val hasAll = NoteColumn.ALL in dirtyCols
+        val out = LinkedHashMap<String, Any?>()
+        out["body"] = encryptedBody
+        out["title"] = encryptedTitle
+        out["updated_at"] = effectiveUpdatedAt
+        if (hasAll || NoteColumn.IS_PINNED in dirtyCols) out["is_pinned"] = note.isPinned
+        if (hasAll || NoteColumn.IS_TRASHED in dirtyCols) out["is_trashed"] = note.isTrashed
+        if (hasAll || NoteColumn.TRASHED_AT in dirtyCols) out["trashed_at"] = note.trashedAt
+        if (hasAll || NoteColumn.FOLDER_ID in dirtyCols) out["folder_id"] = note.folderId
+        if (hasAll || NoteColumn.IS_HIDDEN_FROM_API in dirtyCols) out["is_hidden_from_api"] = note.isHiddenFromApi
+        return out
+    }
+
+    private fun advanceTimestampPast(remoteUpdatedAt: String?): String {
+        val now = nowIsoProvider()
+        if (remoteUpdatedAt == null || now != remoteUpdatedAt) return now
+        return try {
+            Instant.parse(remoteUpdatedAt).plusMillis(1).toString()
+        } catch (_: Exception) {
+            now
+        }
+    }
+
+    private suspend fun <T> runInDbTransaction(block: suspend () -> T): T {
+        val db = database
+        return if (db != null) db.withTransaction { block() } else block()
+    }
+
+    private data class Quadruple(
+        val body: String,
+        val title: String,
+        val snippet: String,
+        val plain: String,
+    )
+
+    companion object {
+        const val UPLOAD_CAS_ATTEMPTS: Int = 4
+        const val META_LAST_PULL_CURSOR: String = "last_pull_cursor"
+        const val APP_SYNC_ISSUE_KEY: String = "app:sync"
+
+        const val OVERWROTE_ISSUE_MESSAGE: String =
+            "This note was changed on two devices at once and the changes could not be combined, " +
+                "so this device's version was kept. Changes made on the other device at the same time were not."
+
+        const val PARTIAL_MERGE_ISSUE_MESSAGE: String =
+            "Some offline edits to this note could not be merged with changes from another device."
+
+        fun noteIssueKey(noteId: String): String = "note:$noteId"
+    }
+}
