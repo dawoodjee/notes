@@ -24,6 +24,39 @@ class UiPreferences(context: Context) {
             prefs.edit().putString(KEY_THEME_PRESET, value.name).apply()
         }
 
+    var previousThemePreset: ThemePreset
+        get() = runCatching {
+            ThemePreset.valueOf(prefs.getString(KEY_PREVIOUS_THEME_PRESET, ThemePreset.MOSS.name) ?: ThemePreset.MOSS.name)
+        }.getOrDefault(ThemePreset.MOSS).let { if (it == ThemePreset.MIDNIGHT) ThemePreset.MOSS else it }
+        set(value) {
+            val safe = if (value == ThemePreset.MIDNIGHT) ThemePreset.MOSS else value
+            prefs.edit().putString(KEY_PREVIOUS_THEME_PRESET, safe.name).apply()
+        }
+
+    var midnightAutoEnabled: Boolean
+        get() = prefs.getBoolean(KEY_MIDNIGHT_AUTO_ENABLED, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_MIDNIGHT_AUTO_ENABLED, value).apply()
+        }
+
+    var midnightHeaderIconEnabled: Boolean
+        get() = prefs.getBoolean(KEY_MIDNIGHT_HEADER_ICON_ENABLED, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_MIDNIGHT_HEADER_ICON_ENABLED, value).apply()
+        }
+
+    var midnightNightActivated: Boolean
+        get() = prefs.getBoolean(KEY_MIDNIGHT_NIGHT_ACTIVATED, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_MIDNIGHT_NIGHT_ACTIVATED, value).apply()
+        }
+
+    var midnightDismissedNightKey: String?
+        get() = prefs.getString(KEY_MIDNIGHT_DISMISSED_NIGHT_KEY, null)
+        set(value) {
+            prefs.edit().putString(KEY_MIDNIGHT_DISMISSED_NIGHT_KEY, value).apply()
+        }
+
     var appearanceMode: AppearanceMode
         get() = runCatching {
             AppearanceMode.valueOf(
@@ -62,6 +95,11 @@ class UiPreferences(context: Context) {
     companion object {
         private const val PREFS_NAME = "notes_poc_ui_prefs"
         private const val KEY_THEME_PRESET = "theme_preset"
+        private const val KEY_PREVIOUS_THEME_PRESET = "previous_theme_preset"
+        private const val KEY_MIDNIGHT_AUTO_ENABLED = "midnight_auto_enabled"
+        private const val KEY_MIDNIGHT_HEADER_ICON_ENABLED = "midnight_header_icon_enabled"
+        private const val KEY_MIDNIGHT_NIGHT_ACTIVATED = "midnight_night_activated"
+        private const val KEY_MIDNIGHT_DISMISSED_NIGHT_KEY = "midnight_dismissed_night_key"
         private const val KEY_APPEARANCE_MODE = "appearance_mode"
         private const val KEY_SHOW_SYNC_NOTICES = "show_sync_notices"
         private const val KEY_LAST_LIST_KIND = "last_list_kind"

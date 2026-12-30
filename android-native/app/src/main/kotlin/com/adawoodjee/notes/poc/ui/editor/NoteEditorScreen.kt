@@ -111,6 +111,9 @@ fun NoteEditorScreen(
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
     focusNewNote: Boolean = false,
+    showMidnightHeaderIcon: Boolean = false,
+    isMidnightActive: Boolean = false,
+    onToggleMidnight: () -> Unit = {},
 ) {
     val colors = NotesThemeTokens.colors
     val reduceMotion = NotesThemeTokens.reduceMotion
@@ -567,6 +570,14 @@ fun NoteEditorScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
+                if (showMidnightHeaderIcon && !showDone) {
+                    ChromeCircleButton(
+                        label = if (isMidnightActive) "Exit Midnight mode" else "Switch to Midnight mode",
+                        icon = NotesIcons.Moon,
+                        variant = if (isMidnightActive) ChromeButtonVariant.ACCENT else ChromeButtonVariant.PLAIN,
+                        onClick = onToggleMidnight,
+                    )
+                }
                 if (!note.decryptFailed) {
                     ChromeCircleButton(
                         label = "Share this note",

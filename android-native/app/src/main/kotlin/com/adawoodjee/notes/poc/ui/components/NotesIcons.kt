@@ -580,4 +580,10 @@ object NotesIcons {
             svgPath("M19 21V9")
         }
     }
+
+    val Moon: ImageVector by lazy {
+        icon("Moon") {
+            svgPath("M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z")
+        }
+    }
 }

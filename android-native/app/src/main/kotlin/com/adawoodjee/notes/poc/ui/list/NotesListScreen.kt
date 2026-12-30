@@ -127,6 +127,9 @@ fun NotesListScreen(
     onOpenSync: (expandIssues: Boolean) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenAbout: () -> Unit,
+    showMidnightHeaderIcon: Boolean = false,
+    isMidnightActive: Boolean = false,
+    onToggleMidnight: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = NotesThemeTokens.colors
@@ -222,44 +225,60 @@ fun NotesListScreen(
                         onClick = exitSelectMode,
                     )
                 } else {
-                    Box {
-                        AvatarHeaderButton(
-                            isSignedIn = isSignedIn,
-                            initials = initials,
-                            showIssueLed = showSyncIssueLed,
-                            onClick = {
-                                openSwipeNoteId = null
-                                menuOpen = true
-                            },
-                        )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        if (showMidnightHeaderIcon) {
+                            ChromeCircleButton(
+                                label = if (isMidnightActive) "Exit Midnight mode" else "Switch to Midnight mode",
+                                icon = NotesIcons.Moon,
+                                variant = if (isMidnightActive) ChromeButtonVariant.ACCENT else ChromeButtonVariant.PLAIN,
+                                onClick = {
+                                    openSwipeNoteId = null
+                                    onToggleMidnight()
+                                },
+                            )
+                        }
+                        Box {
+                            AvatarHeaderButton(
+                                isSignedIn = isSignedIn,
+                                initials = initials,
+                                showIssueLed = showSyncIssueLed,
+                                onClick = {
+                                    openSwipeNoteId = null
+                                    menuOpen = true
+                                },
+                            )
 
-                        ListPopoverMenu(
-                            expanded = menuOpen,
-                            showSelectRow = notes.isNotEmpty(),
-                            isSignedIn = isSignedIn,
-                            initials = initials,
-                            displayName = displayName,
-                            showIssueLed = showSyncIssueLed,
-                            onDismiss = { menuOpen = false },
-                            onSync = {
-                                menuOpen = false
-                                onOpenSync(showSyncIssueLed)
-                            },
-                            onSelect = {
-                                menuOpen = false
-                                openSwipeNoteId = null
-                                focus.clearFocus()
-                                isSelectMode = true
-                            },
-                            onSettings = {
-                                menuOpen = false
-                                onOpenSettings()
-                            },
-                            onAbout = {
-                                menuOpen = false
-                                onOpenAbout()
-                            },
-                        )
+                            ListPopoverMenu(
+                                expanded = menuOpen,
+                                showSelectRow = notes.isNotEmpty(),
+                                isSignedIn = isSignedIn,
+                                initials = initials,
+                                displayName = displayName,
+                                showIssueLed = showSyncIssueLed,
+                                onDismiss = { menuOpen = false },
+                                onSync = {
+                                    menuOpen = false
+                                    onOpenSync(showSyncIssueLed)
+                                },
+                                onSelect = {
+                                    menuOpen = false
+                                    openSwipeNoteId = null
+                                    focus.clearFocus()
+                                    isSelectMode = true
+                                },
+                                onSettings = {
+                                    menuOpen = false
+                                    onOpenSettings()
+                                },
+                                onAbout = {
+                                    menuOpen = false
+                                    onOpenAbout()
+                                },
+                            )
+                        }
                     }
                 }
             }

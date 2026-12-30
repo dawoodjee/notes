@@ -80,6 +80,7 @@ import com.adawoodjee.notes.poc.ui.sync.SettingsPage
 import com.adawoodjee.notes.poc.ui.sync.SettingsSheet
 import com.adawoodjee.notes.poc.ui.sync.WeeklyCountsUiState
 import com.adawoodjee.notes.poc.ui.theme.AppearanceMode
+import com.adawoodjee.notes.poc.ui.theme.MidnightSchedule
 import com.adawoodjee.notes.poc.ui.theme.NotesTheme
 import com.adawoodjee.notes.poc.ui.theme.NotesThemeTokens
 import com.adawoodjee.notes.poc.ui.theme.ThemePreset
@@ -123,6 +124,9 @@ class MainActivity : AppCompatActivity() {
     private var themePreset by mutableStateOf(ThemePreset.MOSS)
     private var appearanceMode by mutableStateOf(AppearanceMode.SYSTEM)
     private var themeScopeAllDevices by mutableStateOf(false)
+    private var midnightAutoEnabled by mutableStateOf(false)
+    private var midnightHeaderIconEnabled by mutableStateOf(true)
+    private var isNightWindow by mutableStateOf(false)
     private var showSyncNotices by mutableStateOf(false)
     private var blockSpacingEnabled by mutableStateOf(true)
     private var lastUsedListKind by mutableStateOf("checkbox")
@@ -251,6 +255,12 @@ class MainActivity : AppCompatActivity() {
         uiPrefs = UiPreferences(this)
         themePreset = uiPrefs.themePreset
         appearanceMode = uiPrefs.appearanceMode
+        midnightAutoEnabled = uiPrefs.midnightAutoEnabled
+        midnightHeaderIconEnabled = uiPrefs.midnightHeaderIconEnabled
+        if (themePreset != ThemePreset.MIDNIGHT) {
+            uiPrefs.previousThemePreset = themePreset
+        }
+        evaluateMidnightSchedule()
         showSyncNotices = uiPrefs.showSyncNotices
         blockSpacingEnabled = uiPrefs.blockSpacingEnabled
         lastUsedListKind = uiPrefs.lastUsedListKind
@@ -377,6 +387,13 @@ class MainActivity : AppCompatActivity() {
                 applyIncomingSyncedSettings(syncedSettings)
             }
 
+            LaunchedEffect(midnightAutoEnabled, midnightHeaderIconEnabled) {
+                while (true) {
+                    evaluateMidnightSchedule()
+                    kotlinx.coroutines.delay(60_000L)
+                }
+            }
+
             LaunchedEffect(syncStatus, currentSession) {
                 if ((syncStatus == SyncStatus.Offline || syncStatus is SyncStatus.Error) &&
                     currentSession != null &&
@@ -446,6 +463,12 @@ class MainActivity : AppCompatActivity() {
                 )
             }
 
+            val showMidnightHeaderIcon = MidnightSchedule.shouldShowHeaderIcon(
+                iconEnabled = midnightHeaderIconEnabled,
+                inNightWindow = isNightWindow,
+                currentPreset = themePreset,
+            )
+
             NotesTheme(preset = themePreset, appearanceMode = appearanceMode) {
                 BackHandler(enabled = selectedId == null && showFoldersScreen) { showFoldersScreen = false }
                 BackHandler(enabled = selectedId == null && !showFoldersScreen &&
@@ -465,6 +488,9 @@ class MainActivity : AppCompatActivity() {
                         NoteEditorScreen(
                             note = openNote,
                             focusNewNote = newNoteId == openNote.id,
+                            showMidnightHeaderIcon = showMidnightHeaderIcon,
+                            isMidnightActive = themePreset == ThemePreset.MIDNIGHT,
+                            onToggleMidnight = ::toggleMidnightFromHeader,
                             folders = folderItems,
                             initialUndoHistoryJson = selectedNoteUndoHistory,
                             lastUsedListKind = lastUsedListKind,
@@ -674,6 +700,9 @@ class MainActivity : AppCompatActivity() {
                             onOpenSync = ::handleOpenSync,
                             onOpenSettings = ::handleOpenSettings,
                             onOpenAbout = { showAboutSheet = true },
+                            showMidnightHeaderIcon = showMidnightHeaderIcon,
+                            isMidnightActive = themePreset == ThemePreset.MIDNIGHT,
+                            onToggleMidnight = ::toggleMidnightFromHeader,
                         )
                     }
                 }
@@ -721,6 +750,8 @@ class MainActivity : AppCompatActivity() {
                         themePreset = themePreset,
                         appearanceMode = appearanceMode,
                         themeScopeAllDevices = themeScopeAllDevices,
+                        midnightAutoEnabled = midnightAutoEnabled,
+                        midnightHeaderIconEnabled = midnightHeaderIconEnabled,
                         blockSpacingEnabled = blockSpacingEnabled,
                         showSyncNotices = showSyncNotices,
                         lockEnabled = lockEnabled,
@@ -736,6 +767,8 @@ class MainActivity : AppCompatActivity() {
                         onSelectThemePreset = ::selectThemePreset,
                         onSelectAppearanceMode = ::selectAppearanceMode,
                         onSelectThemeScopeAllDevices = ::selectThemeScopeAllDevices,
+                        onToggleMidnightAuto = ::toggleMidnightAuto,
+                        onToggleMidnightHeaderIcon = ::toggleMidnightHeaderIcon,
                         onToggleBlockSpacing = ::toggleBlockSpacing,
                         onToggleShowSyncNotices = { enabled ->
                             showSyncNotices = enabled
@@ -818,6 +851,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         if (upgrading) return
+        evaluateMidnightSchedule()
         biometricAvailable = isBiometricOrDeviceCredentialAvailable()
         hasPin = app.appLockStorage.hasPin()
 
@@ -1032,7 +1066,76 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun evaluateMidnightSchedule() {
+        val now = java.time.ZonedDateTime.now()
+        val nightKey = MidnightSchedule.nightWindowKey(now)
+        isNightWindow = nightKey != null
+        when (
+            val action = MidnightSchedule.evaluate(
+                autoEnabled = midnightAutoEnabled,
+                currentPreset = themePreset,
+                previousPreset = uiPrefs.previousThemePreset,
+                wasNightActivated = uiPrefs.midnightNightActivated,
+                dismissedNightKey = uiPrefs.midnightDismissedNightKey,
+                currentNightKey = nightKey,
+            )
+        ) {
+            is MidnightSchedule.Action.ActivateMidnight -> {
+                if (themePreset != ThemePreset.MIDNIGHT) {
+                    uiPrefs.previousThemePreset = themePreset
+                }
+                uiPrefs.midnightNightActivated = true
+                themePreset = ThemePreset.MIDNIGHT
+                uiPrefs.themePreset = ThemePreset.MIDNIGHT
+            }
+            is MidnightSchedule.Action.RestoreTheme -> {
+                uiPrefs.midnightNightActivated = false
+                uiPrefs.midnightDismissedNightKey = null
+                themePreset = action.preset
+                uiPrefs.themePreset = action.preset
+            }
+            MidnightSchedule.Action.NoChange -> Unit
+        }
+    }
+
+    private fun toggleMidnightAuto(enabled: Boolean) {
+        midnightAutoEnabled = enabled
+        uiPrefs.midnightAutoEnabled = enabled
+        if (enabled) {
+            uiPrefs.midnightDismissedNightKey = null
+        }
+        evaluateMidnightSchedule()
+    }
+
+    private fun toggleMidnightHeaderIcon(enabled: Boolean) {
+        midnightHeaderIconEnabled = enabled
+        uiPrefs.midnightHeaderIconEnabled = enabled
+    }
+
+    private fun toggleMidnightFromHeader() {
+        if (themePreset == ThemePreset.MIDNIGHT) {
+            selectThemePreset(uiPrefs.previousThemePreset)
+        } else {
+            selectThemePreset(ThemePreset.MIDNIGHT)
+        }
+    }
+
     private fun selectThemePreset(preset: ThemePreset) {
+        val nightKey = MidnightSchedule.nightWindowKey(java.time.ZonedDateTime.now())
+        val wasMidnight = themePreset == ThemePreset.MIDNIGHT
+        if (preset == ThemePreset.MIDNIGHT) {
+            if (!wasMidnight) {
+                uiPrefs.previousThemePreset = themePreset
+            }
+            uiPrefs.midnightNightActivated = (nightKey != null)
+            uiPrefs.midnightDismissedNightKey = null
+        } else {
+            uiPrefs.previousThemePreset = preset
+            uiPrefs.midnightNightActivated = false
+            if (wasMidnight && nightKey != null) {
+                uiPrefs.midnightDismissedNightKey = nightKey
+            }
+        }
         themePreset = preset
         uiPrefs.themePreset = preset
         val wireName = when (preset) {

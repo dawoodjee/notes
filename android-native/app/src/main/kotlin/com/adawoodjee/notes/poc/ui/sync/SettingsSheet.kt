@@ -93,6 +93,8 @@ fun SettingsSheet(
     themePreset: ThemePreset,
     appearanceMode: AppearanceMode,
     themeScopeAllDevices: Boolean,
+    midnightAutoEnabled: Boolean = false,
+    midnightHeaderIconEnabled: Boolean = true,
     blockSpacingEnabled: Boolean,
     showSyncNotices: Boolean,
     lockEnabled: Boolean,
@@ -108,6 +110,8 @@ fun SettingsSheet(
     onSelectThemePreset: (ThemePreset) -> Unit,
     onSelectAppearanceMode: (AppearanceMode) -> Unit,
     onSelectThemeScopeAllDevices: (Boolean) -> Unit,
+    onToggleMidnightAuto: (Boolean) -> Unit = {},
+    onToggleMidnightHeaderIcon: (Boolean) -> Unit = {},
     onToggleBlockSpacing: (Boolean) -> Unit,
     onToggleShowSyncNotices: (Boolean) -> Unit,
     onToggleLockEnabled: (Boolean) -> Unit,
@@ -206,9 +210,13 @@ fun SettingsSheet(
                         themePreset = themePreset,
                         appearanceMode = appearanceMode,
                         themeScopeAllDevices = themeScopeAllDevices,
+                        midnightAutoEnabled = midnightAutoEnabled,
+                        midnightHeaderIconEnabled = midnightHeaderIconEnabled,
                         onSelectThemePreset = onSelectThemePreset,
                         onSelectAppearanceMode = onSelectAppearanceMode,
                         onSelectThemeScopeAllDevices = onSelectThemeScopeAllDevices,
+                        onToggleMidnightAuto = onToggleMidnightAuto,
+                        onToggleMidnightHeaderIcon = onToggleMidnightHeaderIcon,
                     )
                 }
 
@@ -449,9 +457,13 @@ private fun AppearanceSubPage(
     themePreset: ThemePreset,
     appearanceMode: AppearanceMode,
     themeScopeAllDevices: Boolean,
+    midnightAutoEnabled: Boolean,
+    midnightHeaderIconEnabled: Boolean,
     onSelectThemePreset: (ThemePreset) -> Unit,
     onSelectAppearanceMode: (AppearanceMode) -> Unit,
     onSelectThemeScopeAllDevices: (Boolean) -> Unit,
+    onToggleMidnightAuto: (Boolean) -> Unit,
+    onToggleMidnightHeaderIcon: (Boolean) -> Unit,
 ) {
     val colors = NotesThemeTokens.colors
     GroupCard {
@@ -532,6 +544,23 @@ private fun AppearanceSubPage(
             overflow = TextOverflow.Ellipsis,
             color = colors.mutedForeground,
             modifier = Modifier.padding(horizontal = 14.dp),
+        )
+    }
+
+    SectionLabel("Midnight")
+    GroupCard {
+        ToggleRow(
+            title = "Auto Midnight",
+            subtitle = "Turn on 9 PM – 6 AM, then restore your theme.",
+            checked = midnightAutoEnabled,
+            onCheckedChange = onToggleMidnightAuto,
+        )
+        GroupDivider()
+        ToggleRow(
+            title = "Night header icon",
+            subtitle = "Quietly suggest Midnight in the header (9 PM – 6 AM).",
+            checked = midnightHeaderIconEnabled,
+            onCheckedChange = onToggleMidnightHeaderIcon,
         )
     }
 }
@@ -1348,6 +1377,13 @@ internal data class ChangelogEntry(
 )
 
 internal val APP_CHANGELOG: List<ChangelogEntry> = listOf(
+    ChangelogEntry(
+        version = "0.6.0-dev25",
+        items = listOf(
+            "Auto Midnight schedule (9 PM – 6 AM) with automatic theme restore",
+            "Quiet night moon icon in the header, both toggleable in Appearance",
+        ),
+    ),
     ChangelogEntry(
         version = "0.6.0-dev24",
         items = listOf(
