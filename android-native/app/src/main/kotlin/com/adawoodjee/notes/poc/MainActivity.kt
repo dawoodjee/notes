@@ -1,5 +1,6 @@
 package com.adawoodjee.notes.poc
 
+import com.adawoodjee.notes.data.db.ExpoUpgrade
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
@@ -11,6 +12,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -200,9 +203,38 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private var upgrading = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+
+        if (ExpoUpgrade.pending(this)) {
+            upgrading = true
+            setContent {
+                androidx.compose.foundation.layout.Box(
+                    Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center,
+                ) { androidx.compose.material3.CircularProgressIndicator() }
+            }
+            lifecycleScope.launch {
+                try {
+                    withContext(Dispatchers.IO) {
+                        ExpoUpgrade.run(applicationContext, app.database, app.appLockStorage)
+                    }
+                    recreate()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    androidx.appcompat.app.AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Notes upgrade paused")
+                        .setMessage("Your earlier database is intact. Notes couldn’t safely transfer all local changes. Retry or close Notes and contact support before clearing any app data.")
+                        .setPositiveButton("Retry") { _, _ -> recreate() }
+                        .setNegativeButton("Close") { _, _ -> finish() }
+                        .setCancelable(false).show()
+                }
+            }
+            return
+        }
 
         uiPrefs = UiPreferences(this)
         themePreset = uiPrefs.themePreset
@@ -324,6 +356,13 @@ class MainActivity : AppCompatActivity() {
             }
 
             val currentSelection = folderSelection
+            // Keep the reading position while the editor replaces the list.
+            val browseState = androidx.compose.runtime.key(currentSelection) {
+                androidx.compose.foundation.lazy.rememberLazyListState()
+            }
+            val resultsState = androidx.compose.runtime.key(query) {
+                androidx.compose.foundation.lazy.rememberLazyListState()
+            }
             val displayedNotes = remember(query, searchResults, allActiveNotes, allNotesVisible, folderTree, currentSelection) {
                 if (query.isNotBlank()) {
                     searchResults
@@ -518,6 +557,7 @@ class MainActivity : AppCompatActivity() {
                     else -> {
                         NotesListScreen(
                             notes = displayedNotes,
+                            listState = if (query.isBlank()) browseState else resultsState,
                             folderTitle = folderTitle,
                             selection = currentSelection,
                             folders = folderItems,
@@ -721,11 +761,12 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handleAuthDeepLink(intent)
+        if (!upgrading) handleAuthDeepLink(intent)
     }
 
     override fun onResume() {
         super.onResume()
+        if (upgrading) return
         biometricAvailable = isBiometricOrDeviceCredentialAvailable()
         hasPin = app.appLockStorage.hasPin()
 

@@ -4,6 +4,13 @@ import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.snap
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -80,7 +87,7 @@ import com.adawoodjee.notes.poc.ui.getInitials
 import com.adawoodjee.notes.poc.ui.theme.NotesThemeTokens
 import kotlin.math.roundToInt
 
-private val BOTTOM_CONTROL_HEIGHT = 40.dp
+private val BOTTOM_CONTROL_HEIGHT = 44.dp
 private val SWIPE_PIN_THRESHOLD = 72.dp
 private val SWIPE_LEFT_OPEN_WIDTH = 128.dp
 internal val ISSUE_LED_AMBER = Color(0xFFE5A93B)
@@ -88,6 +95,7 @@ internal val ISSUE_LED_AMBER = Color(0xFFE5A93B)
 @Composable
 fun NotesListScreen(
     notes: List<NoteListItem>,
+    listState: LazyListState = rememberLazyListState(),
     folderTitle: String,
     selection: FolderSelection,
     folders: List<FolderItem>,
@@ -115,7 +123,7 @@ fun NotesListScreen(
 ) {
     val colors = NotesThemeTokens.colors
     val reduceMotion = NotesThemeTokens.reduceMotion
-    val listState = rememberLazyListState()
+    val focus = LocalFocusManager.current
     val isSearching = searchQuery.isNotBlank()
     val sections = remember(notes, groupByDate, isSearching) {
         groupNoteListItems(notes, groupByDate = groupByDate && !isSearching)
@@ -131,7 +139,7 @@ fun NotesListScreen(
     var menuOpen by remember { mutableStateOf(false) }
     var isSelectMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var confirmBulkDelete by remember { mutableStateOf(false) }
+    var deleteTargets by remember { mutableStateOf<List<String>>(emptyList()) }
     var contextTarget by remember { mutableStateOf<NoteListItem?>(null) }
     var moveTargetIds by remember { mutableStateOf<List<String>>(emptyList()) }
 
@@ -154,6 +162,12 @@ fun NotesListScreen(
         selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
     }
 
+    BackHandler(enabled = isSearching || openSwipeNoteId != null) {
+        if (openSwipeNoteId != null) openSwipeNoteId = null else {
+            focus.clearFocus()
+            onSearchQueryChange("")
+        }
+    }
     BackHandler(enabled = contextTarget != null || moveTargetIds.isNotEmpty() || isSelectMode) {
         when {
             contextTarget != null -> contextTarget = null
@@ -163,7 +177,7 @@ fun NotesListScreen(
     }
 
     val headerTitle = when {
-        isSelectMode && selectedIds.isNotEmpty() -> "${selectedIds.size} Selected"
+        isSelectMode -> "${selectedIds.size} Selected"
         isSearching -> "Search"
         else -> folderTitle
     }
@@ -211,6 +225,7 @@ fun NotesListScreen(
 
                         ListPopoverMenu(
                             expanded = menuOpen,
+                            showSelectRow = notes.isNotEmpty(),
                             isSignedIn = isSignedIn,
                             initials = initials,
                             displayName = displayName,
@@ -223,6 +238,7 @@ fun NotesListScreen(
                             onSelect = {
                                 menuOpen = false
                                 openSwipeNoteId = null
+                                focus.clearFocus()
                                 isSelectMode = true
                             },
                             onSettings = {
@@ -254,9 +270,9 @@ fun NotesListScreen(
                     letterSpacing = (-0.5).sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.alignByBaseline(),
+                    modifier = Modifier.weight(1f, fill = false).alignByBaseline(),
                 )
-                Text(
+                if (!isSelectMode) Text(
                     text = "${notes.size}",
                     color = colors.mutedForeground,
                     fontSize = 20.sp,
@@ -290,6 +306,8 @@ fun NotesListScreen(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
                     modifier = Modifier
                         .fillMaxSize()
+                        .navigationBarsPadding()
+                        .imePadding()
                         .thinVerticalScrollbar(
                             state = listState,
                             color = colors.foreground.copy(alpha = 0.35f),
@@ -304,10 +322,10 @@ fun NotesListScreen(
                                 Text(
                                     text = section.header,
                                     color = colors.foreground,
-                                    fontSize = 20.sp,
+                                    fontSize = 18.sp,
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = (-0.2).sp,
-                                    modifier = Modifier.padding(start = 6.dp, top = 16.dp, bottom = 8.dp),
+                                    modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 7.dp),
                                 )
                             }
                         } else {
@@ -400,11 +418,11 @@ fun NotesListScreen(
                     if (ids.isNotEmpty()) moveTargetIds = ids
                 }
                 BulkActionPill(label = deleteLabel) {
-                    if (notes.isNotEmpty()) confirmBulkDelete = true
+                    deleteTargets = if (selectedIds.isNotEmpty()) selectedIds.toList() else notes.map { it.id }
                 }
             }
         } else {
-            // 3A Floating bottom search pill + matching 40dp SquarePen circle
+            // 3A Floating bottom search pill + matching 44dp SquarePen circle
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -495,14 +513,13 @@ fun NotesListScreen(
         }
 
         // Bulk delete confirmation dialog (matches NoteListPane.tsx)
-        if (confirmBulkDelete) {
-            val targetIds = if (selectedIds.isNotEmpty()) selectedIds.toList() else notes.map { it.id }
+        if (deleteTargets.isNotEmpty()) {
             ConfirmBulkDeleteOverlay(
-                count = targetIds.size,
-                onCancel = { confirmBulkDelete = false },
+                count = deleteTargets.size,
+                onCancel = { deleteTargets = emptyList() },
                 onConfirm = {
-                    onTrashNotes(targetIds)
-                    confirmBulkDelete = false
+                    onTrashNotes(deleteTargets)
+                    deleteTargets = emptyList()
                     exitSelectMode()
                 },
             )
@@ -1018,6 +1035,7 @@ private fun FloatingSearchPill(
     modifier: Modifier = Modifier,
 ) {
     val colors = NotesThemeTokens.colors
+    val focus = LocalFocusManager.current
     val shape = RoundedCornerShape(BOTTOM_CONTROL_HEIGHT / 2)
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -1046,6 +1064,8 @@ private fun FloatingSearchPill(
             BasicTextField(
                 value = query,
                 onValueChange = onQueryChange,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
                 singleLine = true,
                 textStyle = TextStyle(color = colors.foreground, fontSize = 15.sp),
                 cursorBrush = SolidColor(colors.tint),
@@ -1060,8 +1080,9 @@ private fun FloatingSearchPill(
                 contentDescription = "Clear search",
                 tint = colors.mutedForeground,
                 modifier = Modifier
-                    .size(18.dp)
-                    .clickable { onQueryChange("") },
+                    .size(36.dp)
+                    .clickable { onQueryChange("") }
+                    .padding(9.dp),
             )
         }
     }
@@ -1097,16 +1118,17 @@ private fun SwipeableNoteCardRow(
     var thresholdCrossed by remember { mutableStateOf(false) }
 
     val restOffsetPx = if (isLeftRevealed) -leftOpenPx else 0f
-    val animatedOffset by animateFloatAsState(
+    val settledOffset by animateFloatAsState(
         targetValue = if (dragging) dragOffsetPx else restOffsetPx,
         animationSpec = if (reduceMotion || dragging) {
-            spring(dampingRatio = 1f, stiffness = 4000f)
+            snap()
         } else {
             spring(dampingRatio = 0.85f, stiffness = 520f)
         },
         label = "swipeRowOffset",
     )
 
+    val animatedOffset = if (dragging) dragOffsetPx else settledOffset
     val outerShape = RoundedCornerShape(
         topStart = if (isFirst) 12.dp else 0.dp,
         topEnd = if (isFirst) 12.dp else 0.dp,
@@ -1235,6 +1257,7 @@ private fun SwipeableNoteCardRow(
                 .offset { IntOffset(if (isSelectMode) 0 else animatedOffset.roundToInt(), 0) }
                 .background(colors.card)
                 .then(swipeModifier)
+                .semantics { if (isSelectMode) selected = isChecked }
                 .combinedClickable(
                     onClick = onOpen,
                     onLongClick = if (isSelectMode) null else onLongPress,
@@ -1246,7 +1269,7 @@ private fun SwipeableNoteCardRow(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
                 ) {
                     if (isSelectMode) {
                         Box(
@@ -1285,14 +1308,6 @@ private fun SwipeableNoteCardRow(
                                     modifier = Modifier.size(14.dp),
                                 )
                             }
-                            if (item.isPinned) {
-                                Icon(
-                                    imageVector = NotesIcons.Pin,
-                                    contentDescription = "Pinned",
-                                    tint = colors.tint,
-                                    modifier = Modifier.size(13.dp),
-                                )
-                            }
                             Text(
                                 text = when {
                                     item.decryptFailed -> "Locked note"
@@ -1315,6 +1330,8 @@ private fun SwipeableNoteCardRow(
                             if (dateText.isNotEmpty()) {
                                 Text(
                                     text = dateText,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
                                     color = colors.mutedForeground,
                                     fontSize = 13.sp,
                                 )
@@ -1341,12 +1358,12 @@ private fun SwipeableNoteCardRow(
                                     imageVector = NotesIcons.Folder,
                                     contentDescription = null,
                                     tint = colors.mutedForeground.copy(alpha = 0.75f),
-                                    modifier = Modifier.size(11.dp),
+                                    modifier = Modifier.size(14.dp),
                                 )
                                 Text(
                                     text = folderName,
                                     color = colors.mutedForeground.copy(alpha = 0.85f),
-                                    fontSize = 12.sp,
+                                    fontSize = 13.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
