@@ -78,7 +78,9 @@ The S21 confirmed dev12 recognized dash-space but left a final empty list marker
 
 Large notes use platform emoji glyphs and draw a buffered viewport. Profiling the mixed 5,000-line test still showed layout work for each shifted metric span below an edit. The follow-up build skips those redundant notifications for unchanged app-owned styles outside the edited paragraph. Automated coverage checks shifted formatting, selection updates and edits within a styled range. All 140 tests passed.
 
-- [ ] Retest the final build on the S21. Measure opening and typing separately, check emoji, scroll through the middle and end, and verify formatting after undo, redo and reopening. Repeat on Mobiwire.
+S21 dev13 isolated debug retest, mixed 5,000-line fixture. Two flings produced 1 janky frame in 207 (95th percentile 11 ms). A 14-character input near line 19 produced 8 janky frames in 17 (95th percentile 150 ms). Nine characters on the last line produced 2 in 15 (95th percentile 23 ms). These are short Android gfxinfo samples, not keystroke latencies. Reopening took roughly 13 seconds including a 1.45-second frame. Both edits and surrounding formatting survived reopening. The last line remained visible above the keyboard.
+
+- [ ] Improve long-note opening and typing near the beginning. Repeat in an isolated optimized build, including emoji, undo, redo and middle-of-document edits. Repeat on Mobiwire.
 - [ ] Complete the outstanding migration and offline sync checks before cutover.
 
 ### Stage 1.5 — 0.6.0-dev12 (code 13)
