@@ -468,6 +468,28 @@ class SpannableHtmlBridgeTest {
     }
 
     @Test
+    fun bulkFormattingAndCompactSaveMatchCodePointSerializationAfterEdits() {
+        val html = buildString {
+            append("<html>\n<h1>Title</h1>\n")
+            repeat(150) {
+                append("<p>$it <b>α &amp; <i>🙂 text</i></b> e\u0301 &lt; x<br>next</p>\n")
+                append("<ul data-type=\"dash\">\n<li>item</li>\n<li></li>\n</ul>\n")
+            }
+            append("</html>")
+        }
+        val source = requireNotNull(HtmlCodec.readLines(html))
+        val styled = SpannableHtmlBridge.buildSpannable(source, defaultColors)
+        assertEquals(HtmlCodec.writeLines(source), SpannableHtmlBridge.toHtml(styled))
+        val last = styled.toString().lastIndexOf("🙂")
+        styled.setSpan(UnderlineMarkSpan(), last, last + 4, android.text.Spanned.SPAN_EXCLUSIVE_INCLUSIVE)
+        styled.insert(last + 2, " & < > 🎉")
+        val expanded = SpannableHtmlBridge.toDocLines(styled)
+        assertEquals(HtmlCodec.writeLines(expanded), SpannableHtmlBridge.toHtml(styled))
+        assertEquals("dash", expanded.last().kind)
+        assertTrue(expanded.last().units.isEmpty())
+    }
+
+    @Test
     fun benchmark5000LineMixedDocumentUnderThreshold() {
         val boldMark = Mark(tag = "b", key = "", open = "<b>")
         val strikeMark = Mark(tag = "s", key = "", open = "<s>")

@@ -61,9 +61,10 @@ android {
     defaultConfig {
         applicationId = "com.adawoodjee.notes.poc"
         minSdk = 24
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         targetSdk = 36
-        versionCode = 14
-        versionName = "0.6.0-dev13"
+        versionCode = 15
+        versionName = "0.6.0-dev14"
         vectorDrawables.useSupportLibrary = true
     }
 
@@ -165,6 +166,8 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
 
     testImplementation(libs.junit4)
+    androidTestImplementation("androidx.test:runner:1.5.0")
+    androidTestImplementation("androidx.test.ext:junit:1.1.5")
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")

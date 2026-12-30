@@ -208,10 +208,13 @@ object HtmlCodec {
             return true
         }
 
+        // Reuse one matcher: Android's ICU matcher binds the whole input on
+        // construction. Rebinding for each tag is quadratic on long documents.
+        val m = READ_LINES_TAG_RE.toPattern().matcher(html).region(ENRICHED_PREFIX.length, html.length)
         var pos = ENRICHED_PREFIX.length
         while (pos < end) {
-            val m = READ_LINES_TAG_RE.find(html, pos) ?: return null
-            val text = html.substring(pos, m.range.first)
+            if (!m.find()) return null
+            val text = html.substring(pos, m.start())
             val activeLine = line
             if (activeLine != null) {
                 val cleaned = decodeEntities(text.replace(CRLF_RE, ""))
@@ -222,12 +225,12 @@ object HtmlCodec {
                 return null
             }
 
-            pos = m.range.last + 1
-            if (m.range.first >= end) break
+            pos = m.end()
+            if (m.start() >= end) break
 
-            val closing = m.groupValues[1] == "/"
-            val tag = m.groupValues[2].lowercase()
-            val attrs = readHtmlTagAttrs(m.groupValues[3]) ?: return null
+            val closing = m.group(1) == "/"
+            val tag = m.group(2)!!.lowercase()
+            val attrs = readHtmlTagAttrs(m.group(3)!!) ?: return null
 
             when {
                 tag == "br" && !closing -> {
@@ -243,7 +246,7 @@ object HtmlCodec {
                 }
                 tag == "img" && !closing -> {
                     val current = line ?: return null
-                    current.units.add(DocUnit(ch = m.value, atom = true, marks = marks))
+                    current.units.add(DocUnit(ch = m.group(), atom = true, marks = marks))
                 }
                 tag == "p" || HEADING_TAG_RE.matches(tag) -> {
                     if (closing) {
@@ -343,7 +346,7 @@ object HtmlCodec {
                             .sorted()
                             .joinToString(" ")
                         if (marks.any { it.tag == tag }) return null
-                        marks = marks + Mark(tag = tag, key = key, open = m.value)
+                        marks = marks + Mark(tag = tag, key = key, open = m.group())
                     }
                 }
                 else -> return null
@@ -431,6 +434,7 @@ private class MutableLine(
 }
 
 internal fun readHtmlTagAttrs(source: String): Map<String, String>? {
+    if (source.isEmpty()) return emptyMap()
     val attrs = LinkedHashMap<String, String>()
     val rest = ATTR_TOKEN_RE.replace(source) { match ->
         val name = match.groupValues[1].lowercase()

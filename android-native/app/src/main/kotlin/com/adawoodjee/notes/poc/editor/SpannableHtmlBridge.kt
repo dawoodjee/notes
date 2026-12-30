@@ -116,6 +116,50 @@ object SpannableHtmlBridge {
         val flags: Int,
     )
 
+    // The platform constructor copies all spans and builds its interval tree
+    // once. Calling setSpan repeatedly rebuilds that tree for each insertion.
+    private class SpanSource(
+        private val text: String,
+        private val entries: List<PendingSpan>,
+    ) : Spanned, CharSequence by text, android.text.GetChars {
+        private val index = java.util.IdentityHashMap<Any, PendingSpan>(entries.size).apply {
+            for (entry in this@SpanSource.entries) put(entry.span, entry)
+        }
+
+        override fun toString() = text
+        override fun getChars(start: Int, end: Int, dest: CharArray, destoff: Int) {
+            text.toCharArray(dest, destoff, start, end)
+        }
+
+        override fun getSpanStart(tag: Any?) = index[tag]?.start ?: -1
+        override fun getSpanEnd(tag: Any?) = index[tag]?.end ?: -1
+        override fun getSpanFlags(tag: Any?) = index[tag]?.flags ?: 0
+
+        @Suppress("UNCHECKED_CAST")
+        override fun <T> getSpans(start: Int, end: Int, type: Class<T>): Array<T> {
+            if (start == 0 && end == length && type == Any::class.java) {
+                return Array(entries.size) { entries[it].span } as Array<T>
+            }
+            val matches = entries.filter {
+                type.isInstance(it.span) && it.start <= end && it.end >= start &&
+                    (start == end || it.start == it.end || (it.start < end && it.end > start))
+            }
+            val result = java.lang.reflect.Array.newInstance(type, matches.size) as Array<T>
+            for (i in matches.indices) result[i] = matches[i].span as T
+            return result
+        }
+
+        override fun nextSpanTransition(start: Int, limit: Int, type: Class<*>?): Int {
+            var next = limit
+            for (entry in entries) {
+                if (type != null && !type.isInstance(entry.span)) continue
+                if (entry.start > start) next = minOf(next, entry.start)
+                if (entry.end > start) next = minOf(next, entry.end)
+            }
+            return next
+        }
+    }
+
     private class OpenMarkRun(
         val mark: Mark,
         val start: Int,
@@ -360,6 +404,9 @@ object SpannableHtmlBridge {
             }
         }
 
+        if (pendingSpans.size >= 256) {
+            return SpannableStringBuilder(SpanSource(sb.toString(), pendingSpans))
+        }
         val ssb = SpannableStringBuilder(sb)
         for (ps in pendingSpans) {
             ssb.setSpan(ps.span, ps.start, ps.end, ps.flags)
@@ -370,7 +417,11 @@ object SpannableHtmlBridge {
     fun toDocLines(
         spanned: Spanned,
         fallbackBox: String = "",
-    ): List<DocLine> {
+    ): List<DocLine> = collectLines(spanned, fallbackBox, compact = false)
+
+    // HTML only needs boundaries where formatting changes. Public DocLines
+    // still carry a unit per code point for cursor and range operations.
+    private fun collectLines(spanned: Spanned, fallbackBox: String, compact: Boolean): List<DocLine> {
         val fullText = spanned.toString()
         val totalLen = fullText.length
 
@@ -503,9 +554,9 @@ object SpannableHtmlBridge {
             val units: List<DocUnit> = if (lStart == lEnd) {
                 emptyList()
             } else if (localInlines.isEmpty() && localAtoms.isEmpty()) {
-                buildPlainUnits(fullText, lStart, lEnd)
+                if (compact) listOf(DocUnit(fullText.substring(lStart, lEnd))) else buildPlainUnits(fullText, lStart, lEnd)
             } else {
-                buildMarkedUnits(fullText, lStart, lEnd, localInlines, localAtoms)
+                buildMarkedUnits(fullText, lStart, lEnd, localInlines, localAtoms, compact)
             }
 
             result.add(
@@ -523,7 +574,7 @@ object SpannableHtmlBridge {
         return result
     }
 
-    fun toHtml(spanned: Spanned): String = HtmlCodec.writeLines(toDocLines(spanned))
+    fun toHtml(spanned: Spanned): String = HtmlCodec.writeLines(collectLines(spanned, "", compact = true))
 
     fun documentFromHtml(html: String): NoteDocument = NoteDocument.fromHtml(html)
 
@@ -859,12 +910,22 @@ object SpannableHtmlBridge {
         end: Int,
         inlineSpans: List<IndexedSpan>,
         atomSpans: List<IndexedSpan>,
+        compact: Boolean,
     ): List<DocUnit> {
-        val units = ArrayList<DocUnit>(end - start)
+        val units = ArrayList<DocUnit>(if (compact) 8 else end - start)
         var idx = start
         while (idx < end) {
             val cp = text.codePointAt(idx)
-            val count = Character.charCount(cp)
+            val count = if (compact && atomSpans.isEmpty()) {
+                var next = end
+                for (span in inlineSpans) {
+                    if (span.start > idx) next = minOf(next, span.start)
+                    if (span.end > idx) next = minOf(next, span.end)
+                }
+                // Match the code-point path if a span ends inside a surrogate pair.
+                if (next < end && text[next].isLowSurrogate() && text[next - 1].isHighSurrogate()) next++
+                next - idx
+            } else Character.charCount(cp)
 
             var atomHtml: String? = null
             if (atomSpans.isNotEmpty()) {
