@@ -21,9 +21,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -36,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -49,8 +52,9 @@ import com.adawoodjee.notes.core.folder.FolderNode
 import com.adawoodjee.notes.core.folder.FolderSelection
 import com.adawoodjee.notes.core.folder.FolderTree
 import com.adawoodjee.notes.core.folder.MAX_FOLDER_DEPTH
+import com.adawoodjee.notes.poc.ui.components.NotesTitle
+import com.adawoodjee.notes.poc.ui.components.NotesTopBar
 import com.adawoodjee.notes.poc.ui.components.ChromeCircleButton
-import com.adawoodjee.notes.poc.ui.components.ChromeMetrics
 import com.adawoodjee.notes.poc.ui.components.NotesIcons
 import com.adawoodjee.notes.poc.ui.list.AvatarHeaderButton
 import com.adawoodjee.notes.poc.ui.list.ListPopoverMenu
@@ -69,7 +73,7 @@ private sealed interface FolderDialogState {
 @Composable
 fun FoldersScreen(
     folderTree: List<FolderNode>,
-    scrollState: ScrollState,
+    scrollState: LazyListState,
     expandedIds: Set<String>,
     onExpandedIdsChange: (Set<String>) -> Unit,
     allNotesCount: Int,
@@ -114,26 +118,13 @@ fun FoldersScreen(
             .background(colors.secondary)
             .statusBarsPadding(),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(scrollState)
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp)
-                .padding(top = 10.dp, bottom = 32.dp),
-        ) {
-            // Top bar: + FolderPlus & 3B Avatar (+ L1 LED)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.End,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+        Column(Modifier.fillMaxSize()) {
+            NotesTopBar {
                 ChromeCircleButton(
                     label = "New Folder",
                     icon = NotesIcons.FolderPlus,
                     onClick = { dialogState = FolderDialogState.Create(parentId = null, parentLabel = null) },
                 )
-                Spacer(modifier = Modifier.width(ChromeMetrics.GroupGap - 6.dp))
                 Box {
                     AvatarHeaderButton(
                         isSignedIn = isSignedIn,
@@ -166,58 +157,43 @@ fun FoldersScreen(
                 }
             }
 
-            Text(
-                text = "Folders",
-                color = colors.foreground,
-                fontSize = 32.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.5).sp,
-                modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 14.dp),
-            )
-
-            // Grouped card: All Notes -> Folder tree -> Recently Deleted
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(colors.card)
-                    .border(0.5.dp, colors.border, RoundedCornerShape(14.dp)),
-            ) {
-                FolderNavRow(
-                    label = "All Notes",
-                    icon = NotesIcons.Folder,
-                    iconTint = colors.tint,
-                    count = allNotesCount,
-                    selected = currentSelection == FolderSelection.AllNotes,
-                    depth = 0,
-                    hasChildren = false,
-                    isExpanded = false,
-                    onToggleExpand = null,
-                    onClick = { onSelectFolder(FolderSelection.AllNotes) },
-                    onLongClick = null,
-                )
-
-                // Flatten visible tree branches preserving expansion state
-                fun flatten(nodes: List<FolderNode>, depth: Int): List<Pair<FolderNode, Int>> {
-                    val out = mutableListOf<Pair<FolderNode, Int>>()
-                    for (node in nodes) {
-                        out.add(node to depth)
-                        if (node.folder.id in expandedIds) {
-                            out.addAll(flatten(node.children, depth + 1))
+            NotesTitle("Folders")
+            val visibleNodes = remember(folderTree, expandedIds) {
+                buildList {
+                    fun visit(nodes: List<FolderNode>, depth: Int) {
+                        for (node in nodes) {
+                            add(node to depth)
+                            if (node.folder.id in expandedIds) visit(node.children, depth + 1)
                         }
                     }
-                    return out
+                    visit(folderTree, 0)
                 }
-                val visibleNodes = remember(folderTree, expandedIds) { flatten(folderTree, 0) }
-                for ((node, depth) in visibleNodes) {
+            }
+            LazyColumn(
+                state = scrollState,
+                modifier = Modifier.fillMaxSize().navigationBarsPadding(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            ) {
+                item(key = "all") {
+                    FolderNavRow(
+                        label = "All Notes",
+                        first = true,
+                        icon = NotesIcons.Folder,
+                        iconTint = colors.tint,
+                        count = allNotesCount,
+                        selected = currentSelection == FolderSelection.AllNotes,
+                        depth = 0,
+                        hasChildren = false,
+                        isExpanded = false,
+                        onToggleExpand = null,
+                        onClick = { onSelectFolder(FolderSelection.AllNotes) },
+                        onLongClick = null,
+                    )
+                }
+                itemsIndexed(visibleNodes, key = { _, pair -> "folder:${pair.first.folder.id}" }) { _, (node, depth) ->
                     val folder = node.folder
                     val hasChildren = node.children.isNotEmpty()
                     val isExpanded = folder.id in expandedIds
-                    HorizontalDivider(
-                        color = colors.border.copy(alpha = 0.6f),
-                        thickness = 0.5.dp,
-                        modifier = Modifier.padding(start = (46 + depth * 18).dp),
-                    )
                     FolderNavRow(
                         label = if (folder.decryptFailed) "Locked folder" else folder.name,
                         icon = when {
@@ -244,24 +220,22 @@ fun FoldersScreen(
                     )
                 }
 
-                HorizontalDivider(
-                    color = colors.border.copy(alpha = 0.6f),
-                    thickness = 0.5.dp,
-                    modifier = Modifier.padding(start = 46.dp),
-                )
-                FolderNavRow(
-                    label = "Recently Deleted",
-                    icon = NotesIcons.Trash,
-                    iconTint = colors.mutedForeground,
-                    count = trashCount,
-                    selected = currentSelection == FolderSelection.RecentlyDeleted,
-                    depth = 0,
-                    hasChildren = false,
-                    isExpanded = false,
-                    onToggleExpand = null,
-                    onClick = { onSelectFolder(FolderSelection.RecentlyDeleted) },
-                    onLongClick = null,
-                )
+                item(key = "trash") {
+                    FolderNavRow(
+                        label = "Recently Deleted",
+                        last = true,
+                        icon = NotesIcons.Trash,
+                        iconTint = colors.mutedForeground,
+                        count = trashCount,
+                        selected = currentSelection == FolderSelection.RecentlyDeleted,
+                        depth = 0,
+                        hasChildren = false,
+                        isExpanded = false,
+                        onToggleExpand = null,
+                        onClick = { onSelectFolder(FolderSelection.RecentlyDeleted) },
+                        onLongClick = null,
+                    )
+                }
             }
         }
 
@@ -300,10 +274,9 @@ fun FoldersScreen(
                 onDelete = {
                     contextNode = null
                     val subtreeCount = FolderTree.collectSubtreeIds(folderTree, node.folder.id).size - 1
-                    fun countNotes(n: FolderNode): Int = n.noteCount + n.children.sumOf(::countNotes)
                     dialogState = FolderDialogState.ConfirmDelete(
                         node = node,
-                        subtreeNoteCount = countNotes(node),
+                        subtreeNoteCount = node.noteCount,
                         subfolderCount = subtreeCount.coerceAtLeast(0),
                     )
                 },
@@ -359,6 +332,8 @@ fun FoldersScreen(
 @Composable
 private fun FolderNavRow(
     label: String,
+    first: Boolean = false,
+    last: Boolean = false,
     icon: ImageVector,
     iconTint: Color,
     count: Int,
@@ -376,6 +351,20 @@ private fun FolderNavRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(
+                topStart = if (first) 14.dp else 0.dp,
+                topEnd = if (first) 14.dp else 0.dp,
+                bottomStart = if (last) 14.dp else 0.dp,
+                bottomEnd = if (last) 14.dp else 0.dp,
+            ))
+            .background(colors.card)
+            .drawBehind {
+                if (!last) drawLine(
+                    colors.border.copy(alpha = 0.6f),
+                    androidx.compose.ui.geometry.Offset((46 + depth * 18).dp.toPx(), size.height - 0.5f),
+                    androidx.compose.ui.geometry.Offset(size.width, size.height - 0.5f),
+                )
+            }
             .background(if (selected) colors.foreground.copy(alpha = 0.06f) else Color.Transparent)
             .combinedClickable(
                 onClick = onClick,

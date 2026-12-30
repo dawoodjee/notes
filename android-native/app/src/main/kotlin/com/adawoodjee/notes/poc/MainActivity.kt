@@ -1,7 +1,9 @@
 package com.adawoodjee.notes.poc
 
 import com.adawoodjee.notes.data.db.ExpoUpgrade
-import com.adawoodjee.notes.data.db.FolderEntity
+import com.adawoodjee.notes.poc.ui.list.FolderIndex
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
@@ -103,6 +105,7 @@ class MainActivity : AppCompatActivity() {
     private val sessionFlow = MutableStateFlow<AuthSession?>(null)
     private var selectedNoteUndoHistory by mutableStateOf<String?>(null)
     private var expandedFolderIds by mutableStateOf<Set<String>>(emptySet())
+    private var pendingNoteOpen: kotlinx.coroutines.Job? = null
     private var showFoldersScreen by mutableStateOf(false)
     private var folderSelection by mutableStateOf<FolderSelection>(FolderSelection.AllNotes)
 
@@ -266,8 +269,10 @@ class MainActivity : AppCompatActivity() {
             lockStorage.lastSignedInUserId = initialSession.userId
         }
 
-        val allActiveNotesFlow = app.repository.observeActiveNotes()
-            .stateIn(lifecycleScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        val folderIndexFlow = combine(app.repository.observeActiveNotes(), app.repository.observeFolders()) { notes, folders ->
+            FolderIndex(notes, folders.map { it.toFolderItem() })
+        }.flowOn(Dispatchers.Default)
+            .stateIn(lifecycleScope, SharingStarted.WhileSubscribed(5_000), null)
 
         val trashedNotesFlow = app.repository.observeTrashedNotes()
             .stateIn(lifecycleScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -278,10 +283,6 @@ class MainActivity : AppCompatActivity() {
                 else app.repository.searchNotes(query).map { query to it }
             }
             .stateIn(lifecycleScope, SharingStarted.WhileSubscribed(5_000), "" to emptyList())
-
-        val foldersFlow = app.repository.observeFolders()
-            .map<List<FolderEntity>, List<FolderEntity>?> { it }
-            .stateIn(lifecycleScope, SharingStarted.WhileSubscribed(5_000), null)
 
         val selectedNoteFlow = selectedNoteId
             .flatMapLatest { id ->
@@ -317,10 +318,9 @@ class MainActivity : AppCompatActivity() {
         }
 
         setContent {
-            val allActiveNotes by allActiveNotesFlow.collectAsState()
+            val index by folderIndexFlow.collectAsState()
             val trashedNotes by trashedNotesFlow.collectAsState()
             val searchResults by searchResultsFlow.collectAsState()
-            val folderEntities by foldersFlow.collectAsState()
             val query by searchQuery.collectAsState()
             val selectedId by selectedNoteId.collectAsState()
             val selectedNote by selectedNoteFlow.collectAsState()
@@ -342,62 +342,33 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
-            val folderItems = remember(folderEntities) { folderEntities.orEmpty().map { it.toFolderItem() } }
-            LaunchedEffect(folderEntities, folderSelection) {
-                val rows = folderEntities ?: return@LaunchedEffect
-                val selectedFolder = folderSelection as? FolderSelection.Folder ?: return@LaunchedEffect
-                if (rows.none { it.id == selectedFolder.id }) {
+            val folderItems = index?.folders.orEmpty()
+            val folderTree = index?.tree.orEmpty()
+            val allNotesVisible = index?.all.orEmpty()
+            val folderScrollState = androidx.compose.foundation.lazy.rememberLazyListState()
+            val currentSelection = folderSelection
+            val selectedFolderId = (currentSelection as? FolderSelection.Folder)?.id
+            val currentFolder = index?.byId?.get(selectedFolderId)
+            LaunchedEffect(index != null, selectedFolderId, currentFolder) {
+                if (index != null && selectedFolderId != null && currentFolder == null) {
                     folderSelection = FolderSelection.AllNotes
                     searchQuery.value = ""
                 }
             }
-            val ownNoteCounts = remember(allActiveNotes) {
-                val map = HashMap<String, Int>()
-                for (note in allActiveNotes) {
-                    val fid = note.folderId ?: continue
-                    map[fid] = (map[fid] ?: 0) + 1
-                }
-                map
-            }
-            val folderTree = remember(folderItems, ownNoteCounts) {
-                FolderTree.buildTree(folderItems, ownNoteCounts)
-            }
-            val excludedFolderIds = remember(folderItems) {
-                folderItems.filter { !it.includeInNotes }.mapTo(HashSet()) { it.id }
-            }
-            val allNotesVisible = remember(allActiveNotes, excludedFolderIds) {
-                allActiveNotes.filter { it.folderId == null || it.folderId !in excludedFolderIds }
-            }
-
-            val folderScrollState = androidx.compose.foundation.rememberScrollState()
-            val currentSelection = folderSelection
-            // Keep the reading position while the editor replaces the list.
-            val browseState = androidx.compose.runtime.key(currentSelection) {
-                androidx.compose.foundation.lazy.rememberLazyListState()
-            }
+            val browseStates = remember { mutableMapOf<FolderSelection, androidx.compose.foundation.lazy.LazyListState>() }
+            val browseState = browseStates.getOrPut(currentSelection) { androidx.compose.foundation.lazy.LazyListState() }
             val resultsState = androidx.compose.runtime.key(query) {
                 androidx.compose.foundation.lazy.rememberLazyListState()
             }
-            val displayedNotes = remember(query, searchResults, allActiveNotes, allNotesVisible, folderTree, currentSelection) {
-                if (query.isNotBlank()) {
-                    searchResults.second.takeIf { searchResults.first == query }.orEmpty()
-                } else {
-                    when (currentSelection) {
-                        FolderSelection.AllNotes -> allNotesVisible
-                        FolderSelection.RecentlyDeleted -> emptyList()
-                        is FolderSelection.Folder -> {
-                            val subtree = FolderTree.collectSubtreeIds(folderTree, currentSelection.id).toHashSet()
-                            allActiveNotes.filter { it.folderId != null && it.folderId in subtree }
-                        }
-                    }
-                }
+            val displayedNotes = when {
+                query.isNotBlank() -> searchResults.second.takeIf { searchResults.first == query }.orEmpty()
+                selectedFolderId != null -> index?.notesFor(selectedFolderId).orEmpty()
+                else -> allNotesVisible
             }
-            val currentFolder = remember(folderItems, currentSelection) {
-                if (currentSelection is FolderSelection.Folder) {
-                    folderItems.firstOrNull { it.id == currentSelection.id }
-                } else {
-                    null
-                }
+            val preparedSections = when {
+                query.isNotBlank() -> null
+                selectedFolderId != null -> index?.sections?.get(selectedFolderId).orEmpty()
+                else -> index?.allSections.orEmpty()
             }
             val folderTitle = when (currentSelection) {
                 FolderSelection.AllNotes -> "All Notes"
@@ -435,7 +406,7 @@ class MainActivity : AppCompatActivity() {
                 BackHandler(enabled = selectedId == null && showFoldersScreen) { showFoldersScreen = false }
                 BackHandler(enabled = selectedId == null && !showFoldersScreen &&
                     currentSelection != FolderSelection.AllNotes
-                ) { showFoldersScreen = true }
+                ) { openFolders() }
                 val openNote = selectedNote?.takeIf { it.id == selectedId }
                 when {
                     selectedId != null && openNote != null -> {
@@ -513,8 +484,8 @@ class MainActivity : AppCompatActivity() {
                             displayName = displayName,
                             showSyncIssueLed = showSyncIssueLed,
                             onSelectFolder = { sel ->
-                                folderSelection = sel
                                 searchQuery.value = ""
+                                folderSelection = sel
                                 showFoldersScreen = false
                             },
                             onCreateFolder = { parentId, name ->
@@ -561,7 +532,7 @@ class MainActivity : AppCompatActivity() {
                     currentSelection == FolderSelection.RecentlyDeleted -> {
                         RecentlyDeletedScreen(
                             notes = trashedNotes,
-                            onBackToFolders = { showFoldersScreen = true },
+                            onBackToFolders = ::openFolders,
                             onOpenNote = ::openNoteWithUndoHistory,
                             onRestoreNote = { id ->
                                 lifecycleScope.launch(Dispatchers.IO) {
@@ -584,6 +555,7 @@ class MainActivity : AppCompatActivity() {
                     else -> {
                         NotesListScreen(
                             notes = displayedNotes,
+                            preparedSections = preparedSections,
                             listState = if (query.isBlank()) browseState else resultsState,
                             folderTitle = folderTitle,
                             selection = currentSelection,
@@ -594,7 +566,7 @@ class MainActivity : AppCompatActivity() {
                             profileFullName = profileFullName,
                             profileUsername = profileUsername,
                             showSyncIssueLed = showSyncIssueLed,
-                            onOpenFolders = { showFoldersScreen = true },
+                            onOpenFolders = ::openFolders,
                             onSearchQueryChange = { searchQuery.value = it },
                             onOpenNote = ::openNoteWithUndoHistory,
                             onCreateNote = {
@@ -1094,8 +1066,16 @@ class MainActivity : AppCompatActivity() {
         updateDiary(WeeklyCountsDiary.choose(weeklyDiary, choice, System.currentTimeMillis()))
     }
 
+    private fun openFolders() {
+        pendingNoteOpen?.cancel()
+        selectedNoteId.value = null
+        selectedNoteUndoHistory = null
+        showFoldersScreen = true
+    }
+
     private fun openNoteWithUndoHistory(noteId: String) {
-        lifecycleScope.launch {
+        pendingNoteOpen?.cancel()
+        pendingNoteOpen = lifecycleScope.launch {
             val historyJson = withContext(Dispatchers.IO) {
                 app.repository.loadUndoHistory(noteId)
             }

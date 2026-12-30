@@ -62,8 +62,8 @@ android {
         applicationId = "com.adawoodjee.notes.poc"
         minSdk = 24
         targetSdk = 36
-        versionCode = 6
-        versionName = "0.6.0-dev5"
+        versionCode = 7
+        versionName = "0.6.0-dev6"
         vectorDrawables.useSupportLibrary = true
     }
 
@@ -165,6 +165,9 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
 
     testImplementation(libs.junit4)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core.ktx)
 }

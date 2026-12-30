@@ -51,6 +51,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,6 +79,8 @@ import com.adawoodjee.notes.data.db.NoteListItem
 import com.adawoodjee.notes.poc.BuildConfig
 import com.adawoodjee.notes.poc.ui.components.ChromeBottomScrim
 import com.adawoodjee.notes.poc.ui.components.ChromeButtonVariant
+import com.adawoodjee.notes.poc.ui.components.NotesTitle
+import com.adawoodjee.notes.poc.ui.components.NotesTopBar
 import com.adawoodjee.notes.poc.ui.components.ChromeCircleButton
 import com.adawoodjee.notes.poc.ui.components.ChromeMetrics
 import com.adawoodjee.notes.poc.ui.components.EmptySmileWatermark
@@ -96,6 +100,7 @@ internal val ISSUE_LED_AMBER = Color(0xFFE5A93B)
 @Composable
 fun NotesListScreen(
     notes: List<NoteListItem>,
+    preparedSections: List<NoteGroupSection>?,
     listState: LazyListState = rememberLazyListState(),
     folderTitle: String,
     selection: FolderSelection,
@@ -126,7 +131,7 @@ fun NotesListScreen(
     val reduceMotion = NotesThemeTokens.reduceMotion
     val focus = LocalFocusManager.current
     val isSearching = searchQuery.isNotBlank()
-    val sections = remember(notes, groupByDate, isSearching) {
+    val sections = preparedSections ?: remember(notes, groupByDate, isSearching) {
         groupNoteListItems(notes, groupByDate = groupByDate && !isSearching)
     }
     val folderNameById = remember(folders) {
@@ -137,6 +142,9 @@ fun NotesListScreen(
     val screenBackground = if (showEmptySmile) colors.background else colors.secondary
 
     var openSwipeNoteId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(listState.isScrollInProgress) {
+        if (listState.isScrollInProgress) openSwipeNoteId = null
+    }
     var menuOpen by remember { mutableStateOf(false) }
     var isSelectMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -190,14 +198,7 @@ fun NotesListScreen(
             .statusBarsPadding(),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Compact OG phone header row: < Back to folders (hidden in select mode) + 3B Avatar (L1 LED)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-            ) {
+            NotesTopBar {
                 if (isSelectMode) {
                     Spacer(modifier = Modifier.size(ChromeMetrics.TouchTarget))
                 } else {
@@ -255,32 +256,7 @@ fun NotesListScreen(
                 }
             }
 
-            // Large Title + muted count baseline row
-            Row(
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 20.dp, end = 20.dp, bottom = 6.dp),
-            ) {
-                Text(
-                    text = headerTitle,
-                    color = colors.foreground,
-                    fontSize = 30.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.5).sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false).alignByBaseline(),
-                )
-                if (!isSelectMode) Text(
-                    text = "${notes.size}",
-                    color = colors.mutedForeground,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Normal,
-                    modifier = Modifier.alignByBaseline(),
-                )
-            }
+            NotesTitle(headerTitle, notes.size.takeUnless { isSelectMode })
 
             // List content
             if (sections.isEmpty()) {
@@ -1117,7 +1093,8 @@ private fun SwipeableNoteCardRow(
     val view = LocalView.current
 
     val pinThresholdPx = with(density) { SWIPE_PIN_THRESHOLD.toPx() }
-    val leftOpenPx = with(density) { SWIPE_LEFT_OPEN_WIDTH.toPx() }
+    val panelWidth = minOf(SWIPE_LEFT_OPEN_WIDTH, (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp - 48.dp))
+    val leftOpenPx = with(density) { panelWidth.roundToPx().toFloat() }
 
     var dragging by remember { mutableStateOf(false) }
     var dragOffsetPx by remember { mutableFloatStateOf(0f) }
@@ -1129,12 +1106,13 @@ private fun SwipeableNoteCardRow(
         animationSpec = if (reduceMotion || dragging) {
             snap()
         } else {
-            spring(dampingRatio = 0.85f, stiffness = 520f)
+            spring(dampingRatio = 1f, stiffness = 520f)
         },
         label = "swipeRowOffset",
     )
 
     val animatedOffset = if (dragging) dragOffsetPx else settledOffset
+    val visibleOffset by rememberUpdatedState(animatedOffset)
     val outerShape = RoundedCornerShape(
         topStart = if (isFirst) 12.dp else 0.dp,
         topEnd = if (isFirst) 12.dp else 0.dp,
@@ -1181,13 +1159,16 @@ private fun SwipeableNoteCardRow(
             Row(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
-                    .matchParentSize(),
+                    .matchParentSize()
+                    .offset { IntOffset((leftOpenPx + animatedOffset).roundToInt(), 0) },
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                RevealedNoteAction("Share", NotesIcons.Share, Color(0xFF2563EB), isLeftRevealed, onShare)
-                RevealedNoteAction("Move", NotesIcons.Folder, Color(0xFF4F46E5), isLeftRevealed, onMove)
-                RevealedNoteAction("Delete", NotesIcons.Trash, Color(0xFFDC2626), isLeftRevealed, onTrash)
+                Row(Modifier.width(panelWidth).fillMaxHeight()) {
+                    RevealedNoteAction("Share", NotesIcons.Share, Color(0xFF2563EB), isLeftRevealed, onShare)
+                    RevealedNoteAction("Move", NotesIcons.Folder, Color(0xFF4F46E5), isLeftRevealed, onMove)
+                    RevealedNoteAction("Delete", NotesIcons.Trash, Color(0xFFDC2626), isLeftRevealed, onTrash)
+                }
             }
         }
 
@@ -1197,8 +1178,8 @@ private fun SwipeableNoteCardRow(
             Modifier.pointerInput(item.id, isLeftRevealed) {
                 detectHorizontalDragGestures(
                     onDragStart = {
+                        dragOffsetPx = visibleOffset
                         dragging = true
-                        dragOffsetPx = if (isLeftRevealed) -leftOpenPx else 0f
                         thresholdCrossed = false
                     },
                     onHorizontalDrag = { change, dragAmount ->
@@ -1362,25 +1343,28 @@ private fun SwipeableNoteCardRow(
 
 
 @Composable
-private fun RevealedNoteAction(
+private fun androidx.compose.foundation.layout.RowScope.RevealedNoteAction(
     label: String,
     icon: ImageVector,
     background: Color,
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
-    Box(Modifier.width(SWIPE_ACTION_WIDTH), contentAlignment = Alignment.Center) {
-        Column(
-            modifier = Modifier
-                .size(width = 62.dp, height = 44.dp)
-                .clip(RoundedCornerShape(50))
-                .background(background)
-                .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))
-            Text(label, color = Color.White, fontSize = 10.sp, maxLines = 1)
+    Column(
+        modifier = Modifier
+            .weight(1f)
+            .fillMaxHeight()
+            .background(background)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+        if (LocalDensity.current.fontScale <= 1.3f) {
+            Spacer(Modifier.height(3.dp))
+            Text(label, color = Color.White, fontSize = 12.sp, lineHeight = 15.sp,
+                fontWeight = FontWeight.Medium, maxLines = 1)
         }
     }
 }

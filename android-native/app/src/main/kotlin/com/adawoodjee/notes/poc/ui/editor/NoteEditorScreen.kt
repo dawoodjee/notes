@@ -67,7 +67,7 @@ import com.adawoodjee.notes.poc.editor.HighlightHue
 import com.adawoodjee.notes.poc.editor.SegmentEditorController
 import com.adawoodjee.notes.poc.editor.SegmentEditorView
 import com.adawoodjee.notes.poc.ui.components.ChromeButtonVariant
-import com.adawoodjee.notes.poc.ui.components.ChromeCapsule
+import com.adawoodjee.notes.poc.ui.components.NotesTopBar
 import com.adawoodjee.notes.poc.ui.components.ChromeCircleButton
 import com.adawoodjee.notes.poc.ui.components.ChromeMetrics
 import com.adawoodjee.notes.poc.ui.components.ChromeTopScrim
@@ -390,7 +390,7 @@ fun NoteEditorScreen(
                 reduceMotion = reduceMotion,
                 blockSpacingEnabled = blockSpacingEnabled,
                 initialUndoHistoryJson = initialUndoHistoryJson,
-                topInsetDp = 76.dp,
+                topInsetDp = ChromeMetrics.TopBarHeight,
                 bottomInsetDp = bottomInset,
                 onContentDirty = {
                     hasLocalEdits = true
@@ -411,18 +411,10 @@ fun NoteEditorScreen(
                 .align(Alignment.TopCenter),
         )
 
-        // Floating Editor Top Bar: [ < ] [ ↶ ] [ ↷? ] ... [ Share | ••• ] [ ✓? ]
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-        ) {
+        NotesTopBar(Modifier.align(Alignment.TopCenter)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(ChromeMetrics.GroupGap - 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 ChromeCircleButton(
                     label = "Back to notes",
@@ -450,25 +442,35 @@ fun NoteEditorScreen(
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(ChromeMetrics.GroupGap - 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
+                if (!note.decryptFailed && showDone) {
+                    ChromeCircleButton(
+                        label = "Done editing",
+                        icon = NotesIcons.Check,
+                        variant = ChromeButtonVariant.ACCENT,
+                        onClick = {
+                            if (formatPanelOpen) {
+                                closeFormatPanel(restoreKeyboard = false)
+                            } else {
+                                controller.dismissKeyboard()
+                            }
+                        },
+                    )
+                }
+                if (!note.decryptFailed) {
+                    ChromeCircleButton(
+                        label = "Share this note",
+                        icon = NotesIcons.Share,
+                        onClick = { sharePlainText() },
+                    )
+                }
                 Box {
-                    ChromeCapsule {
-                        if (!note.decryptFailed) {
-                            ChromeCircleButton(
-                                label = "Share this note",
-                                icon = NotesIcons.Share,
-                                inCapsule = true,
-                                onClick = { sharePlainText() },
-                            )
-                        }
-                        ChromeCircleButton(
-                            label = "Note options",
-                            icon = NotesIcons.MoreHorizontal,
-                            inCapsule = true,
-                            onClick = { menuOpen = true },
-                        )
-                    }
+                    ChromeCircleButton(
+                        label = "Note options",
+                        icon = NotesIcons.MoreHorizontal,
+                        onClick = { menuOpen = true },
+                    )
 
                     DropdownMenu(
                         expanded = menuOpen,
@@ -561,20 +563,7 @@ fun NoteEditorScreen(
                     }
                 }
 
-                if (!note.decryptFailed && showDone) {
-                    ChromeCircleButton(
-                        label = "Done editing",
-                        icon = NotesIcons.Check,
-                        variant = ChromeButtonVariant.ACCENT,
-                        onClick = {
-                            if (formatPanelOpen) {
-                                closeFormatPanel(restoreKeyboard = false)
-                            } else {
-                                controller.dismissKeyboard()
-                            }
-                        },
-                    )
-                }
+
             }
         }
 

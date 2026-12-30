@@ -56,6 +56,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.adawoodjee.notes.data.db.NoteListItem
 import com.adawoodjee.notes.poc.ui.components.ChromeCircleButton
+import com.adawoodjee.notes.poc.ui.components.NotesTopBar
+import com.adawoodjee.notes.poc.ui.components.NotesTitle
 import com.adawoodjee.notes.poc.ui.components.EmptySmileWatermark
 import com.adawoodjee.notes.poc.ui.components.NotesIcons
 import com.adawoodjee.notes.poc.ui.components.thinVerticalScrollbar
@@ -100,50 +102,12 @@ fun RecentlyDeletedScreen(
             .statusBarsPadding(),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Top bar: Back to Folders
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-            ) {
+            NotesTopBar {
                 ChromeCircleButton(
                     label = "Back to folders",
                     icon = NotesIcons.ChevronLeft,
                     onClick = onBackToFolders,
                 )
-            }
-
-            // Large title + count + Empty action
-            Row(
-                verticalAlignment = Alignment.Bottom,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 6.dp),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text(
-                        text = "Recently Deleted",
-                        color = colors.foreground,
-                        fontSize = 28.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.5).sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.alignByBaseline(),
-                    )
-                    Text(
-                        text = "${notes.size}",
-                        color = colors.mutedForeground,
-                        fontSize = 19.sp,
-                        modifier = Modifier.alignByBaseline(),
-                    )
-                }
                 if (notes.isNotEmpty()) {
                     Text(
                         text = "Empty",
@@ -158,6 +122,7 @@ fun RecentlyDeletedScreen(
                 }
             }
 
+            NotesTitle("Recently Deleted", notes.size)
             Text(
                 text = "Notes are permanently deleted after 30 days.",
                 color = colors.mutedForeground,

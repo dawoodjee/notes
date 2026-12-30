@@ -52,7 +52,8 @@ object ChromeMetrics {
     val CapsulePadding: Dp = 4.dp
     val GroupGap: Dp = 14.dp
     val GlyphSize: Dp = 20.dp
-    val TopBarHeight: Dp = 56.dp
+    val TopBarHeight: Dp = 64.dp
+    val TitleInset = 22.dp
 }
 
 enum class ChromeButtonVariant {
@@ -249,4 +250,33 @@ fun ChromeBottomScrim(
                 ),
             ),
     )
+}
+
+@Composable
+fun NotesTopBar(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
+    Row(
+        modifier = modifier.fillMaxWidth().height(ChromeMetrics.TopBarHeight).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        content = content,
+    )
+}
+
+@Composable
+fun NotesTitle(title: String, count: Int? = null) {
+    val colors = NotesThemeTokens.colors
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = ChromeMetrics.TitleInset).padding(bottom = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            title, color = colors.foreground, fontSize = 30.sp, fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.5).sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false).alignByBaseline(),
+        )
+        if (count != null) Text(
+            count.toString(), color = colors.mutedForeground, fontSize = 20.sp,
+            modifier = Modifier.alignByBaseline(),
+        )
+    }
 }
