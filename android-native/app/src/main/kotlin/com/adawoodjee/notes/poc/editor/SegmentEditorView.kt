@@ -498,6 +498,7 @@ internal class NotesScrollContainer(context: Context) : NestedScrollView(context
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        (getChildAt(0) as? NotesEditText)?.refreshDrawingWindow(scrollY, h)
         val previousTop = scrollY
         super.onSizeChanged(w, h, oldw, oldh)
         if (h <= 0 || h >= oldh || w != oldw) return
@@ -570,6 +571,7 @@ internal class NotesScrollContainer(context: Context) : NestedScrollView(context
     override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
         super.onScrollChanged(l, t, oldl, oldt)
         if (t == oldt) return
+        (getChildAt(0) as? NotesEditText)?.refreshDrawingWindow(t, height)
         val viewportExtent = computeVerticalScrollExtent().let { if (it > 0) it else height }
         val scrollRange = computeVerticalScrollRange()
         if (scrollRange <= viewportExtent) return

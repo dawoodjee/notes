@@ -72,6 +72,15 @@ Full Android switch-over targeting `0.6.0` (side-by-side `com.adawoodjee.notes.p
 4. **Stage 1.4 (`0.6.1` follow-up):** Midnight Mode only (full spec). *Voice to Note (Experimental) deferred past `0.6.1` (Phase 2 / `0.6.2+`).*
 5. **Stage 1.5 (`0.6.0` release gate):** Galaxy S21 + Mobiwire gate & `0.6.0` switch-over to `com.adawoodjee.notes`.
 
+### Stage 1.5 — 0.6.0-dev13 (code 14)
+
+The S21 confirmed dev12 recognized dash-space but left a final empty list marker invisible. Dev13 draws that marker and offsets the caret without inserting placeholder characters. Verified on the S21 development build with a dashed item, Return, another item, two Returns to exit and reopening the note. A native graphics regression covers all four marker types.
+
+Large notes use platform emoji glyphs and draw a buffered viewport. Profiling the mixed 5,000-line test still showed layout work for each shifted metric span below an edit. The follow-up build skips those redundant notifications for unchanged app-owned styles outside the edited paragraph. Automated coverage checks shifted formatting, selection updates and edits within a styled range. All 140 tests passed.
+
+- [ ] Retest the final build on the S21. Measure opening and typing separately, check emoji, scroll through the middle and end, and verify formatting after undo, redo and reopening. Repeat on Mobiwire.
+- [ ] Complete the outstanding migration and offline sync checks before cutover.
+
 ### Stage 1.5 — 0.6.0-dev12 (code 13)
 
 Reproduced literal dash-space on S21 dev11. Dev12 converts a leading hyphen and space to a dash marker. Undo restores the literal prefix. Mid-sentence hyphens, longer pasted text, existing lists, quotes and code blocks stay literal. Return on a whitespace-only item behaves like an empty item. Backspace at a marker outdents before removing list formatting. Deleting a line break between populated list items retains the left marker.

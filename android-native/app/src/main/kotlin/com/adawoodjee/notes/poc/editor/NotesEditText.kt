@@ -12,6 +12,7 @@ import android.text.InputType
 import android.text.Layout
 import android.text.Spanned
 import android.text.TextWatcher
+import android.text.style.LeadingMarginSpan
 import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.Gravity
@@ -299,9 +300,61 @@ class NotesEditText @JvmOverloads constructor(
         }
     }
 
+    private var recordedTop = 0
+    private var recordedBottom = 0
+
+    internal fun refreshDrawingWindow(y: Int, extent: Int) {
+        if (y < recordedTop || y + extent > recordedBottom) invalidate()
+    }
+
     override fun onDraw(canvas: Canvas) {
-        drawCenteredHighlights(canvas)
-        drawFindMatchHighlights(canvas)
+        val host = parent as? NotesScrollContainer
+        val saved = canvas.save()
+        try {
+            // Hardware display lists otherwise include the full, unbounded child.
+            // Keep a screen of overscan in either direction for flings.
+            if (host != null && host.height > 0 && height > 4 * host.height) {
+                recordedTop = (host.scrollY - host.height).coerceAtLeast(0)
+                recordedBottom = host.scrollY + 2 * host.height
+                canvas.clipRect(0, recordedTop, width, recordedBottom)
+            } else {
+                recordedTop = 0
+                recordedBottom = height
+            }
+            drawCenteredHighlights(canvas)
+            drawFindMatchHighlights(canvas)
+            drawEditorText(canvas)
+        } finally {
+            canvas.restoreToCount(saved)
+        }
+    }
+
+    private fun drawEditorText(canvas: Canvas) {
+        val ed = editableText
+        val l = layout
+        val end = ed.length
+        // Layout ignores paragraph spans on the zero-length line after a final
+        // newline. Render that marker and move only the empty line's caret.
+        val margin = if (end > 0 && ed[end - 1] == '\n') {
+            findListSpanForLine(ed, end, end) as? LeadingMarginSpan
+        } else null
+        if (margin == null || l == null || l.lineCount == 0 ||
+            l.getLineStart(l.lineCount - 1) != end || l.getParagraphLeft(l.lineCount - 1) != 0
+        ) {
+            super.onDraw(canvas)
+            return
+        }
+        val line = l.lineCount - 1
+        val y = totalPaddingTop + l.getLineTop(line)
+        val upper = canvas.save()
+        canvas.clipRect(0, 0, width, y)
+        super.onDraw(canvas)
+        canvas.restoreToCount(upper)
+        if (!canvas.clipRect(0, y, width, height)) return
+        margin.drawLeadingMargin(canvas, paint, totalPaddingLeft, 1, y,
+            totalPaddingTop + l.getLineBaseline(line), totalPaddingTop + l.getLineBottom(line),
+            ed, end, end, true, l)
+        canvas.translate(margin.getLeadingMargin(true).toFloat(), 0f)
         super.onDraw(canvas)
     }
 
@@ -537,6 +590,20 @@ class NotesEditText @JvmOverloads constructor(
         loadLines(lines, canonicalInitialHtml = HtmlCodec.writeLines(lines))
     }
 
+    private var usesDocumentEditable = false
+
+    private fun setDocumentText(built: CharSequence) {
+        // Use platform emoji rendering for large notes. EmojiCompat's batch
+        // watcher otherwise requests another full reflow on every key.
+        val large = built.length >= DocumentEditable.LARGE_DOCUMENT
+        if (large && !usesDocumentEditable) {
+            isEmojiCompatEnabled = false
+            setEditableFactory(DocumentEditable.factory)
+            usesDocumentEditable = true
+        }
+        setText(built, BufferType.EDITABLE)
+    }
+
     fun loadLines(
         lines: List<DocLine>,
         canonicalInitialHtml: String? = null,
@@ -550,7 +617,7 @@ class NotesEditText @JvmOverloads constructor(
         val normalizedLines = lines.ifEmpty { listOf(DocLine(kind = "h1")) }
         val built = preparedText ?: SpannableHtmlBridge.buildSpannable(normalizedLines, styleColors, blockSpacingEnabled)
         withProgrammaticChange {
-            setText(built, BufferType.EDITABLE)
+            setDocumentText(built)
             setSelection(0)
         }
 
@@ -649,7 +716,7 @@ class NotesEditText @JvmOverloads constructor(
         var clampedEnd = 0
 
         withProgrammaticChange {
-            setText(built, BufferType.EDITABLE)
+            setDocumentText(built)
             val newLen = editableText.length
             clampedStart = savedSelStart.coerceIn(0, newLen)
             clampedEnd = savedSelEnd.coerceIn(0, newLen)
@@ -964,7 +1031,7 @@ class NotesEditText @JvmOverloads constructor(
         var clampedEnd = 0
 
         withProgrammaticChange {
-            setText(built, BufferType.EDITABLE)
+            setDocumentText(built)
             val newLen = editableText.length
             clampedStart = savedSelStart.coerceIn(0, newLen)
             clampedEnd = savedSelEnd.coerceIn(0, newLen)

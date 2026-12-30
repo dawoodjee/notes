@@ -234,6 +234,29 @@ class NotesEditTextTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun finalEmptyListMarkerDrawsWithoutAddingPlaceholderText() {
+        for (kind in listOf("dash", "ul", "ol", "checkbox")) {
+            editText.loadHtml("<html>\n<p>First</p>\n<br>\n</html>")
+            editText.setSelection(editText.length())
+            editText.toggleList(kind)
+            editText.isCursorVisible = false
+            editText.measure(MeasureSpec.makeMeasureSpec(600, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(300, MeasureSpec.EXACTLY))
+            editText.layout(0, 0, 600, 300)
+            val bitmap = Bitmap.createBitmap(600, 300, Bitmap.Config.ARGB_8888)
+            editText.draw(Canvas(bitmap))
+            val top = editText.totalPaddingTop + editText.layout.getLineTop(1)
+            val bottom = editText.totalPaddingTop + editText.layout.getLineBottom(1)
+            assertTrue("Missing final $kind", (top until bottom).any { y ->
+                (0 until 150).any { x -> bitmap.getPixel(x, y) != 0 }
+            })
+            assertEquals("First\n", editText.text.toString())
+            assertEquals(kind, lineKinds().last())
+        }
+    }
+
+    @Test
     fun emptyDashSurvivesSaveAndBackspaceDoesNotTouchNextBullet() {
         editText.loadHtml("<html>\n<p>A</p>\n<br>\n<p>B</p>\n</html>")
         editText.setSelection(3)
@@ -650,6 +673,38 @@ class NotesEditTextTest {
         )
         val canvas = Canvas(bitmap)
         editText.draw(canvas)
+    }
+
+    @Test
+    fun largeEditsSkipDistantStyleReflowButKeepLocalAndSelectionNotifications() {
+        val text = DocumentEditable("First line\nSecond line\n" + "Body\n".repeat(7000))
+        val local = BoldMarkSpan()
+        val distant = HeadingSpan(2)
+        val selection = Any()
+        text.setSpan(local, 3, 8, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        text.setSpan(distant, 11, 22, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        text.setSpan(selection, 15, 15, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        val changes = mutableListOf<Any>()
+        val listener = object : android.text.SpanWatcher {
+            override fun onSpanChanged(s: android.text.Spannable, what: Any, a: Int, b: Int, c: Int, d: Int) {
+                changes.add(what)
+            }
+            override fun onSpanAdded(s: android.text.Spannable, what: Any, a: Int, b: Int) = Unit
+            override fun onSpanRemoved(s: android.text.Spannable, what: Any, a: Int, b: Int) = Unit
+        }
+        text.setSpan(listener, 0, text.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        text.insert(1, "🙂")
+        assertTrue(local in changes)
+        assertTrue(selection in changes)
+        assertFalse(distant in changes)
+        assertEquals(13, text.getSpanStart(distant))
+        text.delete(1, 3)
+        assertEquals(11, text.getSpanStart(distant))
+        assertFalse(distant in changes)
+        text.insert(14, "x")
+        assertTrue(distant in changes)
+        assertEquals(23, text.getSpanEnd(distant))
+        org.junit.Assert.assertSame(listener, text.getSpans(0, text.length, android.text.SpanWatcher::class.java).single())
     }
 
     @Test
