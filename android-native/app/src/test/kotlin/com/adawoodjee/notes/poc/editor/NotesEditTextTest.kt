@@ -142,6 +142,155 @@ class NotesEditTextTest {
         assertEquals("checkbox", editText.currentStyleState().listKind)
     }
 
+    private fun typeAtCursor(input: String) {
+        editText.editableText.insert(editText.selectionStart, input)
+    }
+
+    private fun lineKinds() = SpannableHtmlBridge.toDocLines(editText.editableText).map { it.kind }
+
+    @Test
+    fun dashSpaceStartsListAndEmptyReturnExitsBetweenStyledNeighbors() {
+        editText.loadHtml("<html>\n<h1>Title</h1>\n<br>\n<p><b>After</b></p>\n</html>")
+        editText.setSelection(6)
+        typeAtCursor("-")
+        typeAtCursor(" ")
+        assertEquals("dash", editText.currentStyleState().listKind)
+        assertEquals(6, editText.selectionStart)
+        typeAtCursor("One")
+        typeAtCursor("\n")
+        assertEquals(listOf("h1", "dash", "dash", "p"), lineKinds())
+        typeAtCursor("\n")
+        assertEquals(listOf("h1", "dash", "p", "p"), lineKinds())
+        assertEquals("Title\nOne\n\nAfter", editText.text.toString())
+        val saved = editText.flushHtmlNow()
+        assertTrue(saved.contains("<b>After</b>"))
+        editText.loadHtml(saved)
+        assertEquals(listOf("h1", "dash", "p", "p"), lineKinds())
+    }
+
+    @Test
+    fun literalHyphensPasteAndEditingSpacesDoNotReformatProse() {
+        for (value in listOf("well-known", "a-b", " -", "--", "x -", "1-2")) {
+            editText.loadHtml("<html>\n<p>$value</p>\n</html>")
+            val position = value.lastIndexOf('-') + 1
+            editText.setSelection(position)
+            typeAtCursor(" ")
+            editText.editableText.delete(position, position + 1)
+            assertEquals(value, editText.text.toString())
+            assertNull(editText.currentStyleState().listKind)
+        }
+        editText.setSelection(0)
+        typeAtCursor("- pasted ")
+        assertEquals("- pasted 1-2", editText.text.toString())
+    }
+
+    @Test
+    fun dashShortcutAtStartOfExistingContentPreservesMarksAndUndo() {
+        editText.loadHtml("<html>\n<p><b>Milk</b></p>\n</html>")
+        editText.setSelection(0)
+        typeAtCursor("- ")
+        assertEquals(listOf("dash"), lineKinds())
+        assertEquals("Milk", editText.text.toString())
+        assertTrue(editText.flushHtmlNow().contains("<b>Milk</b>"))
+        editText.undo()
+        assertEquals("- Milk", editText.text.toString())
+        assertNull(editText.currentStyleState().listKind)
+        editText.redo()
+        assertEquals(listOf("dash"), lineKinds())
+    }
+
+    @Test
+    fun backspaceAtMarkerOutdentsThenUnlistsWithoutJoiningNeighbors() {
+        for (kind in listOf("ul", "dash", "ol", "checkbox")) {
+            editText.loadHtml("<html>\n<p>Before</p>\n<p>Middle</p>\n<p>After</p>\n</html>")
+            editText.setSelection(7)
+            editText.toggleList(kind)
+            editText.indentList()
+            val connection = editText.onCreateInputConnection(android.view.inputmethod.EditorInfo())!!
+            connection.deleteSurroundingText(1, 0)
+            assertEquals(kind, editText.currentStyleState().listKind)
+            assertEquals(0, editText.currentStyleState().listLevel)
+            connection.deleteSurroundingTextInCodePoints(1, 0)
+            assertNull(editText.currentStyleState().listKind)
+            assertEquals("Before\nMiddle\nAfter", editText.text.toString())
+        }
+    }
+
+    @Test
+    fun whitespaceOnlyItemsExitAndMixedListNeighborsRemainIndependent() {
+        for (kind in listOf("ul", "dash", "ol", "checkbox")) {
+            editText.loadHtml("<html>\n<p>A</p>\n<br>\n<p>B</p>\n</html>")
+            editText.setSelection(0)
+            editText.toggleList("ol")
+            editText.setSelection(3)
+            editText.toggleList("checkbox")
+            editText.setSelection(2)
+            editText.toggleList(kind)
+            typeAtCursor("  ")
+            typeAtCursor("\n")
+            assertEquals("A\n\nB", editText.text.toString())
+            assertEquals(listOf("ol", "p", "checkbox"), lineKinds())
+        }
+    }
+
+    @Test
+    fun emptyDashSurvivesSaveAndBackspaceDoesNotTouchNextBullet() {
+        editText.loadHtml("<html>\n<p>A</p>\n<br>\n<p>B</p>\n</html>")
+        editText.setSelection(3)
+        editText.toggleList("ul")
+        editText.setSelection(2)
+        typeAtCursor("- ")
+        editText.loadHtml(editText.flushHtmlNow())
+        assertEquals(listOf("p", "dash", "ul"), lineKinds())
+        editText.setSelection(2)
+        val del = android.view.KeyEvent.KEYCODE_DEL
+        editText.onKeyDown(del, android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, del))
+        assertEquals(listOf("p", "p", "ul"), lineKinds())
+        assertEquals("A\n\nB", editText.text.toString())
+    }
+
+    @Test
+    fun splittingDashAndEditingItsLeadingSpacesKeepsOnlyOneMarkerPerLine() {
+        editText.loadHtml("<html>\n<p>OneTwo</p>\n<p>Next</p>\n</html>")
+        editText.setSelection(3)
+        editText.toggleList("dash")
+        typeAtCursor("\n")
+        typeAtCursor(" ")
+        editText.editableText.delete(4, 5)
+        assertEquals("One\nTwo\nNext", editText.text.toString())
+        assertEquals(listOf("dash", "dash", "p"), lineKinds())
+        assertEquals(2, editText.editableText.getSpans(0, 7, ListLineSpan::class.java).size)
+        editText.setSelection(4)
+        typeAtCursor("- ")
+        assertEquals("One\n- Two\nNext", editText.text.toString())
+        assertEquals(listOf("dash", "dash", "p"), lineKinds())
+    }
+
+    @Test
+    fun deletingSeparatorBetweenDifferentListsKeepsOnlyLeftMarker() {
+        editText.loadHtml("<html>\n<p>A</p>\n<p>B</p>\n<p>C</p>\n</html>")
+        editText.setSelection(0)
+        editText.toggleList("dash")
+        editText.setSelection(2)
+        editText.toggleList("ol")
+        editText.editableText.delete(1, 2)
+        assertEquals("AB\nC", editText.text.toString())
+        assertEquals(listOf("dash", "p"), lineKinds())
+        assertEquals(1, editText.editableText.getSpans(0, 2, ListLineSpan::class.java).size)
+    }
+
+    @Test
+    fun selectingThroughNewlineExcludesFollowingParagraphFromList() {
+        editText.loadHtml("<html>\n<p>A</p>\n<p>B</p>\n<p>C</p>\n</html>")
+        editText.setSelection(0, 4)
+        editText.toggleList("dash")
+        assertEquals(listOf("dash", "dash", "p"), lineKinds())
+        editText.toggleList("ul")
+        assertEquals(listOf("ul", "ul", "p"), lineKinds())
+        editText.toggleList("ul")
+        assertEquals(listOf("p", "p", "p"), lineKinds())
+    }
+
     @Test
     fun smartEnterExitsEmptyListContinuesNonEmptyListAndClearsHeadingOnNextLine() {
         editText.loadHtml("<html>\n<h1>Title</h1>\n</html>")

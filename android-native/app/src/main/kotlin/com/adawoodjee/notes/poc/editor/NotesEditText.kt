@@ -170,13 +170,29 @@ class NotesEditText @JvmOverloads constructor(
                 private var pendingEnterOffset: Int = -1
                 private var insertedStart: Int = -1
                 private var insertedCount: Int = 0
+                private var replacedCount: Int = 0
 
-                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                private var joiningList = false
+                private var retainedMarker: ListLineSpan? = null
+
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {
+                    if (isApplyingProgrammaticChange) return
+                    joiningList = false
+                    retainedMarker = null
+                    if (s !is Spanned || count != 1 || after != 0 || s[start] != '\n') return
+                    val leftStart = SpannableHtmlBridge.findParagraphStart(s, start)
+                    val rightEnd = SpannableHtmlBridge.findParagraphEnd(s, start + 1)
+                    val left = findListSpanForLine(s, leftStart, start)
+                    val right = findListSpanForLine(s, start + 1, rightEnd)
+                    joiningList = left != null || right != null
+                    retainedMarker = if (leftStart == start) right else left
+                }
 
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                     if (isApplyingProgrammaticChange || s == null) return
                     insertedStart = start
                     insertedCount = count
+                    replacedCount = before
                     pendingEnterOffset = if (count == 1 && before == 0 && s[start] == '\n') {
                         start
                     } else {
@@ -191,6 +207,27 @@ class NotesEditText @JvmOverloads constructor(
                     lastUserInputUptimeMs = SystemClock.uptimeMillis()
                     val enterAt = pendingEnterOffset
                     pendingEnterOffset = -1
+
+                    if (joiningList) {
+                        joiningList = false
+                        val start = SpannableHtmlBridge.findParagraphStart(s, insertedStart)
+                        val end = SpannableHtmlBridge.findParagraphEnd(s, insertedStart)
+                        withProgrammaticChange {
+                            // Deleting the separator leaves two independent spans attached
+                            // to one paragraph. Resolve them before Android draws either.
+                            s.getSpans(start, end, ListLineSpan::class.java).forEach { s.removeSpan(it) }
+                            retainedMarker?.let { marker ->
+                                clearBlockSpansOnLine(s, start, end)
+                                s.setSpan(marker, start, end, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+                            }
+                            renumberOrderedLists(s)
+                            SpannableHtmlBridge.refreshBlockSpacingSpans(s, styleColors.density, blockSpacingEnabled)
+                            s.pulseForceRedraw(start, end)
+                        }
+                        retainedMarker = null
+                    }
+
+                    if (tryStartDashList(s, insertedStart, insertedCount, replacedCount)) return
 
                     if (enterAt >= 0 && enterAt < s.length && s[enterAt] == '\n') {
                         commitPendingTypingSnapshotIfNeeded(forceBoundary = false)
@@ -979,7 +1016,7 @@ class NotesEditText @JvmOverloads constructor(
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_DEL && tryExitEmptyListOnBackspace()) {
+        if (keyCode == KeyEvent.KEYCODE_DEL && tryRemoveListMarker()) {
             return true
         }
         return super.onKeyDown(keyCode, event)
@@ -989,17 +1026,22 @@ class NotesEditText @JvmOverloads constructor(
         val base = super.onCreateInputConnection(outAttrs) ?: return null
         return object : InputConnectionWrapper(base, true) {
             override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
-                if (beforeLength == 1 && afterLength == 0 && tryExitEmptyListOnBackspace()) {
+                if (beforeLength == 1 && afterLength == 0 && tryRemoveListMarker()) {
                     return true
                 }
                 return super.deleteSurroundingText(beforeLength, afterLength)
+            }
+
+            override fun deleteSurroundingTextInCodePoints(beforeLength: Int, afterLength: Int): Boolean {
+                if (beforeLength == 1 && afterLength == 0 && tryRemoveListMarker()) return true
+                return super.deleteSurroundingTextInCodePoints(beforeLength, afterLength)
             }
 
             override fun sendKeyEvent(event: KeyEvent): Boolean {
                 if (
                     event.action == KeyEvent.ACTION_DOWN &&
                     event.keyCode == KeyEvent.KEYCODE_DEL &&
-                    tryExitEmptyListOnBackspace()
+                    tryRemoveListMarker()
                 ) {
                     return true
                 }
@@ -1184,6 +1226,35 @@ class NotesEditText @JvmOverloads constructor(
         return SpannableHtmlBridge.findParagraphStart(ed, l.getLineStart(line))
     }
 
+    private fun tryStartDashList(ed: Editable, start: Int, count: Int, replaced: Int): Boolean {
+        // Accept a typed space or the IME committing the full prefix. Never scan
+        // or reinterpret an existing line when deleting, pasting prose or typing inside it.
+        if (count !in 1..2 || replaced > count - 1) return false
+        val lineStart = start + count - 2
+        if (lineStart < 0 || ed[lineStart + 1] != ' ' || ed[lineStart] != '-') return false
+        if (lineStart > 0 && ed[lineStart - 1] != '\n') return false
+        val end = SpannableHtmlBridge.findParagraphEnd(ed, lineStart)
+        if (ed.getSpans(lineStart, end, Any::class.java).any {
+                it is ListLineSpan || it is CodeBlockSpan || it is QuoteSpan
+            }) return false
+
+        // Undo should restore the literal prefix, including its space.
+        recordUndoBoundaryNow()
+        clearPendingInlineOverrides()
+        withProgrammaticChange {
+            clearBlockSpansOnLine(ed, lineStart, end)
+            ed.delete(lineStart, lineStart + 2)
+            ed.setSpan(createListSpan("dash", 0, false, 1), lineStart, end - 2, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+            setSelection(lineStart)
+            SpannableHtmlBridge.refreshBlockSpacingSpans(ed, styleColors.density, blockSpacingEnabled)
+            ed.pulseForceRedraw(lineStart, end - 2)
+        }
+        recordUndoBoundaryNow()
+        markContentDirty()
+        emitSelectionAndHistoryIfChanged()
+        return true
+    }
+
     private fun handleSmartEnter(editable: Editable, nlPos: Int) {
         val prevLineStart = SpannableHtmlBridge.findParagraphStart(editable, nlPos)
         val nextLineStart = nlPos + 1
@@ -1234,9 +1305,9 @@ class NotesEditText @JvmOverloads constructor(
         val wasEmptyLineBeforeEnter = (prevLineStart == nlPos && nextLineEnd == nextLineStart)
 
         if (splitListSpan != null) {
-            if (wasEmptyLineBeforeEnter) {
+            if ((prevLineStart until nextLineEnd).all { editable[it].isWhitespace() }) {
                 // Consume the inserted newline and either outdent (if level > 0) or exit list to plain <p>.
-                editable.delete(nlPos, nextLineStart)
+                editable.delete(prevLineStart, nextLineEnd)
                 editable.removeSpan(splitListSpan)
                 if (splitListSpan.level > 0) {
                     val outdented = createListSpan(
@@ -1327,7 +1398,7 @@ class NotesEditText @JvmOverloads constructor(
         }
     }
 
-    private fun tryExitEmptyListOnBackspace(): Boolean {
+    private fun tryRemoveListMarker(): Boolean {
         val ed = editableText ?: return false
         if (selectionStart != selectionEnd) return false
         val pos = selectionStart
@@ -1335,9 +1406,13 @@ class NotesEditText @JvmOverloads constructor(
 
         val lStart = SpannableHtmlBridge.findParagraphStart(ed, pos)
         val lEnd = SpannableHtmlBridge.findParagraphEnd(ed, pos)
-        if (pos != lStart || lStart != lEnd) return false
+        if (pos != lStart) return false
 
         val listSpan = findListSpanForLine(ed, lStart, lEnd) ?: return false
+        if (listSpan.level > 0) {
+            outdentList()
+            return true
+        }
         commitPendingTypingSnapshotIfNeeded(forceBoundary = false)
         lastUserInputUptimeMs = SystemClock.uptimeMillis()
 

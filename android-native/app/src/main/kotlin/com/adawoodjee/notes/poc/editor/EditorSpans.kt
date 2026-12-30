@@ -44,7 +44,7 @@ internal fun Editable.pulseForceRedraw(start: Int, end: Int) {
     val clampedStart = start.coerceIn(0, length)
     val clampedEnd = end.coerceIn(clampedStart, length)
     val pulse = ForceRedrawSpan()
-    setSpan(pulse, clampedStart, clampedEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    setSpan(pulse, clampedStart, clampedEnd, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
     removeSpan(pulse)
 }
 
