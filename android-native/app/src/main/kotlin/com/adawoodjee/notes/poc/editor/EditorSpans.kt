@@ -25,6 +25,9 @@ import com.adawoodjee.notes.core.document.Mark
 import java.util.Locale
 import kotlin.math.roundToInt
 
+/** Persisted editor styles. Excludes Android's selection and IME spans. */
+sealed interface DocumentStyle
+
 internal const val LIST_INDENT_STEP_DP: Float = 24f
 internal const val LIST_GUTTER_WIDTH_DP: Float = 28f
 internal const val MAX_LIST_INDENT_LEVEL: Int = 8
@@ -51,7 +54,7 @@ internal fun Editable.pulseForceRedraw(start: Int, end: Int) {
 /**
  * Heading paragraph span (`h1`..`h6`). Only applied to short heading lines.
  */
-class HeadingSpan(val level: Int) : MetricAffectingSpan() {
+class HeadingSpan(val level: Int) : MetricAffectingSpan(), DocumentStyle {
     init {
         require(level in 1..6) { "Heading level must be in 1..6, got $level" }
     }
@@ -107,7 +110,7 @@ class BlockSpacingSpan(
 /**
  * Preserves `style="text-align: ..."` across `Spanned` <-> `DocLine` conversions.
  */
-class ParagraphAlignSpan(val align: String) : AlignmentSpan {
+class ParagraphAlignSpan(val align: String) : AlignmentSpan, DocumentStyle {
     override fun getAlignment(): Layout.Alignment = when (align.lowercase(Locale.ROOT)) {
         "center" -> Layout.Alignment.ALIGN_CENTER
         "right", "end" -> Layout.Alignment.ALIGN_OPPOSITE
@@ -119,7 +122,7 @@ class ParagraphAlignSpan(val align: String) : AlignmentSpan {
  * Common contract for paragraph list spans (`ul`, `dash`, `ol`, `checkbox`).
  * Implementations MUST NOT implement [MetricAffectingSpan].
  */
-interface ListLineSpan {
+interface ListLineSpan : DocumentStyle {
     val level: Int
     val kind: String
 }
@@ -411,7 +414,7 @@ class QuoteSpan(
     val barColor: Int,
     val textColor: Int,
     val density: Float,
-) : CharacterStyle(), LeadingMarginSpan, UpdateAppearance {
+) : CharacterStyle(), LeadingMarginSpan, UpdateAppearance, DocumentStyle {
 
     private val barRect = RectF()
 
@@ -462,7 +465,7 @@ class QuoteSpan(
 class CodeBlockSpan(
     val bgColor: Int,
     val density: Float,
-) : LeadingMarginSpan, LineBackgroundSpan {
+) : LeadingMarginSpan, LineBackgroundSpan, DocumentStyle {
 
     private val bgRect = RectF()
 
@@ -517,7 +520,7 @@ class CodeBlockMonoSpan : TypefaceSpan("monospace")
 /**
  * Roundtrippable inline mark contract mapping Android spans back to `:core` [Mark] values.
  */
-interface InlineMarkSpan {
+interface InlineMarkSpan : DocumentStyle {
     fun toMark(): Mark
 }
 
@@ -655,4 +658,4 @@ class LinkMarkSpan(
  */
 class AtomUnitSpan(
     val rawHtml: String,
-)
+) : DocumentStyle

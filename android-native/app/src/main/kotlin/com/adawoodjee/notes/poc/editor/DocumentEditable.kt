@@ -4,7 +4,6 @@ import android.text.Editable
 import android.text.SpanWatcher
 import android.text.Spannable
 import android.text.SpannableStringBuilder
-import java.util.IdentityHashMap
 
 /**
  * Android already shifts the layout's line offsets on a text edit. Reporting
@@ -22,7 +21,7 @@ internal class DocumentEditable(source: CharSequence) : SpannableStringBuilder(s
 
     fun spanChanged(span: Any) {
         val cache = snapshot ?: return
-        if (!SpannableHtmlBridge.isEditorRelevantSpan(span)) return
+        if (span !is DocumentStyle) return
         val start = getSpanStart(span)
         if (start >= 0) cache.changed(start, getSpanEnd(span), length)
     }
@@ -36,8 +35,8 @@ internal class DocumentEditable(source: CharSequence) : SpannableStringBuilder(s
 
     private class Shift(val after: Int, val delta: Int) {
         var globalListeners: Array<SpanWatcher>? = null
+        var dispatcher: SpanWatcher? = null
         var checkedListeners = false
-        val watchers = IdentityHashMap<SpanWatcher, SpanWatcher>()
     }
 
     override fun replace(start: Int, end: Int, text: CharSequence, from: Int, to: Int): SpannableStringBuilder {
@@ -84,34 +83,52 @@ internal class DocumentEditable(source: CharSequence) : SpannableStringBuilder(s
         if (!shift.checkedListeners) {
             val all = super.getSpans(0, length, SpanWatcher::class.java)
             shift.globalListeners = if (all.all { getSpanStart(it) == 0 && getSpanEnd(it) == length }) {
-                wrapListeners(all, shift)
+                dispatchers(all, shift.delta)
             } else null
+            shift.dispatcher = shift.globalListeners?.firstOrNull()
             shift.checkedListeners = true
         }
         val global = shift.globalListeners
-        return (global?.copyOf() ?: wrapListeners(super.getSpans(start, end, SpanWatcher::class.java), shift)) as Array<T>
+        if (global != null) {
+            // Framework dispatch only reads this array. Reuse it within this
+            // replacement, but recover if a nested caller modified its slot.
+            val expected = shift.dispatcher
+            if (expected != null && global[0] !== expected) {
+                shift.globalListeners = arrayOf(expected)
+                return shift.globalListeners as Array<T>
+            }
+            return global as Array<T>
+        }
+        return dispatchers(super.getSpans(start, end, SpanWatcher::class.java), shift.delta) as Array<T>
     }
 
-    private fun wrapListeners(spans: Array<SpanWatcher>, shift: Shift): Array<SpanWatcher> {
-        for (i in spans.indices) {
-            val listener = spans[i]
-            spans[i] = shift.watchers.getOrPut(listener) {
-                object : SpanWatcher by listener {
-                    override fun onSpanChanged(
-                        buffer: Spannable, what: Any, oldStart: Int, oldEnd: Int, newStart: Int, newEnd: Int,
-                    ) {
-                        // TextView also invalidates display lists and checks sizing
-                        // for ParagraphStyle and CharacterStyle, even without UpdateLayout.
-                        if ((SpannableHtmlBridge.isEditorRelevantSpan(what) ||
-                                what is CodeBlockMonoSpan || what is BlockSpacingSpan) &&
-                            newStart - oldStart == shift.delta && newEnd - oldEnd == shift.delta
-                        ) return
-                        listener.onSpanChanged(buffer, what, oldStart, oldEnd, newStart, newEnd)
-                    }
-                }
+    // Android sends each downstream span to every listener. Classify the
+    // movement once per span. Preserve the platform's order for real changes.
+    private fun dispatchers(listeners: Array<SpanWatcher>, delta: Int): Array<SpanWatcher> =
+        if (listeners.isEmpty()) listeners else arrayOf(ShiftDispatcher(listeners, delta))
+
+    private class ShiftDispatcher(
+        private val listeners: Array<SpanWatcher>,
+        private val delta: Int,
+    ) : SpanWatcher {
+        override fun onSpanAdded(text: Spannable, what: Any, start: Int, end: Int) {
+            for (listener in listeners) listener.onSpanAdded(text, what, start, end)
+        }
+
+        override fun onSpanRemoved(text: Spannable, what: Any, start: Int, end: Int) {
+            for (listener in listeners) listener.onSpanRemoved(text, what, start, end)
+        }
+
+        override fun onSpanChanged(
+            text: Spannable, what: Any, oldStart: Int, oldEnd: Int, newStart: Int, newEnd: Int,
+        ) {
+            if (newStart - oldStart == delta && newEnd - oldEnd == delta &&
+                (what is DocumentStyle || what is CodeBlockMonoSpan || what is BlockSpacingSpan)
+            ) return
+            for (listener in listeners) {
+                listener.onSpanChanged(text, what, oldStart, oldEnd, newStart, newEnd)
             }
         }
-        return spans
     }
 
     companion object {

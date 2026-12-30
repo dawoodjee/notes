@@ -455,7 +455,7 @@ object SpannableHtmlBridge {
         val rawSpans = spanned.getSpans(from, to, Any::class.java)
         val indexedSpans = ArrayList<IndexedSpan>(rawSpans.size)
         for (span in rawSpans) {
-            if (!isEditorRelevantSpan(span)) continue
+            if (span !is DocumentStyle) continue
             val sStart = spanned.getSpanStart(span)
             val sEnd = spanned.getSpanEnd(span)
             if (sStart >= 0 && sEnd >= sStart && (sEnd > from || sStart == from)) {
@@ -850,15 +850,6 @@ object SpannableHtmlBridge {
         }
         return null
     }
-
-    internal fun isEditorRelevantSpan(span: Any): Boolean =
-        span is HeadingSpan ||
-            span is ListLineSpan ||
-            span is QuoteSpan ||
-            span is CodeBlockSpan ||
-            span is ParagraphAlignSpan ||
-            span is InlineMarkSpan ||
-            span is AtomUnitSpan
 
     private fun buildPlainUnits(text: String, start: Int, end: Int): List<DocUnit> {
         val units = ArrayList<DocUnit>(end - start)

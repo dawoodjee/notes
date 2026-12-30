@@ -72,6 +72,24 @@ Full Android switch-over targeting `0.6.0` (side-by-side `com.adawoodjee.notes.p
 4. **Stage 1.4 (`0.6.1` follow-up):** Midnight Mode only (full spec). *Voice to Note (Experimental) deferred past `0.6.1` (Phase 2 / `0.6.2+`).*
 5. **Stage 1.5 (`0.6.0` release gate):** Galaxy S21 + Mobiwire gate & `0.6.0` switch-over to `com.adawoodjee.notes`.
 
+### Stage 1.5 — 0.6.0-dev17 (code 18)
+
+TypingProfileTest sampled the main thread on a Galaxy S21 (SM-G991B, API 35). During Dev16 keyboard commits, 74 of 179 sampled stacks included Android autofill notification and 54 included getAutofillValue. Those calls can copy a styled prefix of a long note. Counts overlap and the sampler affects timings. Dev17 declares only the note body ineligible for Autofill. Login fields, keyboard suggestions and accessibility remain unchanged. A second change classifies each shifted style once and reuses a dispatcher during that replacement. Genuine changes still reach watchers in priority order.
+
+TypingLatencyTest mounted the native editor in NotesScrollContainer with 5,000 generated lines. Each pass rotates targets at lines 19, 2,499 and 4,999. Each mode has 70 measured calls after two warm-up passes. Times below are median / 95th percentile in milliseconds. Commit sends one character via InputConnection. Compose replaces the growing word via setComposingText. Tests check cached and full exports against expected HTML after every burst.
+
+| S21 debug build | Direct insert | Commit | Compose |
+| --- | ---: | ---: | ---: |
+| Dev16 | 26.10 / 75.03 | 24.12 / 54.17 | 28.66 / 57.63 |
+| Autofill change alone | 8.23 / 60.69 | 8.43 / 49.13 | 18.26 / 30.67 |
+| Dev17 | 11.31 / 39.64 | 4.90 / 35.26 | 15.25 / 23.91 |
+| Dev17 repeat | 8.32 / 40.65 | 5.06 / 32.81 | 15.22 / 30.52 |
+| Dev17 with a frame between keys | 9.95 / 13.37 | 10.42 / 15.52 | 15.46 / 23.35 |
+
+Run the test with the AndroidJUnitRunner class selector, optionally adding `-e pace frame`. Pipe one run of the raw Latency17 log tag into `python3 tools/typing_latency.py` from android-native. Run TypingProfileTest separately for stack sampling. The timing excludes frame waits, actual keyboard app processing, drawing, and disk and sync work. Individual slow calls remain, especially during composition.
+
+The earlier EditorComparisonTest single-editor control measured 182 / 187 / 92 ms per 14 direct insertions at top / middle / end, with all 15 measured exports exact. Export medians were 6.8 / 14.7 / 5.8 ms. Middle export was slower than Dev16 in this run. All 150 unit tests and the S21 ParagraphDeviceTest passed. Verify real keyboard feel on Samsung Keyboard, Gboard and Mobiwire separately.
+
 ### Stage 1.5 — 0.6.0-dev16 (code 17)
 
 Dev16 retains a single native selection, input connection and undo stack. Long notes cache encoded HTML in groups of at least ten paragraphs where possible. Boundaries fall outside lists and boxes. Rebuild the changed groups and one following group so a new list can merge with its neighbor. Reassemble full HTML for the existing persistence and sync paths. Very long uninterrupted lists can still require a large rebuild.

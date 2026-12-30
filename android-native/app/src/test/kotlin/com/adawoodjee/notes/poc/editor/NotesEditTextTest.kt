@@ -807,6 +807,49 @@ class NotesEditTextTest {
     }
 
     @Test
+    fun noteBodySkipsAutofillButRetainsKeyboardSuggestions() {
+        assertEquals(android.view.View.AUTOFILL_TYPE_NONE, editText.autofillType)
+        assertEquals(android.view.View.IMPORTANT_FOR_AUTOFILL_NO, editText.importantForAutofill)
+        assertEquals(0, editText.inputType and android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
+        assertTrue(editText.isEnabled)
+    }
+
+    @Test
+    fun distantWatcherDispatchPreservesRangePriorityAndNestedChanges() {
+        val text = DocumentEditable("First\nSecond\n" + "body\n".repeat(7000))
+        val marker = Any()
+        val nested = Any()
+        val events = mutableListOf<String>()
+        fun observer(name: String) = object : android.text.SpanWatcher {
+            override fun onSpanChanged(s: android.text.Spannable, what: Any, a: Int, b: Int, c: Int, d: Int) {
+                if (what !== marker) return
+                events.add(name)
+                if (name == "high") {
+                    s.setSpan(nested, c, d, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    s.removeSpan(nested)
+                }
+            }
+            override fun onSpanAdded(s: android.text.Spannable, what: Any, a: Int, b: Int) {
+                if (what === nested) events.add("+$name")
+            }
+            override fun onSpanRemoved(s: android.text.Spannable, what: Any, a: Int, b: Int) {
+                if (what === nested) events.add("-$name")
+            }
+        }
+        val flags = Spanned.SPAN_INCLUSIVE_INCLUSIVE
+        text.setSpan(marker, 8, 10, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE or Spanned.SPAN_COMPOSING)
+        text.setSpan(observer("low"), 0, text.length, flags)
+        text.setSpan(observer("high"), 0, text.length, flags or (1 shl Spanned.SPAN_PRIORITY_SHIFT))
+        text.insert(1, "x")
+        assertEquals(listOf("high", "+high", "+low", "-high", "-low", "low"), events)
+        events.clear()
+        text.setSpan(observer("local"), 7, 18, flags)
+        text.setSpan(observer("outside"), 100, 200, flags)
+        text.insert(0, "y")
+        assertEquals(listOf("high", "+high", "+low", "+local", "-high", "-low", "-local", "low", "local"), events)
+    }
+
+    @Test
     fun largeEditsSkipDistantStyleReflowButKeepLocalAndSelectionNotifications() {
         val text = DocumentEditable("First line\nSecond line\n" + "Body\n".repeat(7000))
         val local = BoldMarkSpan()

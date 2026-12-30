@@ -145,7 +145,12 @@ class NotesEditText @JvmOverloads constructor(
     val canRedo: Boolean
         get() = !hasUncommittedTypingSnapshot && undoStack.canRedo
 
+    // Android can ask for a styled copy of the entire note after every
+    // keystroke even when importantForAutofill alone is set to NO.
+    override fun getAutofillType(): Int = View.AUTOFILL_TYPE_NONE
+
     init {
+        if (android.os.Build.VERSION.SDK_INT >= 26) importantForAutofill = IMPORTANT_FOR_AUTOFILL_NO
         val d = resources.displayMetrics.density
         background = null
         gravity = Gravity.TOP or Gravity.START
