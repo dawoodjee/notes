@@ -243,6 +243,9 @@ class SegmentEditorController {
     private fun primaryEditor(): NotesEditText? =
         activeEditorRef?.get() ?: segmentEditors.values.firstNotNullOfOrNull { it.get() }
 
+    internal fun typingIdleFor(ms: Long): Boolean =
+        segmentEditors.values.all { it.get()?.isUserTypingIdle(ms) != false }
+
     private fun mountedEditorsInOrder(): List<NotesEditText> =
         segmentEditors.values.mapNotNull { it.get() }
 

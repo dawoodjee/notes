@@ -305,6 +305,14 @@ fun NoteEditorScreen(
     LaunchedEffect(dirtyToken) {
         if (dirtyToken == 0 || note.decryptFailed) return@LaunchedEffect
         delay(AUTOSAVE_IDLE_MS)
+        // Dirty notifications are coalesced. The first timer may still fire
+        // mid-word. Give active input up to two more seconds, then checkpoint.
+        // Back and lifecycle saves always bypass this delay.
+        var remaining = 2_000L
+        while (remaining > 0 && !controller.typingIdleFor(400L)) {
+            delay(100L)
+            remaining -= 100L
+        }
         flushAndSave()
     }
 

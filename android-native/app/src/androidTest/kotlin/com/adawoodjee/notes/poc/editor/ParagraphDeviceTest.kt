@@ -11,6 +11,43 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ParagraphDeviceTest {
+    @Test fun keyboardReplacementAndCheckedListBoundaries() {
+        ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
+            scenario.onActivity { host ->
+                val editor = NotesEditText(host)
+                host.setContentView(editor, ViewGroup.LayoutParams(-1, -1))
+                editor.requestFocus()
+                val input = checkNotNull(editor.onCreateInputConnection(EditorInfo()))
+                val original = "<html>\n<ul data-type=\"checkbox\">\n<li checked>Milk</li>\n<li></li>\n</ul>\n</html>"
+                editor.loadHtml(original)
+                editor.setSelection(0)
+                check(input.commitText("\n", 1))
+                assertEquals(original.replace("<li checked>", "<li></li>\n<li checked>"), editor.flushHtmlNow())
+                editor.undo()
+                assertEquals(original, editor.flushHtmlNow())
+                editor.setSelection(0)
+                check(input.commitText("Bread\n\n", 1))
+                val pasted = original.replace("<li checked>", "<li>Bread</li>\n<li></li>\n<li checked>")
+                assertEquals(pasted, editor.flushHtmlNow())
+                editor.setSelection(7, 11)
+                check(input.commitText("Tea", 1))
+                assertEquals(pasted.replace("Milk", "Tea"), editor.flushHtmlNow())
+                editor.undo()
+                assertEquals(pasted, editor.flushHtmlNow())
+                assertEquals(7 to 11, editor.selectionStart to editor.selectionEnd)
+                editor.redo()
+                assertEquals(pasted.replace("Milk", "Tea"), SpannableHtmlBridge.toHtml(editor.editableText))
+                editor.loadHtml("<html>\n<br>\n</html>")
+                check(input.commitText("-", 1))
+                check(input.commitText(" ", 1))
+                assertEquals("dash", editor.currentStyleState().listKind)
+                check(input.deleteSurroundingText(1, 0))
+                assertEquals(null, editor.currentStyleState().listKind)
+                input.closeConnection()
+            }
+        }
+    }
+
     @Test fun mountedSelectionCompositionListAndHistory() {
         val original = StressDocument.html(5000)
         val lines = checkNotNull(HtmlCodec.readLines(original))

@@ -72,6 +72,14 @@ Full Android switch-over targeting `0.6.0` (side-by-side `com.adawoodjee.notes.p
 4. **Stage 1.4 (`0.6.1` follow-up):** Midnight Mode only (full spec). *Voice to Note (Experimental) deferred past `0.6.1` (Phase 2 / `0.6.2+`).*
 5. **Stage 1.5 (`0.6.0` release gate):** Galaxy S21 + Mobiwire gate & `0.6.0` switch-over to `com.adawoodjee.notes`.
 
+### Stage 1.5 — 0.6.0-dev18 (code 19)
+
+Merged the planned Dev19 editor stability work into Dev18. Prediction and spell-check behavior stays unchanged. Normal composing-word replacements skip list reconstruction. Remote update checks now test whether typing is idle before scanning composing spans. Debounced autosave waits for 400 ms of quiet when the timer fires during typing, with at most two additional seconds per timer. Back and lifecycle flushes remain immediate.
+
+Undo preserves the selected range when the keyboard replaces text. Return at the start of a checked task keeps the checkmark with the original text. Pasting a newline-terminated selection preserves the untouched following paragraph, including headings and task state. Clipboard paste keeps a literal dash-space, while typing the same prefix starts a list.
+
+All 155 unit tests and both S21 ParagraphDeviceTest cases passed. Two S21 debug runs of TypingLatencyTest with frame pacing passed full and cached HTML checks on 5,000 lines. Median commit times were 10.51 and 10.00 ms. Median composing updates were 16.87 and 16.16 ms, with 95th percentiles of 30.68 and 22.16 ms. Composition can still exceed 16 ms. These timings exclude the keyboard app and rendering. Mobiwire was unavailable. Next planned work is the UI and device performance audit.
+
 ### Stage 1.5 — 0.6.0-dev17 (code 18)
 
 TypingProfileTest sampled the main thread on a Galaxy S21 (SM-G991B, API 35). During Dev16 keyboard commits, 74 of 179 sampled stacks included Android autofill notification and 54 included getAutofillValue. Those calls can copy a styled prefix of a long note. Counts overlap and the sampler affects timings. Dev17 declares only the note body ineligible for Autofill. Login fields, keyboard suggestions and accessibility remain unchanged. A second change classifies each shifted style once and reuses a dispatcher during that replacement. Genuine changes still reach watchers in priority order.

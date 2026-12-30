@@ -688,6 +688,82 @@ class NotesEditTextTest {
     }
 
     @Test
+    fun returnBeforeCheckedTaskLeavesTheCheckOnItsText() {
+        val original = "<html>\n<ul data-type=\"checkbox\">\n<li checked>Milk</li>\n<li>Eggs</li>\n</ul>\n</html>"
+        editText.loadHtml(original)
+        editText.setSelection(0)
+        typeAtCursor("\n")
+        val saved = editText.flushHtmlNow()
+        assertEquals(original.replace("<li checked>", "<li></li>\n<li checked>"), saved)
+        assertEquals(1, editText.selectionStart)
+        editText.undo()
+        assertEquals(original, editText.flushHtmlNow())
+        editText.redo()
+        assertEquals(saved, SpannableHtmlBridge.toHtml(editText.editableText))
+    }
+
+    @Test
+    fun pasteAtStartKeepsCheckedItemAndBlankBulletIndependent() {
+        val original = "<html>\n<ul data-type=\"checkbox\">\n<li checked>Milk</li>\n<li></li>\n</ul>\n</html>"
+        editText.loadHtml(original)
+        editText.setSelection(0)
+        typeAtCursor("Bread\n\n")
+        val saved = editText.flushHtmlNow()
+        assertEquals(original.replace("<li checked>", "<li>Bread</li>\n<li></li>\n<li checked>"), saved)
+        editText.loadHtml(saved)
+        assertEquals(saved, SpannableHtmlBridge.toHtml(editText.editableText))
+    }
+
+    @Test
+    fun replacingWholeListRowPreservesTheNextParagraphAndUndoRange() {
+        val prefix = "<html>\n<ul data-type=\"dash\">\n<li>Old</li>\n</ul>\n"
+        for (next in listOf("<h2>Title</h2>", "<p>Body</p>", "<ul data-type=\"checkbox\">\n<li checked>Task</li>\n</ul>")) {
+            val original = "$prefix$next\n</html>"
+            editText.loadHtml(original)
+            editText.setSelection(0, 4)
+            editText.editableText.replace(0, 4, "New\n")
+            assertEquals(original.replace("Old", "New"), editText.flushHtmlNow())
+            editText.undo()
+            assertEquals(original, editText.flushHtmlNow())
+            assertEquals(0 to 4, editText.selectionStart to editText.selectionEnd)
+            editText.redo()
+            assertEquals(original.replace("Old", "New"), SpannableHtmlBridge.toHtml(editText.editableText))
+        }
+    }
+
+    @Test
+    fun singleLineSelectionReplacementIsSeparateFromPendingTyping() {
+        editText.loadHtml("<html>\n<p>Buy tea</p>\n</html>")
+        editText.setSelection(7)
+        typeAtCursor(" now")
+        editText.setSelection(4, 7)
+        editText.editableText.replace(4, 7, "milk")
+        editText.undo()
+        assertEquals("Buy tea now", editText.text.toString())
+        assertEquals(4 to 7, editText.selectionStart to editText.selectionEnd)
+        editText.undo()
+        assertEquals("Buy tea", editText.text.toString())
+        editText.redo()
+        editText.redo()
+        assertEquals("Buy milk now", editText.text.toString())
+    }
+
+    @Test
+    fun pastedDashSpaceStaysLiteralAndUndoesSeparately() {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("test", "- "))
+        editText.loadHtml("<html>\n<p>Milk</p>\n</html>")
+        editText.setSelection(0)
+        assertTrue(editText.onTextContextMenuItem(android.R.id.paste))
+        assertEquals("- Milk", editText.text.toString())
+        assertEquals(listOf("p"), lineKinds())
+        editText.undo()
+        assertEquals("Milk", editText.text.toString())
+        editText.redo()
+        assertEquals("- Milk", editText.text.toString())
+    }
+
+    @Test
     fun immediateReturnUndoesOnlyTheBreakThenTheTyping() {
         editText.loadHtml("<html>\n<ul data-type=\"dash\">\n<li>First</li>\n</ul>\n</html>")
         editText.setSelection(5)

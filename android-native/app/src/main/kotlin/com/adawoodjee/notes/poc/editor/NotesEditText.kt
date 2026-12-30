@@ -131,6 +131,9 @@ class NotesEditText @JvmOverloads constructor(
     private var touchDownLineStart: Int = -1
     private var wasFocusedOnTouchDown: Boolean = false
 
+    private var pasting = false
+    private var replacingSelection = false
+
     private val trailingDirtyRunnable = Runnable {
         onContentDirty?.invoke()
     }
@@ -173,17 +176,15 @@ class NotesEditText @JvmOverloads constructor(
 
         // InputFilter sees the actual incoming text before Android changes
         // selection or expands inclusive list spans across a new paragraph.
+        var incomingBreak = false
         filters += android.text.InputFilter { src, from, to, dest, start, end ->
-            if (!isApplyingProgrammaticChange && initialized &&
-                ((from until to).any { src[it] == '\n' } || (start until end).any { dest[it] == '\n' })
-            ) {
-                commitPendingTypingSnapshotIfNeeded(forceBoundary = false)
-                // Preserve the range about to be replaced, even if the user
-                // moved it since the previous undo entry was recorded.
-                undoStack.current()?.let {
-                    undoStack.record(it.copy(selectionStart = selectionStart.coerceAtLeast(0),
-                        selectionEnd = selectionEnd.coerceAtLeast(0)), forceBoundary = true)
-                }
+            if (!isApplyingProgrammaticChange && initialized) {
+                incomingBreak = (from until to).any { src[it] == '\n' }
+                val selected = start != end && selectionStart != selectionEnd &&
+                    start == minOf(selectionStart, selectionEnd) && end == maxOf(selectionStart, selectionEnd)
+                if (!replacingSelection && !pasting &&
+                    (selected || incomingBreak || (start until end).any { dest[it] == '\n' })
+                ) rememberSelectionForUndo()
             }
             null
         }
@@ -198,14 +199,26 @@ class NotesEditText @JvmOverloads constructor(
                 private var removedBreak = false
                 private var insertedBreak = false
                 private var retainedMarker: ListLineSpan? = null
+                private var followingStyles: List<Any>? = null
 
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {
                     if (isApplyingProgrammaticChange) return
                     removedBreak = false
                     retainedMarker = null
+                    followingStyles = null
                     if (s !is Spanned) return
                     removedBreak = (start until start + count).any { s[it] == '\n' }
-                    if (!removedBreak && (after == 0 || (after == 1 && count == 0))) return
+                    // Ordinary typing and composing-word replacements never
+                    // need paragraph lookups or list marker reconstruction.
+                    if (!removedBreak && !incomingBreak) return
+                    val right = start + count
+                    if (incomingBreak && (right == 0 || s[right - 1] == '\n')) {
+                        val until = SpannableHtmlBridge.findParagraphEnd(s, right)
+                        followingStyles = s.getSpans(right, until, Any::class.java).filter {
+                            it is HeadingSpan || it is ListLineSpan || it is CodeBlockSpan ||
+                                it is CodeBlockMonoSpan || it is QuoteSpan || it is ParagraphAlignSpan
+                        }
+                    }
                     val leftStart = SpannableHtmlBridge.findParagraphStart(s, start)
                     val rightEnd = SpannableHtmlBridge.findParagraphEnd(s, start + count)
                     val left = findListSpanForLine(s, leftStart, SpannableHtmlBridge.findParagraphEnd(s, start))
@@ -221,7 +234,7 @@ class NotesEditText @JvmOverloads constructor(
                     insertedStart = start
                     insertedCount = count
                     replacedCount = before
-                    pendingEnterOffset = if (count == 1 && before == 0 && s[start] == '\n') {
+                    pendingEnterOffset = if (!pasting && count == 1 && before == 0 && s[start] == '\n') {
                         start
                     } else {
                         -1
@@ -242,24 +255,37 @@ class NotesEditText @JvmOverloads constructor(
                         val start = SpannableHtmlBridge.findParagraphStart(s, insertedStart)
                         val end = SpannableHtmlBridge.findParagraphEnd(s, insertedStart + insertedCount)
                         val marker = retainedMarker
+                        val untouched = followingStyles?.takeIf { insertedCount > 0 && s[insertedStart + insertedCount - 1] == '\n' }
                         retainedMarker = null
+                        followingStyles = null
                         clearPendingInlineOverrides()
                         withProgrammaticChange {
                             val old = s.getSpans(start, end, ListLineSpan::class.java)
+                            val followingStart = insertedStart + insertedCount
+                            // An inclusive marker may stretch backwards over a paste.
+                            // Anchor the original paragraph to its surviving text.
+                            untouched?.forEach { s.removeSpan(it) }
                             if (old.isNotEmpty() || marker != null) {
                                 old.forEach { s.removeSpan(it) }
                                 var cursor = start
-                                while (cursor <= end) {
+                                while (cursor <= end && (untouched == null || cursor < followingStart)) {
                                     val lineEnd = SpannableHtmlBridge.findParagraphEnd(s, cursor)
                                     if (marker != null) {
                                         clearBlockSpansOnLine(s, cursor, lineEnd)
-                                        val item = if (cursor == start) marker else
+                                        val item = if (cursor == start && untouched?.contains(marker) != true) marker else
                                             createListSpan(marker.kind, marker.level, checked = false, number = 1)
                                         s.setSpan(item, cursor, lineEnd, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
                                     }
                                     cursor = lineEnd + 1
                                 }
                                 s.pulseForceRedraw(start, end)
+                            }
+                            if (untouched != null) {
+                                clearBlockSpansOnLine(s, followingStart, end)
+                                for (style in untouched) {
+                                    s.setSpan(style, followingStart, end, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+                                }
+                                s.pulseForceRedraw(followingStart, end)
                             }
                             refreshListRegion(s, start, end)
                         }
@@ -269,7 +295,7 @@ class NotesEditText @JvmOverloads constructor(
                         return
                     }
 
-                    if (tryStartDashList(s, insertedStart, insertedCount, replacedCount)) return
+                    if (!pasting && tryStartDashList(s, insertedStart, insertedCount, replacedCount)) return
 
                     if (enterAt >= 0 && enterAt < s.length && s[enterAt] == '\n') {
                         commitPendingTypingSnapshotIfNeeded(forceBoundary = false)
@@ -738,7 +764,7 @@ class NotesEditText @JvmOverloads constructor(
      * Preserves `scrollY` and clamps cursor selection safely.
      */
     fun applyRemoteUpdate(lines: List<DocLine>): Boolean {
-        if (isComposing() || !isUserTypingIdle()) return false
+        if (!isUserTypingIdle() || isComposing()) return false
 
         val ed = editableText
         if (ed != null && sameLines(SpannableHtmlBridge.toDocLines(ed), lines)) {
@@ -1124,9 +1150,51 @@ class NotesEditText @JvmOverloads constructor(
         return super.onKeyDown(keyCode, event)
     }
 
+    private fun rememberSelectionForUndo() {
+        commitPendingTypingSnapshotIfNeeded(forceBoundary = false)
+        undoStack.current()?.let {
+            undoStack.record(it.copy(
+                selectionStart = selectionStart.coerceAtLeast(0),
+                selectionEnd = selectionEnd.coerceAtLeast(0),
+            ), forceBoundary = true)
+        }
+    }
+
+    override fun onTextContextMenuItem(id: Int): Boolean {
+        if (id != android.R.id.paste && id != android.R.id.pasteAsPlainText) {
+            return super.onTextContextMenuItem(id)
+        }
+        rememberSelectionForUndo()
+        pasting = true
+        return try {
+            super.onTextContextMenuItem(id)
+        } finally {
+            pasting = false
+            commitPendingTypingSnapshotIfNeeded(forceBoundary = true)
+        }
+    }
+
+    private inline fun replaceSelectionFromKeyboard(action: () -> Boolean): Boolean {
+        if (selectionStart == selectionEnd || replacingSelection) return action()
+        // BaseInputConnection moves the caret before it replaces the range.
+        rememberSelectionForUndo()
+        replacingSelection = true
+        return try {
+            action()
+        } finally {
+            replacingSelection = false
+        }
+    }
+
     override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? {
         val base = super.onCreateInputConnection(outAttrs) ?: return null
         return object : InputConnectionWrapper(base, true) {
+            override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean =
+                replaceSelectionFromKeyboard { super.commitText(text, newCursorPosition) }
+
+            override fun setComposingText(text: CharSequence?, newCursorPosition: Int): Boolean =
+                replaceSelectionFromKeyboard { super.setComposingText(text, newCursorPosition) }
+
             override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
                 if (beforeLength == 1 && afterLength == 0 && tryRemoveListMarker()) {
                     return true
@@ -1427,14 +1495,18 @@ class NotesEditText @JvmOverloads constructor(
             }
 
             // Non-empty list item: clamp previous item to [prevLineStart, nlPos] and continue list on next line.
-            editable.setSpan(splitListSpan, prevLineStart, nlPos, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+            val insertAbove = prevLineStart == nlPos
             val continued = createListSpan(
                 kind = splitListSpan.kind,
                 level = splitListSpan.level,
                 checked = false,
                 number = 1,
             )
-            editable.setSpan(continued, nextLineStart, nextLineEnd, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+            // At column zero the original task moves down intact, including its checkmark.
+            editable.setSpan(if (insertAbove) continued else splitListSpan,
+                prevLineStart, nlPos, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+            editable.setSpan(if (insertAbove) splitListSpan else continued,
+                nextLineStart, nextLineEnd, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
             editable.pulseForceRedraw(nextLineStart, nextLineEnd)
             setSelection(nextLineStart)
             return
