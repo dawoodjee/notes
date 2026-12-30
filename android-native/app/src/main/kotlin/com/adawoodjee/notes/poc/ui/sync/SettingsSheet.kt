@@ -169,25 +169,27 @@ fun SettingsSheet(
                         GroupDivider(startPaddingDp = 44)
                         GroupNavRow(
                             icon = NotesIcons.PenLine,
-                            title = "Writing",
+                            title = "Editor",
                             onClick = { page = SettingsPage.WRITING },
                         )
-                        GroupDivider(startPaddingDp = 44)
+                    }
+                    Spacer(Modifier.height(20.dp))
+                    GroupCard {
                         GroupNavRow(
                             icon = NotesIcons.ShieldCheck,
-                            title = "Security",
+                            title = "Privacy & Security",
                             onClick = { page = SettingsPage.SECURITY },
                         )
                         GroupDivider(startPaddingDp = 44)
                         GroupNavRow(
                             icon = NotesIcons.Database,
-                            title = "Data",
+                            title = "Data Management",
                             onClick = { page = SettingsPage.DATA },
                         )
                         GroupDivider(startPaddingDp = 44)
                         GroupNavRow(
                             icon = NotesIcons.Wrench,
-                            title = "Advanced",
+                            title = "Sync & Diagnostics",
                             trailingText = if (issues.isNotEmpty()) "${issues.size}" else null,
                             onClick = { page = SettingsPage.ADVANCED },
                         )
@@ -208,11 +210,11 @@ fun SettingsSheet(
                 }
 
                 SettingsPage.WRITING -> {
-                    SettingsSubHeader(title = "Writing", onBack = navigateBack, onClose = onDismiss)
+                    SettingsSubHeader(title = "Editor", onBack = navigateBack, onClose = onDismiss)
                     GroupCard {
                         ToggleRow(
-                            title = "Space after headings and lists",
-                            subtitle = "Adds subtle vertical room under headings and lists without changing the note text.",
+                            title = "Paragraph spacing",
+                            subtitle = "Add space after headings and lists.",
                             checked = blockSpacingEnabled,
                             onCheckedChange = onToggleBlockSpacing,
                         )
@@ -220,7 +222,7 @@ fun SettingsSheet(
                 }
 
                 SettingsPage.SECURITY -> {
-                    SettingsSubHeader(title = "Security", onBack = navigateBack, onClose = onDismiss)
+                    SettingsSubHeader(title = "Privacy & Security", onBack = navigateBack, onClose = onDismiss)
                     SecuritySubPage(
                         lockEnabled = lockEnabled,
                         lockAfterMs = lockAfterMs,
@@ -240,19 +242,19 @@ fun SettingsSheet(
                 }
 
                 SettingsPage.DATA -> {
-                    SettingsSubHeader(title = "Data", onBack = navigateBack, onClose = onDismiss)
+                    SettingsSubHeader(title = "Data Management", onBack = navigateBack, onClose = onDismiss)
                     GroupCard {
                         GroupNavRow(
                             icon = NotesIcons.Upload,
                             title = "Export",
-                            subtitle = "Save your notes as a .zip of Markdown files",
+                            subtitle = "Save notes as a Markdown ZIP",
                             onClick = { page = SettingsPage.EXPORT },
                         )
                         GroupDivider(startPaddingDp = 44)
                         GroupNavRow(
                             icon = NotesIcons.Download,
                             title = "Import",
-                            subtitle = "Bring notes in from a .zip of Markdown files",
+                            subtitle = "Open a Markdown ZIP",
                             onClick = { page = SettingsPage.IMPORT },
                         )
                     }
@@ -327,7 +329,7 @@ fun SettingsSheet(
                 }
 
                 SettingsPage.ADVANCED -> {
-                    SettingsSubHeader(title = "Advanced", onBack = navigateBack, onClose = onDismiss)
+                    SettingsSubHeader(title = "Sync & Diagnostics", onBack = navigateBack, onClose = onDismiss)
                     AdvancedSubPage(
                         issues = issues,
                         showSyncNotices = showSyncNotices,
@@ -848,7 +850,7 @@ private fun AdvancedSubPage(
     GroupCard {
         if (issues.isEmpty()) {
             Text(
-                text = "Everything looks good",
+                text = "No sync issues",
                 fontSize = 15.sp,
                 color = colors.mutedForeground,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
@@ -873,7 +875,8 @@ private fun AdvancedSubPage(
     GroupCard {
         ToggleRow(
             title = "Sync notices",
-            subtitle = "Show the header LED for any sync issue. Persistent issues (4+ times or 24h+) always light up.",
+            subtitle = "Persistent issues always appear.",
+            singleLine = true,
             checked = showSyncNotices,
             onCheckedChange = onToggleShowSyncNotices,
         )
@@ -911,7 +914,7 @@ private fun IssueGroupRow(title: String, items: List<SyncIssueEntity>) {
                 .clickable { expanded = !expanded }
                 .padding(horizontal = 14.dp, vertical = 12.dp),
         ) {
-            Text(text = title, fontSize = 15.sp, color = colors.foreground, modifier = Modifier.weight(1f))
+            Text(text = title, fontSize = 15.sp, color = colors.mutedForeground, maxLines = 1, modifier = Modifier.weight(1f))
             Text(
                 text = "${items.size}",
                 fontSize = 14.sp,
@@ -943,7 +946,9 @@ private fun IssueGroupRow(title: String, items: List<SyncIssueEntity>) {
                             .padding(10.dp),
                     ) {
                         Text(
-                            text = issue.message,
+                            text = issue.message.trim().replace(Regex("\\s+"), " "),
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             fontSize = 12.sp,
                             lineHeight = 16.sp,
                             color = colors.mutedForeground,
@@ -983,6 +988,7 @@ private fun groupSyncIssues(issues: List<SyncIssueEntity>): List<Pair<String, Li
 
 @Composable
 private fun ToggleRow(
+    singleLine: Boolean = false,
     title: String,
     subtitle: String,
     checked: Boolean,
@@ -1000,6 +1006,8 @@ private fun ToggleRow(
             Text(title, fontSize = 15.sp, color = colors.foreground)
             Text(
                 text = subtitle,
+                maxLines = if (singleLine) 1 else Int.MAX_VALUE,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 fontSize = 12.sp,
                 lineHeight = 16.sp,
                 color = colors.mutedForeground,
@@ -1103,16 +1111,18 @@ private fun InfoPairRow(label: String, value: String) {
 }
 
 @Composable
-internal fun StatusBanner(text: String) {
+internal fun StatusBanner(text: String, compact: Boolean = false) {
     val colors = NotesThemeTokens.colors
     Text(
         text = text,
         fontSize = 13.sp,
-        color = colors.tint,
+        color = if (compact) colors.mutedForeground else colors.tint,
+        maxLines = if (compact) 1 else Int.MAX_VALUE,
+        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(colors.tintFill.copy(alpha = 0.14f))
+            .background(if (compact) colors.secondary else colors.tintFill.copy(alpha = 0.14f))
             .padding(horizontal = 12.dp, vertical = 9.dp),
     )
 }

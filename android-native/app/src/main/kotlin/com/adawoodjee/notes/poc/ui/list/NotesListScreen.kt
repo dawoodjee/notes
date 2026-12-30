@@ -727,11 +727,13 @@ internal fun ListPopoverMenu(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier.width(if (isSignedIn) 30.dp else 18.dp),
             ) {
-                Icon(
-                    imageVector = NotesIcons.SmileMark,
+                androidx.compose.foundation.Image(
+                    painter = androidx.compose.ui.res.painterResource(
+                        if (colors.isDark) com.adawoodjee.notes.poc.R.drawable.smile_dark
+                        else com.adawoodjee.notes.poc.R.drawable.smile_light,
+                    ),
                     contentDescription = null,
-                    tint = colors.mutedForeground,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(22.dp),
                 )
             }
             Text(
@@ -1121,10 +1123,10 @@ private fun SwipeableNoteCardRow(
     val animatedOffset = if (dragging) dragOffsetPx else settledOffset
     val visibleOffset by rememberUpdatedState(animatedOffset)
     val outerShape = RoundedCornerShape(
-        topStart = if (isFirst) 12.dp else 0.dp,
-        topEnd = if (isFirst) 12.dp else 0.dp,
-        bottomStart = if (isLast) 12.dp else 0.dp,
-        bottomEnd = if (isLast) 12.dp else 0.dp,
+        topStart = if (isFirst) 14.dp else 0.dp,
+        topEnd = if (isFirst) 14.dp else 0.dp,
+        bottomStart = if (isLast) 14.dp else 0.dp,
+        bottomEnd = if (isLast) 14.dp else 0.dp,
     )
 
     Box(

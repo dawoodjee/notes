@@ -70,7 +70,6 @@ import com.adawoodjee.notes.poc.ui.components.ChromeButtonVariant
 import com.adawoodjee.notes.poc.ui.components.NotesTopBar
 import com.adawoodjee.notes.poc.ui.components.ChromeCircleButton
 import com.adawoodjee.notes.poc.ui.components.ChromeMetrics
-import com.adawoodjee.notes.poc.ui.components.ChromeTopScrim
 import com.adawoodjee.notes.poc.ui.components.NotesIcons
 import com.adawoodjee.notes.poc.ui.folders.FolderPickerSheet
 import com.adawoodjee.notes.poc.ui.theme.NotesThemeTokens
@@ -325,6 +324,7 @@ fun NoteEditorScreen(
             .fillMaxSize()
             .background(colors.background)
             .statusBarsPadding()
+            .navigationBarsPadding()
             .clipToBounds()
             .pointerInput(note.id) {
                 awaitEachGesture {
@@ -388,7 +388,7 @@ fun NoteEditorScreen(
                 reduceMotion = reduceMotion,
                 blockSpacingEnabled = blockSpacingEnabled,
                 initialUndoHistoryJson = initialUndoHistoryJson,
-                topInsetDp = ChromeMetrics.TopBarHeight,
+                topInsetDp = 0.dp,
                 bottomInsetDp = bottomInset,
                 onContentDirty = {
                     hasLocalEdits = true
@@ -396,18 +396,11 @@ fun NoteEditorScreen(
                 },
                 modifier = Modifier
                     .fillMaxSize()
-                    .clipToBounds()
-                    .imePadding(),
+                    .padding(top = ChromeMetrics.TopBarHeight)
+                    .imePadding()
+                    .clipToBounds(),
             )
         }
-
-        // Soft fade scrim behind floating top controls
-        ChromeTopScrim(
-            height = ChromeMetrics.TopBarHeight,
-            backgroundColor = colors.background,
-            modifier = Modifier
-                .align(Alignment.TopCenter),
-        )
 
         NotesTopBar(Modifier.align(Alignment.TopCenter)) {
             Row(
@@ -442,20 +435,6 @@ fun NoteEditorScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                if (!note.decryptFailed && showDone) {
-                    ChromeCircleButton(
-                        label = "Done editing",
-                        icon = NotesIcons.Check,
-                        variant = ChromeButtonVariant.ACCENT,
-                        onClick = {
-                            if (formatPanelOpen) {
-                                closeFormatPanel(restoreKeyboard = false)
-                            } else {
-                                controller.dismissKeyboard()
-                            }
-                        },
-                    )
-                }
                 if (!note.decryptFailed) {
                     ChromeCircleButton(
                         label = "Share this note",
@@ -471,6 +450,7 @@ fun NoteEditorScreen(
                     )
 
                     DropdownMenu(
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                         expanded = menuOpen,
                         onDismissRequest = { menuOpen = false },
                         containerColor = colors.popover,
@@ -560,8 +540,20 @@ fun NoteEditorScreen(
                         }
                     }
                 }
-
-
+                if (!note.decryptFailed && showDone) {
+                    ChromeCircleButton(
+                        label = "Done editing",
+                        icon = NotesIcons.Check,
+                        variant = ChromeButtonVariant.ACCENT,
+                        onClick = {
+                            if (formatPanelOpen) {
+                                closeFormatPanel(restoreKeyboard = false)
+                            } else {
+                                controller.dismissKeyboard()
+                            }
+                        },
+                    )
+                }
             }
         }
 

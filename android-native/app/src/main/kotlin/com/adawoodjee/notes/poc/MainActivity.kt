@@ -18,6 +18,10 @@ import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -220,9 +224,7 @@ class MainActivity : AppCompatActivity() {
         if (ExpoUpgrade.pending(this)) {
             upgrading = true
             setContent {
-                androidx.compose.foundation.layout.Box(
-                    Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center,
-                ) { androidx.compose.material3.CircularProgressIndicator() }
+                LaunchScreen()
             }
             lifecycleScope.launch {
                 try {
@@ -410,6 +412,7 @@ class MainActivity : AppCompatActivity() {
                 ) { openFolders() }
                 val openNote = selectedNote?.takeIf { it.id == selectedId }
                 when {
+                    index == null && selectedId == null -> LaunchScreen()
                     selectedId != null && openNote != null -> {
                         NoteEditorScreen(
                             note = openNote,
@@ -557,7 +560,7 @@ class MainActivity : AppCompatActivity() {
                         NotesListScreen(
                             notes = displayedNotes,
                             preparedSections = preparedSections,
-                            loading = index == null || (query.isNotBlank() && query != searchResults.first),
+                            loading = query.isNotBlank() && query != searchResults.first,
                             listState = if (query.isBlank()) browseState else resultsState,
                             folderTitle = folderTitle,
                             selection = currentSelection,
@@ -1112,7 +1115,7 @@ class MainActivity : AppCompatActivity() {
                     app.authClient.parseSessionFromDeepLink(uriString)
                 }
                 if (session == null) {
-                    syncMessage = "Sign-in link expired or invalid. Try again."
+                    syncMessage = "Request a new sign-in link."
                     showAccountSheet = true
                     return@launch
                 }
@@ -1192,11 +1195,11 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             RemoteKeyState.None -> {
-                syncMessage = "Signed in. Create a recovery code to start syncing."
+                syncMessage = "Create a recovery code to sync."
                 showAccountSheet = true
             }
             is RemoteKeyState.NeedsRecoveryCode -> {
-                syncMessage = "Enter your recovery code to unlock existing notes."
+                syncMessage = "Enter your recovery code to unlock notes."
                 showAccountSheet = true
             }
         }
@@ -1278,7 +1281,7 @@ class MainActivity : AppCompatActivity() {
                 withContext(Dispatchers.IO) {
                     app.syncEngine.syncNow()
                 }
-                syncMessage = "Recovery code created. Save it somewhere safe."
+                syncMessage = "Save your recovery code securely."
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1319,7 +1322,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 result.onSuccess { code ->
                     generatedRecoveryCode = code
-                    syncMessage = "Recovery code rotated. Save your new code somewhere safe."
+                    syncMessage = "Save your new recovery code securely."
                 }.onFailure { err ->
                     syncMessage = err.message ?: "Couldn't rotate recovery code."
                 }
@@ -1458,5 +1461,33 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val DEFAULT_LOCK_AFTER_MS = 5L * 60L * 1000L
+    }
+}
+
+@androidx.compose.runtime.Composable
+private fun LaunchScreen() {
+    var slow by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(1800)
+        slow = true
+    }
+    // Match the platform splash through the first local database emission.
+    androidx.compose.foundation.layout.Box(
+        Modifier.fillMaxSize().background(androidx.compose.ui.res.colorResource(R.color.notes_splash_background)),
+        contentAlignment = androidx.compose.ui.Alignment.Center,
+    ) {
+        val mark = androidx.compose.ui.res.painterResource(R.drawable.notes_splash_mark)
+        androidx.compose.foundation.Image(mark, contentDescription = null, modifier = Modifier.size(288.dp))
+        if (slow) {
+            androidx.compose.material3.CircularProgressIndicator(
+                modifier = Modifier.offset(y = 96.dp).size(18.dp),
+                strokeWidth = 2.dp,
+                color = if (androidx.compose.foundation.isSystemInDarkTheme()) {
+                    androidx.compose.ui.graphics.Color.LightGray
+                } else {
+                    androidx.compose.ui.graphics.Color.DarkGray
+                },
+            )
+        }
     }
 }

@@ -72,6 +72,27 @@ Full Android switch-over targeting `0.6.0` (side-by-side `com.adawoodjee.notes.p
 4. **Stage 1.4 (`0.6.1` follow-up):** Midnight Mode only (full spec). *Voice to Note (Experimental) deferred past `0.6.1` (Phase 2 / `0.6.2+`).*
 5. **Stage 1.5 (`0.6.0` release gate):** Galaxy S21 + Mobiwire gate & `0.6.0` switch-over to `com.adawoodjee.notes`.
 
+### Stage 1.5 — 0.6.0-dev10 (code 11)
+
+Dev9 testing on the S21 confirmed folder switching and swipe alignment. Text scrolled behind the editor controls and gesture bar. The list showed a spinner for roughly 1.4 seconds on a recorded cold start.
+
+Dev10 keeps the smile visible through local loading and adds a small spinner after 1.8 seconds. This changes the loading presentation only. The editor reserves space for the top controls and navigation bar, with Done on the far right. List and folder groups use 14 dp corners, menus use 16 dp corners, and the About row uses the smile PNG. Settings groups and sync messages have been revised. Bottom navigation is unchanged pending preview feedback.
+
+- [ ] Cold launch in dark mode. Check for a flash, logo size change or premature list header.
+- [ ] Scroll a long note with the keyboard open and closed. Check the first and last lines, Done, undo, redo, share and menu.
+- [ ] Review About, Settings and sync notices with larger system text.
+
+### Stage 1.5 — S21 feedback checkpoint (0.6.0-dev9, code 10)
+
+Installed in place on the Galaxy S21 on 2026-12-30. Package version verified. Await hands-on feedback before changing the next build.
+
+- [ ] Cold launch in light and dark modes. Check smile size, centering and any flash before the list appears.
+- [ ] Switch rapidly between populated and empty folders. Check that the title and rows agree immediately and stay correct after returning from the editor.
+- [ ] Swipe short and multiline rows, cancel midway, then swipe another row. Check action alignment and that only one row stays open.
+- [ ] Compare title and menu positions across folders, list and editor. Scroll a long note and toggle the keyboard. Check the status bar stays clear and formatting survives reopening.
+
+For each issue, record the starting screen, action, expected and actual result, and whether it repeats. Reproduce feedback first, then run the outstanding migration, performance and sync checks below before cutover.
+
 ### Stage 1.5 candidate — 0.6.0-dev4 (versionCode 5), 2026-12-30
 
 - Polished list spacing, folder metadata, selection title, swipe tracking, search controls and keyboard insets. Browse and search preserve separate scroll positions through editor navigation. Bulk deletion freezes the target IDs when confirmation opens. Restored 24-hour times, weekday labels, month headings this year and year headings for older notes.

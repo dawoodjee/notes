@@ -143,7 +143,7 @@ fun AccountSheet(
             }
 
             if (!statusMessage.isNullOrBlank()) {
-                StatusBanner(text = statusMessage)
+                StatusBanner(text = statusMessage, compact = true)
             }
 
             if (session == null) {
@@ -307,11 +307,13 @@ fun AccountSheet(
                                     SyncStatus.Idle -> "Ready"
                                     SyncStatus.Syncing -> "Syncing…"
                                     is SyncStatus.Synced -> "Synced"
-                                    SyncStatus.Offline -> "Offline · edits kept on this device"
-                                    is SyncStatus.Error -> syncStatus.message
+                                    SyncStatus.Offline -> "Offline · Saved locally"
+                                    is SyncStatus.Error -> syncStatus.message.lineSequence().firstOrNull { it.isNotBlank() } ?: "Sync failed"
                                 },
                                 fontSize = 12.5.sp,
-                                color = if (syncStatus is SyncStatus.Error) colors.destructive else colors.mutedForeground,
+                                color = colors.mutedForeground,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             )
                         }
                         SoftPillButton(
