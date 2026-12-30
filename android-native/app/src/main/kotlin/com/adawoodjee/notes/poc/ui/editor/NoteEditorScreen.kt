@@ -206,10 +206,12 @@ fun NoteEditorScreen(
 
     val saveMutex = remember(note.id) { Mutex() }
 
+    var savedHistoryRevision by remember(note.id) { mutableStateOf<Any?>(null) }
+
     suspend fun flushAndSave() = saveMutex.withLock {
         if (note.decryptFailed) return@withLock
-        val undoJson = withContext(Dispatchers.Main.immediate) {
-            controller.exportUndoHistoryJson()
+        val history = withContext(Dispatchers.Main.immediate) {
+            controller.captureUndoHistory()
         }
         if (hasLocalEdits) {
             val savingRevision = dirtyToken
@@ -232,9 +234,11 @@ fun NoteEditorScreen(
                 }
             }
         }
-        if (undoJson != null && (hasLocalEdits || lastSavedHtml != note.bodyHtml || canUndo || canRedo)) {
+        if (history != null && history.revision !== savedHistoryRevision &&
+            (hasLocalEdits || lastSavedHtml != note.bodyHtml || canUndo || canRedo)) {
             withContext(Dispatchers.IO + NonCancellable) {
-                onSaveUndoHistory(note.id, undoJson)
+                onSaveUndoHistory(note.id, history.encode())
+                savedHistoryRevision = history.revision
             }
         }
     }

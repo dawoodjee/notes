@@ -63,8 +63,8 @@ android {
         minSdk = 24
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         targetSdk = 36
-        versionCode = 15
-        versionName = "0.6.0-dev14"
+        versionCode = 16
+        versionName = "0.6.0-dev15"
         vectorDrawables.useSupportLibrary = true
     }
 
@@ -161,6 +161,8 @@ dependencies {
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.material3)
     debugImplementation(libs.androidx.compose.ui.tooling)
+    androidTestImplementation("androidx.recyclerview:recyclerview:1.3.2")
+    androidTestImplementation("com.mohamedrejeb.richeditor:richeditor-compose:1.0.0-rc11")
 
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)

@@ -146,6 +146,26 @@ class UndoRedoStackTest {
     }
 
     @Test
+    fun capturedHistorySurvivesEditsAndTracksUndoAndRedo() {
+        val stack = UndoRedoStack(maxSize = 5)
+        stack.reset(snap("A"))
+        stack.record(snap("B"), forceBoundary = true)
+        val frozen = stack.capture()
+        val json = stack.serialize()
+        assertTrue(frozen.revision === stack.capture().revision)
+        stack.undo()
+        val undone = stack.capture()
+        assertTrue(undone.revision !== frozen.revision)
+        stack.redo()
+        assertTrue(stack.capture().revision !== undone.revision)
+        stack.record(snap("C"))
+        assertEquals(json, frozen.encode())
+        val restored = UndoRedoStack(maxSize = 5)
+        assertTrue(restored.restoreFrom(undone.encode(), snap("A").html))
+        assertEquals(snap("B"), restored.redo())
+    }
+
+    @Test
     fun serializeAndRestoreFromRoundtripsHistoryAndPreservesExternalEditsAndHandlesMalformedJson() {
         val original = UndoRedoStack(maxSize = 5)
         val s0 = snap("Draft 0")

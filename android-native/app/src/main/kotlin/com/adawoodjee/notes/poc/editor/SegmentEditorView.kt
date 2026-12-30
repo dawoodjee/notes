@@ -334,8 +334,8 @@ class SegmentEditorController {
         }
     }
 
-    fun exportUndoHistoryJson(): String? =
-        primaryEditor()?.exportUndoHistoryJson()
+    internal fun captureUndoHistory(): UndoRedoStack.Export? =
+        primaryEditor()?.captureUndoHistory()
 
     fun restoreUndoHistoryJson(json: String) {
         primaryEditor()?.restoreUndoHistoryJson(json)

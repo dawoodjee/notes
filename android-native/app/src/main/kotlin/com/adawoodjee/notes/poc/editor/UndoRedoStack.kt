@@ -58,6 +58,7 @@ class UndoRedoStack(
         if (currentIndex in entries.indices) entries[currentIndex] else null
 
     fun reset(initial: EditorSnapshot) {
+        revision = Any()
         entries.clear()
         entries.addLast(initial)
         currentIndex = 0
@@ -74,6 +75,7 @@ class UndoRedoStack(
         forceBoundary: Boolean = false,
         timestampMs: Long = clock(),
     ) {
+        revision = Any()
         if (entries.isEmpty()) {
             entries.addLast(snapshot)
             currentIndex = 0
@@ -119,6 +121,7 @@ class UndoRedoStack(
 
     fun undo(): EditorSnapshot? {
         if (!canUndo) return null
+        revision = Any()
         currentIndex--
         lastEditCoalescible = false
         return entries[currentIndex]
@@ -126,12 +129,20 @@ class UndoRedoStack(
 
     fun redo(): EditorSnapshot? {
         if (!canRedo) return null
+        revision = Any()
         currentIndex++
         lastEditCoalescible = false
         return entries[currentIndex]
     }
 
-    fun serialize(): String {
+    // Capture only immutable values on the editor thread. A fresh identity also
+    // distinguishes a newly mounted editor with the same history length.
+    internal class Export(val revision: Any, val encode: () -> String)
+    private var revision = Any()
+
+    fun serialize(): String = capture().encode()
+
+    internal fun capture(): Export {
         val payload = SerializedUndoHistory(
             currentIndex = currentIndex,
             entries = entries.map { snap ->
@@ -142,7 +153,7 @@ class UndoRedoStack(
                 )
             },
         )
-        return historyJson.encodeToString(payload)
+        return Export(revision) { historyJson.encodeToString(payload) }
     }
 
     /**
@@ -200,6 +211,7 @@ class UndoRedoStack(
             adjustedIndex = rebuilt.lastIndex
         }
 
+        revision = Any()
         entries.clear()
         entries.addAll(rebuilt)
         currentIndex = adjustedIndex

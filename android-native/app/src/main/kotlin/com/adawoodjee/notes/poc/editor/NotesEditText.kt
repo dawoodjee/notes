@@ -1053,10 +1053,12 @@ class NotesEditText @JvmOverloads constructor(
         emitSelectionAndHistoryIfChanged()
     }
 
-    fun exportUndoHistoryJson(): String {
+    fun exportUndoHistoryJson(): String = captureUndoHistory().encode()
+
+    internal fun captureUndoHistory(): UndoRedoStack.Export {
         commitPendingTypingSnapshotIfNeeded(forceBoundary = false)
         emitSelectionAndHistoryIfChanged()
-        return undoStack.serialize()
+        return undoStack.capture()
     }
 
     fun restoreUndoHistoryJson(json: String) {

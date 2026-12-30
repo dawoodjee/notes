@@ -72,6 +72,10 @@ Full Android switch-over targeting `0.6.0` (side-by-side `com.adawoodjee.notes.p
 4. **Stage 1.4 (`0.6.1` follow-up):** Midnight Mode only (full spec). *Voice to Note (Experimental) deferred past `0.6.1` (Phase 2 / `0.6.2+`).*
 5. **Stage 1.5 (`0.6.0` release gate):** Galaxy S21 + Mobiwire gate & `0.6.0` switch-over to `com.adawoodjee.notes`.
 
+### Stage 1.5 — 0.6.0-dev15 (code 16)
+
+Dev15 keeps the existing native editor. Undo history encoding runs off the main thread, and repeated saves skip unchanged history after a successful write. All 142 unit tests passed. See the [S21 editor comparison](dev15-editor-benchmark.md) for the RecyclerView and Compose Rich Editor experiments, timing ranges, compatibility findings and remaining gates.
+
 ### Stage 1.5 — 0.6.0-dev14 (code 15)
 
 Dev14 reuses one HTML matcher per document, builds the span index in bulk, and writes adjacent text with identical formatting as a run. Large edits reuse full-document watcher lookups only for the duration of a replacement. Range-specific listeners still use Android’s normal lookup.
@@ -88,7 +92,7 @@ Single runs on the same Android 17 emulator, dev13 then dev14, in milliseconds
 | Insert 14 characters near top / middle / end | 203 / 93 / 12 | 179 / 42 / 14 |
 | Serialize near top / middle / end | 182 / 160 / 134 | 75 / 84 / 47 |
 
-All 141 unit tests passed. The S21 dev13 baseline took 16,575 ms to parse. Its wireless connection dropped before the dev14 run. Keep the S21 and Mobiwire keyboard, scrolling, migration and sync checks open.
+All 141 unit tests passed. The S21 dev13 baseline took 16,575 ms to parse. After reconnecting, the S21 passed the same test with dev14 and parsed the fixture in 1,225 ms. Keep the S21 and Mobiwire keyboard, scrolling, migration and sync checks open.
 
 ### Stage 1.5 — 0.6.0-dev13 (code 14)
 
