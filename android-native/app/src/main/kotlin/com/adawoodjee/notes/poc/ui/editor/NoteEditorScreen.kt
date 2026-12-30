@@ -227,11 +227,9 @@ fun NoteEditorScreen(
     fun handleBackToList() {
         if (leaving) return
         leaving = true
+        controller.dismissKeyboard()
         if (findOpen) closeFind()
-        if (formatPanelOpen) {
-            controller.setSoftKeyboardHidden(false)
-            formatPanelOpen = false
-        }
+        formatPanelOpen = false
         val shouldCheckBlank = hasLocalEdits || HtmlCodec.isBlankNote(note.bodyHtml)
         scope.launch {
             flushAndSave()
