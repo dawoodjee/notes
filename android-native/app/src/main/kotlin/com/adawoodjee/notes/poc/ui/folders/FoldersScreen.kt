@@ -21,7 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
@@ -69,6 +69,9 @@ private sealed interface FolderDialogState {
 @Composable
 fun FoldersScreen(
     folderTree: List<FolderNode>,
+    scrollState: ScrollState,
+    expandedIds: Set<String>,
+    onExpandedIdsChange: (Set<String>) -> Unit,
     allNotesCount: Int,
     trashCount: Int,
     currentSelection: FolderSelection,
@@ -89,7 +92,6 @@ fun FoldersScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = NotesThemeTokens.colors
-    var expandedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var menuOpen by remember { mutableStateOf(false) }
     var contextNode by remember { mutableStateOf<FolderNode?>(null) }
     var dialogState by remember { mutableStateOf<FolderDialogState?>(null) }
@@ -115,7 +117,7 @@ fun FoldersScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp)
                 .padding(top = 10.dp, bottom = 32.dp),
@@ -232,7 +234,7 @@ fun FoldersScreen(
                         mutedBadge = !folder.includeInNotes,
                         onToggleExpand = if (hasChildren) {
                             {
-                                expandedIds = if (isExpanded) expandedIds - folder.id else expandedIds + folder.id
+                                onExpandedIdsChange(if (isExpanded) expandedIds - folder.id else expandedIds + folder.id)
                             }
                         } else {
                             null
@@ -319,7 +321,7 @@ fun FoldersScreen(
                     onCancel = { dialogState = null },
                     onConfirm = { name ->
                         onCreateFolder(dlg.parentId, name)
-                        dlg.parentId?.let { expandedIds = expandedIds + it }
+                        dlg.parentId?.let { onExpandedIdsChange(expandedIds + it) }
                         dialogState = null
                     },
                 )

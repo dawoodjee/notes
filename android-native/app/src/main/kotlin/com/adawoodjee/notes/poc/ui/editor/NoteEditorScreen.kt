@@ -8,7 +8,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.input.pointer.positionChange
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -183,12 +189,15 @@ fun NoteEditorScreen(
         refreshFindMatches(findQuery, jumpToFirst = false)
     }
 
-    suspend fun flushAndSave() {
-        if (note.decryptFailed) return
+    val saveMutex = remember(note.id) { Mutex() }
+
+    suspend fun flushAndSave() = saveMutex.withLock {
+        if (note.decryptFailed) return@withLock
         val undoJson = withContext(Dispatchers.Main.immediate) {
             controller.exportUndoHistoryJson()
         }
         if (hasLocalEdits) {
+            val savingRevision = dirtyToken
             val html = withContext(Dispatchers.Main.immediate) {
                 controller.flushHtmlNow()
             }
@@ -200,7 +209,7 @@ fun NoteEditorScreen(
                         onSaveBody(note.id, html)
                     }
                     lastSavedHtml = html
-                    hasLocalEdits = false
+                    if (dirtyToken == savingRevision) hasLocalEdits = false
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
@@ -293,23 +302,23 @@ fun NoteEditorScreen(
     }
 
     // Apply incoming remote updates only when the editor is idle and local row is clean.
-    LaunchedEffect(note.serverUpdatedAt, note.bodyHtml, note.syncState) {
+    LaunchedEffect(note.serverUpdatedAt, note.bodyHtml, note.syncState, hasLocalEdits) {
         if (note.decryptFailed) return@LaunchedEffect
         val incomingServerTime = note.serverUpdatedAt ?: return@LaunchedEffect
         if (incomingServerTime == lastSeenServerUpdatedAt) return@LaunchedEffect
-        if (note.syncState != SyncState.CLEAN) return@LaunchedEffect
+        if (note.syncState != SyncState.CLEAN || hasLocalEdits) return@LaunchedEffect
         if (note.bodyHtml == lastSavedHtml) {
             lastSeenServerUpdatedAt = incomingServerTime
             return@LaunchedEffect
         }
-        val applied = controller.applyRemoteUpdate(NoteDocument.fromHtml(note.bodyHtml))
-        if (applied) {
-            lastSavedHtml = note.bodyHtml
-            lastSeenServerUpdatedAt = incomingServerTime
-            if (findOpen) refreshFindMatches(findQuery, jumpToFirst = false)
-        }
+        val incoming = NoteDocument.fromHtml(note.bodyHtml)
+        while (!controller.applyRemoteUpdate(incoming)) delay(250)
+        lastSavedHtml = note.bodyHtml
+        lastSeenServerUpdatedAt = incomingServerTime
+        if (findOpen) refreshFindMatches(findQuery, jumpToFirst = false)
     }
 
+    val navigateBack by rememberUpdatedState(::handleBackToList)
     val edgeZonePx = with(density) { 24.dp.toPx() }
     val swipeBackThresholdPx = with(density) { 72.dp.toPx() }
 
@@ -317,31 +326,28 @@ fun NoteEditorScreen(
         modifier = modifier
             .fillMaxSize()
             .background(colors.background)
+            .statusBarsPadding()
+            .clipToBounds()
             .pointerInput(note.id) {
-                var trackingEdgeSwipe = false
-                var totalDx = 0f
-                var totalDy = 0f
-                detectHorizontalDragGestures(
-                    onDragStart = { startOffset ->
-                        trackingEdgeSwipe = startOffset.x < edgeZonePx
-                        totalDx = 0f
-                        totalDy = 0f
-                    },
-                    onHorizontalDrag = { _, dragAmount ->
-                        if (trackingEdgeSwipe) {
-                            totalDx += dragAmount
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    if (down.position.x >= edgeZonePx) return@awaitEachGesture
+                    var dx = 0f
+                    var dy = 0f
+                    while (true) {
+                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                        if (change.isConsumed) break
+                        val delta = change.positionChange()
+                        dx += delta.x
+                        dy += delta.y
+                        if (abs(dy) > viewConfiguration.touchSlop && abs(dy) >= dx) break
+                        if (dx > viewConfiguration.touchSlop && dx >= 2f * abs(dy)) change.consume()
+                        if (!change.pressed) {
+                            if (dx >= swipeBackThresholdPx && dx >= 2f * abs(dy)) navigateBack()
+                            break
                         }
-                    },
-                    onDragEnd = {
-                        if (trackingEdgeSwipe && totalDx >= swipeBackThresholdPx && abs(totalDx) >= 2f * abs(totalDy)) {
-                            handleBackToList()
-                        }
-                        trackingEdgeSwipe = false
-                    },
-                    onDragCancel = {
-                        trackingEdgeSwipe = false
-                    },
-                )
+                    }
+                }
             },
     ) {
         if (note.decryptFailed) {
@@ -392,7 +398,7 @@ fun NoteEditorScreen(
                 },
                 modifier = Modifier
                     .fillMaxSize()
-                    .statusBarsPadding()
+                    .clipToBounds()
                     .imePadding(),
             )
         }
@@ -402,8 +408,7 @@ fun NoteEditorScreen(
             height = 96.dp,
             backgroundColor = colors.background,
             modifier = Modifier
-                .align(Alignment.TopCenter)
-                .statusBarsPadding(),
+                .align(Alignment.TopCenter),
         )
 
         // Floating Editor Top Bar: [ < ] [ ↶ ] [ ↷? ] ... [ Share | ••• ] [ ✓? ]
@@ -413,7 +418,6 @@ fun NoteEditorScreen(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .statusBarsPadding()
                 .padding(horizontal = 12.dp, vertical = 10.dp),
         ) {
             Row(

@@ -989,13 +989,12 @@ class SyncEngine(
                 HtmlCodec.parseTitleAndSnippet(plan.body).title
             }
 
-            val effectiveUpdatedAt = if (
-                plan.body != remotePlain &&
-                localAtStart.updatedAt == remote.updated_at
-            ) {
-                advanceTimestampPast(remote.updated_at)
-            } else {
-                localAtStart.updatedAt
+            val remoteUpdatedAt = remote.updated_at
+            val effectiveUpdatedAt = when {
+                remoteUpdatedAt == null -> localAtStart.updatedAt
+                compareIsoTimestamps(localAtStart.updatedAt, remoteUpdatedAt) > 0 -> localAtStart.updatedAt
+                plan.body == remotePlain -> remoteUpdatedAt
+                else -> advanceTimestampPast(remoteUpdatedAt)
             }
 
             val patchFields = buildBodyPatchFields(
@@ -1088,7 +1087,7 @@ class SyncEngine(
             remainingDirty.add(NoteColumn.UPDATED_AT)
         }
 
-        val nextUpdatedAt = if (remainingDirty.isNotEmpty() && rowNow.updatedAt > serverUpdatedAt) {
+        val nextUpdatedAt = if (remainingDirty.isNotEmpty() && compareIsoTimestamps(rowNow.updatedAt, serverUpdatedAt) > 0) {
             rowNow.updatedAt
         } else {
             serverUpdatedAt
@@ -1392,7 +1391,7 @@ class SyncEngine(
             stillDirty.add(NoteColumn.UPDATED_AT)
         }
 
-        val nextUpdatedAt = if (stillDirty.isEmpty()) remoteTs else maxOf(local.updatedAt, remoteTs)
+        val nextUpdatedAt = if (stillDirty.isEmpty()) remoteTs else maxOf(local.updatedAt, remoteTs, Comparator(::compareIsoTimestamps))
 
         noteDao.upsertNote(
             local.copy(
@@ -1456,9 +1455,9 @@ class SyncEngine(
         return out
     }
 
-    private fun advanceTimestampPast(remoteUpdatedAt: String?): String {
+    private fun advanceTimestampPast(remoteUpdatedAt: String): String {
         val now = nowIsoProvider()
-        if (remoteUpdatedAt == null || now != remoteUpdatedAt) return now
+        if (compareIsoTimestamps(now, remoteUpdatedAt) > 0) return now
         return try {
             Instant.parse(remoteUpdatedAt).plusMillis(1).toString()
         } catch (_: Exception) {

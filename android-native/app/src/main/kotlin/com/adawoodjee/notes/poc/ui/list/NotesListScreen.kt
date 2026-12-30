@@ -89,7 +89,8 @@ import kotlin.math.roundToInt
 
 private val BOTTOM_CONTROL_HEIGHT = 44.dp
 private val SWIPE_PIN_THRESHOLD = 72.dp
-private val SWIPE_LEFT_OPEN_WIDTH = 128.dp
+private val SWIPE_ACTION_WIDTH = 72.dp
+private val SWIPE_LEFT_OPEN_WIDTH = SWIPE_ACTION_WIDTH * 3
 internal val ISSUE_LED_AMBER = Color(0xFFE5A93B)
 
 @Composable
@@ -381,6 +382,10 @@ fun NotesListScreen(
                                 onShare = {
                                     openSwipeNoteId = null
                                     onShareNote(item.id)
+                                },
+                                onMove = {
+                                    openSwipeNoteId = null
+                                    moveTargetIds = listOf(item.id)
                                 },
                                 onTrash = {
                                     openSwipeNoteId = null
@@ -1103,6 +1108,7 @@ private fun SwipeableNoteCardRow(
     onLongPress: () -> Unit,
     onTogglePin: () -> Unit,
     onShare: () -> Unit,
+    onMove: () -> Unit,
     onTrash: () -> Unit,
 ) {
     val colors = NotesThemeTokens.colors
@@ -1143,7 +1149,7 @@ private fun SwipeableNoteCardRow(
             .background(
                 when {
                     animatedOffset > 2f -> colors.tintButton
-                    animatedOffset < -2f -> colors.muted
+                    animatedOffset < -2f -> colors.secondary
                     else -> colors.card
                 },
             ),
@@ -1179,38 +1185,9 @@ private fun SwipeableNoteCardRow(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .width(64.dp)
-                        .fillMaxHeight()
-                        .background(colors.muted)
-                        .clickable(enabled = isLeftRevealed, onClick = onShare)
-                        .semantics { contentDescription = "Share" },
-                ) {
-                    Icon(
-                        imageVector = NotesIcons.Share,
-                        contentDescription = null,
-                        tint = colors.foreground,
-                        modifier = Modifier.size(19.dp),
-                    )
-                }
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .width(64.dp)
-                        .fillMaxHeight()
-                        .background(colors.destructive.copy(alpha = 0.88f))
-                        .clickable(enabled = isLeftRevealed, onClick = onTrash)
-                        .semantics { contentDescription = "Delete" },
-                ) {
-                    Icon(
-                        imageVector = NotesIcons.Trash,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(19.dp),
-                    )
-                }
+                RevealedNoteAction("Share", NotesIcons.Share, Color(0xFF2563EB), isLeftRevealed, onShare)
+                RevealedNoteAction("Move", NotesIcons.Folder, Color(0xFF4F46E5), isLeftRevealed, onMove)
+                RevealedNoteAction("Delete", NotesIcons.Trash, Color(0xFFDC2626), isLeftRevealed, onTrash)
             }
         }
 
@@ -1226,7 +1203,7 @@ private fun SwipeableNoteCardRow(
                     },
                     onHorizontalDrag = { change, dragAmount ->
                         change.consume()
-                        val next = (dragOffsetPx + dragAmount).coerceIn(-leftOpenPx - 24f, pinThresholdPx + 28f)
+                        val next = (dragOffsetPx + dragAmount).coerceIn(-leftOpenPx, pinThresholdPx + 28f)
                         dragOffsetPx = next
                         val crossed = next >= pinThresholdPx
                         if (crossed && !thresholdCrossed) {
@@ -1379,6 +1356,31 @@ private fun SwipeableNoteCardRow(
                     )
                 }
             }
+        }
+    }
+}
+
+
+@Composable
+private fun RevealedNoteAction(
+    label: String,
+    icon: ImageVector,
+    background: Color,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Box(Modifier.width(SWIPE_ACTION_WIDTH), contentAlignment = Alignment.Center) {
+        Column(
+            modifier = Modifier
+                .size(width = 62.dp, height = 44.dp)
+                .clip(RoundedCornerShape(50))
+                .background(background)
+                .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))
+            Text(label, color = Color.White, fontSize = 10.sp, maxLines = 1)
         }
     }
 }

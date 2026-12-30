@@ -259,7 +259,7 @@ class SyncEngineTest {
                     request.method == "GET" && path == "/rest/v1/notes" && request.requestUrl!!.queryParameter("id") != null -> {
                         val n = fetchCount.incrementAndGet()
                         val html = if (n == 1) remoteV1Html else remoteV2Html
-                        val ts = if (n == 1) "2026-12-29T08:00:00Z" else "2026-12-29T08:04:00Z"
+                        val ts = if (n == 1) "2026-12-29T08:00:00Z" else "2027-01-01T08:04:00+00:00"
                         jsonResponse(
                             """
                             [{
@@ -310,6 +310,8 @@ class SyncEngineTest {
         assertEquals("Should have sent 2 conditional PATCHes", 2, patchCount.get())
 
         val secondPatchJson = Json.parseToJsonElement(recordedPatches[1]).jsonObject
+        val uploadedAt = java.time.Instant.parse(secondPatchJson.getValue("updated_at").jsonPrimitive.content)
+        assertTrue(uploadedAt.isAfter(java.time.Instant.parse("2027-01-01T08:04:00Z")))
         val uploadedMergedBody = Envelope.decrypt(secondPatchJson["body"]!!.jsonPrimitive.content, dataKey)
         assertTrue(uploadedMergedBody.contains("Line one edited locally"))
         assertTrue(uploadedMergedBody.contains("Line two edited on tablet"))
