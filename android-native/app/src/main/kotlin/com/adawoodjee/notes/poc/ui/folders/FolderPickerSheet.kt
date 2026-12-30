@@ -18,10 +18,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -53,6 +54,7 @@ import com.adawoodjee.notes.core.folder.FolderItem
 import com.adawoodjee.notes.core.folder.SharedFolderState
 import com.adawoodjee.notes.poc.ui.components.ChromeCircleButton
 import com.adawoodjee.notes.poc.ui.components.NotesIcons
+import com.adawoodjee.notes.poc.ui.components.thinVerticalScrollbar
 import com.adawoodjee.notes.poc.ui.theme.NotesThemeTokens
 
 /**
@@ -72,7 +74,15 @@ fun FolderPickerSheet(
 ) {
     val colors = NotesThemeTokens.colors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var expandedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val currentId = (currentFolderState as? SharedFolderState.Uniform)?.folderId
+    var expandedIds by remember(folders, currentId) {
+        val byId = folders.associateBy { it.id }
+        val ancestors = mutableSetOf<String>()
+        var parent = byId[currentId]?.parentId
+        while (parent != null && ancestors.add(parent)) parent = byId[parent]?.parentId
+        mutableStateOf<Set<String>>(ancestors)
+    }
+    val scrollState = rememberLazyListState()
     var namingNewFolder by remember { mutableStateOf(false) }
 
     val childrenOf = remember(folders) {
@@ -83,6 +93,17 @@ fun FolderPickerSheet(
         map
     }
 
+    val visibleRows = remember(childrenOf, expandedIds) {
+        buildList {
+            fun visit(parentId: String?, depth: Int) {
+                for (folder in childrenOf[parentId].orEmpty()) {
+                    add(folder to depth)
+                    if (folder.id in expandedIds) visit(folder.id, depth + 1)
+                }
+            }
+            visit(null, 0)
+        }
+    }
     val allNotesDisabled = currentFolderState is SharedFolderState.Uniform && currentFolderState.folderId == null
 
     ModalBottomSheet(
@@ -148,56 +169,49 @@ fun FolderPickerSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState()),
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colors.card)
+                    .border(0.5.dp, colors.border, RoundedCornerShape(14.dp)),
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(colors.card)
-                        .border(0.5.dp, colors.border, RoundedCornerShape(14.dp)),
+                LazyColumn(
+                    state = scrollState,
+                    modifier = Modifier.weight(1f, fill = false)
+                        .thinVerticalScrollbar(
+                            scrollState, colors.foreground.copy(alpha = 0.35f),
+                            reduceMotion = NotesThemeTokens.reduceMotion,
+                        ),
                 ) {
-                    // All Notes (unfiled destination)
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .alpha(if (allNotesDisabled) 0.45f else 1f)
-                            .clickable(enabled = !allNotesDisabled) {
-                                onSelect(null)
-                                onDismiss()
-                            }
-                            .padding(horizontal = 16.dp, vertical = 13.dp),
-                    ) {
-                        Icon(
-                            imageVector = NotesIcons.Folder,
-                            contentDescription = null,
-                            tint = colors.mutedForeground,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = "All Notes",
-                            fontSize = 15.sp,
-                            color = if (allNotesDisabled) colors.mutedForeground else colors.foreground,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-
-                    // Nested folder tree rows
-                    fun renderBranch(parentId: String?, depth: Int): List<Pair<FolderItem, Int>> {
-                        val result = mutableListOf<Pair<FolderItem, Int>>()
-                        for (folder in childrenOf[parentId].orEmpty()) {
-                            result.add(folder to depth)
-                            if (folder.id in expandedIds) {
-                                result.addAll(renderBranch(folder.id, depth + 1))
+                    item(key = "all") {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .alpha(if (allNotesDisabled) 0.45f else 1f)
+                                .clickable(enabled = !allNotesDisabled) {
+                                    onSelect(null)
+                                    onDismiss()
+                                }
+                                .padding(horizontal = 16.dp, vertical = 13.dp),
+                        ) {
+                            Icon(
+                                imageVector = NotesIcons.Folder,
+                                contentDescription = null,
+                                tint = colors.mutedForeground,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = "All Notes",
+                                fontSize = 15.sp,
+                                color = if (allNotesDisabled) colors.mutedForeground else colors.foreground,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (allNotesDisabled) {
+                                Icon(NotesIcons.Check, "Current folder", tint = colors.tint, modifier = Modifier.size(18.dp))
                             }
                         }
-                        return result
                     }
-
-                    val visibleRows = remember(childrenOf, expandedIds) { renderBranch(null, 0) }
-                    for ((folder, depth) in visibleRows) {
+                    items(visibleRows, key = { "folder:${it.first.id}" }) { (folder, depth) ->
                         val hasChildren = childrenOf[folder.id]?.isNotEmpty() == true
                         val isExpanded = folder.id in expandedIds
                         val isCurrentUniform =
@@ -207,7 +221,7 @@ fun FolderPickerSheet(
                         HorizontalDivider(
                             color = colors.border.copy(alpha = 0.6f),
                             thickness = 0.5.dp,
-                            modifier = Modifier.padding(start = (16 + depth * 18).dp),
+                            modifier = Modifier.padding(start = (16 + depth.coerceAtMost(8) * 18).dp),
                         )
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -219,10 +233,10 @@ fun FolderPickerSheet(
                                     onDismiss()
                                 }
                                 .padding(
-                                    start = (12 + depth * 18).dp,
+                                    start = (8 + depth.coerceAtMost(8) * 18).dp,
                                     end = 14.dp,
-                                    top = 12.dp,
-                                    bottom = 12.dp,
+                                    top = 10.dp,
+                                    bottom = 10.dp,
                                 ),
                         ) {
                             if (hasChildren) {
@@ -247,7 +261,7 @@ fun FolderPickerSheet(
                                     )
                                 }
                             } else {
-                                Spacer(modifier = Modifier.width(6.dp))
+                                Spacer(modifier = Modifier.width(26.dp))
                             }
                             Icon(
                                 imageVector = when {
@@ -271,35 +285,38 @@ fun FolderPickerSheet(
                                     .weight(1f)
                                     .alpha(if (isDisabled) 0.55f else 1f),
                             )
+                            if (isCurrentUniform) {
+                                Icon(NotesIcons.Check, "Current folder", tint = colors.tint, modifier = Modifier.size(18.dp))
+                            }
                         }
                     }
+                }
 
-                    HorizontalDivider(
-                        color = colors.border.copy(alpha = 0.6f),
-                        thickness = 0.5.dp,
-                        modifier = Modifier.padding(start = 16.dp),
+                HorizontalDivider(
+                    color = colors.border.copy(alpha = 0.6f),
+                    thickness = 0.5.dp,
+                    modifier = Modifier.padding(start = 16.dp),
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { namingNewFolder = true }
+                        .padding(horizontal = 16.dp, vertical = 13.dp),
+                ) {
+                    Icon(
+                        imageVector = NotesIcons.FolderPlus,
+                        contentDescription = null,
+                        tint = colors.tint,
+                        modifier = Modifier.size(18.dp),
                     )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { namingNewFolder = true }
-                            .padding(horizontal = 16.dp, vertical = 13.dp),
-                    ) {
-                        Icon(
-                            imageVector = NotesIcons.FolderPlus,
-                            contentDescription = null,
-                            tint = colors.tint,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = "New Folder",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = colors.tint,
-                        )
-                    }
+                    Text(
+                        text = "New Folder",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = colors.tint,
+                    )
                 }
             }
         }

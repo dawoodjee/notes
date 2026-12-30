@@ -72,6 +72,12 @@ Full Android switch-over targeting `0.6.0` (side-by-side `com.adawoodjee.notes.p
 4. **Stage 1.4 (`0.6.1` follow-up):** Midnight Mode only (full spec). *Voice to Note (Experimental) deferred past `0.6.1` (Phase 2 / `0.6.2+`).*
 5. **Stage 1.5 (`0.6.0` release gate):** Galaxy S21 + Mobiwire gate & `0.6.0` switch-over to `com.adawoodjee.notes`.
 
+### Stage 1.5 — 0.6.0-dev19 (code 20)
+
+The Move sheet composes destinations on demand, expands ancestors of the current folder, marks the current destination and keeps New Folder in reach. Folder lists use the same fading scrollbar as notes. Thumb position accounts for padding and row spacing. Swipe movement now updates placement directly, uses a density-aware pin limit and settles even when a gesture finishes within a frame.
+
+All 156 local tests passed, including action geometry after a 45 ms swipe and a 320-folder destination test. ScreenAuditTest renders synthetic notes on an isolated debug activity. The S21 light and dark captures covered the list, folders and editor. A 2,800 dp scroll over 1.8 seconds with 1,500 notes produced a Dev18 median frame duration of 63.5 ms. Two final Dev19 debug runs measured 56.4 and 88.8 ms. These runs do not establish a speedup. Repeat with a release-equivalent build before drawing conclusions about scrolling.
+
 ### Stage 1.5 — 0.6.0-dev18 (code 19)
 
 Merged the planned Dev19 editor stability work into Dev18. Prediction and spell-check behavior stays unchanged. Normal composing-word replacements skip list reconstruction. Remote update checks now test whether typing is idle before scanning composing spans. Debounced autosave waits for 400 ms of quiet when the timer fires during typing, with at most two additional seconds per timer. Back and lifecycle flushes remain immediate.

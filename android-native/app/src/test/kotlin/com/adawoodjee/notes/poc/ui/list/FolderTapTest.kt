@@ -13,6 +13,8 @@ import com.adawoodjee.notes.core.folder.FolderSelection
 import com.adawoodjee.notes.data.db.FolderEntity
 import com.adawoodjee.notes.data.db.toFolderItem
 import com.adawoodjee.notes.poc.ui.folders.FoldersScreen
+import com.adawoodjee.notes.poc.ui.folders.FolderPickerSheet
+import com.adawoodjee.notes.core.folder.SharedFolderState
 import com.adawoodjee.notes.poc.ui.theme.NotesTheme
 import org.junit.Rule
 import org.junit.Test
@@ -25,6 +27,31 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = Application::class, qualifiers = "w360dp-h800dp")
 class FolderTapTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun movePickerOpensCurrentBranchAndKeepsCreationReachable() {
+        val folders = List(320) { i ->
+            FolderEntity(id = "$i", name = "Folder $i", parentId = if (i == 1) "0" else null,
+                createdAt = "", updatedAt = "").toFolderItem()
+        }
+        var destination: String? = null
+        compose.setContent {
+            NotesTheme {
+                FolderPickerSheet(null, 1, folders, SharedFolderState.Uniform("1"),
+                    onDismiss = {}, onSelect = { destination = it }, onCreateFolder = { _, _ -> })
+            }
+        }
+        compose.onNodeWithText("Folder 1").assertIsDisplayed().assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Collapse").performClick()
+        compose.onNodeWithText("Folder 1").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Expand").performClick()
+        compose.onNodeWithText("Folder 1").assertIsDisplayed()
+        compose.onNodeWithText("Folder 319").assertDoesNotExist()
+        val create = compose.onNodeWithText("New Folder").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(320)
+        org.junit.Assert.assertEquals(create, compose.onNodeWithText("New Folder").fetchSemanticsNode().boundsInRoot)
+        compose.onNodeWithText("Folder 319").assertIsDisplayed().performClick()
+        org.junit.Assert.assertEquals("319", destination)
+    }
 
     @Test fun tappingFoldersAndReturningKeepsHeaderInPlace() {
         val folders = listOf("Work", "Home").map {
@@ -73,7 +100,7 @@ class FolderTapTest {
             org.junit.Assert.assertEquals(menu, compose.onNodeWithContentDescription("Account and settings").fetchSemanticsNode().boundsInRoot.center)
             if (name == "Home") {
                 val row = compose.onNodeWithText("A note").fetchSemanticsNode().boundsInRoot
-                compose.onNodeWithText("A note").performTouchInput { swipeLeft() }
+                compose.onNodeWithText("A note").performTouchInput { swipeLeft(durationMillis = 45) }
                 compose.waitForIdle()
                 val actions = listOf("Share", "Move", "Delete").map {
                     compose.onNodeWithContentDescription(it).assertIsDisplayed().fetchSemanticsNode().boundsInRoot

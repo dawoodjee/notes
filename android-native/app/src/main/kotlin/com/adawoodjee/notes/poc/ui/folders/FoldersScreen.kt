@@ -58,6 +58,7 @@ import com.adawoodjee.notes.poc.ui.components.ChromeCircleButton
 import com.adawoodjee.notes.poc.ui.components.NotesIcons
 import com.adawoodjee.notes.poc.ui.list.AvatarHeaderButton
 import com.adawoodjee.notes.poc.ui.list.ListPopoverMenu
+import com.adawoodjee.notes.poc.ui.components.thinVerticalScrollbar
 import com.adawoodjee.notes.poc.ui.theme.NotesThemeTokens
 
 private sealed interface FolderDialogState {
@@ -171,7 +172,11 @@ fun FoldersScreen(
             }
             LazyColumn(
                 state = scrollState,
-                modifier = Modifier.fillMaxSize().navigationBarsPadding(),
+                modifier = Modifier.fillMaxSize().navigationBarsPadding()
+                    .thinVerticalScrollbar(
+                        scrollState, colors.foreground.copy(alpha = 0.35f),
+                        reduceMotion = NotesThemeTokens.reduceMotion,
+                    ),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
             ) {
                 item(key = "all") {

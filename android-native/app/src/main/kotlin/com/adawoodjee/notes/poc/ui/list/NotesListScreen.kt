@@ -2,9 +2,8 @@ package com.adawoodjee.notes.poc.ui.list
 
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.snap
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -48,7 +47,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -142,9 +143,9 @@ fun NotesListScreen(
     val showEmptySmile = !loading && sections.isEmpty() && !isSearching
     val screenBackground = if (showEmptySmile) colors.background else colors.secondary
 
-    var openSwipeNoteId by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(listState.isScrollInProgress) {
-        if (listState.isScrollInProgress) openSwipeNoteId = null
+    var openSwipeNoteId by remember(selection, searchQuery) { mutableStateOf<String?>(null) }
+    LaunchedEffect(listState, selection, searchQuery) {
+        snapshotFlow { listState.isScrollInProgress }.collect { if (it) openSwipeNoteId = null }
     }
     var menuOpen by remember { mutableStateOf(false) }
     var isSelectMode by remember { mutableStateOf(false) }
@@ -1108,26 +1109,41 @@ private fun SwipeableNoteCardRow(
     val view = LocalView.current
 
     val pinThresholdPx = with(density) { SWIPE_PIN_THRESHOLD.toPx() }
-    val panelWidth = minOf(SWIPE_LEFT_OPEN_WIDTH, (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp - 48.dp))
+    val maxPinPx = pinThresholdPx + with(density) { 28.dp.toPx() }
+    val availableWidth = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp - 48.dp
+    val panelWidth = availableWidth.coerceIn(1.dp, SWIPE_LEFT_OPEN_WIDTH)
     val leftOpenPx = with(density) { panelWidth.roundToPx().toFloat() }
-
-    var dragging by remember { mutableStateOf(false) }
-    var dragOffsetPx by remember { mutableFloatStateOf(0f) }
-    var thresholdCrossed by remember { mutableStateOf(false) }
-
     val restOffsetPx = if (isLeftRevealed) -leftOpenPx else 0f
-    val settledOffset by animateFloatAsState(
-        targetValue = if (dragging) dragOffsetPx else restOffsetPx,
-        animationSpec = if (reduceMotion || dragging) {
-            snap()
-        } else {
-            spring(dampingRatio = 1f, stiffness = 520f)
-        },
-        label = "swipeRowOffset",
-    )
+    val offset = remember { Animatable(restOffsetPx) }
+    var dragging by remember { mutableStateOf(false) }
+    var releaseCount by remember { mutableIntStateOf(0) }
+    var dragOffsetPx by remember { mutableStateOf<Float?>(null) }
+    val togglePin by rememberUpdatedState(onTogglePin)
+    val setRevealed by rememberUpdatedState(onSetLeftRevealed)
 
-    val animatedOffset = if (dragging) dragOffsetPx else settledOffset
-    val visibleOffset by rememberUpdatedState(animatedOffset)
+    // Keep the released position until the spring takes over. Read pixels in placement,
+    // so only a change of direction needs to recompose the action panel.
+    // A quick drag may start and finish between two frames. Always settle it.
+    LaunchedEffect(dragging, releaseCount, restOffsetPx, reduceMotion, isSelectMode) {
+        if (dragging && !isSelectMode) return@LaunchedEffect
+        dragOffsetPx?.let { offset.snapTo(it) }
+        dragOffsetPx = null
+        if (isSelectMode) dragging = false
+        if (reduceMotion || isSelectMode) offset.snapTo(restOffsetPx)
+        else if (offset.value != restOffsetPx) {
+            offset.animateTo(restOffsetPx, spring(dampingRatio = 1f, stiffness = 520f))
+        }
+    }
+    val direction by remember {
+        derivedStateOf {
+            val px = dragOffsetPx ?: offset.value
+            when {
+                px > 2f -> 1
+                px < -2f -> -1
+                else -> 0
+            }
+        }
+    }
     val outerShape = RoundedCornerShape(
         topStart = if (isFirst) 14.dp else 0.dp,
         topEnd = if (isFirst) 14.dp else 0.dp,
@@ -1141,13 +1157,13 @@ private fun SwipeableNoteCardRow(
             .clip(outerShape)
             .background(
                 when {
-                    animatedOffset > 2f -> colors.tintButton
-                    animatedOffset < -2f -> colors.secondary
+                    direction > 0 -> colors.tintButton
+                    direction < 0 -> colors.secondary
                     else -> colors.card
                 },
             ),
     ) {
-        if (!isSelectMode && animatedOffset > 2f) {
+        if (!isSelectMode && direction > 0) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
@@ -1170,11 +1186,11 @@ private fun SwipeableNoteCardRow(
             }
         }
 
-        if (!isSelectMode && animatedOffset < -2f) {
+        if (!isSelectMode && direction < 0) {
             Row(
                 modifier = Modifier
                     .matchParentSize()
-                    .offset { IntOffset((leftOpenPx + animatedOffset).roundToInt(), 0) },
+                    .offset { IntOffset((leftOpenPx + (dragOffsetPx ?: offset.value)).roundToInt(), 0) },
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1189,16 +1205,17 @@ private fun SwipeableNoteCardRow(
         val swipeModifier = if (isSelectMode) {
             Modifier
         } else {
-            Modifier.pointerInput(item.id, isLeftRevealed) {
+            Modifier.pointerInput(item.id, isLeftRevealed, leftOpenPx, pinThresholdPx) {
+                var thresholdCrossed = false
                 detectHorizontalDragGestures(
                     onDragStart = {
-                        dragOffsetPx = visibleOffset
+                        dragOffsetPx = dragOffsetPx ?: offset.value
                         dragging = true
                         thresholdCrossed = false
                     },
                     onHorizontalDrag = { change, dragAmount ->
                         change.consume()
-                        val next = (dragOffsetPx + dragAmount).coerceIn(-leftOpenPx, pinThresholdPx + 28f)
+                        val next = ((dragOffsetPx ?: offset.value) + dragAmount).coerceIn(-leftOpenPx, maxPinPx)
                         dragOffsetPx = next
                         val crossed = next >= pinThresholdPx
                         if (crossed && !thresholdCrossed) {
@@ -1207,17 +1224,19 @@ private fun SwipeableNoteCardRow(
                         thresholdCrossed = crossed
                     },
                     onDragEnd = {
-                        val finalOffset = dragOffsetPx
+                        val finalOffset = dragOffsetPx ?: offset.value
                         dragging = false
+                        releaseCount++
                         when {
-                            finalOffset >= pinThresholdPx -> onTogglePin()
-                            finalOffset <= -leftOpenPx * 0.45f -> onSetLeftRevealed(true)
-                            else -> onSetLeftRevealed(false)
+                            finalOffset >= pinThresholdPx -> togglePin()
+                            finalOffset <= -leftOpenPx * 0.45f -> setRevealed(true)
+                            else -> setRevealed(false)
                         }
                     },
                     onDragCancel = {
                         dragging = false
-                        onSetLeftRevealed(false)
+                        releaseCount++
+                        setRevealed(false)
                     },
                 )
             }
@@ -1226,7 +1245,7 @@ private fun SwipeableNoteCardRow(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .offset { IntOffset(if (isSelectMode) 0 else animatedOffset.roundToInt(), 0) }
+                .offset { IntOffset(if (isSelectMode) 0 else (dragOffsetPx ?: offset.value).roundToInt(), 0) }
                 .background(colors.card)
                 .then(swipeModifier)
                 .semantics { if (isSelectMode) selected = isChecked }

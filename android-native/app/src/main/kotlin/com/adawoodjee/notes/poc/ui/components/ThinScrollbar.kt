@@ -68,11 +68,14 @@ fun Modifier.thinVerticalScrollbar(
         if (viewportHeight <= 0f) return@drawWithContent
 
         val avgItemSize = visibleItems.sumOf { it.size }.toFloat() / visibleItems.size.toFloat()
-        val estimatedContentHeight = avgItemSize * totalItemsCount
+        val stride = avgItemSize + layoutInfo.mainAxisItemSpacing
+        val estimatedContentHeight = stride * totalItemsCount - layoutInfo.mainAxisItemSpacing +
+            layoutInfo.beforeContentPadding + layoutInfo.afterContentPadding
+        if (!state.canScrollForward && !state.canScrollBackward) return@drawWithContent
         if (estimatedContentHeight <= viewportHeight + 1f) return@drawWithContent
 
         val firstItem = visibleItems.first()
-        val estimatedOffset = (firstItem.index * avgItemSize - firstItem.offset).coerceIn(
+        val estimatedOffset = (firstItem.index * stride - firstItem.offset).coerceIn(
             0f,
             max(0f, estimatedContentHeight - viewportHeight),
         )
@@ -85,8 +88,11 @@ fun Modifier.thinVerticalScrollbar(
         val minThumbPx = minThumbHeight.toPx().coerceAtMost(trackHeight)
         val thumbHeight = ((viewportHeight / estimatedContentHeight) * trackHeight)
             .coerceIn(minThumbPx, trackHeight)
-        val scrollFraction = (estimatedOffset / (estimatedContentHeight - viewportHeight))
-            .coerceIn(0f, 1f)
+        val scrollFraction = when {
+            !state.canScrollBackward -> 0f
+            !state.canScrollForward -> 1f
+            else -> estimatedOffset / (estimatedContentHeight - viewportHeight)
+        }
         val thumbTop = topPx + (trackHeight - thumbHeight) * scrollFraction
         val widthPx = width.toPx()
         val rightInsetPx = endInset.toPx()
