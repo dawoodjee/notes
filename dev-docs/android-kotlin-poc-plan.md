@@ -72,6 +72,12 @@ Full Android switch-over targeting `0.6.0` (side-by-side `com.adawoodjee.notes.p
 4. **Stage 1.4 (`0.6.1` follow-up):** Midnight Mode only (full spec). *Voice to Note (Experimental) deferred past `0.6.1` (Phase 2 / `0.6.2+`).*
 5. **Stage 1.5 (`0.6.0` release gate):** Galaxy S21 + Mobiwire gate & `0.6.0` switch-over to `com.adawoodjee.notes`.
 
+### Stage 1.5 — 0.6.0-dev21 (code 22)
+
+Tapping an explicit `<a href="...">` link, a plain-text URL (`http://`, `https://`, `www.`, `mailto:`), or a link card opens a compact `LinkOptionsSheet` with **Open** (validated against safe schemes), **Copy link**, **Edit link** (display text + URL with undo support, also promoting plain-text URLs to explicit links), and **Remove link** (strips the link span while preserving text, with undo support). Tapping a link while unfocused opens the options sheet without popping up the keyboard; tapping empty whitespace to the right of a line ending in a link does not trigger the sheet.
+
+All 163 unit tests passed (including `EditorLinkUtilsTest` and `NotesEditTextLinkTest`), and `LinkTapDeviceTest` passed on the S21 (whitespace guard, reading-mode link tap, edit link + HTML verification, remove link + text preservation).
+
 ### Stage 1.5 — 0.6.0-dev20 (code 21)
 
 Reopens the last open note on cold launch when owned by the current session, not trashed, and decryptable; returning to the list clears the remembered note, and deep links or missing/trashed/locked notes fall back to the list. Loading states show a small spinner under the brand smile after a 350 ms delay so fast local reads never flash. New notes request editor focus and show the keyboard immediately; opening Find waits for window focus after the options menu dismisses before focusing the find field and showing the keyboard.

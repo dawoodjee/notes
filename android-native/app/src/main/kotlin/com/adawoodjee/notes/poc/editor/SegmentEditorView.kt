@@ -128,6 +128,7 @@ class SegmentEditorController {
 
     internal fun attachSegmentEditor(segmentId: String, editText: NotesEditText, makeActive: Boolean) {
         segmentEditors[segmentId] = WeakReference(editText)
+        editText.editorSegmentId = segmentId
         editText.showSoftInputOnFocus = !softKeyboardHidden
         editText.onSelectionStyleChanged = { state ->
             if (activeEditorRef?.get() === editText) {
@@ -413,6 +414,18 @@ class SegmentEditorController {
         if (editor.isAttachedToWindow && editor.requestFocus()) {
             editor.setSoftKeyboardHidden(false)
         }
+    }
+
+    fun updateLink(link: TappedLink, newText: String, newUrl: String): Boolean {
+        val segId = link.segmentId ?: return false
+        val editor = segmentEditors[segId]?.get() ?: activeEditorRef?.get() ?: return false
+        return editor.updateLink(link.start, link.end, newText, newUrl)
+    }
+
+    fun removeLink(link: TappedLink): Boolean {
+        val segId = link.segmentId ?: return false
+        val editor = segmentEditors[segId]?.get() ?: activeEditorRef?.get() ?: return false
+        return editor.removeLink(link.start, link.end)
     }
 
     fun dismissKeyboard() {
@@ -701,6 +714,7 @@ fun SegmentEditorView(
     blockSpacingEnabled: Boolean = true,
     initialUndoHistoryJson: String? = null,
     onFocusChanged: (Boolean) -> Unit = {},
+    onLinkTapped: (TappedLink) -> Unit = {},
 ) {
     val densityObj = LocalDensity.current
     val density = densityObj.density
@@ -711,6 +725,7 @@ fun SegmentEditorView(
     val scrollbarColor = remember(colors) { colors.foreground.copy(alpha = 0.35f).toArgb() }
     val latestOnDirty by rememberUpdatedState(onContentDirty)
     val latestOnFocusChanged by rememberUpdatedState(onFocusChanged)
+    val latestOnLinkTapped by rememberUpdatedState(onLinkTapped)
 
     controller.bindDocument(document)
 
@@ -737,6 +752,7 @@ fun SegmentEditorView(
             bottomInsetPx = bottomInsetPx,
             onContentDirty = { latestOnDirty() },
             onFocusChanged = { latestOnFocusChanged(it) },
+            onLinkTapped = { latestOnLinkTapped(it) },
             modifier = modifier.fillMaxSize(),
         )
     } else {
@@ -769,6 +785,7 @@ fun SegmentEditorView(
                             bottomInsetPx = inlineSegmentVerticalPx,
                             onContentDirty = { latestOnDirty() },
                             onFocusChanged = { latestOnFocusChanged(it) },
+                            onLinkTapped = { latestOnLinkTapped(it) },
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
@@ -776,6 +793,18 @@ fun SegmentEditorView(
                         LinkCardPlaceholder(
                             segment = segment,
                             colors = colors,
+                            onClick = {
+                                latestOnLinkTapped(
+                                    TappedLink(
+                                        segmentId = null,
+                                        start = -1,
+                                        end = -1,
+                                        text = segment.url,
+                                        url = segment.url,
+                                        isExplicitSpan = false,
+                                    ),
+                                )
+                            },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 22.dp, vertical = 6.dp),
@@ -821,6 +850,7 @@ private fun SingleTextBlockEditor(
     bottomInsetPx: Int,
     onContentDirty: () -> Unit,
     onFocusChanged: (Boolean) -> Unit,
+    onLinkTapped: (TappedLink) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val holder = remember(segmentId, fillViewport) { arrayOfNulls<NotesEditText>(1) }
@@ -854,6 +884,7 @@ private fun SingleTextBlockEditor(
                     )
                     this.onContentDirty = onContentDirty
                     this.externalFocusListener = onFocusChanged
+                    this.onLinkTapped = onLinkTapped
                     holder[0] = this
                 }
                 NotesScrollContainer(ctx).apply {
@@ -886,6 +917,7 @@ private fun SingleTextBlockEditor(
                     bottomInsetPx = bottomInsetPx,
                     onContentDirty = onContentDirty,
                     onFocusChanged = onFocusChanged,
+                    onLinkTapped = onLinkTapped,
                 )
             },
         )
@@ -911,6 +943,7 @@ private fun SingleTextBlockEditor(
                     )
                     this.onContentDirty = onContentDirty
                     this.externalFocusListener = onFocusChanged
+                    this.onLinkTapped = onLinkTapped
                     holder[0] = this
                     controller.attachSegmentEditor(segmentId, this, makeActive = makeActiveOnAttach)
                 }
@@ -928,6 +961,7 @@ private fun SingleTextBlockEditor(
                     bottomInsetPx = bottomInsetPx,
                     onContentDirty = onContentDirty,
                     onFocusChanged = onFocusChanged,
+                    onLinkTapped = onLinkTapped,
                 )
             },
         )
@@ -946,11 +980,13 @@ private fun updateMountedNotesEditText(
     bottomInsetPx: Int,
     onContentDirty: () -> Unit,
     onFocusChanged: (Boolean) -> Unit,
+    onLinkTapped: (TappedLink) -> Unit,
 ) {
     editText.reduceMotion = reduceMotion
     editText.blockSpacingEnabled = blockSpacingEnabled
     editText.onContentDirty = onContentDirty
     editText.externalFocusListener = onFocusChanged
+    editText.onLinkTapped = onLinkTapped
     editText.setContentInsets(topPx = topInsetPx, bottomPx = bottomInsetPx)
     editText.updateThemeColors(editorColors)
 
@@ -986,12 +1022,15 @@ fun LinkCardPlaceholder(
     segment: LinkCardSegment,
     colors: NotesColors,
     modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
 ) {
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(12.dp),
         color = colors.card,
         border = BorderStroke(1.dp, colors.border),
+        onClick = { onClick?.invoke() },
+        enabled = onClick != null,
     ) {
         Row(
             modifier = Modifier

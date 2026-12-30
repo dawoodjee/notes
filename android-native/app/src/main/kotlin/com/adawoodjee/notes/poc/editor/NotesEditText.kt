@@ -120,16 +120,21 @@ class NotesEditText @JvmOverloads constructor(
     private var pendingHighlightOverride: PendingHighlightOverride? = null
     private var pendingInlineToggleAnchor: Int = -1
 
-    // Touch gesture tracking (checkbox gutter tap & horizontal swipe-to-indent)
+    // Touch gesture tracking (checkbox gutter tap, link tap & horizontal swipe-to-indent)
     private val touchSlop: Int = ViewConfiguration.get(context).scaledTouchSlop
     private var downOnCheckboxSpan: CheckboxListSpan? = null
     private var downCheckboxLine: Int = -1
+    private var downOnLink: TappedLink? = null
+    private var downOnLinkConsumedDown: Boolean = false
     private var touchDownX: Float = 0f
     private var touchDownY: Float = 0f
     private var touchDownRawX: Float = 0f
     private var touchDownTime: Long = 0L
     private var touchDownLineStart: Int = -1
     private var wasFocusedOnTouchDown: Boolean = false
+
+    internal var editorSegmentId: String? = null
+    var onLinkTapped: ((TappedLink) -> Unit)? = null
 
     private var pasting = false
     private var replacingSelection = false
@@ -1235,11 +1240,26 @@ class NotesEditText @JvmOverloads constructor(
                 if (hitCheckbox != null) {
                     downOnCheckboxSpan = hitCheckbox.first
                     downCheckboxLine = hitCheckbox.second
+                    downOnLink = null
+                    downOnLinkConsumedDown = false
                     // Consume ACTION_DOWN without calling super so an unfocused tap never opens the IME!
                     return true
                 }
                 downOnCheckboxSpan = null
                 downCheckboxLine = -1
+
+                val hitLink = if (!hasSelection() && onLinkTapped != null) {
+                    findLinkAtTouch(event.x, event.y)
+                } else {
+                    null
+                }
+                downOnLink = hitLink
+                if (hitLink != null && !wasFocusedOnTouchDown) {
+                    // Consume ACTION_DOWN in reading mode so tapping a link doesn't pop up the keyboard.
+                    downOnLinkConsumedDown = true
+                    return true
+                }
+                downOnLinkConsumedDown = false
             }
 
             MotionEvent.ACTION_MOVE -> {
@@ -1264,6 +1284,28 @@ class NotesEditText @JvmOverloads constructor(
                         return true
                     }
                 }
+                if (downOnLink != null) {
+                    val dist = hypot(event.x - touchDownX, event.y - touchDownY)
+                    if (dist > touchSlop) {
+                        val handOff = downOnLinkConsumedDown
+                        downOnLink = null
+                        downOnLinkConsumedDown = false
+                        if (handOff) {
+                            val synthDown = MotionEvent.obtain(
+                                touchDownTime,
+                                touchDownTime,
+                                MotionEvent.ACTION_DOWN,
+                                touchDownX,
+                                touchDownY,
+                                0,
+                            )
+                            super.onTouchEvent(synthDown)
+                            synthDown.recycle()
+                        }
+                    } else if (downOnLinkConsumedDown) {
+                        return true
+                    }
+                }
             }
 
             MotionEvent.ACTION_UP -> {
@@ -1277,6 +1319,26 @@ class NotesEditText @JvmOverloads constructor(
 
                     if (dist <= touchSlop && duration <= ViewConfiguration.getLongPressTimeout()) {
                         toggleCheckboxWithAnimation(activeCheckbox, targetLine)
+                        return true
+                    }
+                }
+
+                val activeLink = downOnLink
+                val consumedLinkDown = downOnLinkConsumedDown
+                downOnLink = null
+                downOnLinkConsumedDown = false
+                if (activeLink != null) {
+                    val dist = hypot(event.x - touchDownX, event.y - touchDownY)
+                    val duration = event.eventTime - touchDownTime
+                    if (dist <= touchSlop && duration <= ViewConfiguration.getLongPressTimeout()) {
+                        if (!consumedLinkDown) {
+                            val cancelEvent = MotionEvent.obtain(event).apply {
+                                action = MotionEvent.ACTION_CANCEL
+                            }
+                            super.onTouchEvent(cancelEvent)
+                            cancelEvent.recycle()
+                        }
+                        onLinkTapped?.invoke(activeLink)
                         return true
                     }
                 }
@@ -1319,6 +1381,8 @@ class NotesEditText @JvmOverloads constructor(
             MotionEvent.ACTION_CANCEL -> {
                 downOnCheckboxSpan = null
                 downCheckboxLine = -1
+                downOnLink = null
+                downOnLinkConsumedDown = false
             }
         }
 
@@ -1387,6 +1451,120 @@ class NotesEditText @JvmOverloads constructor(
         } else {
             null
         }
+    }
+
+    private fun findLinkAtTouch(touchX: Float, touchY: Float): TappedLink? {
+        val l = layout ?: return null
+        val ed = editableText ?: return null
+        val lx = touchX - totalPaddingLeft + scrollX
+        val ly = (touchY - totalPaddingTop + scrollY).toInt()
+        if (ly < 0 || ly > l.height) return null
+
+        val line = l.getLineForVertical(ly)
+        // Guard against tapping empty whitespace past the end of a line that ends with a link.
+        if (lx < l.getLineLeft(line) || lx > l.getLineRight(line)) return null
+
+        val lineStart = l.getLineStart(line)
+        val lineEnd = l.getLineVisibleEnd(line)
+        if (lineStart >= lineEnd) return null
+
+        val rawOffset = l.getOffsetForHorizontal(line, lx)
+        val candidates = intArrayOf(rawOffset, rawOffset - 1)
+        for (idx in candidates) {
+            if (idx < lineStart || idx >= lineEnd || idx >= ed.length) continue
+            val hit = findLinkAtOffset(ed, idx)
+            if (hit != null) return hit
+        }
+        return null
+    }
+
+    internal fun findLinkAtOffset(ed: Editable, offset: Int): TappedLink? {
+        if (offset < 0 || offset >= ed.length) return null
+        val spans = ed.getSpans(offset, offset + 1, LinkMarkSpan::class.java)
+        for (span in spans) {
+            val s = ed.getSpanStart(span)
+            val e = ed.getSpanEnd(span)
+            if (s in 0..offset && offset < e) {
+                return TappedLink(
+                    segmentId = editorSegmentId,
+                    start = s,
+                    end = e,
+                    text = ed.subSequence(s, e).toString(),
+                    url = span.url,
+                    isExplicitSpan = true,
+                )
+            }
+        }
+
+        val paraStart = SpannableHtmlBridge.findParagraphStart(ed, offset)
+        val paraEnd = SpannableHtmlBridge.findParagraphEnd(ed, paraStart)
+        if (paraStart >= paraEnd) return null
+        val plain = EditorLinkUtils.findPlainUrlAtOffset(
+            ed.subSequence(paraStart, paraEnd),
+            offset - paraStart,
+        ) ?: return null
+        val absStart = paraStart + plain.first.first
+        val absEnd = paraStart + plain.first.last + 1
+        return TappedLink(
+            segmentId = editorSegmentId,
+            start = absStart,
+            end = absEnd,
+            text = ed.subSequence(absStart, absEnd).toString(),
+            url = plain.second,
+            isExplicitSpan = false,
+        )
+    }
+
+    fun updateLink(start: Int, end: Int, newText: String, newUrl: String): Boolean {
+        val ed = editableText ?: return false
+        if (start < 0 || end < start || end > ed.length) return false
+        val normalized = EditorLinkUtils.normalizeUrl(newUrl) ?: return false
+        val display = newText.trim().ifEmpty { normalized }
+
+        commitPendingTypingSnapshotIfNeeded(forceBoundary = false)
+        lastUserInputUptimeMs = SystemClock.uptimeMillis()
+
+        withProgrammaticChange {
+            val existing = ed.getSpans(start, end, LinkMarkSpan::class.java)
+            for (span in existing) {
+                ed.removeSpan(span)
+            }
+            ed.replace(start, end, display)
+            ed.setSpan(
+                LinkMarkSpan(url = normalized, linkColor = styleColors.linkColor),
+                start,
+                start + display.length,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+            )
+            setSelection((start + display.length).coerceIn(0, ed.length))
+        }
+
+        recordUndoBoundaryNow()
+        markContentDirty()
+        emitSelectionAndHistoryIfChanged()
+        return true
+    }
+
+    fun removeLink(start: Int, end: Int): Boolean {
+        val ed = editableText ?: return false
+        if (start < 0 || end < start || end > ed.length) return false
+        val existing = ed.getSpans(start, end, LinkMarkSpan::class.java)
+        if (existing.isEmpty()) return false
+
+        commitPendingTypingSnapshotIfNeeded(forceBoundary = false)
+        lastUserInputUptimeMs = SystemClock.uptimeMillis()
+
+        withProgrammaticChange {
+            for (span in existing) {
+                ed.removeSpan(span)
+            }
+        }
+
+        invalidate()
+        recordUndoBoundaryNow()
+        markContentDirty()
+        emitSelectionAndHistoryIfChanged()
+        return true
     }
 
     private fun resolveLineStartAtTouch(touchX: Float, touchY: Float): Int {

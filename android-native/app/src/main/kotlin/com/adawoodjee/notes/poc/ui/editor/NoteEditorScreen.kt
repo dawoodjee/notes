@@ -1,6 +1,11 @@
 package com.adawoodjee.notes.poc.ui.editor
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -66,6 +71,7 @@ import com.adawoodjee.notes.data.db.SyncState
 import com.adawoodjee.notes.poc.editor.HighlightHue
 import com.adawoodjee.notes.poc.editor.SegmentEditorController
 import com.adawoodjee.notes.poc.editor.SegmentEditorView
+import com.adawoodjee.notes.poc.editor.TappedLink
 import com.adawoodjee.notes.poc.ui.components.ChromeButtonVariant
 import com.adawoodjee.notes.poc.ui.components.NotesTopBar
 import com.adawoodjee.notes.poc.ui.components.ChromeCircleButton
@@ -143,6 +149,7 @@ fun NoteEditorScreen(
     var menuOpen by remember(note.id) { mutableStateOf(false) }
     var formatPanelOpen by remember(note.id) { mutableStateOf(false) }
     var movingNote by remember(note.id) { mutableStateOf(false) }
+    var activeLink by remember(note.id) { mutableStateOf<TappedLink?>(null) }
     var leaving by remember(note.id) { mutableStateOf(false) }
 
     // Find & Replace state (hides Format Pill / Format Panel while open)
@@ -427,6 +434,9 @@ fun NoteEditorScreen(
                         hasLocalEdits = true
                         dirtyToken++
                     },
+                    onLinkTapped = { tapped ->
+                        activeLink = tapped
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
@@ -691,6 +701,46 @@ fun NoteEditorScreen(
                     movingNote = false
                 },
                 onCreateFolder = onCreateFolder,
+            )
+        }
+
+        val tappedLink = activeLink
+        if (tappedLink != null) {
+            LinkOptionsSheet(
+                link = tappedLink,
+                canEdit = !note.isTrashed && !note.decryptFailed,
+                onOpen = { safeUrl ->
+                    activeLink = null
+                    runCatching {
+                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl)).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        context.startActivity(intent)
+                    }.onFailure {
+                        Toast.makeText(context, "Unable to open link", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onCopy = { urlToCopy ->
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    clipboard?.setPrimaryClip(ClipData.newPlainText("Link", urlToCopy))
+                    Toast.makeText(context, "Link copied", Toast.LENGTH_SHORT).show()
+                    activeLink = null
+                },
+                onSaveEdit = { newText, newUrl ->
+                    if (controller.updateLink(tappedLink, newText, newUrl)) {
+                        hasLocalEdits = true
+                        dirtyToken++
+                    }
+                    activeLink = null
+                },
+                onRemove = {
+                    if (controller.removeLink(tappedLink)) {
+                        hasLocalEdits = true
+                        dirtyToken++
+                    }
+                    activeLink = null
+                },
+                onDismiss = { activeLink = null },
             )
         }
     }
