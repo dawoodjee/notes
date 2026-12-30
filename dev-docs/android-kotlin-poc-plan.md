@@ -72,6 +72,12 @@ Full Android switch-over targeting `0.6.0` (side-by-side `com.adawoodjee.notes.p
 4. **Stage 1.4 (`0.6.1` follow-up):** Midnight Mode only (full spec). *Voice to Note (Experimental) deferred past `0.6.1` (Phase 2 / `0.6.2+`).*
 5. **Stage 1.5 (`0.6.0` release gate):** Galaxy S21 + Mobiwire gate & `0.6.0` switch-over to `com.adawoodjee.notes`.
 
+### Stage 1.5 — 0.6.0-dev22 (code 23)
+
+Extended horizontal line swipes inside `NotesEditText` so swiping right/left indents/outdents list items (with spacing refresh and subtle haptic tick) and switches block layout on non-bullet lines along `h1` ↔ `h2` ↔ `h3` ↔ `p` ↔ `blockquote` (right = deeper/indented, left = higher/promoted, clamped at both ends; code blocks stay untouched). Horizontal swipes request parent disallow-intercept once committed, ignore touches starting within the 24 dp system/back-swipe edges or while text is actively selected, preserve unfocused reading mode without opening the keyboard, and record undo boundaries.
+
+All 165 unit tests passed (including `NotesEditTextSwipeTest`). `LineSwipeDeviceTest` was added in `androidTestDevDebug` (S21 screen was asleep during the instrumentation run, so hands-on swipe verification on S21 remains open).
+
 ### Stage 1.5 — 0.6.0-dev21 (code 22)
 
 Tapping an explicit `<a href="...">` link, a plain-text URL (`http://`, `https://`, `www.`, `mailto:`), or a link card opens a compact `LinkOptionsSheet` with **Open** (validated against safe schemes), **Copy link**, **Edit link** (display text + URL with undo support, also promoting plain-text URLs to explicit links), and **Remove link** (strips the link span while preserving text, with undo support). Tapping a link while unfocused opens the options sheet without popping up the keyboard; tapping empty whitespace to the right of a line ending in a link does not trigger the sheet.

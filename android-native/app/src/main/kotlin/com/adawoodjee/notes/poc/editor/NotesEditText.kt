@@ -16,6 +16,7 @@ import android.text.style.LeadingMarginSpan
 import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -132,6 +133,8 @@ class NotesEditText @JvmOverloads constructor(
     private var touchDownTime: Long = 0L
     private var touchDownLineStart: Int = -1
     private var wasFocusedOnTouchDown: Boolean = false
+    private var wasSelectingOnTouchDown: Boolean = false
+    private var horizontalSwipeClaimed: Boolean = false
 
     internal var editorSegmentId: String? = null
     var onLinkTapped: ((TappedLink) -> Unit)? = null
@@ -958,6 +961,7 @@ class NotesEditText @JvmOverloads constructor(
         if (nextLevel == existing.level) return false
 
         commitPendingTypingSnapshotIfNeeded(forceBoundary = false)
+        lastUserInputUptimeMs = SystemClock.uptimeMillis()
         withProgrammaticChange {
             ed.removeSpan(existing)
             val replacement = createListSpan(
@@ -967,13 +971,100 @@ class NotesEditText @JvmOverloads constructor(
                 number = (existing as? NumberedListSpan)?.number ?: 1,
             )
             ed.setSpan(replacement, lStart, lEnd, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
-            renumberOrderedLists(ed, lStart, lEnd)
+            refreshListRegion(ed, lStart, lEnd)
             ed.pulseForceRedraw(lStart, lEnd)
         }
         recordUndoBoundaryNow()
         markContentDirty()
         emitSelectionAndHistoryIfChanged()
         return true
+    }
+
+    /**
+     * Switches block layout on a non-list line along [BLOCK_LAYOUT_SWIPE_LADDER]
+     * (`h1` -> `h2` -> `h3` -> `p` -> `blockquote` on swipe right; reverse on swipe left).
+     * Leaves list items and code blocks untouched.
+     */
+    fun switchBlockLayoutAt(lineStart: Int, delta: Int): Boolean {
+        val ed = editableText ?: return false
+        val lStart = SpannableHtmlBridge.findParagraphStart(ed, lineStart.coerceIn(0, ed.length))
+        val lEnd = SpannableHtmlBridge.findParagraphEnd(ed, lStart)
+        if (findListSpanForLine(ed, lStart, lEnd) != null) return false
+
+        val currentKind = detectBlockKindForLine(ed, lStart, lEnd)
+        if (currentKind == "codeblock") return false
+        val normalizedKind = when (currentKind) {
+            "h4", "h5", "h6" -> "h3"
+            else -> currentKind
+        }
+        val currentIdx = BLOCK_LAYOUT_SWIPE_LADDER.indexOf(normalizedKind)
+        if (currentIdx < 0) return false
+        val nextIdx = (currentIdx + delta).coerceIn(0, BLOCK_LAYOUT_SWIPE_LADDER.lastIndex)
+        if (nextIdx == currentIdx) return false
+        val targetKind = BLOCK_LAYOUT_SWIPE_LADDER[nextIdx]
+
+        commitPendingTypingSnapshotIfNeeded(forceBoundary = false)
+        lastUserInputUptimeMs = SystemClock.uptimeMillis()
+        withProgrammaticChange {
+            clearBlockSpansOnLine(ed, lStart, lEnd)
+            when (targetKind) {
+                "h1", "h2", "h3" -> {
+                    val level = targetKind[1] - '0'
+                    ed.setSpan(HeadingSpan(level), lStart, lEnd, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+                }
+                "blockquote" -> {
+                    ed.setSpan(
+                        QuoteSpan(
+                            barColor = styleColors.limeTint,
+                            textColor = styleColors.mutedForeground,
+                            density = styleColors.density,
+                        ),
+                        lStart,
+                        lEnd,
+                        Spanned.SPAN_INCLUSIVE_INCLUSIVE,
+                    )
+                    ed.pulseForceRedraw(lStart, lEnd)
+                }
+                "p" -> {
+                    ed.pulseForceRedraw(lStart, lEnd)
+                }
+            }
+            refreshListRegion(ed, lStart, lEnd)
+        }
+        recordUndoBoundaryNow()
+        markContentDirty()
+        emitSelectionAndHistoryIfChanged()
+        return true
+    }
+
+    /**
+     * Handles a horizontal swipe (`delta = +1` right, `-1` left) on the paragraph at [lineStart]:
+     * indents/outdents list items, or cycles block layout on non-bullet lines.
+     */
+    fun swipeLineAt(lineStart: Int, delta: Int): Boolean {
+        val ed = editableText ?: return false
+        val lStart = SpannableHtmlBridge.findParagraphStart(ed, lineStart.coerceIn(0, ed.length))
+        val lEnd = SpannableHtmlBridge.findParagraphEnd(ed, lStart)
+        return if (findListSpanForLine(ed, lStart, lEnd) != null) {
+            indentOrOutdentLineAt(lStart, delta)
+        } else {
+            switchBlockLayoutAt(lStart, delta)
+        }
+    }
+
+    internal fun detectBlockKindForLine(spanned: Spanned, lStart: Int, lEnd: Int): String {
+        val candidates = spanned.getSpans(lStart, lEnd, Any::class.java)
+        for (span in candidates) {
+            val sStart = spanned.getSpanStart(span)
+            val sEnd = spanned.getSpanEnd(span)
+            if (!SpannableHtmlBridge.paragraphSpanCoversLine(sStart, sEnd, lStart, lEnd)) continue
+            when (span) {
+                is HeadingSpan -> return "h${span.level}"
+                is QuoteSpan -> return "blockquote"
+                is CodeBlockSpan -> return "codeblock"
+            }
+        }
+        return "p"
     }
 
     fun undo() {
@@ -1234,6 +1325,8 @@ class NotesEditText @JvmOverloads constructor(
                 touchDownRawX = event.rawX
                 touchDownTime = event.eventTime
                 wasFocusedOnTouchDown = isFocused
+                wasSelectingOnTouchDown = hasSelection()
+                horizontalSwipeClaimed = false
                 touchDownLineStart = resolveLineStartAtTouch(event.x, event.y)
 
                 val hitCheckbox = findCheckboxAtTouch(event.x, event.y)
@@ -1306,6 +1399,18 @@ class NotesEditText @JvmOverloads constructor(
                         return true
                     }
                 }
+                if (!horizontalSwipeClaimed && !wasSelectingOnTouchDown && touchDownLineStart >= 0) {
+                    val absDx = abs(event.x - touchDownX)
+                    val absDy = abs(event.y - touchDownY)
+                    val backEdgeMarginPx = 24f * styleColors.density
+                    val screenWidth = resources.displayMetrics.widthPixels
+                    val awayFromBackEdge = touchDownRawX >= backEdgeMarginPx &&
+                        (screenWidth <= 0 || touchDownRawX <= screenWidth - backEdgeMarginPx)
+                    if (awayFromBackEdge && absDx > touchSlop && absDx >= 2f * absDy) {
+                        horizontalSwipeClaimed = true
+                        parent?.requestDisallowInterceptTouchEvent(true)
+                    }
+                }
             }
 
             MotionEvent.ACTION_UP -> {
@@ -1343,7 +1448,7 @@ class NotesEditText @JvmOverloads constructor(
                     }
                 }
 
-                // Horizontal swipe-to-indent gesture
+                // Horizontal line swipe: indent/outdent list items or switch block layout on non-bullets
                 val dx = event.x - touchDownX
                 val dy = event.y - touchDownY
                 val absDx = abs(dx)
@@ -1355,8 +1460,11 @@ class NotesEditText @JvmOverloads constructor(
                 val screenWidth = resources.displayMetrics.widthPixels
                 val awayFromSystemBackEdge = touchDownRawX >= backEdgeMarginPx &&
                     (screenWidth <= 0 || touchDownRawX <= screenWidth - backEdgeMarginPx)
+                val hadSelectionAtDown = wasSelectingOnTouchDown
+                horizontalSwipeClaimed = false
 
                 if (
+                    !hadSelectionAtDown &&
                     touchDownLineStart >= 0 &&
                     awayFromSystemBackEdge &&
                     duration in 0..500 &&
@@ -1373,7 +1481,9 @@ class NotesEditText @JvmOverloads constructor(
                     }
 
                     val delta = if (dx > 0f) 1 else -1
-                    indentOrOutdentLineAt(touchDownLineStart, delta)
+                    if (swipeLineAt(touchDownLineStart, delta)) {
+                        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    }
                     return true
                 }
             }
@@ -1383,6 +1493,7 @@ class NotesEditText @JvmOverloads constructor(
                 downCheckboxLine = -1
                 downOnLink = null
                 downOnLinkConsumedDown = false
+                horizontalSwipeClaimed = false
             }
         }
 
@@ -2320,6 +2431,7 @@ class NotesEditText @JvmOverloads constructor(
 
     companion object {
         private const val DIRTY_DEBOUNCE_MS: Long = 200L
+        private val BLOCK_LAYOUT_SWIPE_LADDER: List<String> = listOf("h1", "h2", "h3", "p", "blockquote")
         internal const val HIGHLIGHT_PAD_Y_DP: Float = 2.0f
         internal const val HIGHLIGHT_PAD_X_DP: Float = 2.5f
         internal const val HIGHLIGHT_CORNER_RADIUS_DP: Float = 4.0f
