@@ -4,6 +4,8 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -35,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -42,6 +45,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.adawoodjee.notes.core.folder.FolderItem
@@ -494,22 +498,36 @@ private fun AppearanceSubPage(
                     }
                 }
             }
-            if (isSignedIn && themePreset != ThemePreset.MIDNIGHT) {
+            if (isSignedIn) {
+                val scopeAvailable = themePreset != ThemePreset.MIDNIGHT
+                val scopeAlpha by animateFloatAsState(
+                    targetValue = if (scopeAvailable) 1f else 0.38f,
+                    animationSpec = tween(durationMillis = if (NotesThemeTokens.reduceMotion) 0 else 220),
+                    label = "scopeAlpha",
+                )
                 Spacer(modifier = Modifier.height(2.dp))
-                Text("Apply to", fontSize = 12.5.sp, color = colors.mutedForeground)
+                Text(
+                    text = "Apply to",
+                    fontSize = 12.5.sp,
+                    color = colors.mutedForeground,
+                    modifier = Modifier.alpha(scopeAlpha),
+                )
                 SegmentedControl(
                     options = listOf("Mobile" to false, "All devices" to true),
                     selected = themeScopeAllDevices,
                     onSelect = onSelectThemeScopeAllDevices,
+                    enabled = scopeAvailable,
                 )
             }
         }
     }
     if (isSignedIn) {
         Text(
-            text = "Moss, Minimal, and Lime sync with your account. Midnight mode is previewed locally (full Midnight mode ships in 0.6.1).",
+            text = "Themes sync; Midnight stays on this device.",
             fontSize = 12.sp,
             lineHeight = 16.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             color = colors.mutedForeground,
             modifier = Modifier.padding(horizontal = 14.dp),
         )
@@ -1034,9 +1052,15 @@ private fun <T> SegmentedControl(
     enabled: Boolean = true,
 ) {
     val colors = NotesThemeTokens.colors
+    val contentAlpha by animateFloatAsState(
+        targetValue = if (enabled) 1f else 0.38f,
+        animationSpec = tween(durationMillis = if (NotesThemeTokens.reduceMotion) 0 else 220),
+        label = "segmentedAlpha",
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .alpha(contentAlpha)
             .clip(RoundedCornerShape(999.dp))
             .background(colors.secondary)
             .border(0.5.dp, colors.border, RoundedCornerShape(999.dp))

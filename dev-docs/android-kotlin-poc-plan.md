@@ -72,6 +72,12 @@ Full Android switch-over targeting `0.6.0` (side-by-side `com.adawoodjee.notes.p
 4. **Stage 1.4 (`0.6.1` follow-up):** Midnight Mode only (full spec). *Voice to Note (Experimental) deferred past `0.6.1` (Phase 2 / `0.6.2+`).*
 5. **Stage 1.5 (`0.6.0` release gate):** Galaxy S21 + Mobiwire gate & `0.6.0` switch-over to `com.adawoodjee.notes`.
 
+### Stage 1.5 — 0.6.0-dev23 (code 24)
+
+Added smooth animated transitions when switching to/from Midnight mode (interpolating all `NotesColors` tokens and ramping window screen brightness over 320 ms, with instant fallback when Reduce Motion is enabled). In Appearance settings, the bottom `Apply to` scope controls stay in place and dim smoothly when Midnight is active so the sheet layout never shifts, and the explainer text is condensed to a single line (`Themes sync; Midnight stays on this device.`).
+
+All 166 unit tests passed (including `MidnightTransitionTest`).
+
 ### Stage 1.5 — 0.6.0-dev22 (code 23)
 
 Extended horizontal line swipes inside `NotesEditText` so swiping right/left indents/outdents list items (with spacing refresh and subtle haptic tick) and switches block layout on non-bullet lines along `h1` ↔ `h2` ↔ `h3` ↔ `p` ↔ `blockquote` (right = deeper/indented, left = higher/promoted, clamped at both ends; code blocks stay untouched). Horizontal swipes request parent disallow-intercept once committed, ignore touches starting within the 24 dp system/back-swipe edges or while text is actively selected, preserve unfocused reading mode without opening the keyboard, and record undo boundaries.

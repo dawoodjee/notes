@@ -4,6 +4,9 @@ import android.app.Activity
 import android.content.Context
 import android.provider.Settings
 import android.view.WindowManager
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -13,9 +16,15 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -274,9 +283,74 @@ fun isReduceMotionEnabled(context: Context): Boolean = try {
     false
 }
 
+internal fun lerpNotesColors(start: NotesColors, stop: NotesColors, fraction: Float): NotesColors {
+    val t = fraction.coerceIn(0f, 1f)
+    if (t <= 0f) return start
+    if (t >= 1f) return stop
+    return NotesColors(
+        background = lerp(start.background, stop.background, t),
+        foreground = lerp(start.foreground, stop.foreground, t),
+        card = lerp(start.card, stop.card, t),
+        popover = lerp(start.popover, stop.popover, t),
+        popoverForeground = lerp(start.popoverForeground, stop.popoverForeground, t),
+        secondary = lerp(start.secondary, stop.secondary, t),
+        secondaryForeground = lerp(start.secondaryForeground, stop.secondaryForeground, t),
+        muted = lerp(start.muted, stop.muted, t),
+        mutedForeground = lerp(start.mutedForeground, stop.mutedForeground, t),
+        primary = lerp(start.primary, stop.primary, t),
+        primaryForeground = lerp(start.primaryForeground, stop.primaryForeground, t),
+        accent = lerp(start.accent, stop.accent, t),
+        accentForeground = lerp(start.accentForeground, stop.accentForeground, t),
+        border = lerp(start.border, stop.border, t),
+        input = lerp(start.input, stop.input, t),
+        ring = lerp(start.ring, stop.ring, t),
+        destructive = lerp(start.destructive, stop.destructive, t),
+        onAccent = lerp(start.onAccent, stop.onAccent, t),
+        tint = lerp(start.tint, stop.tint, t),
+        tintFill = lerp(start.tintFill, stop.tintFill, t),
+        tintButton = lerp(start.tintButton, stop.tintButton, t),
+        codeBackground = lerp(start.codeBackground, stop.codeBackground, t),
+        isDark = if (t < 0.5f) start.isDark else stop.isDark,
+    )
+}
+
+@Composable
+private fun rememberAnimatedNotesColors(
+    target: NotesColors,
+    reduceMotion: Boolean,
+): NotesColors {
+    if (reduceMotion) return target
+    var from by remember { mutableStateOf(target) }
+    var to by remember { mutableStateOf(target) }
+    val progress = remember { Animatable(1f) }
+
+    LaunchedEffect(target) {
+        if (target == to) return@LaunchedEffect
+        from = lerpNotesColors(from, to, progress.value)
+        to = target
+        progress.snapTo(0f)
+        progress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = THEME_TRANSITION_MS, easing = FastOutSlowInEasing),
+        )
+    }
+
+    return lerpNotesColors(from, to, progress.value)
+}
+
+private const val THEME_TRANSITION_MS: Int = 320
+private const val MIDNIGHT_BRIGHTNESS: Float = 0.01f
+
+private fun readSystemBrightnessFraction(context: Context): Float = try {
+    val raw = Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 100)
+    (raw / 255f).coerceIn(0.15f, 0.85f)
+} catch (_: Exception) {
+    0.35f
+}
+
 fun applyMidnightBrightness(activity: Activity, enabled: Boolean) {
     val attrs = activity.window.attributes
-    attrs.screenBrightness = if (enabled) 0.01f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+    attrs.screenBrightness = if (enabled) MIDNIGHT_BRIGHTNESS else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
     activity.window.attributes = attrs
 }
 
@@ -293,12 +367,14 @@ fun NotesTheme(
         AppearanceMode.LIGHT -> false
         AppearanceMode.DARK -> true
     }
-    val colors = when (preset) {
+    val targetColors = when (preset) {
         ThemePreset.MOSS -> if (darkTheme) MossDarkColors else MossLightColors
         ThemePreset.MINIMAL -> if (darkTheme) MinimalDarkColors else MinimalLightColors
         ThemePreset.LIME -> if (darkTheme) LimeDarkColors else LimeLightColors
         ThemePreset.MIDNIGHT -> MidnightColors
     }
+    val colors = rememberAnimatedNotesColors(targetColors, reduceMotion)
+    val isMidnight = preset == ThemePreset.MIDNIGHT
 
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -308,7 +384,40 @@ fun NotesTheme(
             val controller = WindowCompat.getInsetsController(window, view)
             controller.isAppearanceLightStatusBars = !colors.isDark
             controller.isAppearanceLightNavigationBars = !colors.isDark
-            applyMidnightBrightness(activity, preset == ThemePreset.MIDNIGHT)
+        }
+        LaunchedEffect(isMidnight, reduceMotion) {
+            val activity = view.context as? Activity ?: return@LaunchedEffect
+            if (reduceMotion) {
+                applyMidnightBrightness(activity, isMidnight)
+                return@LaunchedEffect
+            }
+            val currentOverride = activity.window.attributes.screenBrightness
+            val systemFrac = readSystemBrightnessFraction(activity)
+            if (isMidnight) {
+                val start = if (currentOverride > 0f) currentOverride else systemFrac
+                val anim = Animatable(start)
+                anim.animateTo(
+                    targetValue = MIDNIGHT_BRIGHTNESS,
+                    animationSpec = tween(durationMillis = THEME_TRANSITION_MS, easing = FastOutSlowInEasing),
+                ) {
+                    val attrs = activity.window.attributes
+                    attrs.screenBrightness = value
+                    activity.window.attributes = attrs
+                }
+            } else if (currentOverride > 0f) {
+                val anim = Animatable(currentOverride)
+                anim.animateTo(
+                    targetValue = systemFrac,
+                    animationSpec = tween(durationMillis = THEME_TRANSITION_MS, easing = FastOutSlowInEasing),
+                ) {
+                    val attrs = activity.window.attributes
+                    attrs.screenBrightness = value
+                    activity.window.attributes = attrs
+                }
+                applyMidnightBrightness(activity, false)
+            } else {
+                applyMidnightBrightness(activity, false)
+            }
         }
     }
 
