@@ -213,6 +213,7 @@ class MainActivity : AppCompatActivity() {
     private var upgrading = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        setTheme(R.style.Theme_NotesPoc)
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 

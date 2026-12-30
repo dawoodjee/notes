@@ -13,6 +13,7 @@
         android:theme="@style/Theme.NotesPoc">
         <activity
             android:name=".MainActivity"
+            android:theme="@style/Theme.NotesPoc.Launch"
             android:exported="true"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">

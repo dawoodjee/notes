@@ -49,7 +49,7 @@ Captured from Adam's hands-on testing of `com.adawoodjee.notes.poc` (`35416c9`) 
 
 ## Phase 1 Plan & Decisions (2026-12-29)
 
-Full Android switch-over targeting `0.6.0` (side-by-side `com.adawoodjee.notes.poc` at `0.6.0-dev*` until Stage 1.5 cutover). Model routing `1A` stays active, updated: Claude (`claudeAgent` / `claude-sonnet-5-6`) takes build/implementation tasks while Claude credits are available.
+Full Android switch-over targeting `0.6.0` (side-by-side `com.adawoodjee.notes.poc` at `0.6.0-dev*` until Stage 1.5 cutover). Astra leads implementation, orchestration and review. Any work assigned to Sol requires Astra supervision and verification.
 
 ### Locked Decisions
 - **1A — Backend timing:** Keep `SupabaseSyncTransport` for Android `0.6.0` (immediate sync with live iPad/web); Frappe Notes app + `FrappeSyncTransport` lands in **Phase 2**.

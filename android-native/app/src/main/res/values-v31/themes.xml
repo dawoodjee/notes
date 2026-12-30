@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.NotesPoc.Launch" parent="Theme.NotesPoc">
+        <item name="android:windowSplashScreenBackground">@color/notes_splash_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/notes_splash_mark</item>
+    </style>
+</resources>
