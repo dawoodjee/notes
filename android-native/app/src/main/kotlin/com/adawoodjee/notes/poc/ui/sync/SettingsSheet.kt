@@ -381,18 +381,20 @@ private fun SettingsRootHeader(onClose: () -> Unit) {
                 fontWeight = FontWeight.Bold,
                 color = colors.foreground,
             )
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(colors.muted)
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
-            ) {
-                Text(
-                    text = if (BuildConfig.IS_DEV_STACK) "Dev" else "Live",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = colors.mutedForeground,
-                )
+            if (BuildConfig.IS_DEV_STACK) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(colors.muted)
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        text = "Dev",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = colors.mutedForeground,
+                    )
+                }
             }
         }
         ChromeCircleButton(
@@ -1163,6 +1165,9 @@ fun AboutSheet(
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val logoRes = if (colors.isDark) R.drawable.smile_dark else R.drawable.smile_light
+    var showChangelog by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = showChangelog) { showChangelog = false }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1172,6 +1177,48 @@ fun AboutSheet(
         contentColor = colors.popoverForeground,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
+        if (showChangelog) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(top = 18.dp, bottom = 34.dp),
+            ) {
+                SettingsSubHeader(
+                    title = "Changelog",
+                    onBack = { showChangelog = false },
+                    onClose = onDismiss,
+                )
+                Spacer(modifier = Modifier.height(14.dp))
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    for (entry in APP_CHANGELOG) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = entry.version,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.foreground,
+                            )
+                            for (item in entry.items) {
+                                Text(
+                                    text = "· $item",
+                                    fontSize = 12.5.sp,
+                                    lineHeight = 18.sp,
+                                    color = colors.mutedForeground,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            return@ModalBottomSheet
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1241,13 +1288,17 @@ fun AboutSheet(
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = "Version ${BuildConfig.VERSION_NAME}",
                     fontSize = 13.sp,
                     color = colors.mutedForeground,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { showChangelog = true }
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
                 )
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     text = "A calm place to think in the AI age. Free & open source.",
                     fontSize = 15.sp,
@@ -1290,3 +1341,47 @@ fun AboutSheet(
         }
     }
 }
+
+internal data class ChangelogEntry(
+    val version: String,
+    val items: List<String>,
+)
+
+internal val APP_CHANGELOG: List<ChangelogEntry> = listOf(
+    ChangelogEntry(
+        version = "0.6.0-dev24",
+        items = listOf(
+            "Auto-remove or resize heading spacing when formatting changes",
+            "Centered rounded background pills for inline monospace",
+            "Quiet changelog in About when tapping the version number",
+        ),
+    ),
+    ChangelogEntry(
+        version = "0.6.0-dev23",
+        items = listOf(
+            "Smooth color and brightness transition for Midnight mode",
+            "Dim unavailable theme scope options without shifting layout",
+        ),
+    ),
+    ChangelogEntry(
+        version = "0.6.0-dev22",
+        items = listOf(
+            "Swipe right or left on list items to indent and outdent",
+            "Swipe on non-bullet lines to switch block layout",
+        ),
+    ),
+    ChangelogEntry(
+        version = "0.6.0-dev21",
+        items = listOf(
+            "Tap links to open, copy, edit, or remove",
+        ),
+    ),
+    ChangelogEntry(
+        version = "0.6.0-dev20",
+        items = listOf(
+            "Reopen last note on launch",
+            "Focus editor on new note and Find field on search",
+            "Subtle loading spinner under the smile on slow loads",
+        ),
+    ),
+)

@@ -692,6 +692,7 @@ object SpannableHtmlBridge {
                 else -> spacing[current]
             }
             var kept = false
+            var changed = false
             for (span in editable.getSpans(cursor, lineEnd, BlockSpacingSpan::class.java)) {
                 if (!kept && desired > 0 && span.extraBottomPx == desired &&
                     editable.getSpanStart(span) == cursor && editable.getSpanEnd(span) == lineEnd
@@ -699,10 +700,15 @@ object SpannableHtmlBridge {
                     kept = true
                 } else {
                     editable.removeSpan(span)
+                    changed = true
                 }
             }
             if (!kept && desired > 0) {
                 editable.setSpan(BlockSpacingSpan(desired), cursor, lineEnd, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+                changed = true
+            }
+            if (changed) {
+                editable.pulseForceRedraw(cursor, lineEnd)
             }
             if (lineEnd >= limit || nextEnd < 0) break
             cursor = next

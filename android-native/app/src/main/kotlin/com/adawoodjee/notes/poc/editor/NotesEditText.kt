@@ -554,8 +554,9 @@ class NotesEditText @JvmOverloads constructor(
 
         val visibleCharStart = l.getLineStart(firstVisibleLine)
         val visibleCharEnd = l.getLineEnd(lastVisibleLine)
-        val spans = ed.getSpans(visibleCharStart, visibleCharEnd, HighlightMarkSpan::class.java)
-        if (spans.isEmpty()) return
+        val codeSpans = ed.getSpans(visibleCharStart, visibleCharEnd, InlineCodeSpan::class.java)
+        val highlightSpans = ed.getSpans(visibleCharStart, visibleCharEnd, HighlightMarkSpan::class.java)
+        if (codeSpans.isEmpty() && highlightSpans.isEmpty()) return
 
         paint.getFontMetrics(cachedFontMetrics)
         val fontAscent = cachedFontMetrics.ascent
@@ -573,17 +574,13 @@ class NotesEditText @JvmOverloads constructor(
             }
             canvas.translate(padLeft.toFloat(), padTop.toFloat())
 
-            for (span in spans) {
-                val sStart = ed.getSpanStart(span)
-                val sEnd = ed.getSpanEnd(span)
-                if (sEnd <= sStart || sEnd <= visibleCharStart || sStart >= visibleCharEnd) continue
-
+            fun drawPill(sStart: Int, sEnd: Int, bgColor: Int) {
+                if (sEnd <= sStart || sEnd <= visibleCharStart || sStart >= visibleCharEnd) return
                 val spanFirstLine = maxOf(firstVisibleLine, l.getLineForOffset(sStart.coerceIn(0, ed.length)))
                 val spanLastLine = minOf(lastVisibleLine, l.getLineForOffset((sEnd - 1).coerceIn(0, ed.length)))
-                if (spanFirstLine > spanLastLine) continue
+                if (spanFirstLine > spanLastLine) return
 
-                highlightPaint.color = span.bgColor
-
+                highlightPaint.color = bgColor
                 for (line in spanFirstLine..spanLastLine) {
                     if (!populateHighlightHorizontalBounds(l, line, sStart, sEnd, padX, highlightRect)) {
                         continue
@@ -603,6 +600,13 @@ class NotesEditText @JvmOverloads constructor(
                     )
                     canvas.drawRoundRect(highlightRect, radius, radius, highlightPaint)
                 }
+            }
+
+            for (span in codeSpans) {
+                drawPill(ed.getSpanStart(span), ed.getSpanEnd(span), span.bgColor)
+            }
+            for (span in highlightSpans) {
+                drawPill(ed.getSpanStart(span), ed.getSpanEnd(span), span.bgColor)
             }
         } finally {
             canvas.restoreToCount(saveCount)

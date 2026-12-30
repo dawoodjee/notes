@@ -72,6 +72,12 @@ Full Android switch-over targeting `0.6.0` (side-by-side `com.adawoodjee.notes.p
 4. **Stage 1.4 (`0.6.1` follow-up):** Midnight Mode only (full spec). *Voice to Note (Experimental) deferred past `0.6.1` (Phase 2 / `0.6.2+`).*
 5. **Stage 1.5 (`0.6.0` release gate):** Galaxy S21 + Mobiwire gate & `0.6.0` switch-over to `com.adawoodjee.notes`.
 
+### Stage 1.5 — 0.6.0-dev24 (code 25)
+
+`SpannableHtmlBridge.refreshBlockSpacingSpans` now triggers a single-paragraph layout reflow (`pulseForceRedraw`) whenever `BlockSpacingSpan` is added, resized, or removed, so changing a heading to body, another heading size, quote, or list updates spacing immediately. Inline monospace (`InlineCodeSpan`) now renders its background via the same centered rounded-rect pill painter as highlights instead of `TextPaint.bgColor`. Removed the `"Live"` badge from the Settings header (retaining `"Dev"` on dev builds only). Tapping the version number in About opens a quiet, minimal changelog view.
+
+All 169 unit tests passed (including `HeadingSpacingAndCodePillTest`).
+
 ### Stage 1.5 — 0.6.0-dev23 (code 24)
 
 Added smooth animated transitions when switching to/from Midnight mode (interpolating all `NotesColors` tokens and ramping window screen brightness over 320 ms, with instant fallback when Reduce Motion is enabled). In Appearance settings, the bottom `Apply to` scope controls stay in place and dim smoothly when Midnight is active so the sheet layout never shifts, and the explainer text is condensed to a single line (`Themes sync; Midnight stays on this device.`).

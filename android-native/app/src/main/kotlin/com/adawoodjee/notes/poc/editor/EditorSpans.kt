@@ -575,7 +575,7 @@ class InlineCodeSpan(
 
     override fun updateDrawState(tp: TextPaint) {
         applyCodePaint(tp)
-        tp.bgColor = bgColor
+        // Background pill is drawn centered with rounded corners by NotesEditText.onDraw.
     }
 
     override fun updateMeasureState(textPaint: TextPaint) {
