@@ -72,13 +72,24 @@ Full Android switch-over targeting `0.6.0` (side-by-side `com.adawoodjee.notes.p
 4. **Stage 1.4 (`0.6.1` follow-up):** Midnight Mode only (full spec). *Voice to Note (Experimental) deferred past `0.6.1` (Phase 2 / `0.6.2+`).*
 5. **Stage 1.5 (`0.6.0` release gate):** Galaxy S21 + Mobiwire gate & `0.6.0` switch-over to `com.adawoodjee.notes`.
 
+### Stage 1.5 — next iteration (0.6.0-dev11, planned)
+
+Include the S21 findings in the broader release checks. Keep bottom navigation A.
+
+- [ ] Reserve space for the floating formatting toolbar. On a 5,000-line note, verify smooth typing and scrolling on the S21 and Mobiwire. Keep the caret and last line visible when opening or dismissing the keyboard and formatting panel.
+- [ ] Close exposed swipe actions when opening a menu or sheet. Dismiss it and confirm the row stays closed, with no action triggered or change in scroll position.
+- [ ] Tighten the gap between Settings groups to match other grouped sheets. Check light and dark modes, larger text and a simulated sync error for a muted, single-line notice.
+- [ ] Test a same-package Expo 0.5.3 upgrade on a disposable install. Verify encrypted local notes, folders, trash, lock, repeat launch, search, sign-in and recovery.
+- [ ] Measure Mobiwire cold launch and verify offline edits, reconnect and last-edit timestamps across both phones before production cutover.
+
 ### Stage 1.5 — 0.6.0-dev10 (code 11)
 
 Dev9 testing on the S21 confirmed folder switching and swipe alignment. Text scrolled behind the editor controls and gesture bar. The list showed a spinner for roughly 1.4 seconds on a recorded cold start.
 
-Dev10 keeps the smile visible through local loading and adds a small spinner after 1.8 seconds. This changes the loading presentation only. The editor reserves space for the top controls and navigation bar, with Done on the far right. List and folder groups use 14 dp corners, menus use 16 dp corners, and the About row uses the smile PNG. Settings groups and sync messages have been revised. Bottom navigation is unchanged pending preview feedback.
+Dev10 keeps the smile visible through local loading and adds a small spinner after 1.8 seconds. This changes the loading presentation only. The editor reserves space for the top controls and navigation bar, with Done on the far right. List and folder groups use 14 dp corners, menus use 16 dp corners, and the About row uses the smile PNG. Settings groups and sync messages have been revised. Option A was selected. Keep the existing bottom search field and separate circular compose button.
 
-- [ ] Cold launch in dark mode. Check for a flash, logo size change or premature list header.
+- [x] S21 dark cold launch showed the centered smile directly followed by the populated list. No flash or separate loading screen observed.
+- S21 dark mode at current text size confirmed the Settings groups and muted single-line “Synced” and “No sync issues” states. No live errors were present. Done dismissed the keyboard.
 - [ ] Scroll a long note with the keyboard open and closed. Check the first and last lines, Done, undo, redo, share and menu.
 - [ ] Review About, Settings and sync notices with larger system text.
 
