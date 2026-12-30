@@ -81,6 +81,7 @@ import com.adawoodjee.notes.poc.ui.sync.SettingsSheet
 import com.adawoodjee.notes.poc.ui.sync.WeeklyCountsUiState
 import com.adawoodjee.notes.poc.ui.theme.AppearanceMode
 import com.adawoodjee.notes.poc.ui.theme.NotesTheme
+import com.adawoodjee.notes.poc.ui.theme.NotesThemeTokens
 import com.adawoodjee.notes.poc.ui.theme.ThemePreset
 import com.adawoodjee.notes.poc.ui.theme.UiPreferences
 import com.adawoodjee.notes.poc.work.SyncRetryWorker
@@ -109,6 +110,7 @@ class MainActivity : AppCompatActivity() {
     private val sessionFlow = MutableStateFlow<AuthSession?>(null)
     private var selectedNoteUndoHistory by mutableStateOf<String?>(null)
     private var expandedFolderIds by mutableStateOf<Set<String>>(emptySet())
+    private var newNoteId by mutableStateOf<String?>(null)
     private var pendingNoteOpen: kotlinx.coroutines.Job? = null
     private var showFoldersScreen by mutableStateOf(false)
     private var folderSelection by mutableStateOf<FolderSelection>(FolderSelection.AllNotes)
@@ -289,7 +291,7 @@ class MainActivity : AppCompatActivity() {
 
         val selectedNoteFlow = selectedNoteId
             .flatMapLatest { id ->
-                if (id == null) flowOf(null) else app.repository.observeNote(id)
+                if (id == null) flowOf(null) else app.repository.observeNote(id).map { id to it }
             }
             .stateIn(lifecycleScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -308,6 +310,7 @@ class MainActivity : AppCompatActivity() {
             }
             .stateIn(lifecycleScope, SharingStarted.WhileSubscribed(5_000), null)
 
+        val resumeId = if (intent.data == null) uiPrefs.openNoteId(initialSession?.userId) else null
         handleAuthDeepLink(intent)
         lifecycleScope.launch(Dispatchers.IO) {
             app.repository.purgeExpiredTrash(30L)
@@ -326,7 +329,45 @@ class MainActivity : AppCompatActivity() {
             val searchResults by searchResultsFlow.collectAsState()
             val query by searchQuery.collectAsState()
             val selectedId by selectedNoteId.collectAsState()
-            val selectedNote by selectedNoteFlow.collectAsState()
+            val result by selectedNoteFlow.collectAsState()
+            val selectedNote = result?.takeIf { it.first == selectedId }?.second
+            var restoring by remember { mutableStateOf(resumeId != null) }
+            // Use the same Room subscription for restoration and editing. A missing
+            // emission and a confirmed deletion have different navigation outcomes.
+            LaunchedEffect(
+                isLocked, currentSession?.userId, selectedId, result?.first,
+                selectedNote?.id, selectedNote?.userId, selectedNote?.isTrashed, selectedNote?.decryptFailed,
+            ) {
+                if (!restoring || isLocked || resumeId == null) return@LaunchedEffect
+                val owner = currentSession?.userId
+                if (owner != initialSession?.userId) {
+                    closeEditor()
+                } else if (selectedId != resumeId || result?.first != resumeId) {
+                    selectedNoteId.value = resumeId
+                    return@LaunchedEffect
+                } else if (selectedNote == null || selectedNote.userId != owner ||
+                    selectedNote.isTrashed || selectedNote.decryptFailed
+                ) {
+                    closeEditor()
+                } else {
+                    selectedNoteUndoHistory = app.repository.loadUndoHistory(resumeId)
+                }
+                restoring = false
+            }
+            LaunchedEffect(
+                restoring, selectedId, result?.first, selectedNote?.id,
+                selectedNote?.isTrashed, selectedNote?.decryptFailed,
+            ) {
+                if (!restoring && selectedId != null && result?.first == selectedId) {
+                    if (selectedNote == null) {
+                        closeEditor()
+                    } else if (selectedNote.isTrashed || selectedNote.decryptFailed) {
+                        uiPrefs.rememberOpenNote(null)
+                    } else {
+                        uiPrefs.rememberOpenNote(selectedNote.id, currentSession?.userId)
+                    }
+                }
+            }
             val syncStatus by app.repository.syncStatus.collectAsState()
             val issues by issuesFlow.collectAsState()
             val syncedSettings by userSettingsFlow.collectAsState()
@@ -410,12 +451,20 @@ class MainActivity : AppCompatActivity() {
                 BackHandler(enabled = selectedId == null && !showFoldersScreen &&
                     currentSelection != FolderSelection.AllNotes
                 ) { openFolders() }
-                val openNote = selectedNote?.takeIf { it.id == selectedId }
+                val openNote = selectedNote
                 when {
-                    index == null && selectedId == null -> LaunchScreen()
+                    restoring || (index == null && selectedId == null) -> LaunchScreen()
+                    selectedId != null && openNote == null -> {
+                        BackHandler { closeEditor() }
+                        com.adawoodjee.notes.poc.ui.components.EmptySmileWatermark(
+                            modifier = Modifier.background(NotesThemeTokens.colors.background),
+                            loading = true,
+                        )
+                    }
                     selectedId != null && openNote != null -> {
                         NoteEditorScreen(
                             note = openNote,
+                            focusNewNote = newNoteId == openNote.id,
                             folders = folderItems,
                             initialUndoHistoryJson = selectedNoteUndoHistory,
                             lastUsedListKind = lastUsedListKind,
@@ -467,10 +516,7 @@ class MainActivity : AppCompatActivity() {
                                     app.repository.deleteNotePermanently(openNote.id)
                                 }
                             },
-                            onNavigateBack = {
-                                selectedNoteId.value = null
-                                selectedNoteUndoHistory = null
-                            },
+                            onNavigateBack = ::closeEditor,
                         )
                     }
 
@@ -585,6 +631,7 @@ class MainActivity : AppCompatActivity() {
                                         createdId
                                     }
                                     selectedNoteUndoHistory = null
+                                    newNoteId = id
                                     selectedNoteId.value = id
                                 }
                             },
@@ -1071,10 +1118,16 @@ class MainActivity : AppCompatActivity() {
         updateDiary(WeeklyCountsDiary.choose(weeklyDiary, choice, System.currentTimeMillis()))
     }
 
-    private fun openFolders() {
+    private fun closeEditor() {
         pendingNoteOpen?.cancel()
+        uiPrefs.rememberOpenNote(null)
+        newNoteId = null
         selectedNoteId.value = null
         selectedNoteUndoHistory = null
+    }
+
+    private fun openFolders() {
+        closeEditor()
         showFoldersScreen = true
     }
 
@@ -1409,8 +1462,7 @@ class MainActivity : AppCompatActivity() {
         profileUsername = null
         keyState = null
         generatedRecoveryCode = null
-        selectedNoteId.value = null
-        selectedNoteUndoHistory = null
+        closeEditor()
         folderSelection = FolderSelection.AllNotes
         showFoldersScreen = false
         syncMessage = null
@@ -1466,11 +1518,6 @@ class MainActivity : AppCompatActivity() {
 
 @androidx.compose.runtime.Composable
 private fun LaunchScreen() {
-    var slow by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(1800)
-        slow = true
-    }
     // Match the platform splash through the first local database emission.
     androidx.compose.foundation.layout.Box(
         Modifier.fillMaxSize().background(androidx.compose.ui.res.colorResource(R.color.notes_splash_background)),
@@ -1478,16 +1525,13 @@ private fun LaunchScreen() {
     ) {
         val mark = androidx.compose.ui.res.painterResource(R.drawable.notes_splash_mark)
         androidx.compose.foundation.Image(mark, contentDescription = null, modifier = Modifier.size(288.dp))
-        if (slow) {
-            androidx.compose.material3.CircularProgressIndicator(
-                modifier = Modifier.offset(y = 96.dp).size(18.dp),
-                strokeWidth = 2.dp,
-                color = if (androidx.compose.foundation.isSystemInDarkTheme()) {
-                    androidx.compose.ui.graphics.Color.LightGray
-                } else {
-                    androidx.compose.ui.graphics.Color.DarkGray
-                },
-            )
-        }
+        com.adawoodjee.notes.poc.ui.components.LoadingSpinner(
+            modifier = Modifier.offset(y = 96.dp),
+            color = if (androidx.compose.foundation.isSystemInDarkTheme()) {
+                androidx.compose.ui.graphics.Color.LightGray
+            } else {
+                androidx.compose.ui.graphics.Color.DarkGray
+            },
+        )
     }
 }

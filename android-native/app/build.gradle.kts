@@ -63,8 +63,8 @@ android {
         minSdk = 24
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         targetSdk = 36
-        versionCode = 20
-        versionName = "0.6.0-dev19"
+        versionCode = 21
+        versionName = "0.6.0-dev20"
         vectorDrawables.useSupportLibrary = true
     }
 
@@ -90,6 +90,14 @@ android {
             buildConfigField("boolean", "IS_DEV_STACK", "false")
             manifestPlaceholders["deepLinkScheme"] = "notes-poc"
             manifestPlaceholders["allowCleartext"] = "false"
+        }
+    }
+
+    // Keep the synthetic benchmark out of normal builds and all live variants.
+    if (providers.gradleProperty("screenAudit").orNull == "true") {
+        sourceSets.getByName("dev") {
+            java.srcDir("src/screenAudit/kotlin")
+            manifest.srcFile("src/screenAudit/AndroidManifest.xml")
         }
     }
 
@@ -173,6 +181,8 @@ dependencies {
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core.ktx)
 }

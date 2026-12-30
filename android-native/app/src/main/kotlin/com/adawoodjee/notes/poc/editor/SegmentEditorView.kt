@@ -408,6 +408,13 @@ class SegmentEditorController {
         return true
     }
 
+    internal fun focusNewNote() {
+        val editor = activeEditorRef?.get() ?: return
+        if (editor.isAttachedToWindow && editor.requestFocus()) {
+            editor.setSoftKeyboardHidden(false)
+        }
+    }
+
     fun dismissKeyboard() {
         softKeyboardHidden = false
         for (ref in segmentEditors.values) {

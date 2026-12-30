@@ -72,6 +72,16 @@ Full Android switch-over targeting `0.6.0` (side-by-side `com.adawoodjee.notes.p
 4. **Stage 1.4 (`0.6.1` follow-up):** Midnight Mode only (full spec). *Voice to Note (Experimental) deferred past `0.6.1` (Phase 2 / `0.6.2+`).*
 5. **Stage 1.5 (`0.6.0` release gate):** Galaxy S21 + Mobiwire gate & `0.6.0` switch-over to `com.adawoodjee.notes`.
 
+### Stage 1.5 — 0.6.0-dev20 (code 21)
+
+Reopens the last open note on cold launch when owned by the current session, not trashed, and decryptable; returning to the list clears the remembered note, and deep links or missing/trashed/locked notes fall back to the list. Loading states show a small spinner under the brand smile after a 350 ms delay so fast local reads never flash. New notes request editor focus and show the keyboard immediately; opening Find waits for window focus after the options menu dismisses before focusing the find field and showing the keyboard.
+
+All 157 unit tests passed (including `LoadingSmileTest`), and `EditorNavigationTest` passed on the S21 (new-note focus, Find focus, recreate-to-last-note, back-to-list, trashed/missing fallback). The R8-minified release scroll audit (`ScrollAuditActivity`, 1,500 notes, 2,800 dp over 1.8 s across 3 passes on the S21) measured median frame times of 9.7 / 8.2 / 10.3 ms, 95th percentiles of 12.4 / 12.2 / 12.9 ms, and 0 frames over 32 ms across 624 frames, confirming the Dev19 debug jank was debug-build overhead. `ScrollAuditActivity` is gated behind `-PscreenAudit=true` on the `dev` flavor and excluded from `liveRelease`.
+
+Deferred from Dev20 into separate follow-ups so cursor placement and selection can be tested independently:
+- **Dev21:** Tap link to display options (open, copy, edit/remove, and link suggestions).
+- **Dev22:** Horizontal swipe gestures to indent/outdent list items and cycle block layout on non-bullet lines.
+
 ### Stage 1.5 — 0.6.0-dev19 (code 20)
 
 The Move sheet composes destinations on demand, expands ancestors of the current folder, marks the current destination and keeps New Folder in reach. Folder lists use the same fading scrollbar as notes. Thumb position accounts for padding and row spacing. Swipe movement now updates placement directly, uses a density-aware pin limit and settles even when a gesture finishes within a frame.

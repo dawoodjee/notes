@@ -32,6 +32,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -69,8 +72,14 @@ fun FindBar(
     val view = LocalView.current
     val focusRequester = remember { FocusRequester() }
 
-    LaunchedEffect(Unit) {
-        runCatching { focusRequester.requestFocus() }
+    val window = LocalWindowInfo.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(focusRequester) {
+        // The dropdown owns window focus until its exit animation finishes.
+        androidx.compose.runtime.withFrameNanos { }
+        androidx.compose.runtime.snapshotFlow { window.isWindowFocused }.first { it }
+        focusRequester.requestFocus()
+        keyboard?.show()
     }
 
     val statusText = when {

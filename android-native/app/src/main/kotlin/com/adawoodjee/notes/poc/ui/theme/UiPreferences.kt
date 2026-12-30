@@ -8,6 +8,14 @@ import android.content.Context
 class UiPreferences(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    // Only remember which editor was left open. No body, title or cursor text.
+    fun openNoteId(userId: String?): String? =
+        if (prefs.getString("open_note_owner", null) == userId) prefs.getString("open_note_id", null) else null
+
+    fun rememberOpenNote(id: String?, userId: String? = null) {
+        prefs.edit().putString("open_note_id", id).putString("open_note_owner", userId.takeIf { id != null }).apply()
+    }
+
     var themePreset: ThemePreset
         get() = runCatching {
             ThemePreset.valueOf(prefs.getString(KEY_THEME_PRESET, ThemePreset.MOSS.name) ?: ThemePreset.MOSS.name)

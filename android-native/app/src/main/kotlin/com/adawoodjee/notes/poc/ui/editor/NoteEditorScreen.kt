@@ -104,6 +104,7 @@ fun NoteEditorScreen(
     onDeleteForever: (() -> Unit)? = null,
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
+    focusNewNote: Boolean = false,
 ) {
     val colors = NotesThemeTokens.colors
     val reduceMotion = NotesThemeTokens.reduceMotion
@@ -126,7 +127,7 @@ fun NoteEditorScreen(
             NotesTopBar {
                 ChromeCircleButton(label = "Back", icon = NotesIcons.ChevronLeft, onClick = onNavigateBack)
             }
-            com.adawoodjee.notes.poc.ui.components.EmptySmileWatermark()
+            com.adawoodjee.notes.poc.ui.components.EmptySmileWatermark(loading = true)
         }
         return
     }
@@ -407,6 +408,12 @@ fun NoteEditorScreen(
             // Measure the dock first. Its tallest child wins while the IME and panel
             // trade places, so the viewport never subtracts both heights.
             Column(Modifier.fillMaxSize().padding(top = ChromeMetrics.TopBarHeight)) {
+                if (focusNewNote) {
+                    LaunchedEffect(controller) {
+                        androidx.compose.runtime.withFrameNanos { }
+                        controller.focusNewNote()
+                    }
+                }
                 SegmentEditorView(
                     document = initialDocument,
                     controller = controller,
@@ -623,7 +630,7 @@ fun NoteEditorScreen(
                                     onClick = {
                                         menuOpen = false
                                         formatPanelOpen = false
-                                        controller.setSoftKeyboardHidden(false)
+                                        controller.dismissKeyboard()
                                         findOpen = true
                                         replaceOpen = false
                                     },

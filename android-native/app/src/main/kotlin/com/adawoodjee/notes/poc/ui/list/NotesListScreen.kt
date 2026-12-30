@@ -268,11 +268,7 @@ fun NotesListScreen(
 
             // List content
             if (loading) {
-                Box(Modifier.fillMaxSize().padding(bottom = 120.dp), contentAlignment = Alignment.Center) {
-                    androidx.compose.material3.CircularProgressIndicator(
-                        modifier = Modifier.size(22.dp), strokeWidth = 2.dp, color = colors.mutedForeground,
-                    )
-                }
+                EmptySmileWatermark(loading = true)
             } else if (sections.isEmpty()) {
                 if (isSearching) {
                     Box(
