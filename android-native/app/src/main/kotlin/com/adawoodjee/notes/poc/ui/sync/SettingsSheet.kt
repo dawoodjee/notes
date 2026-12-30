@@ -1378,6 +1378,15 @@ internal data class ChangelogEntry(
 
 internal val APP_CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "0.6.0",
+        items = listOf(
+            "Rebuilt in native Kotlin and Jetpack Compose for instant launch and smooth long-note editing",
+            "Auto Midnight schedule (9 PM – 6 AM) with smooth transitions and quiet night header icon",
+            "Tap links to open, copy, edit, or remove; swipe lines to indent or switch layout",
+            "Reopen last note on launch, Find & Replace, folders, archive export, and full E2EE sync",
+        ),
+    ),
+    ChangelogEntry(
         version = "0.6.0-dev25",
         items = listOf(
             "Auto Midnight schedule (9 PM – 6 AM) with automatic theme restore",

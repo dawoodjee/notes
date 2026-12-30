@@ -72,6 +72,10 @@ Full Android switch-over targeting `0.6.0` (side-by-side `com.adawoodjee.notes.p
 4. **Stage 1.4 (`0.6.1` follow-up):** Midnight Mode only (full spec). *Voice to Note (Experimental) deferred past `0.6.1` (Phase 2 / `0.6.2+`).*
 5. **Stage 1.5 (`0.6.0` release gate):** Galaxy S21 + Mobiwire gate & `0.6.0` switch-over to `com.adawoodjee.notes`.
 
+### Stage 1.5 — 0.6.0 (code 27, production cutover)
+
+Switched `android-native` to production package `com.adawoodjee.notes`, label `"Notes"`, deep-link scheme `notes://`, and release keystore signing via gitignored `keystore.properties` (`/Users/quan/React/notes-apk/notes-release.jks`). All 173 unit tests passed. Signed release APKs: `23 MB` universal (`notes-0.6.0.apk`, SHA-256 `89608b46c17c4d5f3c85bf3aa07a8ff3516bda45c849ee52d00d3ef13045ad21`), `8.2 MB` `arm64-v8a`, `6.5 MB` `armeabi-v7a`.
+
 ### Stage 1.5 — 0.6.0-dev25 (code 26)
 
 Added automatic Midnight scheduling (`MidnightSchedule`, 21:00–06:00 local time) and a quiet moon icon (`NotesIcons.Moon`) in the list and editor headers during late-night hours. Entering Midnight saves the user's previous theme (`previousThemePreset`) and restores it automatically after 6 AM (or immediately when tapping the moon icon off, with per-night dismissal so Auto Midnight doesn't re-enable the same night). Both **Auto Midnight** and **Night header icon** are toggleable in Appearance settings.

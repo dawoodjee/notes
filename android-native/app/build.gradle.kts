@@ -59,12 +59,12 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.adawoodjee.notes.poc"
+        applicationId = "com.adawoodjee.notes"
         minSdk = 24
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         targetSdk = 36
-        versionCode = 26
-        versionName = "0.6.0-dev25"
+        versionCode = 27
+        versionName = "0.6.0"
         vectorDrawables.useSupportLibrary = true
     }
 
@@ -73,7 +73,7 @@ android {
         create("dev") {
             dimension = "stack"
             applicationIdSuffix = ".dev"
-            resValue("string", "app_name", "Notes PoC (Dev)")
+            resValue("string", "app_name", "Notes (Dev)")
             buildConfigField("String", "STACK_NAME", "dev".asBuildConfigString())
             buildConfigField("String", "SUPABASE_URL", devSupabaseUrl.asBuildConfigString())
             buildConfigField("String", "SUPABASE_ANON_KEY", devSupabaseAnonKey.asBuildConfigString())
@@ -83,12 +83,12 @@ android {
         }
         create("live") {
             dimension = "stack"
-            resValue("string", "app_name", "Notes PoC")
+            resValue("string", "app_name", "Notes")
             buildConfigField("String", "STACK_NAME", "live".asBuildConfigString())
             buildConfigField("String", "SUPABASE_URL", liveSupabaseUrl.asBuildConfigString())
             buildConfigField("String", "SUPABASE_ANON_KEY", liveSupabaseAnonKey.asBuildConfigString())
             buildConfigField("boolean", "IS_DEV_STACK", "false")
-            manifestPlaceholders["deepLinkScheme"] = "notes-poc"
+            manifestPlaceholders["deepLinkScheme"] = "notes"
             manifestPlaceholders["allowCleartext"] = "false"
         }
     }
@@ -101,6 +101,27 @@ android {
         }
     }
 
+    val keystorePropsFile = rootProject.file("keystore.properties")
+    val keystoreProps = Properties().apply {
+        if (keystorePropsFile.isFile) {
+            keystorePropsFile.inputStream().use(::load)
+        }
+    }
+    val hasReleaseKeystore = keystorePropsFile.isFile &&
+        !keystoreProps.getProperty("storeFile").isNullOrBlank() &&
+        file(keystoreProps.getProperty("storeFile")).isFile
+
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            create("release") {
+                storeFile = file(keystoreProps.getProperty("storeFile"))
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -109,8 +130,11 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            // PoC uses debug signing so release APKs install immediately for side-by-side testing.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (hasReleaseKeystore) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 

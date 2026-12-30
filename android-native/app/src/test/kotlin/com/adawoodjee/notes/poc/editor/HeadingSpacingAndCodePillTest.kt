@@ -76,6 +76,6 @@ class HeadingSpacingAndCodePillTest {
     @Test
     fun changelogIsPopulatedForCurrentBuild() {
         assertTrue(APP_CHANGELOG.isNotEmpty())
-        assertTrue(APP_CHANGELOG.first().version.startsWith("0.6.0-dev"))
+        assertTrue(APP_CHANGELOG.first().version.startsWith("0.6.0"))
     }
 }
