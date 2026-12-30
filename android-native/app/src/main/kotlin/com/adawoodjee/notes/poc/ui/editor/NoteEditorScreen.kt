@@ -2,7 +2,6 @@ package com.adawoodjee.notes.poc.ui.editor
 
 import android.content.Intent
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -249,8 +248,9 @@ fun NoteEditorScreen(
 
     fun closeFormatPanel(restoreKeyboard: Boolean) {
         formatPanelOpen = false
-        controller.setSoftKeyboardHidden(false)
-        if (!restoreKeyboard) {
+        if (restoreKeyboard) {
+            controller.setSoftKeyboardHidden(false)
+        } else {
             controller.dismissKeyboard()
         }
     }
@@ -375,31 +375,117 @@ fun NoteEditorScreen(
                 }
             }
         } else {
-            val bottomInset = when {
-                findOpen -> if (replaceOpen) 118.dp else 72.dp
-                formatPanelOpen -> 268.dp
-                showFormatPill -> 86.dp
-                else -> 56.dp
+            // Measure the dock first. Its tallest child wins while the IME and panel
+            // trade places, so the viewport never subtracts both heights.
+            Column(Modifier.fillMaxSize().padding(top = ChromeMetrics.TopBarHeight)) {
+                SegmentEditorView(
+                    document = initialDocument,
+                    controller = controller,
+                    colors = colors,
+                    reduceMotion = reduceMotion,
+                    blockSpacingEnabled = blockSpacingEnabled,
+                    initialUndoHistoryJson = initialUndoHistoryJson,
+                    topInsetDp = 0.dp,
+                    bottomInsetDp = 16.dp,
+                    onContentDirty = {
+                        hasLocalEdits = true
+                        dirtyToken++
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .clipToBounds(),
+                )
+                Box(Modifier.fillMaxWidth()) {
+                    Spacer(Modifier.imePadding())
+                    // Docked Find & Replace bar (takes Format Pill slot while open)
+                    if (findOpen) {
+                        FindBar(
+                            query = findQuery,
+                            onQueryChange = { findQuery = it },
+                            replacement = replacement,
+                            onReplacementChange = { replacement = it },
+                            replaceOpen = replaceOpen,
+                            onToggleReplace = { replaceOpen = !replaceOpen },
+                            matchCount = findMatches.size,
+                            currentMatch = currentMatchIndex,
+                            onStep = ::stepFindMatch,
+                            onReplaceOne = { runReplace(if (currentMatchIndex < 0) 0 else currentMatchIndex) },
+                            onReplaceAll = { runReplace(null) },
+                            onClose = ::closeFind,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .imePadding(),
+                        )
+                    }
+
+                    // Floating 48dp Format Pill above keyboard
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = showFormatPill,
+                        enter = if (reduceMotion) fadeIn(androidx.compose.animation.core.snap()) else fadeIn() + slideInVertically { it / 2 },
+                        exit = if (reduceMotion) fadeOut(androidx.compose.animation.core.snap()) else fadeOut() + slideOutVertically { it / 2 },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .imePadding(),
+                    ) {
+                        FloatingFormatPill(
+                            styleState = styleState,
+                            lastUsedListKind = lastUsedListKind,
+                            activeHue = styleState.activeHighlightHue ?: activeHue,
+                            onOpenPanel = { openFormatPanel() },
+                            onToggleBold = { controller.toggleBold() },
+                            onToggleItalic = { controller.toggleItalic() },
+                            onToggleUnderline = { controller.toggleUnderline() },
+                            onToggleStrike = { controller.toggleStrike() },
+                            onToggleHighlight = { controller.toggleHighlight(activeHue) },
+                            onPickHue = { hue ->
+                                onSelectHue(hue)
+                                controller.applyHighlight(hue)
+                            },
+                            onToggleList = { kind ->
+                                onRememberListKind(kind)
+                                controller.toggleList(kind)
+                            },
+                            onIndent = { controller.indentList() },
+                            onOutdent = { controller.outdentList() },
+                            onToggleQuote = { controller.setBlockStyle(if (styleState.quote) "p" else "blockquote") },
+                            onToggleInlineCode = { controller.toggleInlineCode() },
+                        )
+                    }
+
+                    // 36dp-rounded Aa Format Panel replacing keyboard without dropping selection
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = formatPanelOpen,
+                        enter = if (reduceMotion) fadeIn(androidx.compose.animation.core.snap()) else slideInVertically { it },
+                        exit = if (reduceMotion) fadeOut(androidx.compose.animation.core.snap()) else slideOutVertically { it },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter),
+                    ) {
+                        FormatPanel(
+                            styleState = styleState,
+                            activeHue = styleState.activeHighlightHue ?: activeHue,
+                            onBlockStyle = { controller.setBlockStyle(it) },
+                            onToggleBold = { controller.toggleBold() },
+                            onToggleItalic = { controller.toggleItalic() },
+                            onToggleUnderline = { controller.toggleUnderline() },
+                            onToggleStrike = { controller.toggleStrike() },
+                            onToggleHighlight = { controller.toggleHighlight(activeHue) },
+                            onPickHue = { hue ->
+                                onSelectHue(hue)
+                                controller.applyHighlight(hue)
+                            },
+                            onToggleList = { kind ->
+                                onRememberListKind(kind)
+                                controller.toggleList(kind)
+                            },
+                            onOutdent = { controller.outdentList() },
+                            onIndent = { controller.indentList() },
+                            onToggleQuote = { controller.setBlockStyle(if (styleState.quote) "p" else "blockquote") },
+                            onClose = { closeFormatPanel(restoreKeyboard = true) },
+                        )
+                    }
+                }
             }
-            SegmentEditorView(
-                document = initialDocument,
-                controller = controller,
-                colors = colors,
-                reduceMotion = reduceMotion,
-                blockSpacingEnabled = blockSpacingEnabled,
-                initialUndoHistoryJson = initialUndoHistoryJson,
-                topInsetDp = 0.dp,
-                bottomInsetDp = bottomInset,
-                onContentDirty = {
-                    hasLocalEdits = true
-                    dirtyToken++
-                },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(top = ChromeMetrics.TopBarHeight)
-                    .imePadding()
-                    .clipToBounds(),
-            )
         }
 
         NotesTopBar(Modifier.align(Alignment.TopCenter)) {
@@ -554,98 +640,6 @@ fun NoteEditorScreen(
                         },
                     )
                 }
-            }
-        }
-
-        // Docked Find & Replace bar (takes Format Pill slot while open)
-        if (!note.decryptFailed && findOpen) {
-            FindBar(
-                query = findQuery,
-                onQueryChange = { findQuery = it },
-                replacement = replacement,
-                onReplacementChange = { replacement = it },
-                replaceOpen = replaceOpen,
-                onToggleReplace = { replaceOpen = !replaceOpen },
-                matchCount = findMatches.size,
-                currentMatch = currentMatchIndex,
-                onStep = ::stepFindMatch,
-                onReplaceOne = { runReplace(if (currentMatchIndex < 0) 0 else currentMatchIndex) },
-                onReplaceAll = { runReplace(null) },
-                onClose = ::closeFind,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .imePadding()
-                    .navigationBarsPadding(),
-            )
-        }
-
-        // Floating 48dp Format Pill above keyboard
-        if (!note.decryptFailed) {
-            AnimatedVisibility(
-                visible = showFormatPill,
-                enter = if (reduceMotion) fadeIn(androidx.compose.animation.core.snap()) else fadeIn() + slideInVertically { it / 2 },
-                exit = if (reduceMotion) fadeOut(androidx.compose.animation.core.snap()) else fadeOut() + slideOutVertically { it / 2 },
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .imePadding()
-                    .navigationBarsPadding(),
-            ) {
-                FloatingFormatPill(
-                    styleState = styleState,
-                    lastUsedListKind = lastUsedListKind,
-                    activeHue = styleState.activeHighlightHue ?: activeHue,
-                    onOpenPanel = { openFormatPanel() },
-                    onToggleBold = { controller.toggleBold() },
-                    onToggleItalic = { controller.toggleItalic() },
-                    onToggleUnderline = { controller.toggleUnderline() },
-                    onToggleStrike = { controller.toggleStrike() },
-                    onToggleHighlight = { controller.toggleHighlight(activeHue) },
-                    onPickHue = { hue ->
-                        onSelectHue(hue)
-                        controller.applyHighlight(hue)
-                    },
-                    onToggleList = { kind ->
-                        onRememberListKind(kind)
-                        controller.toggleList(kind)
-                    },
-                    onIndent = { controller.indentList() },
-                    onOutdent = { controller.outdentList() },
-                    onToggleQuote = { controller.setBlockStyle(if (styleState.quote) "p" else "blockquote") },
-                    onToggleInlineCode = { controller.toggleInlineCode() },
-                )
-            }
-
-            // 36dp-rounded Aa Format Panel replacing keyboard without dropping selection
-            AnimatedVisibility(
-                visible = formatPanelOpen,
-                enter = if (reduceMotion) fadeIn(androidx.compose.animation.core.snap()) else slideInVertically { it },
-                exit = if (reduceMotion) fadeOut(androidx.compose.animation.core.snap()) else slideOutVertically { it },
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding(),
-            ) {
-                FormatPanel(
-                    styleState = styleState,
-                    activeHue = styleState.activeHighlightHue ?: activeHue,
-                    onBlockStyle = { controller.setBlockStyle(it) },
-                    onToggleBold = { controller.toggleBold() },
-                    onToggleItalic = { controller.toggleItalic() },
-                    onToggleUnderline = { controller.toggleUnderline() },
-                    onToggleStrike = { controller.toggleStrike() },
-                    onToggleHighlight = { controller.toggleHighlight(activeHue) },
-                    onPickHue = { hue ->
-                        onSelectHue(hue)
-                        controller.applyHighlight(hue)
-                    },
-                    onToggleList = { kind ->
-                        onRememberListKind(kind)
-                        controller.toggleList(kind)
-                    },
-                    onOutdent = { controller.outdentList() },
-                    onIndent = { controller.indentList() },
-                    onToggleQuote = { controller.setBlockStyle(if (styleState.quote) "p" else "blockquote") },
-                    onClose = { closeFormatPanel(restoreKeyboard = true) },
-                )
             }
         }
 

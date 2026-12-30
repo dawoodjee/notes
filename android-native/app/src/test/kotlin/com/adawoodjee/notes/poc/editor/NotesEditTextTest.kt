@@ -503,6 +503,60 @@ class NotesEditTextTest {
     }
 
     @Test
+    fun editMiddleOfFiveThousandLinesPreservesFormattingAcrossUndoRedoAndReload() {
+        val source = buildString {
+            append("<html>\n<h1>Title</h1>\n")
+            for (i in 1 until 5000) append("<p>Line $i <b>bold</b></p>\n")
+            append("</html>")
+        }
+        editText.loadHtml(source)
+        editText.requestFocus()
+        val offset = editText.text.toString().indexOf("Line 2500 ")
+        assertTrue(offset > 0)
+        editText.setSelection(offset)
+        editText.editableText.insert(offset, "Edited ")
+        val expected = source.replace("Line 2500 ", "Edited Line 2500 ")
+        assertEquals(expected, editText.flushHtmlNow())
+        editText.undo()
+        assertEquals(source, editText.flushHtmlNow())
+        editText.redo()
+        assertEquals(expected, editText.flushHtmlNow())
+        val reopened = NotesEditText(context)
+        reopened.loadHtml(editText.flushHtmlNow())
+        assertEquals(expected, reopened.flushHtmlNow())
+    }
+
+    @Test
+    fun shrinkingViewportKeepsVisibleCaretAboveControlsWithoutFollowingAnOffscreenCaret() {
+        val host = NotesScrollContainer(context).apply { attachEditor(editText) }
+        editText.loadLines(List(80) { DocLine(kind = "p", units = listOf(DocUnit("x"))) })
+        fun resize(height: Int) {
+            host.measure(
+                MeasureSpec.makeMeasureSpec(500, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY),
+            )
+            host.layout(0, 0, 500, height)
+        }
+        resize(500)
+        editText.requestFocus()
+        val layout = editText.layout
+        val line = layout.getLineForVertical(390)
+        val offset = layout.getLineStart(line)
+        editText.setSelection(offset)
+        host.scrollTo(0, 0)
+        resize(220)
+        val bottom = editText.totalPaddingTop + layout.getLineBottom(line)
+        assertTrue("Caret obscured by keyboard", bottom <= host.scrollY + host.height)
+        assertEquals(offset, editText.selectionEnd)
+
+        // Reading elsewhere in the document must not snap back to the cursor.
+        host.scrollTo(0, 600)
+        resize(180)
+        assertEquals(600, host.scrollY)
+        assertEquals(offset, editText.selectionEnd)
+    }
+
+    @Test
     fun notesScrollContainerPreservesFocusSelectionAndScrollAndSupportsLiveBlockSpacingToggle() {
         val scrollContainer = NotesScrollContainer(context).apply {
             reduceMotion = true

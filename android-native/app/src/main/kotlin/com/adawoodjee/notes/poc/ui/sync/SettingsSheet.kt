@@ -173,7 +173,6 @@ fun SettingsSheet(
                             onClick = { page = SettingsPage.WRITING },
                         )
                     }
-                    Spacer(Modifier.height(20.dp))
                     GroupCard {
                         GroupNavRow(
                             icon = NotesIcons.ShieldCheck,

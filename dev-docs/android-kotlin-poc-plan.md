@@ -72,9 +72,13 @@ Full Android switch-over targeting `0.6.0` (side-by-side `com.adawoodjee.notes.p
 4. **Stage 1.4 (`0.6.1` follow-up):** Midnight Mode only (full spec). *Voice to Note (Experimental) deferred past `0.6.1` (Phase 2 / `0.6.2+`).*
 5. **Stage 1.5 (`0.6.0` release gate):** Galaxy S21 + Mobiwire gate & `0.6.0` switch-over to `com.adawoodjee.notes`.
 
-### Stage 1.5 — next iteration (0.6.0-dev11, planned)
+### Stage 1.5 — 0.6.0-dev11 (code 12)
 
-Include the S21 findings in the broader release checks. Keep bottom navigation A.
+Installed on the S21 alongside Expo. Bottom navigation A is unchanged. The editor now measures the formatting and Find controls separately from the text viewport. Done dismisses the panel without first requesting the keyboard. Opening the list menu or folders closes revealed swipe actions. The Settings groups use the sheet’s standard spacing.
+
+All 129 tests passed. The new viewport test reproduced the hidden caret before the fix and now verifies both caret visibility and manual scroll preservation. A second test edits a formatted 5,000-line note and compares the full document after undo, redo and reload. These tests do not establish hardware typing latency.
+
+Remaining device checks
 
 - [ ] Reserve space for the floating formatting toolbar. On a 5,000-line note, verify smooth typing and scrolling on the S21 and Mobiwire. Keep the caret and last line visible when opening or dismissing the keyboard and formatting panel.
 - [ ] Close exposed swipe actions when opening a menu or sheet. Dismiss it and confirm the row stays closed, with no action triggered or change in scroll position.

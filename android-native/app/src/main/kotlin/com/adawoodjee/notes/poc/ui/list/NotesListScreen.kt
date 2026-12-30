@@ -206,7 +206,10 @@ fun NotesListScreen(
                     ChromeCircleButton(
                         label = "Back to folders",
                         icon = NotesIcons.ChevronLeft,
-                        onClick = onOpenFolders,
+                        onClick = {
+                            openSwipeNoteId = null
+                            onOpenFolders()
+                        },
                     )
                 }
 
@@ -223,7 +226,10 @@ fun NotesListScreen(
                             isSignedIn = isSignedIn,
                             initials = initials,
                             showIssueLed = showSyncIssueLed,
-                            onClick = { menuOpen = true },
+                            onClick = {
+                                openSwipeNoteId = null
+                                menuOpen = true
+                            },
                         )
 
                         ListPopoverMenu(

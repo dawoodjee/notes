@@ -462,6 +462,26 @@ internal class NotesScrollContainer(context: Context) : NestedScrollView(context
         bottomTrackInsetPx = bottomPx.coerceAtLeast(0)
     }
 
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        val previousTop = scrollY
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (h <= 0 || h >= oldh || w != oldw) return
+        val editor = getChildAt(0) as? NotesEditText ?: return
+        val layout = editor.layout ?: return
+        val end = editor.selectionEnd
+        if (!editor.hasFocus() || end !in 0..layout.text.length) return
+
+        // The focused child spans the full document. Follow only a visible line
+        // the dock would cover, never an old selection the reader scrolled past.
+        val line = layout.getLineForOffset(end)
+        val origin = editor.top + editor.totalPaddingTop - editor.scrollY
+        val top = origin + layout.getLineTop(line)
+        val bottom = origin + layout.getLineBottom(line)
+        if (bottom <= previousTop || top >= previousTop + oldh) return
+        val target = minOf(top, bottom + bottomTrackInsetPx - h)
+        if (target > scrollY) scrollTo(scrollX, target)
+    }
+
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
