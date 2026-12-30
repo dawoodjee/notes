@@ -1,5 +1,13 @@
 package com.adawoodjee.notes.data.sync
 
+import com.adawoodjee.notes.core.dataio.ArchiveLayout
+import com.adawoodjee.notes.core.dataio.ExportScope
+import com.adawoodjee.notes.core.dataio.ImportDir
+import com.adawoodjee.notes.core.dataio.ImportFile
+import com.adawoodjee.notes.core.dataio.ImportZipEntry
+import com.adawoodjee.notes.core.dataio.LayoutFolder
+import com.adawoodjee.notes.core.dataio.LayoutNote
+import com.adawoodjee.notes.core.dataio.MarkdownCodec
 import com.adawoodjee.notes.core.document.DocLine
 import com.adawoodjee.notes.core.document.DocUnit
 import com.adawoodjee.notes.core.document.HtmlCodec
@@ -7,8 +15,12 @@ import com.adawoodjee.notes.core.document.Mark
 import com.adawoodjee.notes.core.folder.FOLDER_KIND_USER
 import com.adawoodjee.notes.core.folder.FolderTree
 import com.adawoodjee.notes.core.folder.MAX_FOLDER_DEPTH
+import com.adawoodjee.notes.core.settings.isValidSettingKey
+import com.adawoodjee.notes.core.settings.settingRowId
 import com.adawoodjee.notes.core.sync.DirtyColumns
 import com.adawoodjee.notes.core.sync.NoteColumn
+import com.adawoodjee.notes.data.db.AccountDeletionDao
+import com.adawoodjee.notes.data.db.AccountDeletionEntity
 import com.adawoodjee.notes.data.db.FolderDao
 import com.adawoodjee.notes.data.db.FolderEntity
 import com.adawoodjee.notes.data.db.NoteDao
@@ -19,14 +31,43 @@ import com.adawoodjee.notes.data.db.SyncIssueEntity
 import com.adawoodjee.notes.data.db.SyncState
 import com.adawoodjee.notes.data.db.UndoHistoryDao
 import com.adawoodjee.notes.data.db.UndoHistoryEntity
+import com.adawoodjee.notes.data.db.UserSettingDao
+import com.adawoodjee.notes.data.db.UserSettingEntity
 import com.adawoodjee.notes.data.db.toFolderItem
 import com.adawoodjee.notes.data.security.Vault
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.io.OutputStream
+import java.nio.charset.StandardCharsets
 import java.time.Instant
 import java.util.UUID
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+
+enum class ImportPlacement {
+    NEW_FOLDER,
+    ROOT,
+}
+
+data class ImportSummary(
+    val importedNotes: Int,
+    val importedTrashed: Int,
+    val createdFolders: Int,
+    val skippedCount: Int,
+    val fromThisApp: Boolean,
+)
+
+data class ExportSummary(
+    val noteCount: Int,
+    val trashedCount: Int,
+    val skippedCount: Int,
+    val simplifiedCount: Int,
+)
 
 /**
  * Clean data facade consumed by the `:app` UI layer.
@@ -39,6 +80,8 @@ class NoteRepository(
     private val nowIsoProvider: () -> String = { Instant.now().toString() },
     private val folderDao: FolderDao? = null,
     private val undoHistoryDao: UndoHistoryDao? = null,
+    private val userSettingDao: UserSettingDao? = null,
+    private val accountDeletionDao: AccountDeletionDao? = null,
 ) {
     val syncStatus: StateFlow<SyncStatus> =
         syncEngine?.syncStatus ?: MutableStateFlow(SyncStatus.Idle)
@@ -522,6 +565,340 @@ class NoteRepository(
         undoHistoryDao?.deleteAll()
     }
 
+    fun observeUserSettings(userId: String): Flow<List<UserSettingEntity>> =
+        userSettingDao?.observeSettingsForUser(userId) ?: flowOf(emptyList())
+
+    suspend fun getUserSettings(userId: String): List<UserSettingEntity> =
+        userSettingDao?.getSettingsForUser(userId) ?: emptyList()
+
+    suspend fun saveSyncedSetting(userId: String, key: String, valueJson: String) {
+        require(userId.isNotBlank()) { "userId must not be blank" }
+        require(isValidSettingKey(key)) { "Invalid setting key: $key" }
+        require(valueJson.length <= MAX_SETTING_VALUE_LENGTH) {
+            "Setting value exceeds $MAX_SETTING_VALUE_LENGTH characters"
+        }
+        val dao = userSettingDao ?: return
+        dao.upsert(
+            UserSettingEntity(
+                id = settingRowId(userId, key),
+                userId = userId,
+                key = key,
+                value = valueJson,
+                updatedAt = nowIsoProvider(),
+                dirty = true,
+            ),
+        )
+    }
+
+    fun observePendingDeletion(userId: String): Flow<AccountDeletionEntity?> =
+        accountDeletionDao?.observePendingDeletion(userId) ?: flowOf(null)
+
+    suspend fun getPendingDeletion(userId: String): AccountDeletionEntity? =
+        accountDeletionDao?.getPendingDeletion(userId)
+
+    suspend fun clearAllSyncIssues() {
+        syncDao.clearAllIssues()
+    }
+
+    suspend fun wipeLocalDataOnSignOut() {
+        vault.clearSessionAndAccountKey()
+        if (syncEngine != null) {
+            syncEngine.clearAllLocalTables()
+        }
+        noteDao.deleteAll()
+        folderDao?.deleteAll()
+        syncDao.clearAllSyncBases()
+        syncDao.clearAllIssues()
+        syncDao.clearAllMeta()
+        undoHistoryDao?.deleteAll()
+        userSettingDao?.deleteAll()
+        accountDeletionDao?.deleteAll()
+    }
+
+    /**
+     * Exports local decrypted notes and folder hierarchy to [outputStream] as a UTF-8 ZIP archive.
+     * Calls [ZipOutputStream.finish] in `finally` without closing [outputStream].
+     */
+    suspend fun exportNotesZip(
+        outputStream: OutputStream,
+        scope: ExportScope = ExportScope.Everything,
+    ): ExportSummary {
+        val folders = folderDao?.getAllFolders().orEmpty().filter { it.isEnabled }
+        val notes = noteDao.getAllNotes()
+
+        val layoutFolders = folders.map { f ->
+            LayoutFolder(
+                id = f.id,
+                name = if (f.decryptFailed) "Unreadable folder" else f.name,
+                parentId = f.parentId,
+                includeInNotes = f.includeInNotes,
+            )
+        }
+        val layoutNotes = notes.map { n ->
+            LayoutNote(
+                id = n.id,
+                title = n.title,
+                body = n.bodyHtml,
+                folderId = n.folderId,
+                isTrashed = n.isTrashed,
+                decryptFailed = n.decryptFailed,
+            )
+        }
+
+        val plan = ArchiveLayout.planExport(
+            folders = layoutFolders,
+            notes = layoutNotes,
+            scope = scope,
+            exportedAt = nowIsoProvider(),
+        )
+
+        val zos = ZipOutputStream(outputStream, StandardCharsets.UTF_8)
+        try {
+            for (entry in plan.entries) {
+                zos.putNextEntry(ZipEntry(entry.path))
+                if (!entry.path.endsWith("/") && entry.content.isNotEmpty()) {
+                    zos.write(entry.content.toByteArray(StandardCharsets.UTF_8))
+                }
+                zos.closeEntry()
+            }
+        } finally {
+            zos.finish()
+        }
+
+        return ExportSummary(
+            noteCount = plan.noteCount,
+            trashedCount = plan.trashedCount,
+            skippedCount = plan.skipped.size,
+            simplifiedCount = plan.simplified.size,
+        )
+    }
+
+    /**
+     * Imports notes and folders from a UTF-8 Markdown/text ZIP stream with zip-slip and
+     * decompression size guards (> 10 MB per entry or > 50 MB total rejected).
+     */
+    suspend fun importNotesZip(
+        inputStream: InputStream,
+        placement: ImportPlacement = ImportPlacement.NEW_FOLDER,
+        rootFolderName: String = "Imported Notes",
+    ): ImportSummary {
+        val rawEntries = readGuardedZipEntries(inputStream)
+        val tree = ArchiveLayout.buildImportTree(rawEntries)
+
+        var importedNotes = 0
+        var importedTrashed = 0
+        var createdFolders = 0
+        var skippedCount = tree.ignored.size
+
+        val existingFolders = folderDao?.getAllFolders().orEmpty().filter { !it.decryptFailed }
+        val folderIndex = HashMap<String, FolderEntity>(existingFolders.size + 8)
+        fun folderKey(parentId: String?, name: String): String =
+            "${parentId.orEmpty()}/${name.trim().lowercase()}"
+        for (f in existingFolders) {
+            folderIndex[folderKey(f.parentId, f.name)] = f
+        }
+
+        suspend fun ensureFolder(parentId: String?, name: String): FolderEntity? {
+            val dao = folderDao ?: return null
+            val trimmed = name.trim()
+            if (trimmed.isEmpty()) return null
+            val key = folderKey(parentId, trimmed)
+            val existing = folderIndex[key]
+            if (existing != null) return existing
+
+            val createdId = createFolder(parentId = parentId, name = trimmed) ?: return null
+            val created = dao.getFolderById(createdId) ?: return null
+            folderIndex[key] = created
+            createdFolders++
+            return created
+        }
+
+        val hasAnyContent =
+            tree.root.files.isNotEmpty() || tree.root.dirs.isNotEmpty() || tree.trash.isNotEmpty()
+        val baseFolder: FolderEntity? = if (
+            placement == ImportPlacement.NEW_FOLDER &&
+            folderDao != null &&
+            hasAnyContent
+        ) {
+            val safeRoot = rootFolderName.trim().ifEmpty { "Imported Notes" }
+            ensureFolder(parentId = null, name = safeRoot)
+        } else {
+            null
+        }
+
+        fun convertFileToHtml(file: ImportFile): String {
+            val markdown = if (tree.fromThisApp) {
+                file.text
+            } else {
+                ArchiveLayout.withTitleHeading(file.text, file.stem)
+            }
+            return MarkdownCodec.markdownToHtml(markdown)
+        }
+
+        suspend fun insertImportedNote(bodyHtml: String, folderId: String?, isTrashed: Boolean) {
+            val enriched = HtmlCodec.toEnrichedHtml(bodyHtml)
+            val parsed = HtmlCodec.parseTitleAndSnippet(enriched)
+            val plain = HtmlCodec.toPlainText(enriched)
+            val now = nowIsoProvider()
+            noteDao.upsertNote(
+                NoteEntity(
+                    id = UUID.randomUUID().toString(),
+                    userId = vault.getSession()?.userId,
+                    title = parsed.title,
+                    snippet = parsed.snippet,
+                    bodyHtml = enriched,
+                    bodyPlain = plain,
+                    folderId = folderId,
+                    isPinned = false,
+                    isTrashed = isTrashed,
+                    trashedAt = if (isTrashed) now else null,
+                    isHiddenFromApi = false,
+                    createdAt = now,
+                    updatedAt = now,
+                    serverUpdatedAt = null,
+                    dirtyColumns = DirtyColumns.encode(setOf(NoteColumn.ALL)),
+                    syncState = SyncState.DIRTY,
+                    decryptFailed = false,
+                ),
+            )
+        }
+
+        fun flattenDir(dir: ImportDir): ImportDir {
+            val collected = ArrayList<ImportFile>()
+            fun collect(d: ImportDir) {
+                collected.addAll(d.files)
+                for (sub in d.dirs) collect(sub)
+            }
+            collect(dir)
+            return ImportDir(name = dir.name, files = collected, dirs = emptyList())
+        }
+
+        suspend fun walk(dir: ImportDir, currentFolder: FolderEntity?, currentDepth: Int) {
+            for (file in dir.files) {
+                val html = convertFileToHtml(file)
+                if (html.isBlank() || HtmlCodec.isBlankNote(html)) {
+                    skippedCount++
+                    continue
+                }
+                insertImportedNote(
+                    bodyHtml = html,
+                    folderId = currentFolder?.id,
+                    isTrashed = false,
+                )
+                importedNotes++
+            }
+
+            for (sub in dir.dirs) {
+                val nextDepth = currentDepth + 1
+                if (folderDao == null || nextDepth > MAX_IMPORT_FOLDER_DEPTH) {
+                    walk(flattenDir(sub), currentFolder, currentDepth)
+                    continue
+                }
+                val child = ensureFolder(parentId = currentFolder?.id, name = sub.name)
+                if (child == null) {
+                    walk(flattenDir(sub), currentFolder, currentDepth)
+                } else {
+                    walk(sub, child, child.depth)
+                }
+            }
+        }
+
+        val startDepth = baseFolder?.depth ?: -1
+        walk(tree.root, baseFolder, startDepth)
+
+        fun existingFolderForPath(path: List<String>): FolderEntity? {
+            if (path.isEmpty()) return null
+            var current: FolderEntity? = baseFolder
+            for (segment in path) {
+                val next = folderIndex[folderKey(current?.id, segment)] ?: return null
+                current = next
+            }
+            return current
+        }
+
+        for (trashed in tree.trash) {
+            val html = convertFileToHtml(trashed.toImportFile())
+            if (html.isBlank() || HtmlCodec.isBlankNote(html)) {
+                skippedCount++
+                continue
+            }
+            val resolvedFolder = existingFolderForPath(trashed.folderPath)
+            insertImportedNote(
+                bodyHtml = html,
+                folderId = resolvedFolder?.id,
+                isTrashed = true,
+            )
+            importedTrashed++
+        }
+
+        return ImportSummary(
+            importedNotes = importedNotes,
+            importedTrashed = importedTrashed,
+            createdFolders = createdFolders,
+            skippedCount = skippedCount,
+            fromThisApp = tree.fromThisApp,
+        )
+    }
+
+    private fun readGuardedZipEntries(inputStream: InputStream): List<ImportZipEntry> {
+        val entries = ArrayList<ImportZipEntry>()
+        val zis = ZipInputStream(inputStream, StandardCharsets.UTF_8)
+        val buffer = ByteArray(8 * 1024)
+        var totalBytes = 0L
+
+        var zipEntry = zis.nextEntry
+        while (zipEntry != null) {
+            val rawName = zipEntry.name
+            validateSafeZipPath(rawName)
+            if (entries.size >= MAX_IMPORT_ENTRY_COUNT) {
+                throw IllegalArgumentException("ZIP archive contains too many entries (> $MAX_IMPORT_ENTRY_COUNT)")
+            }
+
+            if (zipEntry.isDirectory || rawName.endsWith("/") || rawName.endsWith("\\")) {
+                entries.add(ImportZipEntry(path = rawName, text = null))
+            } else {
+                if (zipEntry.size > MAX_IMPORT_ENTRY_BYTES) {
+                    throw IllegalArgumentException("ZIP entry '$rawName' exceeds 10 MB limit")
+                }
+                val entryOut = ByteArrayOutputStream()
+                var entryBytes = 0L
+                while (true) {
+                    val read = zis.read(buffer)
+                    if (read == -1) break
+                    entryBytes += read
+                    totalBytes += read
+                    if (entryBytes > MAX_IMPORT_ENTRY_BYTES) {
+                        throw IllegalArgumentException("ZIP entry '$rawName' exceeds 10 MB limit")
+                    }
+                    if (totalBytes > MAX_IMPORT_TOTAL_BYTES) {
+                        throw IllegalArgumentException("ZIP archive expands beyond 50 MB total limit")
+                    }
+                    entryOut.write(buffer, 0, read)
+                }
+                val text = String(entryOut.toByteArray(), StandardCharsets.UTF_8)
+                entries.add(ImportZipEntry(path = rawName, text = text))
+            }
+
+            zis.closeEntry()
+            zipEntry = zis.nextEntry
+        }
+
+        return entries
+    }
+
+    private fun validateSafeZipPath(rawPath: String) {
+        if (rawPath.contains('\u0000')) {
+            throw IllegalArgumentException("Invalid NUL character in ZIP entry path")
+        }
+        val normalized = rawPath.replace('\\', '/')
+        if (normalized.startsWith("/") || WINDOWS_DRIVE_PREFIX_RE.containsMatchIn(normalized)) {
+            throw IllegalArgumentException("Absolute ZIP entry path rejected: $rawPath")
+        }
+        if (normalized.split('/').any { it == ".." }) {
+            throw IllegalArgumentException("Zip-slip traversal path rejected: $rawPath")
+        }
+    }
+
     /**
      * Builds a realistic mixed-format note (headings, bold/italic/code paragraphs, bullets,
      * numbered items, checklists, blockquotes) with [lineCount] lines for on-device benchmarking.
@@ -631,5 +1008,11 @@ class NoteRepository(
     companion object {
         const val SEEDED_BLANK_HTML: String = "<html>\n<h1></h1>\n</html>"
         const val UNDO_HISTORY_KEEP_LIMIT: Int = 50
+        const val MAX_SETTING_VALUE_LENGTH: Int = 4096
+        const val MAX_IMPORT_ENTRY_BYTES: Long = 10L * 1024L * 1024L
+        const val MAX_IMPORT_TOTAL_BYTES: Long = 50L * 1024L * 1024L
+        const val MAX_IMPORT_FOLDER_DEPTH: Int = MAX_FOLDER_DEPTH
+        private const val MAX_IMPORT_ENTRY_COUNT: Int = 10_000
+        private val WINDOWS_DRIVE_PREFIX_RE: Regex = Regex("^[A-Za-z]:")
     }
 }

@@ -26,4 +26,19 @@ interface SyncTransport {
     suspend fun pullAllFolderIds(): Set<String> = emptySet()
     suspend fun upsertFolder(folder: RemoteFolderDto) = Unit
     suspend fun deleteFolder(folderId: String) = Unit
+
+    suspend fun pullUserSettings(): List<RemoteUserSettingDto> = emptyList()
+    suspend fun upsertUserSetting(setting: RemoteUserSettingDto) = Unit
+    suspend fun fetchAccountDeletion(userId: String): RemoteAccountDeletionDto? = null
+    suspend fun fetchProfile(userId: String): RemoteProfileDto? = null
+    suspend fun updateProfile(
+        userId: String,
+        fullName: String?,
+        username: String?,
+    ): RemoteProfileDto? = null
+    suspend fun updateUserKey(userKey: RemoteUserKeyDto) = Unit
+    suspend fun invokeAccountDeletion(
+        action: String,
+        userId: String? = null,
+    ): AccountDeletionActionResult = AccountDeletionActionResult(statusCode = null)
 }

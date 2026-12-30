@@ -53,4 +53,7 @@ interface FolderDao {
 
     @Query("SELECT id FROM folders")
     suspend fun getAllFolderIds(): List<String>
+
+    @Query("DELETE FROM folders")
+    suspend fun deleteAll()
 }

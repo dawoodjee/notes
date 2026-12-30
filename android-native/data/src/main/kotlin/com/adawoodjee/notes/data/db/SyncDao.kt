@@ -16,6 +16,9 @@ interface SyncDao {
     @Query("DELETE FROM note_sync_base WHERE note_id = :noteId")
     suspend fun clearSyncBase(noteId: String)
 
+    @Query("DELETE FROM note_sync_base")
+    suspend fun clearAllSyncBases()
+
     @Query("SELECT * FROM sync_issues WHERE key = :key LIMIT 1")
     suspend fun getIssue(key: String): SyncIssueEntity?
 
@@ -24,6 +27,9 @@ interface SyncDao {
 
     @Query("DELETE FROM sync_issues WHERE key = :key")
     suspend fun clearIssue(key: String)
+
+    @Query("DELETE FROM sync_issues")
+    suspend fun clearAllIssues()
 
     @Query("SELECT * FROM sync_issues ORDER BY occurred_at DESC")
     fun observeIssues(): Flow<List<SyncIssueEntity>>
@@ -36,4 +42,7 @@ interface SyncDao {
 
     @Query("DELETE FROM sync_meta WHERE key = :key")
     suspend fun clearMeta(key: String)
+
+    @Query("DELETE FROM sync_meta")
+    suspend fun clearAllMeta()
 }

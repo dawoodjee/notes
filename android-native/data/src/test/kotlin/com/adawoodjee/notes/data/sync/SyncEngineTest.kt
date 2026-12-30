@@ -1027,6 +1027,339 @@ class SyncEngineTest {
         assertEquals("eq.trashed-35d-ago", deleteReq.requestUrl!!.queryParameter("id"))
     }
 
+    @Test
+    fun `user_settings LWW sync pushes newer dirty local settings and refuses to clobber newer remote settings`() = runTest {
+        val settingDao = database.userSettingDao()
+        val engine13 = SyncEngine(
+            noteDao = noteDao,
+            syncDao = syncDao,
+            vault = vault,
+            transport = transport,
+            database = database,
+            nowIsoProvider = { "2026-12-30T10:00:00Z" },
+            userSettingDao = settingDao,
+        )
+
+        // 1. Dirty local setting NEWER than remote (09:30Z > 09:00Z) -> must survive pull and push to server!
+        settingDao.upsert(
+            com.adawoodjee.notes.data.db.UserSettingEntity(
+                id = com.adawoodjee.notes.core.settings.settingRowId(testUserId, "appearance.v1"),
+                userId = testUserId,
+                key = "appearance.v1",
+                value = "\"dark\"",
+                updatedAt = "2026-12-30T09:30:00Z",
+                dirty = true,
+            ),
+        )
+        // 2. Dirty local setting OLDER than remote (08:00Z < 09:15Z) -> remote wins LWW; must NOT push stale local!
+        settingDao.upsert(
+            com.adawoodjee.notes.data.db.UserSettingEntity(
+                id = com.adawoodjee.notes.core.settings.settingRowId(testUserId, "writing.v1"),
+                userId = testUserId,
+                key = "writing.v1",
+                value = """{"blockSpacing":false}""",
+                updatedAt = "2026-12-30T08:00:00Z",
+                dirty = true,
+            ),
+        )
+
+        val appearanceId = com.adawoodjee.notes.core.settings.settingRowId(testUserId, "appearance.v1")
+        val writingId = com.adawoodjee.notes.core.settings.settingRowId(testUserId, "writing.v1")
+        val lockId = com.adawoodjee.notes.core.settings.settingRowId(testUserId, "lock.v1")
+
+        // pullNotes -> []
+        server.enqueue(jsonResponse("[]"))
+        // pullAllNoteIds -> []
+        server.enqueue(jsonResponse("[]"))
+        // pullUserSettings -> older appearance (09:00Z), newer writing (09:15Z), brand-new lock (09:20Z)
+        server.enqueue(
+            jsonResponse(
+                """
+                [
+                  {
+                    "id": "$appearanceId",
+                    "user_id": "$testUserId",
+                    "key": "appearance.v1",
+                    "value": "\"light\"",
+                    "updated_at": "2026-12-30T09:00:00Z"
+                  },
+                  {
+                    "id": "$writingId",
+                    "user_id": "$testUserId",
+                    "key": "writing.v1",
+                    "value": "{\"blockSpacing\":true}",
+                    "updated_at": "2026-12-30T09:15:00Z"
+                  },
+                  {
+                    "id": "$lockId",
+                    "user_id": "$testUserId",
+                    "key": "lock.v1",
+                    "value": "{\"enabled\":true,\"afterMs\":60000}",
+                    "updated_at": "2026-12-30T09:20:00Z"
+                  }
+                ]
+                """.trimIndent(),
+            ),
+        )
+        // upsertUserSetting -> ONLY appearance.v1 should be pushed!
+        server.enqueue(jsonResponse("""[{"id":"$appearanceId"}]"""))
+
+        engine13.syncNow()
+
+        server.takeRequest() // pullNotes
+        server.takeRequest() // pullAllNoteIds
+        server.takeRequest() // pullUserSettings
+        val pushSettingReq = server.takeRequest()
+        assertEquals("POST", pushSettingReq.method)
+        assertEquals("/rest/v1/user_settings", pushSettingReq.requestUrl!!.encodedPath)
+        val pushedSetting = Json.decodeFromString<RemoteUserSettingDto>(pushSettingReq.body.readUtf8())
+        assertEquals("appearance.v1", pushedSetting.key)
+        assertEquals("\"dark\"", pushedSetting.value)
+
+        // Verify reconciled local state
+        val localAppearance = settingDao.getSetting(testUserId, "appearance.v1")!!
+        assertEquals("\"dark\"", localAppearance.value)
+        assertFalse(localAppearance.dirty)
+
+        val localWriting = settingDao.getSetting(testUserId, "writing.v1")!!
+        assertEquals("""{"blockSpacing":true}""", localWriting.value)
+        assertEquals("2026-12-30T09:15:00Z", localWriting.updatedAt)
+        assertFalse(localWriting.dirty)
+
+        val localLock = settingDao.getSetting(testUserId, "lock.v1")!!
+        assertEquals("""{"enabled":true,"afterMs":60000}""", localLock.value)
+        assertFalse(localLock.dirty)
+    }
+
+    @Test
+    fun `pending account deletion suspends syncNow and resumes only when remote pending row is cleared`() = runTest {
+        val settingDao = database.userSettingDao()
+        val deletionDao = database.accountDeletionDao()
+        val engine13 = SyncEngine(
+            noteDao = noteDao,
+            syncDao = syncDao,
+            vault = vault,
+            transport = transport,
+            database = database,
+            folderDao = database.folderDao(),
+            userSettingDao = settingDao,
+            accountDeletionDao = deletionDao,
+        )
+
+        // Create a dirty local note and dirty setting that WOULD push if sync were not suspended
+        noteDao.upsertNote(
+            makeNote(
+                id = "suspended-dirty-note",
+                userId = testUserId,
+                dirtyColumns = DirtyColumns.WILDCARD,
+                syncState = SyncState.DIRTY,
+                serverUpdatedAt = null,
+            ),
+        )
+        settingDao.upsert(
+            com.adawoodjee.notes.data.db.UserSettingEntity(
+                id = com.adawoodjee.notes.core.settings.settingRowId(testUserId, "appearance.v1"),
+                userId = testUserId,
+                key = "appearance.v1",
+                value = "\"dark\"",
+                updatedAt = "2026-12-30T09:00:00Z",
+                dirty = true,
+            ),
+        )
+
+        // 1. Remote returns a pending account_deletions row -> syncNow MUST store it locally and skip ALL push/pull!
+        server.enqueue(
+            jsonResponse(
+                """
+                [{
+                  "user_id": "$testUserId",
+                  "requested_at": "2026-12-30T08:00:00Z",
+                  "purge_after": "2027-01-29T08:00:00Z"
+                }]
+                """.trimIndent(),
+            ),
+        )
+        val countBefore = server.requestCount
+        engine13.syncNow()
+        assertEquals("Only fetchAccountDeletion (1 GET) must run when pending!", 1, server.requestCount - countBefore)
+        server.takeRequest()
+
+        val storedPending = deletionDao.getPendingDeletion(testUserId)
+        assertNotNull(storedPending)
+        assertEquals("2027-01-29T08:00:00Z", storedPending!!.purgeAfter)
+        assertEquals(SyncState.DIRTY, noteDao.getNoteById("suspended-dirty-note")!!.syncState)
+
+        // 2. Remote returns explicit [] (cancelled on another device) -> local pending row cleared and sync resumes!
+        server.enqueue(jsonResponse("[]")) // fetchAccountDeletion -> null
+        server.enqueue(jsonResponse("[]")) // fetchNoteForMerge
+        server.enqueue(jsonResponse("""[{"id":"suspended-dirty-note"}]""")) // insertNote
+        server.enqueue(jsonResponse("[]")) // pullFolders
+        server.enqueue(jsonResponse("[]")) // pullAllFolderIds
+        server.enqueue(jsonResponse("[]")) // pullNotes
+        server.enqueue(jsonResponse("""[{"id":"suspended-dirty-note"}]""")) // pullAllNoteIds
+        server.enqueue(jsonResponse("[]")) // pullUserSettings
+        server.enqueue(jsonResponse("""[{"id":"setting-1"}]""")) // upsertUserSetting
+
+        engine13.syncNow()
+
+        assertNull("Local pending deletion must be cleared once server returns []", deletionDao.getPendingDeletion(testUserId))
+        assertEquals(SyncState.CLEAN, noteDao.getNoteById("suspended-dirty-note")!!.syncState)
+        assertFalse(settingDao.getSetting(testUserId, "appearance.v1")!!.dirty)
+    }
+
+    @Test
+    fun `rotateRecoveryCode keeps identical dataKey and key_fingerprint while issuing new valid 12-word wrap`() = runTest {
+        val originalDataKey = vault.getOrCreateDataKey()
+        val originalFingerprint = Keys.keyFingerprint(originalDataKey)
+
+        server.enqueue(MockResponse().setResponseCode(204))
+        val rotateRes = syncEngine.rotateRecoveryCode()
+        assertTrue(rotateRes.isSuccess)
+        val newCode = rotateRes.getOrThrow()
+        assertTrue(Keys.isWellFormedRecoveryCode(newCode, RecoveryFormat.WORDS12))
+
+        // Local dataKey in vault MUST be byte-for-byte identical!
+        assertArrayEquals(originalDataKey, vault.getOrCreateDataKey())
+
+        val req = server.takeRequest()
+        assertEquals("POST", req.method)
+        assertEquals("/rest/v1/rpc/replace_recovery_wrap", req.requestUrl!!.encodedPath)
+        val body = Json.parseToJsonElement(req.body.readUtf8()).jsonObject
+        assertEquals(originalFingerprint, body["fingerprint"]!!.jsonPrimitive.content)
+
+        val unwrapped = Keys.unwrapDataKeyWithRecoveryCode(
+            wrapped = body["wrapped"]!!.jsonPrimitive.content,
+            code = newCode,
+            saltB64 = body["salt"]!!.jsonPrimitive.content,
+            format = RecoveryFormat.WORDS12,
+        )
+        assertArrayEquals("New recovery code must unwrap the exact same dataKey", originalDataKey, unwrapped)
+    }
+
+    @Test
+    fun `checkAccountDeletionState returns UNKNOWN on offline or ambiguous 401 and PURGED only on explicit tombstone`() = runTest {
+        val deletionDao = database.accountDeletionDao()
+        val engine13 = SyncEngine(
+            noteDao = noteDao,
+            syncDao = syncDao,
+            vault = vault,
+            transport = transport,
+            database = database,
+            accountDeletionDao = deletionDao,
+        )
+
+        // 1. status -> 200 with pending -> PENDING
+        server.enqueue(
+            jsonResponse("""{"pending":{"requestedAt":"2026-12-30T01:00:00Z","purgeAfter":"2027-01-29T01:00:00Z"}}"""),
+        )
+        assertEquals(AccountDeletionStatus.PENDING, engine13.checkAccountDeletionState())
+        assertNotNull(deletionDao.getPendingDeletion(testUserId))
+        server.takeRequest()
+
+        // 2. status -> 200 with pending: null -> CANCELLED (and clears local row)
+        server.enqueue(jsonResponse("""{"pending":null}"""))
+        assertEquals(AccountDeletionStatus.CANCELLED, engine13.checkAccountDeletionState())
+        assertNull(deletionDao.getPendingDeletion(testUserId))
+        server.takeRequest()
+
+        // 3. status -> 500 -> UNKNOWN
+        server.enqueue(jsonResponse("""{"error":"db down"}""", code = 500))
+        assertEquals(AccountDeletionStatus.UNKNOWN, engine13.checkAccountDeletionState())
+        server.takeRequest()
+
+        // 4. status -> 401, followed by was-purged -> {"purged": false} (revoked session on LIVE account!) -> UNKNOWN
+        server.enqueue(jsonResponse("""{"error":"not signed in"}""", code = 401))
+        server.enqueue(jsonResponse("""{"purged":false}"""))
+        assertEquals(
+            "Revoked token with purged=false must NEVER return PURGED",
+            AccountDeletionStatus.UNKNOWN,
+            engine13.checkAccountDeletionState(),
+        )
+        server.takeRequest()
+        server.takeRequest()
+
+        // 5. status -> 401, followed by was-purged -> 500 -> UNKNOWN
+        server.enqueue(jsonResponse("""{"error":"not signed in"}""", code = 401))
+        server.enqueue(jsonResponse("""{"error":"boom"}""", code = 500))
+        assertEquals(AccountDeletionStatus.UNKNOWN, engine13.checkAccountDeletionState())
+        server.takeRequest()
+        server.takeRequest()
+
+        // 6. status -> 401, followed by was-purged -> {"purged": true} -> PURGED!
+        server.enqueue(jsonResponse("""{"error":"not signed in"}""", code = 401))
+        server.enqueue(jsonResponse("""{"purged":true}"""))
+        assertEquals(AccountDeletionStatus.PURGED, engine13.checkAccountDeletionState())
+        server.takeRequest()
+        server.takeRequest()
+
+        // 7. Signed out (session == null) with rememberedUserId and offline -> UNKNOWN (never PURGED!)
+        vault.clearSessionAndAccountKey()
+        server.shutdown()
+        assertEquals(
+            "Offline device must NEVER mistake network error for PURGED",
+            AccountDeletionStatus.UNKNOWN,
+            engine13.checkAccountDeletionState(rememberedUserId = testUserId),
+        )
+    }
+
+    @Test
+    fun `clearAllLocalTables and wipeLocalDataOnSignOut wipe all eight Room tables and clear vault session`() = runTest {
+        val folderDao = database.folderDao()
+        val undoDao = database.undoHistoryDao()
+        val settingDao = database.userSettingDao()
+        val deletionDao = database.accountDeletionDao()
+
+        val engine13 = SyncEngine(
+            noteDao = noteDao,
+            syncDao = syncDao,
+            vault = vault,
+            transport = transport,
+            database = database,
+            folderDao = folderDao,
+            userSettingDao = settingDao,
+            accountDeletionDao = deletionDao,
+        )
+        val repo13 = NoteRepository(
+            noteDao = noteDao,
+            syncDao = syncDao,
+            vault = vault,
+            syncEngine = engine13,
+            folderDao = folderDao,
+            undoHistoryDao = undoDao,
+            userSettingDao = settingDao,
+            accountDeletionDao = deletionDao,
+        )
+
+        val folderId = repo13.createFolder(null, "Work")!!
+        val noteId = repo13.createBlankNote()
+        repo13.moveNotesToFolder(listOf(noteId), folderId)
+        syncDao.setSyncBase(NoteSyncBaseEntity(noteId = noteId, bodyHtml = "<html><h1>x</h1></html>", updatedAt = "2026-12-30T00:00:00Z"))
+        syncDao.upsertIssue(com.adawoodjee.notes.data.db.SyncIssueEntity(key = "app:sync", noteId = null, message = "err", occurredAt = "2026-12-30T00:00:00Z"))
+        syncDao.setMeta(com.adawoodjee.notes.data.db.SyncMetaEntity(key = SyncEngine.META_LAST_PULL_CURSOR, value = "2026-12-30T00:00:00Z"))
+        repo13.saveUndoHistory(noteId, """{"entries":[]}""")
+        repo13.saveSyncedSetting(testUserId, "appearance.v1", "\"dark\"")
+        deletionDao.upsert(
+            com.adawoodjee.notes.data.db.AccountDeletionEntity(
+                userId = testUserId,
+                requestedAt = "2026-12-30T00:00:00Z",
+                purgeAfter = "2027-01-29T00:00:00Z",
+            ),
+        )
+
+        repo13.wipeLocalDataOnSignOut()
+
+        assertNull(vault.getSession())
+        assertFalse(vault.hasAdoptedAccountKey())
+        assertTrue(noteDao.getAllNotes().isEmpty())
+        assertTrue(folderDao.getAllFolders().isEmpty())
+        assertNull(syncDao.getSyncBase(noteId))
+        assertTrue(syncDao.observeIssues().first().isEmpty())
+        assertNull(syncDao.getMeta(SyncEngine.META_LAST_PULL_CURSOR))
+        assertNull(repo13.loadUndoHistory(noteId))
+        assertTrue(repo13.getUserSettings(testUserId).isEmpty())
+        assertNull(repo13.getPendingDeletion(testUserId))
+    }
+
     private fun jsonResponse(body: String, code: Int = 200): MockResponse =
         MockResponse()
             .setResponseCode(code)

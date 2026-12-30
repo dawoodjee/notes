@@ -72,6 +72,7 @@ import com.adawoodjee.notes.poc.ui.components.ChromeBottomScrim
 import com.adawoodjee.notes.poc.ui.components.ChromeButtonVariant
 import com.adawoodjee.notes.poc.ui.components.ChromeCircleButton
 import com.adawoodjee.notes.poc.ui.components.ChromeMetrics
+import com.adawoodjee.notes.poc.ui.components.EmptySmileWatermark
 import com.adawoodjee.notes.poc.ui.components.NotesIcons
 import com.adawoodjee.notes.poc.ui.components.thinVerticalScrollbar
 import com.adawoodjee.notes.poc.ui.folders.FolderPickerSheet
@@ -93,6 +94,8 @@ fun NotesListScreen(
     groupByDate: Boolean,
     searchQuery: String,
     sessionEmail: String?,
+    profileFullName: String? = null,
+    profileUsername: String? = null,
     showSyncIssueLed: Boolean,
     onOpenFolders: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
@@ -121,6 +124,8 @@ fun NotesListScreen(
         folders.associate { it.id to if (it.decryptFailed) "Locked folder" else it.name }
     }
     val showFolderLine = selection == FolderSelection.AllNotes || isSearching
+    val showEmptySmile = sections.isEmpty() && !isSearching
+    val screenBackground = if (showEmptySmile) colors.background else colors.secondary
 
     var openSwipeNoteId by remember { mutableStateOf<String?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
@@ -131,11 +136,13 @@ fun NotesListScreen(
     var moveTargetIds by remember { mutableStateOf<List<String>>(emptyList()) }
 
     val isSignedIn = !sessionEmail.isNullOrBlank()
-    val initials = remember(sessionEmail) {
-        if (isSignedIn) getInitials(null, null, sessionEmail) else ""
+    val initials = remember(profileFullName, profileUsername, sessionEmail) {
+        if (isSignedIn) getInitials(profileFullName, profileUsername, sessionEmail) else ""
     }
-    val displayName = remember(sessionEmail) {
-        sessionEmail?.substringBefore('@')?.takeIf { it.isNotBlank() } ?: sessionEmail.orEmpty()
+    val displayName = remember(profileFullName, sessionEmail) {
+        profileFullName?.takeIf { it.isNotBlank() }
+            ?: sessionEmail?.substringBefore('@')?.takeIf { it.isNotBlank() }
+            ?: sessionEmail.orEmpty()
     }
 
     val exitSelectMode = {
@@ -164,7 +171,7 @@ fun NotesListScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.secondary)
+            .background(screenBackground)
             .statusBarsPadding(),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -260,22 +267,22 @@ fun NotesListScreen(
 
             // List content
             if (sections.isEmpty()) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(start = 32.dp, end = 32.dp, bottom = 96.dp),
-                ) {
-                    Text(
-                        text = if (isSearching) {
-                            "No results"
-                        } else {
-                            "No notes yet.\nTap the compose button below to start."
-                        },
-                        color = colors.mutedForeground,
-                        fontSize = 15.sp,
-                        lineHeight = 22.sp,
-                    )
+                if (isSearching) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(start = 32.dp, end = 32.dp, bottom = 96.dp),
+                    ) {
+                        Text(
+                            text = "No results",
+                            color = colors.mutedForeground,
+                            fontSize = 15.sp,
+                            lineHeight = 22.sp,
+                        )
+                    }
+                } else {
+                    EmptySmileWatermark(bottomOffset = 120.dp)
                 }
             } else {
                 LazyColumn(
@@ -371,7 +378,7 @@ fun NotesListScreen(
         // Soft bottom fade scrim under floating controls
         ChromeBottomScrim(
             height = 104.dp,
-            backgroundColor = colors.secondary,
+            backgroundColor = screenBackground,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .imePadding(),

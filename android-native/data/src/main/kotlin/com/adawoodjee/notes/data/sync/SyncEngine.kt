@@ -6,10 +6,14 @@ import com.adawoodjee.notes.core.crypto.Keys
 import com.adawoodjee.notes.core.crypto.RecoveryFormat
 import com.adawoodjee.notes.core.crypto.WrongRecoveryCodeError
 import com.adawoodjee.notes.core.document.HtmlCodec
+import com.adawoodjee.notes.core.settings.isValidSettingKey
+import com.adawoodjee.notes.core.settings.settingRowId
 import com.adawoodjee.notes.core.sync.DirtyColumns
 import com.adawoodjee.notes.core.sync.NoteColumn
 import com.adawoodjee.notes.core.sync.NoteMerger
 import com.adawoodjee.notes.core.sync.UploadOutcome
+import com.adawoodjee.notes.data.db.AccountDeletionDao
+import com.adawoodjee.notes.data.db.AccountDeletionEntity
 import com.adawoodjee.notes.data.db.FolderDao
 import com.adawoodjee.notes.data.db.FolderEntity
 import com.adawoodjee.notes.data.db.NoteDao
@@ -20,6 +24,8 @@ import com.adawoodjee.notes.data.db.SyncDao
 import com.adawoodjee.notes.data.db.SyncIssueEntity
 import com.adawoodjee.notes.data.db.SyncMetaEntity
 import com.adawoodjee.notes.data.db.SyncState
+import com.adawoodjee.notes.data.db.UserSettingDao
+import com.adawoodjee.notes.data.db.UserSettingEntity
 import com.adawoodjee.notes.data.security.Vault
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,6 +48,8 @@ class SyncEngine(
     private val database: NotesDatabase? = null,
     private val nowIsoProvider: () -> String = { Instant.now().toString() },
     private val folderDao: FolderDao? = null,
+    private val userSettingDao: UserSettingDao? = null,
+    private val accountDeletionDao: AccountDeletionDao? = null,
 ) {
     private val syncMutex = Mutex()
     private val _syncStatus = MutableStateFlow<SyncStatus>(SyncStatus.Idle)
@@ -49,9 +57,21 @@ class SyncEngine(
 
     suspend fun syncNow() {
         syncMutex.withLock {
-            if (vault.getSession() == null) return@withLock
+            val session = vault.getSession() ?: return@withLock
             _syncStatus.value = SyncStatus.Syncing
             try {
+                if (accountDeletionDao != null) {
+                    val isSuspended = checkAndReconcilePendingDeletion(
+                        dao = accountDeletionDao,
+                        userId = session.userId,
+                    )
+                    if (isSuspended) {
+                        if (_syncStatus.value == SyncStatus.Syncing) {
+                            _syncStatus.value = SyncStatus.Idle
+                        }
+                        return@withLock
+                    }
+                }
                 if (folderDao != null) {
                     pushDirtyFolders(folderDao)
                 }
@@ -60,6 +80,10 @@ class SyncEngine(
                     pullAndReconcileFolders(folderDao)
                 }
                 pullAndReconcileNotes()
+                if (userSettingDao != null) {
+                    pullAndReconcileSettings(userSettingDao, session.userId)
+                    pushDirtySettings(userSettingDao, session.userId)
+                }
                 purgeExpiredTrash(DEFAULT_TRASH_RETENTION_DAYS)
                 syncDao.clearIssue(APP_SYNC_ISSUE_KEY)
                 if (_syncStatus.value != SyncStatus.Offline) {
@@ -242,6 +266,363 @@ class SyncEngine(
                 _syncStatus.value = SyncStatus.Offline
             }
             Result.failure(e)
+        }
+    }
+
+    /**
+     * Generates a fresh 12-word recovery code and salt, re-wraps the SAME local `dataKey`
+     * without changing the account's encryption key or `key_fingerprint`, and updates `user_keys`.
+     */
+    suspend fun rotateRecoveryCode(): Result<String> {
+        return try {
+            val session = vault.getSession()
+                ?: return Result.failure(IllegalStateException("Not authenticated"))
+            val dataKey = vault.getOrCreateDataKey()
+            val recoveryCode = Keys.generateRecoveryCode()
+            val salt = Keys.generateSalt()
+            val format = RecoveryFormat.CURRENT
+            val wrapped = Keys.wrapDataKeyWithRecoveryCode(
+                dataKey = dataKey,
+                code = recoveryCode,
+                saltB64 = salt,
+                format = format,
+            )
+            val fingerprint = Keys.keyFingerprint(dataKey)
+            transport.updateUserKey(
+                RemoteUserKeyDto(
+                    user_id = session.userId,
+                    recovery_wrapped_key = wrapped,
+                    recovery_salt = salt,
+                    kdf_params = KdfParamsDto(alg = "hkdf-sha256", format = format.wireName),
+                    key_fingerprint = fingerprint,
+                    updated_at = nowIsoProvider(),
+                ),
+            )
+            if (!vault.hasAdoptedAccountKey()) {
+                vault.setDataKey(dataKey, adoptedForAccount = true)
+            }
+            Result.success(recoveryCode)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (isConnectivityError(e)) {
+                _syncStatus.value = SyncStatus.Offline
+            }
+            Result.failure(e)
+        }
+    }
+
+    suspend fun fetchProfile(): Result<RemoteProfileDto?> {
+        return try {
+            val session = vault.getSession()
+                ?: return Result.failure(IllegalStateException("Not authenticated"))
+            Result.success(transport.fetchProfile(session.userId))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (isConnectivityError(e)) {
+                _syncStatus.value = SyncStatus.Offline
+            }
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateProfile(fullName: String?, username: String?): Result<RemoteProfileDto?> {
+        return try {
+            val session = vault.getSession()
+                ?: return Result.failure(IllegalStateException("Not authenticated"))
+            Result.success(transport.updateProfile(session.userId, fullName, username))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (isConnectivityError(e)) {
+                _syncStatus.value = SyncStatus.Offline
+            }
+            Result.failure(e)
+        }
+    }
+
+    suspend fun requestAccountDeletion(): Result<PendingDeletionInfo> {
+        return try {
+            val session = vault.getSession()
+                ?: return Result.failure(IllegalStateException("Not authenticated"))
+            val res = transport.invokeAccountDeletion(action = "request")
+            if (res.statusCode == null) {
+                _syncStatus.value = SyncStatus.Offline
+                return Result.failure(IOException(res.error ?: "Network unavailable"))
+            }
+            if (res.statusCode !in 200..299 || res.pending == null) {
+                return Result.failure(
+                    IllegalStateException(res.error ?: "Account deletion request failed (HTTP ${res.statusCode})"),
+                )
+            }
+            accountDeletionDao?.upsert(
+                AccountDeletionEntity(
+                    userId = session.userId,
+                    requestedAt = res.pending.requestedAt,
+                    purgeAfter = res.pending.purgeAfter,
+                ),
+            )
+            Result.success(res.pending)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (isConnectivityError(e)) {
+                _syncStatus.value = SyncStatus.Offline
+            }
+            Result.failure(e)
+        }
+    }
+
+    suspend fun cancelAccountDeletion(): Result<Unit> {
+        return try {
+            val session = vault.getSession()
+                ?: return Result.failure(IllegalStateException("Not authenticated"))
+            val res = transport.invokeAccountDeletion(action = "cancel")
+            if (res.statusCode == null) {
+                _syncStatus.value = SyncStatus.Offline
+                return Result.failure(IOException(res.error ?: "Network unavailable"))
+            }
+            if (res.statusCode !in 200..299) {
+                return Result.failure(
+                    IllegalStateException(res.error ?: "Cancelling account deletion failed (HTTP ${res.statusCode})"),
+                )
+            }
+            accountDeletionDao?.deleteForUser(session.userId)
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (isConnectivityError(e)) {
+                _syncStatus.value = SyncStatus.Offline
+            }
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Queries the `account-deletion` Edge Function for the account's current grace-period or
+     * tombstone state.
+     *
+     * Safety invariant: NEVER returns [AccountDeletionStatus.PURGED] on a network failure,
+     * server error, or ambiguous 401 alone — ONLY when `was-purged` explicitly responds HTTP 2xx
+     * with `purged == true`.
+     */
+    suspend fun checkAccountDeletionState(rememberedUserId: String? = null): AccountDeletionStatus {
+        return try {
+            val session = vault.getSession()
+            if (session != null) {
+                val statusRes = transport.invokeAccountDeletion(action = "status")
+                if (statusRes.statusCode == null) {
+                    _syncStatus.value = SyncStatus.Offline
+                    return AccountDeletionStatus.UNKNOWN
+                }
+                if (statusRes.statusCode in 200..299) {
+                    val pending = statusRes.pending
+                    return if (pending != null) {
+                        accountDeletionDao?.upsert(
+                            AccountDeletionEntity(
+                                userId = session.userId,
+                                requestedAt = pending.requestedAt,
+                                purgeAfter = pending.purgeAfter,
+                            ),
+                        )
+                        AccountDeletionStatus.PENDING
+                    } else {
+                        accountDeletionDao?.deleteForUser(session.userId)
+                        AccountDeletionStatus.CANCELLED
+                    }
+                }
+                if (statusRes.statusCode != 401) {
+                    return AccountDeletionStatus.UNKNOWN
+                }
+
+                val targetUserId = session.userId.ifBlank { rememberedUserId.orEmpty() }
+                if (targetUserId.isBlank()) return AccountDeletionStatus.UNKNOWN
+                return queryTombstone(targetUserId)
+            }
+
+            if (rememberedUserId.isNullOrBlank()) {
+                return AccountDeletionStatus.UNKNOWN
+            }
+            queryTombstone(rememberedUserId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (isConnectivityError(e)) {
+                _syncStatus.value = SyncStatus.Offline
+            }
+            AccountDeletionStatus.UNKNOWN
+        }
+    }
+
+    private suspend fun queryTombstone(userId: String): AccountDeletionStatus {
+        val purgeRes = transport.invokeAccountDeletion(action = "was-purged", userId = userId)
+        if (purgeRes.statusCode == null) {
+            _syncStatus.value = SyncStatus.Offline
+            return AccountDeletionStatus.UNKNOWN
+        }
+        return if (purgeRes.statusCode in 200..299 && purgeRes.purged == true) {
+            AccountDeletionStatus.PURGED
+        } else {
+            AccountDeletionStatus.UNKNOWN
+        }
+    }
+
+    /**
+     * Transactionally wipes all local Room tables (`notes`, `folders`, `note_sync_base`,
+     * `sync_issues`, `sync_meta`, `undo_history`, `user_settings`, `account_deletions`).
+     */
+    suspend fun clearAllLocalTables() {
+        syncMutex.withLock {
+            runInDbTransaction {
+                noteDao.deleteAll()
+                (folderDao ?: database?.folderDao())?.deleteAll()
+                syncDao.clearAllSyncBases()
+                syncDao.clearAllIssues()
+                syncDao.clearAllMeta()
+                database?.undoHistoryDao()?.deleteAll()
+                (userSettingDao ?: database?.userSettingDao())?.deleteAll()
+                (accountDeletionDao ?: database?.accountDeletionDao())?.deleteAll()
+            }
+            _syncStatus.value = SyncStatus.Idle
+        }
+    }
+
+    private suspend fun checkAndReconcilePendingDeletion(
+        dao: AccountDeletionDao,
+        userId: String,
+    ): Boolean {
+        val localPending = dao.getPendingDeletion(userId)
+        val remotePending = try {
+            transport.fetchAccountDeletion(userId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (localPending != null) {
+                if (isConnectivityError(e)) {
+                    _syncStatus.value = SyncStatus.Offline
+                }
+                // Preserve local pending suspension and skip sync even if remote check failed.
+                return true
+            }
+            throw e
+        }
+
+        return if (remotePending != null) {
+            dao.upsert(
+                AccountDeletionEntity(
+                    userId = remotePending.user_id,
+                    requestedAt = remotePending.requested_at,
+                    purgeAfter = remotePending.purge_after,
+                ),
+            )
+            true
+        } else {
+            if (localPending != null) {
+                dao.deleteForUser(userId)
+            }
+            false
+        }
+    }
+
+    private suspend fun pushDirtySettings(dao: UserSettingDao, userId: String) {
+        val dirtySnapshot = dao.getDirtySettings()
+        if (dirtySnapshot.isEmpty()) return
+
+        for (item in dirtySnapshot) {
+            if (item.userId != userId) continue
+            val currentBeforePush = dao.getSetting(userId, item.key) ?: continue
+            if (!currentBeforePush.dirty) continue
+            if (!isValidSettingKey(currentBeforePush.key)) continue
+
+            val canonicalId = settingRowId(userId, currentBeforePush.key)
+            transport.upsertUserSetting(
+                RemoteUserSettingDto(
+                    id = canonicalId,
+                    user_id = userId,
+                    key = currentBeforePush.key,
+                    value = currentBeforePush.value,
+                    updated_at = currentBeforePush.updatedAt,
+                ),
+            )
+
+            runInDbTransaction {
+                val latest = dao.getSetting(userId, currentBeforePush.key) ?: return@runInDbTransaction
+                val unchangedInFlight =
+                    latest.updatedAt == currentBeforePush.updatedAt &&
+                        latest.value == currentBeforePush.value
+                if (unchangedInFlight) {
+                    dao.upsert(
+                        latest.copy(
+                            id = canonicalId,
+                            dirty = false,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    private suspend fun pullAndReconcileSettings(dao: UserSettingDao, userId: String) {
+        val remoteSettings = transport.pullUserSettings()
+        for (remote in remoteSettings) {
+            if (remote.user_id != userId) continue
+            if (!isValidSettingKey(remote.key)) continue
+
+            runInDbTransaction {
+                val local = dao.getSetting(userId, remote.key)
+                val canonicalId = local?.id ?: settingRowId(userId, remote.key)
+                when {
+                    local == null -> {
+                        dao.upsert(
+                            UserSettingEntity(
+                                id = canonicalId,
+                                userId = userId,
+                                key = remote.key,
+                                value = remote.value,
+                                updatedAt = remote.updated_at,
+                                dirty = false,
+                            ),
+                        )
+                    }
+                    !local.dirty -> {
+                        val cmp = compareIsoTimestamps(remote.updated_at, local.updatedAt)
+                        if (cmp > 0 || (cmp == 0 && remote.value != local.value)) {
+                            dao.upsert(
+                                local.copy(
+                                    id = canonicalId,
+                                    value = remote.value,
+                                    updatedAt = remote.updated_at,
+                                    dirty = false,
+                                ),
+                            )
+                        }
+                    }
+                    else -> {
+                        // Never overwrite a dirty local setting unless remote is strictly newer (LWW).
+                        if (compareIsoTimestamps(remote.updated_at, local.updatedAt) > 0) {
+                            dao.upsert(
+                                local.copy(
+                                    id = canonicalId,
+                                    value = remote.value,
+                                    updatedAt = remote.updated_at,
+                                    dirty = false,
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun compareIsoTimestamps(a: String, b: String): Int {
+        if (a == b) return 0
+        return try {
+            Instant.parse(a).compareTo(Instant.parse(b))
+        } catch (_: Exception) {
+            a.compareTo(b)
         }
     }
 

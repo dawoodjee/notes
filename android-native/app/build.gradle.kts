@@ -62,8 +62,8 @@ android {
         applicationId = "com.adawoodjee.notes.poc"
         minSdk = 24
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.6.0-dev2"
+        versionCode = 4
+        versionName = "0.6.0-dev3"
         vectorDrawables.useSupportLibrary = true
     }
 
@@ -150,6 +150,9 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.biometric)
+    implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.androidx.profileinstaller)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)

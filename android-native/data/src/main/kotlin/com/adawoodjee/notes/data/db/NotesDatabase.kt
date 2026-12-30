@@ -27,6 +27,8 @@ abstract class NotesDatabase : RoomDatabase() {
     abstract fun syncDao(): SyncDao
     abstract fun folderDao(): FolderDao
     abstract fun undoHistoryDao(): UndoHistoryDao
+    abstract fun userSettingDao(): UserSettingDao
+    abstract fun accountDeletionDao(): AccountDeletionDao
 }
 
 object NotesDatabaseProvider {

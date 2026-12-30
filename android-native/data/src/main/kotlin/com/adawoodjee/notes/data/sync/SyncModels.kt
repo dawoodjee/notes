@@ -51,6 +51,50 @@ data class RemoteUserKeyDto(
     val updated_at: String? = null,
 )
 
+@Serializable
+data class RemoteUserSettingDto(
+    val id: String,
+    val user_id: String,
+    val key: String,
+    val value: String,
+    val updated_at: String,
+)
+
+@Serializable
+data class RemoteAccountDeletionDto(
+    val user_id: String,
+    val requested_at: String,
+    val purge_after: String,
+)
+
+@Serializable
+data class RemoteProfileDto(
+    val id: String,
+    val username: String? = null,
+    val full_name: String? = null,
+    val username_changed_at: String? = null,
+)
+
+@Serializable
+data class PendingDeletionInfo(
+    val requestedAt: String,
+    val purgeAfter: String,
+)
+
+enum class AccountDeletionStatus {
+    PENDING,
+    CANCELLED,
+    PURGED,
+    UNKNOWN,
+}
+
+data class AccountDeletionActionResult(
+    val statusCode: Int?,
+    val pending: PendingDeletionInfo? = null,
+    val purged: Boolean? = null,
+    val error: String? = null,
+)
+
 sealed class SyncStatus {
     data object Idle : SyncStatus()
     data object Syncing : SyncStatus()

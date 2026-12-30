@@ -4,6 +4,7 @@ import android.app.Application
 import com.adawoodjee.notes.data.db.NotesDatabase
 import com.adawoodjee.notes.data.db.NotesDatabaseProvider
 import com.adawoodjee.notes.data.security.AndroidKeystoreVault
+import com.adawoodjee.notes.data.security.AppLockStorage
 import com.adawoodjee.notes.data.security.Vault
 import com.adawoodjee.notes.data.sync.NoteRepository
 import com.adawoodjee.notes.data.sync.SupabaseAuthClient
@@ -14,6 +15,9 @@ import java.util.concurrent.TimeUnit
 
 class NotesApplication : Application() {
     lateinit var vault: Vault
+        private set
+
+    lateinit var appLockStorage: AppLockStorage
         private set
 
     lateinit var database: NotesDatabase
@@ -32,6 +36,7 @@ class NotesApplication : Application() {
         super.onCreate()
 
         vault = AndroidKeystoreVault(this)
+        appLockStorage = AppLockStorage(this)
         val dbPassphrase = vault.getOrCreateDbPassphrase()
         database = NotesDatabaseProvider.openEncrypted(this, dbPassphrase)
 
@@ -62,6 +67,8 @@ class NotesApplication : Application() {
             transport = transport,
             database = database,
             folderDao = database.folderDao(),
+            userSettingDao = database.userSettingDao(),
+            accountDeletionDao = database.accountDeletionDao(),
         )
 
         repository = NoteRepository(
@@ -71,6 +78,8 @@ class NotesApplication : Application() {
             syncEngine = syncEngine,
             folderDao = database.folderDao(),
             undoHistoryDao = database.undoHistoryDao(),
+            userSettingDao = database.userSettingDao(),
+            accountDeletionDao = database.accountDeletionDao(),
         )
     }
 }

@@ -49,7 +49,7 @@ Captured from Adam's hands-on testing of `com.adawoodjee.notes.poc` (`35416c9`) 
 
 ## Phase 1 Plan & Decisions (2026-12-29)
 
-Full Android switch-over targeting `0.6.0` (side-by-side `com.adawoodjee.notes.poc` at `0.6.0-dev*` until Stage 1.5 cutover). Model routing `1A` stays active.
+Full Android switch-over targeting `0.6.0` (side-by-side `com.adawoodjee.notes.poc` at `0.6.0-dev*` until Stage 1.5 cutover). Model routing `1A` stays active, updated: Claude (`claudeAgent` / `claude-sonnet-5-6`) takes build/implementation tasks while Claude credits are available.
 
 ### Locked Decisions
 - **1A — Backend timing:** Keep `SupabaseSyncTransport` for Android `0.6.0` (immediate sync with live iPad/web); Frappe Notes app + `FrappeSyncTransport` lands in **Phase 2**.
@@ -62,6 +62,12 @@ Full Android switch-over targeting `0.6.0` (side-by-side `com.adawoodjee.notes.p
 ### Stages
 1. **Stage 1.1 (`8a4b070`, `0.6.0-dev1`):** Verbatim Lucide SVG icons (`1.75dp`) + `SmileMark`, L1 LED + 3B avatar + two-step popover + concise wording + standalone About + working multi-select & long-press card, centered highlight pills, proportional heading spacing (`h1` 6dp, `h2` 4dp, `h3` 2dp, list-end 4dp), `NestedScrollView` smooth fling + 3dp rounded fading iOS-style scrollbar.
 2. **Stage 1.2 (`0.6.0-dev2`, done):** Room v3 (`MIGRATION_2_3`, exported `3.json`) with `folders`, `undo_history`, `user_settings`, `account_deletions`; encrypted folder sync (sorted `depth ASC`, `decryptFailed` protection, hard-deleted folder reconciliation); 30-day trash purge; `FoldersScreen`, `FolderPickerSheet`, `RecentlyDeletedScreen` (`Restore`, `Delete Forever`, `Empty`); multi-select `Move`/`Delete`; docked `FindBar` with zero-focus-steal match highlights & single-step Replace undo; persistent 50-note Undo history; left-edge swipe-back (`24dp`, clear of swipe-to-indent).
-3. **Stage 1.3:** Full grouped Settings (`Appearance`, `Writing`, `Security` Biometric/PIN lock, `Data` `.zip` Export/Import + Weekly counts + Delete account, `Advanced` Issues) & `Sync & Devices` sheet.
+3. **Stage 1.3 (`0.6.0-dev3`, `versionCode = 4`, done):**
+   - Grouped Settings: `Appearance`, `Writing`, `Security` (Biometric/PIN lock), `Data`, `Advanced` (Issues), plus a standalone `AboutSheet` with the official smile PNG.
+   - `AccountSheet` (`Sync & Devices`): magic link / dev auth, profile edit, recovery code setup / unlock / rotation, link-a-device guide, logout with destructive-wipe confirm.
+   - `LockScreen` (Biometric/PIN); `AccountSuspendedOverlay` with purged-tombstone safety (local data is wiped only on an explicit `was-purged` 2xx `purged == true`).
+   - SAF `.zip` Markdown export/import, Weekly counts diary (local only), `SyncRetryWorker`, `androidx.profileinstaller`, official adaptive launcher icons.
+   - Option A `EmptySmileWatermark`: a quiet 112dp smile at 24% opacity on plain `colors.background`, replacing the empty list, folder and Recently Deleted placeholders; intended also for any future tablet no-note-selected editor canvas. Searching with no matches still says "No results".
+   - **Verified:** **118/118 unit tests passing** (`:core` 45, `:data` 43, `:app` 30; 0 failed, 0 skipped); `devDebug` and R8-minified `liveRelease` build. APKs: **`8.50 MB` (`arm64-v8a`, 8,495,882 B)**, **`6.73 MB` (`armeabi-v7a`, 6,733,998 B)**, `24.37 MB` universal (24,374,453 B). Room stays at `version = 3`. Hands-on device checks are still open.
 4. **Stage 1.4 (`0.6.1` follow-up):** Midnight Mode only (full spec). *Voice to Note (Experimental) deferred past `0.6.1` (Phase 2 / `0.6.2+`).*
 5. **Stage 1.5 (`0.6.0` release gate):** Galaxy S21 + Mobiwire gate & `0.6.0` switch-over to `com.adawoodjee.notes`.

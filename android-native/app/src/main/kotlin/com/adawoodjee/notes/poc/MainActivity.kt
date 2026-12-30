@@ -1,23 +1,58 @@
 package com.adawoodjee.notes.poc
 
+import android.app.KeyguardManager
+import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import com.adawoodjee.notes.core.counts.WeeklyCountsDiary
+import com.adawoodjee.notes.core.counts.WeeklyDiary
+import com.adawoodjee.notes.core.dataio.ExportScope
 import com.adawoodjee.notes.core.document.HtmlCodec
 import com.adawoodjee.notes.core.folder.FolderSelection
 import com.adawoodjee.notes.core.folder.FolderTree
+import com.adawoodjee.notes.core.settings.APPEARANCE_KEY
+import com.adawoodjee.notes.core.settings.APP_THEME_KEY
+import com.adawoodjee.notes.core.settings.LOCK_SETTINGS_KEY
+import com.adawoodjee.notes.core.settings.LockSettings
+import com.adawoodjee.notes.core.settings.OLD_APP_THEME_KEY
+import com.adawoodjee.notes.core.settings.ThemeChoice
+import com.adawoodjee.notes.core.settings.ThemeChoiceName
+import com.adawoodjee.notes.core.settings.ThemeScope
+import com.adawoodjee.notes.core.settings.WRITING_KEY
+import com.adawoodjee.notes.core.settings.WritingSettings
+import com.adawoodjee.notes.core.settings.decodeAppearance
+import com.adawoodjee.notes.core.settings.decodeLockSettings
+import com.adawoodjee.notes.core.settings.decodeThemeChoice
+import com.adawoodjee.notes.core.settings.decodeWritingSettings
+import com.adawoodjee.notes.core.settings.encodeAppearance
+import com.adawoodjee.notes.core.settings.encodeLockSettings
+import com.adawoodjee.notes.core.settings.encodeThemeChoice
+import com.adawoodjee.notes.core.settings.encodeWritingSettings
+import com.adawoodjee.notes.core.settings.resolveEffectiveThemeName
+import com.adawoodjee.notes.data.db.UserSettingEntity
 import com.adawoodjee.notes.data.db.toFolderItem
 import com.adawoodjee.notes.data.security.AuthSession
+import com.adawoodjee.notes.data.sync.AccountDeletionStatus
+import com.adawoodjee.notes.data.sync.ImportPlacement
 import com.adawoodjee.notes.data.sync.RemoteKeyState
 import com.adawoodjee.notes.data.sync.SyncNoticePolicy
+import com.adawoodjee.notes.data.sync.SyncStatus
 import com.adawoodjee.notes.poc.editor.HighlightHue
 import com.adawoodjee.notes.poc.editor.HighlightPalette
 import com.adawoodjee.notes.poc.ui.editor.NoteEditorScreen
@@ -25,12 +60,19 @@ import com.adawoodjee.notes.poc.ui.folders.FoldersScreen
 import com.adawoodjee.notes.poc.ui.getInitials
 import com.adawoodjee.notes.poc.ui.list.NotesListScreen
 import com.adawoodjee.notes.poc.ui.list.RecentlyDeletedScreen
+import com.adawoodjee.notes.poc.ui.security.LockScreen
 import com.adawoodjee.notes.poc.ui.sync.AboutSheet
-import com.adawoodjee.notes.poc.ui.sync.SyncSheet
+import com.adawoodjee.notes.poc.ui.sync.AccountPurgedNoticeDialog
+import com.adawoodjee.notes.poc.ui.sync.AccountSheet
+import com.adawoodjee.notes.poc.ui.sync.AccountSuspendedOverlay
+import com.adawoodjee.notes.poc.ui.sync.SettingsPage
+import com.adawoodjee.notes.poc.ui.sync.SettingsSheet
+import com.adawoodjee.notes.poc.ui.sync.WeeklyCountsUiState
 import com.adawoodjee.notes.poc.ui.theme.AppearanceMode
 import com.adawoodjee.notes.poc.ui.theme.NotesTheme
 import com.adawoodjee.notes.poc.ui.theme.ThemePreset
 import com.adawoodjee.notes.poc.ui.theme.UiPreferences
+import com.adawoodjee.notes.poc.work.SyncRetryWorker
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -41,9 +83,10 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class MainActivity : ComponentActivity() {
+class MainActivity : AppCompatActivity() {
     private val app: NotesApplication
         get() = application as NotesApplication
 
@@ -51,24 +94,111 @@ class MainActivity : ComponentActivity() {
 
     private val searchQuery = MutableStateFlow("")
     private val selectedNoteId = MutableStateFlow<String?>(null)
+    private val sessionFlow = MutableStateFlow<AuthSession?>(null)
     private var selectedNoteUndoHistory by mutableStateOf<String?>(null)
     private var showFoldersScreen by mutableStateOf(false)
     private var folderSelection by mutableStateOf<FolderSelection>(FolderSelection.AllNotes)
 
-    private var showSyncSheet by mutableStateOf(false)
+    private var showSettingsSheet by mutableStateOf(false)
+    private var settingsInitialPage by mutableStateOf(SettingsPage.ROOT)
+    private var showAccountSheet by mutableStateOf(false)
     private var showAboutSheet by mutableStateOf(false)
-    private var expandIssuesOnOpen by mutableStateOf(false)
+
     private var themePreset by mutableStateOf(ThemePreset.MOSS)
     private var appearanceMode by mutableStateOf(AppearanceMode.SYSTEM)
+    private var themeScopeAllDevices by mutableStateOf(false)
     private var showSyncNotices by mutableStateOf(false)
     private var blockSpacingEnabled by mutableStateOf(true)
     private var lastUsedListKind by mutableStateOf("checkbox")
     private var activeHue by mutableStateOf(HighlightPalette.DEFAULT_HUE)
+
+    private var lockEnabled by mutableStateOf(false)
+    private var lockAfterMs by mutableLongStateOf(DEFAULT_LOCK_AFTER_MS)
+    private var hasPin by mutableStateOf(false)
+    private var biometricAvailable by mutableStateOf(false)
+    private var isLocked by mutableStateOf(false)
+    private var biometricPromptInFlight = false
+
+    private var weeklyDiary by mutableStateOf(WeeklyDiary())
+    private var foregroundStartMs: Long = 0L
+
     private var currentSession by mutableStateOf<AuthSession?>(null)
+    private var profileFullName by mutableStateOf<String?>(null)
+    private var profileUsername by mutableStateOf<String?>(null)
     private var keyState by mutableStateOf<RemoteKeyState?>(null)
     private var generatedRecoveryCode by mutableStateOf<String?>(null)
     private var syncMessage by mutableStateOf<String?>(null)
+    private var dataMessage by mutableStateOf<String?>(null)
+    private var deleteError by mutableStateOf<String?>(null)
+    private var suspensionError by mutableStateOf<String?>(null)
+    private var accountErasedNotice by mutableStateOf(false)
     private var syncBusy by mutableStateOf(false)
+
+    private val lastAppliedSettingTimes = HashMap<String, String>()
+    private var pendingExportScope: ExportScope = ExportScope.Everything
+    private var pendingImportIntoNewFolder: Boolean = false
+
+    private val exportZipLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip"),
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        lifecycleScope.launch {
+            syncBusy = true
+            dataMessage = null
+            try {
+                val summary = withContext(Dispatchers.IO) {
+                    contentResolver.openOutputStream(uri)?.use { out ->
+                        app.repository.exportNotesZip(out, pendingExportScope)
+                    } ?: error("Could not open the selected file for writing.")
+                }
+                val skippedPart = if (summary.skippedCount > 0) " (${summary.skippedCount} skipped)" else ""
+                dataMessage = "Exported ${summary.noteCount} note${if (summary.noteCount == 1) "" else "s"}" +
+                    if (summary.trashedCount > 0) " and ${summary.trashedCount} in Recently Deleted$skippedPart." else "$skippedPart."
+                recordDiaryFeature("files")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                dataMessage = e.message ?: "Export failed."
+            } finally {
+                syncBusy = false
+            }
+        }
+    }
+
+    private val importZipLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        lifecycleScope.launch {
+            syncBusy = true
+            dataMessage = null
+            try {
+                val placement = if (pendingImportIntoNewFolder) {
+                    ImportPlacement.NEW_FOLDER
+                } else {
+                    ImportPlacement.ROOT
+                }
+                val summary = withContext(Dispatchers.IO) {
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        app.repository.importNotesZip(input, placement = placement)
+                    } ?: error("Could not open the selected archive.")
+                }
+                val trashPart = if (summary.importedTrashed > 0) ", ${summary.importedTrashed} in Recently Deleted" else ""
+                val folderPart = if (summary.createdFolders > 0) ", ${summary.createdFolders} folder${if (summary.createdFolders == 1) "" else "s"}" else ""
+                dataMessage = "Imported ${summary.importedNotes} note${if (summary.importedNotes == 1) "" else "s"}$folderPart$trashPart."
+                recordDiaryFeature("files")
+                if (currentSession != null && app.vault.hasAdoptedAccountKey()) {
+                    withContext(Dispatchers.IO) { app.syncEngine.syncNow() }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                dataMessage = e.message ?: "Import failed."
+            } finally {
+                syncBusy = false
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -82,7 +212,23 @@ class MainActivity : ComponentActivity() {
         lastUsedListKind = uiPrefs.lastUsedListKind
         activeHue = HighlightHue.entries.firstOrNull { it.key == uiPrefs.lastHighlightHueKey }
             ?: HighlightPalette.DEFAULT_HUE
-        currentSession = app.vault.getSession()
+
+        val lockStorage = app.appLockStorage
+        lockEnabled = lockStorage.lockEnabled
+        lockAfterMs = lockStorage.lockAfterMs
+        hasPin = lockStorage.hasPin()
+        biometricAvailable = isBiometricOrDeviceCredentialAvailable()
+        isLocked = lockStorage.shouldLockNow(System.currentTimeMillis(), isColdStart = true)
+        accountErasedNotice = lockStorage.erasedNoticePending
+        weeklyDiary = WeeklyCountsDiary.decode(lockStorage.weeklyDiaryJson) ?: WeeklyDiary()
+        profileFullName = lockStorage.cachedProfileFullName
+        profileUsername = lockStorage.cachedProfileUsername
+
+        val initialSession = app.vault.getSession()
+        updateSession(initialSession)
+        if (initialSession != null) {
+            lockStorage.lastSignedInUserId = initialSession.userId
+        }
 
         val allActiveNotesFlow = app.repository.observeActiveNotes()
             .stateIn(lifecycleScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -108,9 +254,28 @@ class MainActivity : ComponentActivity() {
         val issuesFlow = app.repository.observeSyncIssues()
             .stateIn(lifecycleScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+        val userSettingsFlow = sessionFlow
+            .flatMapLatest { session ->
+                if (session == null) flowOf(emptyList()) else app.repository.observeUserSettings(session.userId)
+            }
+            .stateIn(lifecycleScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+        val pendingDeletionFlow = sessionFlow
+            .flatMapLatest { session ->
+                if (session == null) flowOf(null) else app.repository.observePendingDeletion(session.userId)
+            }
+            .stateIn(lifecycleScope, SharingStarted.WhileSubscribed(5_000), null)
+
         handleAuthDeepLink(intent)
         lifecycleScope.launch(Dispatchers.IO) {
             app.repository.purgeExpiredTrash(30L)
+        }
+        if (initialSession != null) {
+            refreshProfileIfSignedIn()
+        }
+
+        if (isLocked && biometricAvailable) {
+            window.decorView.post { launchBiometricPrompt() }
         }
 
         setContent {
@@ -123,6 +288,21 @@ class MainActivity : ComponentActivity() {
             val selectedNote by selectedNoteFlow.collectAsState()
             val syncStatus by app.repository.syncStatus.collectAsState()
             val issues by issuesFlow.collectAsState()
+            val syncedSettings by userSettingsFlow.collectAsState()
+            val pendingDeletion by pendingDeletionFlow.collectAsState()
+
+            LaunchedEffect(syncedSettings) {
+                applyIncomingSyncedSettings(syncedSettings)
+            }
+
+            LaunchedEffect(syncStatus, currentSession) {
+                if ((syncStatus == SyncStatus.Offline || syncStatus is SyncStatus.Error) &&
+                    currentSession != null &&
+                    app.vault.hasAdoptedAccountKey()
+                ) {
+                    SyncRetryWorker.enqueue(this@MainActivity)
+                }
+            }
 
             val folderItems = remember(folderEntities) { folderEntities.map { it.toFolderItem() } }
             val ownNoteCounts = remember(allActiveNotes) {
@@ -179,11 +359,22 @@ class MainActivity : ComponentActivity() {
                 showSyncNoticesSetting = showSyncNotices,
             )
             val sessionEmail = currentSession?.email
-            val initials = remember(sessionEmail) {
-                if (!sessionEmail.isNullOrBlank()) getInitials(null, null, sessionEmail) else ""
+            val initials = remember(profileFullName, profileUsername, sessionEmail) {
+                if (!sessionEmail.isNullOrBlank()) getInitials(profileFullName, profileUsername, sessionEmail) else ""
             }
-            val displayName = remember(sessionEmail) {
-                sessionEmail?.substringBefore('@')?.takeIf { it.isNotBlank() } ?: sessionEmail.orEmpty()
+            val displayName = remember(profileFullName, sessionEmail) {
+                profileFullName?.takeIf { it.isNotBlank() }
+                    ?: sessionEmail?.substringBefore('@')?.takeIf { it.isNotBlank() }
+                    ?: sessionEmail.orEmpty()
+            }
+            val weeklyCountsState = remember(weeklyDiary) {
+                val summary = WeeklyCountsDiary.thisWeekHere(weeklyDiary, System.currentTimeMillis())
+                WeeklyCountsUiState(
+                    enabled = weeklyDiary.choice == "yes",
+                    days = summary?.days,
+                    time = summary?.time,
+                    used = summary?.used,
+                )
             }
 
             NotesTheme(preset = themePreset, appearanceMode = appearanceMode) {
@@ -295,18 +486,8 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             },
-                            onOpenSync = { expandIssues ->
-                                syncMessage = null
-                                expandIssuesOnOpen = expandIssues
-                                showSyncSheet = true
-                                refreshKeyStateIfSignedIn()
-                            },
-                            onOpenSettings = {
-                                syncMessage = null
-                                expandIssuesOnOpen = false
-                                showSyncSheet = true
-                                refreshKeyStateIfSignedIn()
-                            },
+                            onOpenSync = ::handleOpenSync,
+                            onOpenSettings = ::handleOpenSettings,
                             onOpenAbout = { showAboutSheet = true },
                         )
                     }
@@ -343,6 +524,8 @@ class MainActivity : ComponentActivity() {
                             groupByDate = groupByDate,
                             searchQuery = query,
                             sessionEmail = sessionEmail,
+                            profileFullName = profileFullName,
+                            profileUsername = profileUsername,
                             showSyncIssueLed = showSyncIssueLed,
                             onOpenFolders = { showFoldersScreen = true },
                             onSearchQueryChange = { searchQuery.value = it },
@@ -397,71 +580,139 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             },
-                            onOpenSync = { expandIssues ->
-                                syncMessage = null
-                                expandIssuesOnOpen = expandIssues
-                                showSyncSheet = true
-                                refreshKeyStateIfSignedIn()
-                            },
-                            onOpenSettings = {
-                                syncMessage = null
-                                expandIssuesOnOpen = false
-                                showSyncSheet = true
-                                refreshKeyStateIfSignedIn()
-                            },
+                            onOpenSync = ::handleOpenSync,
+                            onOpenSettings = ::handleOpenSettings,
                             onOpenAbout = { showAboutSheet = true },
                         )
                     }
                 }
 
-                if (showSyncSheet) {
-                    SyncSheet(
+                if (showAccountSheet) {
+                    AccountSheet(
                         session = currentSession,
+                        profileFullName = profileFullName,
+                        profileUsername = profileUsername,
                         syncStatus = syncStatus,
                         keyState = keyState,
                         generatedRecoveryCode = generatedRecoveryCode,
-                        issues = issues,
-                        initialExpandIssues = expandIssuesOnOpen,
                         statusMessage = syncMessage,
+                        issueCount = issues.size,
                         busy = syncBusy,
+                        onSendOtp = ::sendOtp,
+                        onVerifyOtp = ::verifyOtp,
+                        onSignInPassword = ::signInWithPassword,
+                        onSaveProfile = ::saveProfile,
+                        onSetupNewKey = ::setupNewAccountKey,
+                        onUnlockWithRecoveryCode = ::unlockWithRecoveryCode,
+                        onRotateRecoveryCode = ::rotateRecoveryCode,
+                        onDismissGeneratedCode = { generatedRecoveryCode = null },
+                        onSyncNow = ::triggerSyncNow,
+                        onOpenIssues = {
+                            showAccountSheet = false
+                            dataMessage = null
+                            deleteError = null
+                            settingsInitialPage = SettingsPage.ADVANCED
+                            showSettingsSheet = true
+                        },
+                        onExportNotes = {
+                            showAccountSheet = false
+                            launchExportZip(ExportScope.Everything)
+                        },
+                        onLogOutAndWipe = ::logOutAndWipe,
+                        onDismiss = { showAccountSheet = false },
+                    )
+                }
+
+                if (showSettingsSheet) {
+                    SettingsSheet(
+                        isSignedIn = currentSession != null,
+                        initialPage = settingsInitialPage,
                         themePreset = themePreset,
                         appearanceMode = appearanceMode,
-                        showSyncNotices = showSyncNotices,
+                        themeScopeAllDevices = themeScopeAllDevices,
                         blockSpacingEnabled = blockSpacingEnabled,
-                        onSelectThemePreset = { preset ->
-                            themePreset = preset
-                            uiPrefs.themePreset = preset
-                        },
-                        onSelectAppearanceMode = { mode ->
-                            appearanceMode = mode
-                            uiPrefs.appearanceMode = mode
-                        },
+                        showSyncNotices = showSyncNotices,
+                        lockEnabled = lockEnabled,
+                        lockAfterMs = lockAfterMs,
+                        biometricAvailable = biometricAvailable,
+                        hasPin = hasPin,
+                        weeklyCounts = weeklyCountsState,
+                        folders = folderItems,
+                        issues = issues,
+                        dataMessage = dataMessage,
+                        deleteError = deleteError,
+                        busy = syncBusy,
+                        onSelectThemePreset = ::selectThemePreset,
+                        onSelectAppearanceMode = ::selectAppearanceMode,
+                        onSelectThemeScopeAllDevices = ::selectThemeScopeAllDevices,
+                        onToggleBlockSpacing = ::toggleBlockSpacing,
                         onToggleShowSyncNotices = { enabled ->
                             showSyncNotices = enabled
                             uiPrefs.showSyncNotices = enabled
                         },
-                        onToggleBlockSpacing = { enabled ->
-                            blockSpacingEnabled = enabled
-                            uiPrefs.blockSpacingEnabled = enabled
+                        onToggleLockEnabled = ::toggleLockEnabled,
+                        onSelectLockAfterMs = ::selectLockAfterMs,
+                        onSavePin = ::savePin,
+                        onRemovePin = ::removePin,
+                        onToggleWeeklyCounts = ::toggleWeeklyCounts,
+                        onExportZip = { scopeKind, folderId ->
+                            val scope = when {
+                                scopeKind == "allNotes" -> ExportScope.AllNotes
+                                scopeKind == "folder" && folderId != null -> ExportScope.Folder(folderId)
+                                else -> ExportScope.Everything
+                            }
+                            launchExportZip(scope)
                         },
-                        onSendOtp = ::sendOtp,
-                        onVerifyOtp = ::verifyOtp,
-                        onSignInPassword = ::signInWithPassword,
-                        onSetupNewKey = ::setupNewAccountKey,
-                        onUnlockWithRecoveryCode = ::unlockWithRecoveryCode,
-                        onDismissGeneratedCode = { generatedRecoveryCode = null },
-                        onSyncNow = ::triggerSyncNow,
-                        onSignOut = ::signOut,
+                        onImportZip = { intoNewFolder ->
+                            pendingImportIntoNewFolder = intoNewFolder
+                            importZipLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "*/*"))
+                        },
+                        onRequestAccountDeletion = ::requestAccountDeletion,
+                        onClearIssues = {
+                            lifecycleScope.launch(Dispatchers.IO) {
+                                app.repository.clearAllSyncIssues()
+                            }
+                        },
                         onCreateStressNote = ::createStressTestNote,
                         onDismiss = {
-                            showSyncSheet = false
-                            expandIssuesOnOpen = false
+                            showSettingsSheet = false
+                            settingsInitialPage = SettingsPage.ROOT
                         },
                     )
                 }
 
                 if (showAboutSheet) {
                     AboutSheet(onDismiss = { showAboutSheet = false })
+                }
+
+                val pending = pendingDeletion
+                if (pending != null) {
+                    AccountSuspendedOverlay(
+                        pending = pending,
+                        busy = syncBusy,
+                        errorMessage = suspensionError,
+                        onCancelDeletion = ::cancelAccountDeletion,
+                        onExportNotes = { launchExportZip(ExportScope.Everything) },
+                    )
+                }
+
+                if (isLocked) {
+                    LockScreen(
+                        biometricAvailable = biometricAvailable,
+                        hasPin = hasPin,
+                        onRequestBiometric = ::launchBiometricPrompt,
+                        onVerifyPin = { pin -> app.appLockStorage.verifyPin(pin) },
+                        onUnlocked = { isLocked = false },
+                    )
+                }
+
+                if (accountErasedNotice) {
+                    AccountPurgedNoticeDialog(
+                        onDismiss = {
+                            app.appLockStorage.erasedNoticePending = false
+                            accountErasedNotice = false
+                        },
+                    )
                 }
             }
         }
@@ -475,12 +726,304 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        biometricAvailable = isBiometricOrDeviceCredentialAvailable()
+        hasPin = app.appLockStorage.hasPin()
+
+        val nowMs = System.currentTimeMillis()
+        foregroundStartMs = nowMs
+        if (weeklyDiary.choice == "yes") {
+            updateDiary(WeeklyCountsDiary.recordOpen(weeklyDiary, nowMs))
+        }
+
+        if (app.appLockStorage.shouldLockNow(nowMs, isColdStart = false)) {
+            isLocked = true
+            if (biometricAvailable) {
+                window.decorView.post { launchBiometricPrompt() }
+            }
+        }
+
         lifecycleScope.launch(Dispatchers.IO) {
             app.repository.purgeExpiredTrash(30L)
+            val rememberedId = currentSession?.userId ?: app.appLockStorage.lastSignedInUserId
+            if (rememberedId != null) {
+                val status = app.syncEngine.checkAccountDeletionState(rememberedId)
+                if (status == AccountDeletionStatus.PURGED) {
+                    handlePurgedAccountWipe()
+                    return@launch
+                }
+            }
             if (currentSession != null && app.vault.hasAdoptedAccountKey()) {
                 app.syncEngine.syncNow()
             }
         }
+        if (currentSession != null) {
+            refreshProfileIfSignedIn()
+        }
+    }
+
+    override fun onStop() {
+        val nowMs = System.currentTimeMillis()
+        if (!isChangingConfigurations) {
+            app.appLockStorage.lastBackgroundedAtMs = nowMs
+        }
+        if (foregroundStartMs > 0L && weeklyDiary.choice == "yes") {
+            val elapsedSec = ((nowMs - foregroundStartMs) / 1000L).coerceIn(0L, 90L)
+            if (elapsedSec > 0L) {
+                updateDiary(WeeklyCountsDiary.recordTime(weeklyDiary, elapsedSec, nowMs))
+            }
+        }
+        foregroundStartMs = 0L
+        super.onStop()
+    }
+
+    private fun updateSession(session: AuthSession?) {
+        currentSession = session
+        sessionFlow.value = session
+    }
+
+    private fun handleOpenSync(expandIssues: Boolean) {
+        if (expandIssues) {
+            dataMessage = null
+            deleteError = null
+            settingsInitialPage = SettingsPage.ADVANCED
+            showSettingsSheet = true
+        } else {
+            syncMessage = null
+            showAccountSheet = true
+            refreshKeyStateIfSignedIn()
+            refreshProfileIfSignedIn()
+        }
+    }
+
+    private fun handleOpenSettings() {
+        dataMessage = null
+        deleteError = null
+        settingsInitialPage = SettingsPage.ROOT
+        showSettingsSheet = true
+    }
+
+    private fun launchExportZip(scope: ExportScope) {
+        pendingExportScope = scope
+        val dateStamp = LocalDate.now().toString()
+        exportZipLauncher.launch("notes-export-$dateStamp.zip")
+    }
+
+    private fun isBiometricOrDeviceCredentialAvailable(): Boolean {
+        val biometricManager = BiometricManager.from(this)
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                BiometricManager.Authenticators.DEVICE_CREDENTIAL
+            biometricManager.canAuthenticate(authenticators) == BiometricManager.BIOMETRIC_SUCCESS
+        } else {
+            val bioOk = biometricManager.canAuthenticate(
+                BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL,
+            ) == BiometricManager.BIOMETRIC_SUCCESS
+            val keyguardSecure = (getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager)
+                ?.isDeviceSecure == true
+            bioOk || keyguardSecure
+        }
+    }
+
+    private fun launchBiometricPrompt() {
+        if (!isLocked || biometricPromptInFlight || !isBiometricOrDeviceCredentialAvailable()) return
+        biometricPromptInFlight = true
+        val executor = ContextCompat.getMainExecutor(this)
+        val prompt = BiometricPrompt(
+            this,
+            executor,
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    biometricPromptInFlight = false
+                    isLocked = false
+                }
+
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    biometricPromptInFlight = false
+                }
+
+                override fun onAuthenticationFailed() {
+                    // System prompt stays open for retry.
+                }
+            },
+        )
+        val infoBuilder = BiometricPrompt.PromptInfo.Builder()
+            .setTitle("Unlock Notes")
+            .setSubtitle("Verify your identity to view your notes")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            infoBuilder.setAllowedAuthenticators(
+                BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                    BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                    BiometricManager.Authenticators.DEVICE_CREDENTIAL,
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            infoBuilder.setDeviceCredentialAllowed(true)
+        }
+        runCatching { prompt.authenticate(infoBuilder.build()) }
+            .onFailure { biometricPromptInFlight = false }
+    }
+
+    private fun applyIncomingSyncedSettings(rows: List<UserSettingEntity>) {
+        if (rows.isEmpty()) return
+        val byKey = rows.associateBy { it.key }
+
+        byKey[APPEARANCE_KEY]?.let { row ->
+            val prev = lastAppliedSettingTimes[row.key]
+            if (prev == null || row.updatedAt > prev) {
+                lastAppliedSettingTimes[row.key] = row.updatedAt
+                val nextMode = when (decodeAppearance(row.value)) {
+                    "light" -> AppearanceMode.LIGHT
+                    "dark" -> AppearanceMode.DARK
+                    else -> AppearanceMode.SYSTEM
+                }
+                appearanceMode = nextMode
+                uiPrefs.appearanceMode = nextMode
+            }
+        }
+
+        val themeV2 = byKey[APP_THEME_KEY]
+        val themeV1 = byKey[OLD_APP_THEME_KEY]
+        val newestThemeTime = listOfNotNull(themeV2?.updatedAt, themeV1?.updatedAt).maxOrNull()
+        if (newestThemeTime != null) {
+            val prev = lastAppliedSettingTimes[APP_THEME_KEY]
+            if (prev == null || newestThemeTime > prev) {
+                lastAppliedSettingTimes[APP_THEME_KEY] = newestThemeTime
+                val choice = decodeThemeChoice(themeV2?.value, themeV1?.value)
+                themeScopeAllDevices = choice?.scope == ThemeScope.ALL
+                val effective = resolveEffectiveThemeName(choice, isWeb = false)
+                val mappedPreset = when (effective) {
+                    ThemeChoiceName.FLAT -> ThemePreset.MOSS
+                    ThemeChoiceName.MINIMAL -> ThemePreset.MINIMAL
+                    ThemeChoiceName.LIME -> ThemePreset.LIME
+                }
+                if (themePreset != ThemePreset.MIDNIGHT) {
+                    themePreset = mappedPreset
+                    uiPrefs.themePreset = mappedPreset
+                }
+            }
+        }
+
+        byKey[WRITING_KEY]?.let { row ->
+            val prev = lastAppliedSettingTimes[row.key]
+            if (prev == null || row.updatedAt > prev) {
+                lastAppliedSettingTimes[row.key] = row.updatedAt
+                val writing = decodeWritingSettings(row.value)
+                blockSpacingEnabled = writing.blockSpacing
+                uiPrefs.blockSpacingEnabled = writing.blockSpacing
+            }
+        }
+
+        byKey[LOCK_SETTINGS_KEY]?.let { row ->
+            val prev = lastAppliedSettingTimes[row.key]
+            if (prev == null || row.updatedAt > prev) {
+                lastAppliedSettingTimes[row.key] = row.updatedAt
+                val remoteLock = decodeLockSettings(row.value)
+                lockAfterMs = remoteLock.afterMs
+                app.appLockStorage.lockAfterMs = remoteLock.afterMs
+                val canActuallyLock = biometricAvailable || app.appLockStorage.hasPin()
+                if (!remoteLock.enabled || canActuallyLock) {
+                    lockEnabled = remoteLock.enabled
+                    app.appLockStorage.lockEnabled = remoteLock.enabled
+                }
+            }
+        }
+    }
+
+    private fun pushSyncedSetting(key: String, valueJson: String) {
+        val userId = currentSession?.userId ?: return
+        lifecycleScope.launch(Dispatchers.IO) {
+            app.repository.saveSyncedSetting(userId, key, valueJson)
+            if (app.vault.hasAdoptedAccountKey()) {
+                app.syncEngine.syncNow()
+            }
+        }
+    }
+
+    private fun selectThemePreset(preset: ThemePreset) {
+        themePreset = preset
+        uiPrefs.themePreset = preset
+        val wireName = when (preset) {
+            ThemePreset.MOSS -> ThemeChoiceName.FLAT
+            ThemePreset.MINIMAL -> ThemeChoiceName.MINIMAL
+            ThemePreset.LIME -> ThemeChoiceName.LIME
+            ThemePreset.MIDNIGHT -> return
+        }
+        val scope = if (themeScopeAllDevices) ThemeScope.ALL else ThemeScope.MOBILE
+        pushSyncedSetting(APP_THEME_KEY, encodeThemeChoice(ThemeChoice(wireName, scope)))
+    }
+
+    private fun selectThemeScopeAllDevices(allDevices: Boolean) {
+        themeScopeAllDevices = allDevices
+        val wireName = when (themePreset) {
+            ThemePreset.MOSS -> ThemeChoiceName.FLAT
+            ThemePreset.MINIMAL -> ThemeChoiceName.MINIMAL
+            ThemePreset.LIME -> ThemeChoiceName.LIME
+            ThemePreset.MIDNIGHT -> return
+        }
+        val scope = if (allDevices) ThemeScope.ALL else ThemeScope.MOBILE
+        pushSyncedSetting(APP_THEME_KEY, encodeThemeChoice(ThemeChoice(wireName, scope)))
+    }
+
+    private fun selectAppearanceMode(mode: AppearanceMode) {
+        appearanceMode = mode
+        uiPrefs.appearanceMode = mode
+        val wire = when (mode) {
+            AppearanceMode.LIGHT -> "light"
+            AppearanceMode.DARK -> "dark"
+            AppearanceMode.SYSTEM -> "system"
+        }
+        pushSyncedSetting(APPEARANCE_KEY, encodeAppearance(wire))
+    }
+
+    private fun toggleBlockSpacing(enabled: Boolean) {
+        blockSpacingEnabled = enabled
+        uiPrefs.blockSpacingEnabled = enabled
+        pushSyncedSetting(WRITING_KEY, encodeWritingSettings(WritingSettings(blockSpacing = enabled)))
+    }
+
+    private fun toggleLockEnabled(enabled: Boolean) {
+        lockEnabled = enabled
+        app.appLockStorage.lockEnabled = enabled
+        if (enabled) recordDiaryFeature("lock")
+        pushSyncedSetting(LOCK_SETTINGS_KEY, encodeLockSettings(LockSettings(enabled = enabled, afterMs = lockAfterMs)))
+    }
+
+    private fun selectLockAfterMs(afterMs: Long) {
+        lockAfterMs = afterMs
+        app.appLockStorage.lockAfterMs = afterMs
+        pushSyncedSetting(LOCK_SETTINGS_KEY, encodeLockSettings(LockSettings(enabled = lockEnabled, afterMs = afterMs)))
+    }
+
+    private fun savePin(pin: String) {
+        app.appLockStorage.setPin(pin)
+        hasPin = true
+        if (!lockEnabled) {
+            toggleLockEnabled(true)
+        }
+    }
+
+    private fun removePin() {
+        app.appLockStorage.clearPin()
+        hasPin = false
+        if (!biometricAvailable && lockEnabled) {
+            toggleLockEnabled(false)
+        }
+    }
+
+    private fun updateDiary(next: WeeklyDiary) {
+        weeklyDiary = next
+        app.appLockStorage.weeklyDiaryJson = WeeklyCountsDiary.encode(next)
+    }
+
+    private fun recordDiaryFeature(feature: String) {
+        if (weeklyDiary.choice != "yes") return
+        updateDiary(WeeklyCountsDiary.recordFeature(weeklyDiary, feature, System.currentTimeMillis()))
+    }
+
+    private fun toggleWeeklyCounts(enabled: Boolean) {
+        val choice = if (enabled) "yes" else "no"
+        updateDiary(WeeklyCountsDiary.choose(weeklyDiary, choice, System.currentTimeMillis()))
     }
 
     private fun openNoteWithUndoHistory(noteId: String) {
@@ -520,7 +1063,7 @@ class MainActivity : ComponentActivity() {
                 }
                 if (session == null) {
                     syncMessage = "Sign-in link expired or invalid. Try again."
-                    showSyncSheet = true
+                    showAccountSheet = true
                     return@launch
                 }
                 onAuthenticated(session)
@@ -528,7 +1071,7 @@ class MainActivity : ComponentActivity() {
                 throw e
             } catch (e: Exception) {
                 syncMessage = e.message ?: "Couldn't complete sign-in."
-                showSyncSheet = true
+                showAccountSheet = true
             } finally {
                 syncBusy = false
                 intent.data = null
@@ -583,7 +1126,10 @@ class MainActivity : ComponentActivity() {
 
     private suspend fun onAuthenticated(session: AuthSession) {
         app.vault.setSession(session)
-        currentSession = session
+        app.appLockStorage.lastSignedInUserId = session.userId
+        lastAppliedSettingTimes.clear()
+        updateSession(session)
+        refreshProfileIfSignedIn()
         val state = withContext(Dispatchers.IO) {
             app.syncEngine.checkRemoteKeyState()
         }
@@ -597,11 +1143,11 @@ class MainActivity : ComponentActivity() {
             }
             RemoteKeyState.None -> {
                 syncMessage = "Signed in. Create a recovery code to start syncing."
-                showSyncSheet = true
+                showAccountSheet = true
             }
             is RemoteKeyState.NeedsRecoveryCode -> {
                 syncMessage = "Enter your recovery code to unlock existing notes."
-                showSyncSheet = true
+                showAccountSheet = true
             }
         }
     }
@@ -617,6 +1163,54 @@ class MainActivity : ComponentActivity() {
                 throw e
             } catch (_: Exception) {
                 // Keep existing state while offline.
+            }
+        }
+    }
+
+    private fun refreshProfileIfSignedIn() {
+        if (currentSession == null) return
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                app.syncEngine.fetchProfile()
+            }
+            result.onSuccess { dto ->
+                if (dto != null) {
+                    profileFullName = dto.full_name
+                    profileUsername = dto.username
+                    app.appLockStorage.cachedProfileFullName = dto.full_name
+                    app.appLockStorage.cachedProfileUsername = dto.username
+                    app.appLockStorage.cachedProfileUsernameChangedAt = dto.username_changed_at
+                }
+            }
+        }
+    }
+
+    private fun saveProfile(fullName: String, username: String) {
+        lifecycleScope.launch {
+            syncBusy = true
+            syncMessage = null
+            try {
+                val trimmedFull = fullName.trim()
+                val trimmedUser = username.trim()
+                val usernameChanged = trimmedUser != profileUsername.orEmpty().trim()
+                val result = withContext(Dispatchers.IO) {
+                    app.syncEngine.updateProfile(
+                        fullName = trimmedFull,
+                        username = if (usernameChanged) trimmedUser.ifEmpty { null } else null,
+                    )
+                }
+                result.onSuccess { dto ->
+                    profileFullName = dto?.full_name ?: trimmedFull.ifEmpty { null }
+                    profileUsername = dto?.username ?: if (usernameChanged) trimmedUser.ifEmpty { null } else profileUsername
+                    app.appLockStorage.cachedProfileFullName = profileFullName
+                    app.appLockStorage.cachedProfileUsername = profileUsername
+                    app.appLockStorage.cachedProfileUsernameChangedAt = dto?.username_changed_at
+                    syncMessage = "Profile saved."
+                }.onFailure { err ->
+                    syncMessage = err.message ?: "Couldn't save profile."
+                }
+            } finally {
+                syncBusy = false
             }
         }
     }
@@ -665,21 +1259,117 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun rotateRecoveryCode() {
+        lifecycleScope.launch {
+            syncBusy = true
+            syncMessage = null
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    app.syncEngine.rotateRecoveryCode()
+                }
+                result.onSuccess { code ->
+                    generatedRecoveryCode = code
+                    syncMessage = "Recovery code rotated. Save your new code somewhere safe."
+                }.onFailure { err ->
+                    syncMessage = err.message ?: "Couldn't rotate recovery code."
+                }
+            } finally {
+                syncBusy = false
+            }
+        }
+    }
+
+    private fun requestAccountDeletion() {
+        lifecycleScope.launch {
+            syncBusy = true
+            deleteError = null
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    app.syncEngine.requestAccountDeletion()
+                }
+                result.onSuccess {
+                    showSettingsSheet = false
+                    settingsInitialPage = SettingsPage.ROOT
+                    SyncRetryWorker.cancel(this@MainActivity)
+                }.onFailure { err ->
+                    deleteError = err.message ?: "The request did not go through."
+                }
+            } finally {
+                syncBusy = false
+            }
+        }
+    }
+
+    private fun cancelAccountDeletion() {
+        lifecycleScope.launch {
+            syncBusy = true
+            suspensionError = null
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    app.syncEngine.cancelAccountDeletion()
+                }
+                result.onSuccess {
+                    if (currentSession != null && app.vault.hasAdoptedAccountKey()) {
+                        withContext(Dispatchers.IO) { app.syncEngine.syncNow() }
+                    }
+                }.onFailure { err ->
+                    suspensionError = err.message ?: "Cancelling did not go through."
+                }
+            } finally {
+                syncBusy = false
+            }
+        }
+    }
+
+    private suspend fun handlePurgedAccountWipe() {
+        app.repository.wipeLocalDataOnSignOut()
+        app.appLockStorage.clearAccountLocalState(clearLock = false)
+        app.appLockStorage.erasedNoticePending = true
+        SyncRetryWorker.cancel(this@MainActivity)
+        withContext(Dispatchers.Main) {
+            resetUiAfterWipe()
+            accountErasedNotice = true
+        }
+    }
+
+    private fun logOutAndWipe() {
+        lifecycleScope.launch {
+            syncBusy = true
+            try {
+                withContext(Dispatchers.IO) {
+                    app.repository.wipeLocalDataOnSignOut()
+                }
+                app.appLockStorage.clearAccountLocalState(clearLock = false)
+                SyncRetryWorker.cancel(this@MainActivity)
+                resetUiAfterWipe()
+                showAccountSheet = false
+            } finally {
+                syncBusy = false
+            }
+        }
+    }
+
+    private fun resetUiAfterWipe() {
+        lastAppliedSettingTimes.clear()
+        updateSession(null)
+        profileFullName = null
+        profileUsername = null
+        keyState = null
+        generatedRecoveryCode = null
+        selectedNoteId.value = null
+        selectedNoteUndoHistory = null
+        folderSelection = FolderSelection.AllNotes
+        showFoldersScreen = false
+        syncMessage = null
+        dataMessage = null
+        deleteError = null
+        suspensionError = null
+    }
+
     private fun triggerSyncNow() {
         runSyncAction(null) {
             app.syncEngine.syncNow()
         }
-    }
-
-    private fun signOut() {
-        app.vault.clearSessionAndAccountKey()
-        lifecycleScope.launch(Dispatchers.IO) {
-            app.repository.clearAllUndoHistory()
-        }
-        currentSession = null
-        keyState = null
-        generatedRecoveryCode = null
-        syncMessage = "Signed out. Local notes remain on this device."
     }
 
     private fun createStressTestNote() {
@@ -689,7 +1379,8 @@ class MainActivity : ComponentActivity() {
                 val id = withContext(Dispatchers.IO) {
                     app.repository.createStressTestNote(5000)
                 }
-                showSyncSheet = false
+                showSettingsSheet = false
+                settingsInitialPage = SettingsPage.ROOT
                 selectedNoteUndoHistory = null
                 selectedNoteId.value = id
             } finally {
@@ -713,5 +1404,9 @@ class MainActivity : ComponentActivity() {
                 syncBusy = false
             }
         }
+    }
+
+    companion object {
+        private const val DEFAULT_LOCK_AFTER_MS = 5L * 60L * 1000L
     }
 }

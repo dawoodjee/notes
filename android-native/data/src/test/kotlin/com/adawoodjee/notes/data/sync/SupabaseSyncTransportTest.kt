@@ -375,4 +375,201 @@ class SupabaseSyncTransportTest {
         assertEquals("/rest/v1/folders", delReq.requestUrl!!.encodedPath)
         assertEquals("eq.folder-1", delReq.requestUrl!!.queryParameter("id"))
     }
+
+    @Test
+    fun `user_settings account_deletions profiles and user_keys rotation endpoints match PostgREST schema and RLS`() = runTest {
+        vault.setSession(
+            AuthSession(
+                accessToken = "jwt-stage13",
+                refreshToken = "refresh-stage13",
+                expiresAtEpochSec = nowEpochSec + 3600L,
+                userId = "user-123",
+                email = "ada@example.com",
+            ),
+        )
+
+        // 1. pullUserSettings -> GET /rest/v1/user_settings?select=*
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .addHeader("Content-Type", "application/json")
+                .setBody(
+                    """
+                    [{
+                      "id": "row-1",
+                      "user_id": "user-123",
+                      "key": "appearance.v1",
+                      "value": "\"dark\"",
+                      "updated_at": "2026-12-30T01:00:00Z"
+                    }]
+                    """.trimIndent(),
+                ),
+        )
+        val settings = transport.pullUserSettings()
+        assertEquals(1, settings.size)
+        assertEquals("appearance.v1", settings[0].key)
+        assertEquals("\"dark\"", settings[0].value)
+        val pullSettingsReq = server.takeRequest()
+        assertEquals("GET", pullSettingsReq.method)
+        assertEquals("/rest/v1/user_settings", pullSettingsReq.requestUrl!!.encodedPath)
+        assertEquals("*", pullSettingsReq.requestUrl!!.queryParameter("select"))
+
+        // 2. upsertUserSetting -> POST /rest/v1/user_settings?on_conflict=id
+        server.enqueue(MockResponse().setResponseCode(201).setBody("""[{"id":"row-1"}]"""))
+        transport.upsertUserSetting(settings[0])
+        val upsertSettingReq = server.takeRequest()
+        assertEquals("POST", upsertSettingReq.method)
+        assertEquals("/rest/v1/user_settings", upsertSettingReq.requestUrl!!.encodedPath)
+        assertEquals("id", upsertSettingReq.requestUrl!!.queryParameter("on_conflict"))
+        assertEquals("resolution=merge-duplicates,return=representation", upsertSettingReq.getHeader("Prefer"))
+
+        // 3. fetchAccountDeletion -> GET /rest/v1/account_deletions?select=*&user_id=eq.user-123
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody(
+                    """
+                    [{
+                      "user_id": "user-123",
+                      "requested_at": "2026-12-30T01:00:00Z",
+                      "purge_after": "2027-01-29T01:00:00Z"
+                    }]
+                    """.trimIndent(),
+                ),
+        )
+        val pendingDel = transport.fetchAccountDeletion("user-123")
+        assertNotNull(pendingDel)
+        assertEquals("2027-01-29T01:00:00Z", pendingDel!!.purge_after)
+        val delGetReq = server.takeRequest()
+        assertEquals("GET", delGetReq.method)
+        assertEquals("/rest/v1/account_deletions", delGetReq.requestUrl!!.encodedPath)
+        assertEquals("*", delGetReq.requestUrl!!.queryParameter("select"))
+        assertEquals("eq.user-123", delGetReq.requestUrl!!.queryParameter("user_id"))
+
+        // 4. fetchProfile -> GET /rest/v1/profiles?select=id,username,full_name,username_changed_at&id=eq.user-123
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody(
+                    """
+                    [{
+                      "id": "user-123",
+                      "username": "ada_lovelace",
+                      "full_name": "Ada Lovelace",
+                      "username_changed_at": "2026-12-01T00:00:00Z"
+                    }]
+                    """.trimIndent(),
+                ),
+        )
+        val profile = transport.fetchProfile("user-123")
+        assertNotNull(profile)
+        assertEquals("ada_lovelace", profile!!.username)
+        assertEquals("Ada Lovelace", profile.full_name)
+        val fetchProfReq = server.takeRequest()
+        assertEquals("GET", fetchProfReq.method)
+        assertEquals("/rest/v1/profiles", fetchProfReq.requestUrl!!.encodedPath)
+        assertEquals("id,username,full_name,username_changed_at", fetchProfReq.requestUrl!!.queryParameter("select"))
+        assertEquals("eq.user-123", fetchProfReq.requestUrl!!.queryParameter("id"))
+
+        // 5. updateProfile -> PATCH /rest/v1/profiles?id=eq.user-123 (fullName-only omits username!)
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody("""[{"id":"user-123","username":"ada_lovelace","full_name":"Augusta Ada"}]"""),
+        )
+        val updatedProfile = transport.updateProfile(
+            userId = "user-123",
+            fullName = "  Augusta Ada  ",
+            username = null,
+        )
+        assertEquals("Augusta Ada", updatedProfile?.full_name)
+        val patchProfReq = server.takeRequest()
+        assertEquals("PATCH", patchProfReq.method)
+        assertEquals("/rest/v1/profiles", patchProfReq.requestUrl!!.encodedPath)
+        assertEquals("eq.user-123", patchProfReq.requestUrl!!.queryParameter("id"))
+        assertEquals("return=representation", patchProfReq.getHeader("Prefer"))
+        val patchProfJson = Json.parseToJsonElement(patchProfReq.body.readUtf8()).jsonObject
+        assertEquals("Augusta Ada", patchProfJson["full_name"]!!.jsonPrimitive.content)
+        assertFalse("username must be omitted when null so 30-day trigger is not tripped", "username" in patchProfJson)
+
+        // 6. updateUserKey -> POST /rest/v1/rpc/replace_recovery_wrap (respecting user_keys no-UPDATE RLS)
+        server.enqueue(MockResponse().setResponseCode(204))
+        val rotatedKeyDto = RemoteUserKeyDto(
+            user_id = "user-123",
+            recovery_wrapped_key = "enc:v1:new-wrap",
+            recovery_salt = "new-salt-b64",
+            kdf_params = KdfParamsDto(alg = "hkdf-sha256", format = "words12"),
+            key_fingerprint = "fp-same-123",
+            updated_at = "2026-12-30T01:05:00Z",
+        )
+        transport.updateUserKey(rotatedKeyDto)
+        val rpcReq = server.takeRequest()
+        assertEquals("POST", rpcReq.method)
+        assertEquals("/rest/v1/rpc/replace_recovery_wrap", rpcReq.requestUrl!!.encodedPath)
+        val rpcJson = Json.parseToJsonElement(rpcReq.body.readUtf8()).jsonObject
+        assertEquals("enc:v1:new-wrap", rpcJson["wrapped"]!!.jsonPrimitive.content)
+        assertEquals("new-salt-b64", rpcJson["salt"]!!.jsonPrimitive.content)
+        assertEquals("fp-same-123", rpcJson["fingerprint"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `invokeAccountDeletion handles request cancel status was-purged headers and catches IOException without throwing`() = runTest {
+        vault.setSession(
+            AuthSession(
+                accessToken = "jwt-del",
+                refreshToken = "refresh-del",
+                expiresAtEpochSec = nowEpochSec + 3600L,
+                userId = "user-123",
+                email = "ada@example.com",
+            ),
+        )
+
+        // 1. request -> sends Bearer token + apikey
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody("""{"pending":{"requestedAt":"2026-12-30T01:00:00Z","purgeAfter":"2027-01-29T01:00:00Z"}}"""),
+        )
+        val reqRes = transport.invokeAccountDeletion("request")
+        assertEquals(200, reqRes.statusCode)
+        assertEquals("2027-01-29T01:00:00Z", reqRes.pending?.purgeAfter)
+        val r1 = server.takeRequest()
+        assertEquals("POST", r1.method)
+        assertEquals("/functions/v1/account-deletion", r1.requestUrl!!.encodedPath)
+        assertEquals(anonKey, r1.getHeader("apikey"))
+        assertEquals("Bearer jwt-del", r1.getHeader("Authorization"))
+        assertEquals("request", Json.parseToJsonElement(r1.body.readUtf8()).jsonObject["action"]!!.jsonPrimitive.content)
+
+        // 2. cancel -> pending: null
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"pending":null}"""))
+        val cancelRes = transport.invokeAccountDeletion("cancel")
+        assertEquals(200, cancelRes.statusCode)
+        assertNull(cancelRes.pending)
+        server.takeRequest()
+
+        // 3. status returning 401 -> does NOT throw SupabaseHttpException; returns statusCode = 401
+        server.enqueue(MockResponse().setResponseCode(401).setBody("""{"error":"not signed in"}"""))
+        val status401 = transport.invokeAccountDeletion("status")
+        assertEquals(401, status401.statusCode)
+        assertEquals("not signed in", status401.error)
+        server.takeRequest()
+
+        // 4. was-purged -> sends apikey and userId, OMITS Authorization header even when session exists!
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"purged":true}"""))
+        val purgedRes = transport.invokeAccountDeletion("was-purged", userId = "user-123")
+        assertEquals(200, purgedRes.statusCode)
+        assertEquals(true, purgedRes.purged)
+        val r4 = server.takeRequest()
+        assertEquals(anonKey, r4.getHeader("apikey"))
+        assertNull("was-purged must not send Authorization header", r4.getHeader("Authorization"))
+        val r4Body = Json.parseToJsonElement(r4.body.readUtf8()).jsonObject
+        assertEquals("was-purged", r4Body["action"]!!.jsonPrimitive.content)
+        assertEquals("user-123", r4Body["userId"]!!.jsonPrimitive.content)
+
+        // 5. Network failure (server shut down) -> returns statusCode = null without throwing!
+        server.shutdown()
+        val offlineRes = transport.invokeAccountDeletion("was-purged", userId = "user-123")
+        assertNull("Network IOException must return statusCode = null", offlineRes.statusCode)
+        assertNull(offlineRes.purged)
+    }
 }

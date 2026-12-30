@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.adawoodjee.notes.data.db.NoteListItem
 import com.adawoodjee.notes.poc.ui.components.ChromeCircleButton
+import com.adawoodjee.notes.poc.ui.components.EmptySmileWatermark
 import com.adawoodjee.notes.poc.ui.components.NotesIcons
 import com.adawoodjee.notes.poc.ui.components.thinVerticalScrollbar
 import com.adawoodjee.notes.poc.ui.theme.NotesThemeTokens
@@ -82,6 +83,8 @@ fun RecentlyDeletedScreen(
     var contextTarget by remember { mutableStateOf<NoteListItem?>(null) }
     var confirmingEmpty by remember { mutableStateOf(false) }
 
+    val screenBackground = if (notes.isEmpty()) colors.background else colors.secondary
+
     BackHandler {
         when {
             contextTarget != null -> contextTarget = null
@@ -93,7 +96,7 @@ fun RecentlyDeletedScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.secondary)
+            .background(screenBackground)
             .statusBarsPadding(),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -163,18 +166,7 @@ fun RecentlyDeletedScreen(
             )
 
             if (notes.isEmpty()) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(32.dp),
-                ) {
-                    Text(
-                        text = "No recently deleted notes",
-                        color = colors.mutedForeground,
-                        fontSize = 15.sp,
-                    )
-                }
+                EmptySmileWatermark(bottomOffset = 72.dp)
             } else {
                 LazyColumn(
                     state = listState,

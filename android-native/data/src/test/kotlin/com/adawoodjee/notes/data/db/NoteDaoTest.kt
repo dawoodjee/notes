@@ -653,6 +653,111 @@ class NoteDaoTest {
         assertEquals(setOf("expired-1", "expired-boundary"), expiredIds)
     }
 
+    @Test
+    fun `UserSettingDao AccountDeletionDao and AppLockStorage work at Room version 3 without schema bump`() = runTest {
+        assertEquals("Room schema version must remain 3", 3, database.openHelper.writableDatabase.version)
+
+        val userSettingDao = database.userSettingDao()
+        val accountDeletionDao = database.accountDeletionDao()
+        val repo13 = NoteRepository(
+            noteDao = noteDao,
+            syncDao = syncDao,
+            vault = vault,
+            syncEngine = null,
+            nowIsoProvider = { "2026-12-30T01:00:00Z" },
+            folderDao = database.folderDao(),
+            undoHistoryDao = database.undoHistoryDao(),
+            userSettingDao = userSettingDao,
+            accountDeletionDao = accountDeletionDao,
+        )
+
+        // Save synced settings and verify deterministic row ID + unique (user_id, key) upsert
+        repo13.saveSyncedSetting("user-1", "appearance.v1", "\"dark\"")
+        repo13.saveSyncedSetting("user-1", "lock.v1", """{"enabled":true,"afterMs":60000}""")
+        repo13.saveSyncedSetting("user-2", "appearance.v1", "\"light\"")
+
+        val u1Settings = repo13.observeUserSettings("user-1").first()
+        assertEquals(listOf("appearance.v1", "lock.v1"), u1Settings.map { it.key })
+        assertTrue(u1Settings.all { it.dirty })
+
+        // Updating existing key updates in place without duplicating row
+        repo13.saveSyncedSetting("user-1", "appearance.v1", "\"system\"")
+        assertEquals(2, repo13.getUserSettings("user-1").size)
+        assertEquals("\"system\"", userSettingDao.getSetting("user-1", "appearance.v1")?.value)
+        assertEquals(3, userSettingDao.getDirtySettings().size)
+
+        // Invalid camelCase key rejected by saveSyncedSetting before touching DB
+        var rejectedInvalidKey = false
+        try {
+            repo13.saveSyncedSetting("user-1", "bulletStyle.v1", "\"dash\"")
+        } catch (_: IllegalArgumentException) {
+            rejectedInvalidKey = true
+        }
+        assertTrue("CamelCase setting key must be rejected", rejectedInvalidKey)
+
+        // AccountDeletionDao CRUD & flow observation
+        assertNull(repo13.getPendingDeletion("user-1"))
+        accountDeletionDao.upsert(
+            AccountDeletionEntity(
+                userId = "user-1",
+                requestedAt = "2026-12-30T01:00:00Z",
+                purgeAfter = "2027-01-29T01:00:00Z",
+            ),
+        )
+        val pending = repo13.observePendingDeletion("user-1").first()
+        assertNotNull(pending)
+        assertEquals("2027-01-29T01:00:00Z", pending!!.purgeAfter)
+
+        accountDeletionDao.deleteForUser("user-1")
+        assertNull(repo13.getPendingDeletion("user-1"))
+
+        // AppLockStorage: PIN salt + SHA-256 constant-time check, timeout logic, account state wipe
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val lockStorage = com.adawoodjee.notes.data.security.AppLockStorage(context)
+        lockStorage.clearAccountLocalState(clearLock = true)
+
+        assertFalse(lockStorage.hasPin())
+        assertEquals(300_000L, lockStorage.lockAfterMs)
+        assertFalse(lockStorage.shouldLockNow(nowMs = 1_000_000L, isColdStart = true))
+
+        lockStorage.setPin("246810")
+        lockStorage.lockEnabled = true
+        lockStorage.lockAfterMs = 60_000L
+        assertTrue(lockStorage.hasPin())
+        assertTrue(lockStorage.verifyPin("246810"))
+        assertFalse(lockStorage.verifyPin("000000"))
+
+        // Cold start always locks when enabled + hasPin
+        assertTrue(lockStorage.shouldLockNow(nowMs = 1_000_000L, isColdStart = true))
+
+        // Background timeout checks
+        lockStorage.lastBackgroundedAtMs = 1_000_000L
+        assertFalse(lockStorage.shouldLockNow(nowMs = 1_059_999L, isColdStart = false))
+        assertTrue(lockStorage.shouldLockNow(nowMs = 1_060_000L, isColdStart = false))
+        assertTrue("Clock moving backwards while backgrounded must lock", lockStorage.shouldLockNow(nowMs = 900_000L))
+
+        // Account metadata & selective wipe
+        lockStorage.weeklyDiaryJson = """{"v":1,"choice":"yes"}"""
+        lockStorage.erasedNoticePending = true
+        lockStorage.lastSignedInUserId = "user-1"
+        lockStorage.cachedProfileFullName = "Ada Lovelace"
+        lockStorage.cachedProfileUsername = "ada_l"
+        lockStorage.cachedProfileUsernameChangedAt = "2026-12-01T00:00:00Z"
+
+        lockStorage.clearAccountLocalState(clearLock = false)
+        assertNull(lockStorage.lastSignedInUserId)
+        assertNull(lockStorage.cachedProfileFullName)
+        assertNull(lockStorage.cachedProfileUsername)
+        assertNull(lockStorage.cachedProfileUsernameChangedAt)
+        assertTrue("PIN and lock kept when clearLock=false", lockStorage.hasPin() && lockStorage.lockEnabled)
+        assertTrue("Erased notice survives sign-out wipe", lockStorage.erasedNoticePending)
+        assertNotNull("Device weekly diary survives account wipe", lockStorage.weeklyDiaryJson)
+
+        lockStorage.clearAccountLocalState(clearLock = true)
+        assertFalse(lockStorage.hasPin())
+        assertFalse(lockStorage.lockEnabled)
+    }
+
     private fun sampleNote(
         id: String,
         userId: String? = "user-1",

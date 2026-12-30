@@ -111,6 +111,12 @@ interface NoteDao {
     @Query("SELECT id FROM notes")
     suspend fun getAllLocalIds(): List<String>
 
+    @Query("SELECT * FROM notes ORDER BY created_at ASC")
+    suspend fun getAllNotes(): List<NoteEntity>
+
+    @Query("DELETE FROM notes")
+    suspend fun deleteAll()
+
     @Query(
         """
         SELECT * FROM notes

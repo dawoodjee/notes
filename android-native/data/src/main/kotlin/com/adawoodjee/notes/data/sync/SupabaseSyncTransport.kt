@@ -19,8 +19,10 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
+import kotlinx.coroutines.CancellationException
 
 /**
  * Direct PostgREST [SyncTransport] implementation for Phase 0.
@@ -209,6 +211,203 @@ class SupabaseSyncTransport(
         executeAuthenticated(url) { delete() }
     }
 
+    override suspend fun pullUserSettings(): List<RemoteUserSettingDto> {
+        val url = rootUrl.newBuilder()
+            .addPathSegments("rest/v1/user_settings")
+            .addPostgrestQueryParam("select", "*")
+            .build()
+
+        val body = executeAuthenticated(url) { get() }
+        return json.decodeFromString<List<RemoteUserSettingDto>>(body)
+    }
+
+    override suspend fun upsertUserSetting(setting: RemoteUserSettingDto) {
+        val url = rootUrl.newBuilder()
+            .addPathSegments("rest/v1/user_settings")
+            .addPostgrestQueryParam("on_conflict", "id")
+            .build()
+        val payload = json.encodeToString(setting)
+        executeAuthenticated(url) {
+            addHeader("Prefer", PREFER_UPSERT_RETURN_REPRESENTATION)
+            post(payload.toRequestBody(JSON_MEDIA_TYPE))
+        }
+    }
+
+    override suspend fun fetchAccountDeletion(userId: String): RemoteAccountDeletionDto? {
+        val url = rootUrl.newBuilder()
+            .addPathSegments("rest/v1/account_deletions")
+            .addPostgrestQueryParam("select", "*")
+            .addPostgrestQueryParam("user_id", "eq.$userId")
+            .build()
+
+        val body = executeAuthenticated(url) { get() }
+        return json.decodeFromString<List<RemoteAccountDeletionDto>>(body).firstOrNull()
+    }
+
+    override suspend fun fetchProfile(userId: String): RemoteProfileDto? {
+        val url = rootUrl.newBuilder()
+            .addPathSegments("rest/v1/profiles")
+            .addPostgrestQueryParam("select", "id,username,full_name,username_changed_at")
+            .addPostgrestQueryParam("id", "eq.$userId")
+            .build()
+
+        val body = executeAuthenticated(url) { get() }
+        return json.decodeFromString<List<RemoteProfileDto>>(body).firstOrNull()
+    }
+
+    override suspend fun updateProfile(
+        userId: String,
+        fullName: String?,
+        username: String?,
+    ): RemoteProfileDto? {
+        val url = rootUrl.newBuilder()
+            .addPathSegments("rest/v1/profiles")
+            .addPostgrestQueryParam("id", "eq.$userId")
+            .build()
+
+        val payloadObject = buildJsonObject {
+            if (fullName != null) {
+                val trimmed = fullName.trim()
+                put("full_name", if (trimmed.isEmpty()) JsonNull else JsonPrimitive(trimmed))
+            } else if (username == null) {
+                put("full_name", JsonNull)
+            }
+            if (username != null) {
+                val trimmed = username.trim()
+                put("username", if (trimmed.isEmpty()) JsonNull else JsonPrimitive(trimmed))
+            }
+        }
+        val payload = jsonWithExplicitNulls.encodeToString(payloadObject)
+        val body = executeAuthenticated(url) {
+            addHeader("Prefer", PREFER_RETURN_REPRESENTATION)
+            patch(payload.toRequestBody(JSON_MEDIA_TYPE))
+        }
+        return json.decodeFromString<List<RemoteProfileDto>>(body).firstOrNull()
+    }
+
+    /**
+     * Rotates the recovery-code wrapping for an existing account key.
+     *
+     * Note on RLS (`20260806122256_notes_and_profiles.sql` + `20261208120000_recovery_options.sql`):
+     * `public.user_keys` deliberately grants only `SELECT, INSERT` to `authenticated` (no `UPDATE`
+     * policy), and exposes the `security definer` RPC `public.replace_recovery_wrap(wrapped, salt,
+     * kdf, fingerprint)` which updates the row only when `key_fingerprint` matches. Falls back to
+     * `PATCH /rest/v1/user_keys?user_id=eq.<id>` only if the RPC endpoint returns HTTP 404.
+     */
+    override suspend fun updateUserKey(userKey: RemoteUserKeyDto) {
+        val rpcUrl = rootUrl.newBuilder()
+            .addPathSegments("rest/v1/rpc/replace_recovery_wrap")
+            .build()
+        val rpcPayload = json.encodeToString(
+            ReplaceRecoveryWrapRpcRequest(
+                wrapped = userKey.recovery_wrapped_key,
+                salt = userKey.recovery_salt,
+                kdf = userKey.kdf_params,
+                fingerprint = userKey.key_fingerprint,
+            ),
+        )
+        try {
+            executeAuthenticated(rpcUrl) {
+                post(rpcPayload.toRequestBody(JSON_MEDIA_TYPE))
+            }
+        } catch (e: SupabaseHttpException) {
+            if (e.statusCode != 404) throw e
+            val patchUrl = rootUrl.newBuilder()
+                .addPathSegments("rest/v1/user_keys")
+                .addPostgrestQueryParam("user_id", "eq.${userKey.user_id}")
+                .build()
+            val patchPayload = json.encodeToString(
+                UpdateUserKeyPatchPayload(
+                    recovery_wrapped_key = userKey.recovery_wrapped_key,
+                    recovery_salt = userKey.recovery_salt,
+                    kdf_params = userKey.kdf_params,
+                    key_fingerprint = userKey.key_fingerprint,
+                    updated_at = userKey.updated_at,
+                ),
+            )
+            executeAuthenticated(patchUrl) {
+                addHeader("Prefer", PREFER_RETURN_REPRESENTATION)
+                patch(patchPayload.toRequestBody(JSON_MEDIA_TYPE))
+            }
+        }
+    }
+
+    override suspend fun invokeAccountDeletion(
+        action: String,
+        userId: String?,
+    ): AccountDeletionActionResult {
+        return try {
+            val url = rootUrl.newBuilder()
+                .addPathSegments("functions/v1/account-deletion")
+                .build()
+
+            val token: String? = if (action != "was-purged") {
+                val current = vault.getSession()
+                if (current != null) {
+                    try {
+                        ensureFreshAccessToken()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: IOException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // Refresh can fail with 400 refresh_token_not_found when an account was
+                        // purged; forward the existing access token so the Edge Function returns 401.
+                        current.accessToken
+                    }
+                } else {
+                    null
+                }
+            } else {
+                null
+            }
+
+            val payloadObj = buildJsonObject {
+                put("action", JsonPrimitive(action))
+                if (userId != null) {
+                    put("userId", JsonPrimitive(userId))
+                }
+            }
+            val payload = json.encodeToString(payloadObj)
+
+            val requestBuilder = Request.Builder()
+                .url(url)
+                .addHeader("apikey", anonKey)
+                .addHeader("Accept", "application/json")
+                .post(payload.toRequestBody(JSON_MEDIA_TYPE))
+            if (!token.isNullOrEmpty()) {
+                requestBuilder.addHeader("Authorization", "Bearer $token")
+            }
+
+            val response = httpClient.newCall(requestBuilder.build()).awaitResponse()
+            response.use { res ->
+                val rawBody = res.body?.string().orEmpty()
+                val parsed = if (rawBody.isNotBlank()) {
+                    try {
+                        json.decodeFromString<AccountDeletionWireResponse>(rawBody)
+                    } catch (_: Exception) {
+                        null
+                    }
+                } else {
+                    null
+                }
+                AccountDeletionActionResult(
+                    statusCode = res.code,
+                    pending = parsed?.pending,
+                    purged = parsed?.purged,
+                    error = parsed?.error ?: if (!res.isSuccessful) rawBody.ifBlank { "HTTP ${res.code}" } else null,
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: IOException) {
+            AccountDeletionActionResult(
+                statusCode = null,
+                error = e.message ?: "Network error",
+            )
+        }
+    }
+
     private suspend fun ensureFreshAccessToken(): String {
         val current = vault.getSession() ?: throw IllegalStateException("No active auth session")
         if (current.expiresAtEpochSec - clockEpochSec() > TOKEN_REFRESH_MARGIN_SEC) {
@@ -279,6 +478,30 @@ class SupabaseSyncTransport(
 
     @Serializable
     private data class NoteIdRow(val id: String)
+
+    @Serializable
+    private data class ReplaceRecoveryWrapRpcRequest(
+        val wrapped: String,
+        val salt: String,
+        val kdf: KdfParamsDto,
+        val fingerprint: String,
+    )
+
+    @Serializable
+    private data class UpdateUserKeyPatchPayload(
+        val recovery_wrapped_key: String,
+        val recovery_salt: String,
+        val kdf_params: KdfParamsDto,
+        val key_fingerprint: String,
+        val updated_at: String? = null,
+    )
+
+    @Serializable
+    private data class AccountDeletionWireResponse(
+        val pending: PendingDeletionInfo? = null,
+        val purged: Boolean? = null,
+        val error: String? = null,
+    )
 
     companion object {
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
