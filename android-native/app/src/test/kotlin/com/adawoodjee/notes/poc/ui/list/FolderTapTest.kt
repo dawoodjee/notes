@@ -72,11 +72,14 @@ class FolderTapTest {
             org.junit.Assert.assertEquals(name, title, compose.onNodeWithText(name).fetchSemanticsNode().boundsInRoot.topLeft)
             org.junit.Assert.assertEquals(menu, compose.onNodeWithContentDescription("Account and settings").fetchSemanticsNode().boundsInRoot.center)
             if (name == "Home") {
+                val row = compose.onNodeWithText("A note").fetchSemanticsNode().boundsInRoot
                 compose.onNodeWithText("A note").performTouchInput { swipeLeft() }
                 compose.waitForIdle()
                 val actions = listOf("Share", "Move", "Delete").map {
                     compose.onNodeWithContentDescription(it).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
                 }
+                org.junit.Assert.assertEquals(row.topRight, actions.last().topRight)
+                org.junit.Assert.assertEquals(row.bottomRight, actions.last().bottomRight)
                 for ((left, right) in actions.zipWithNext()) {
                     org.junit.Assert.assertEquals(left.size, right.size)
                     org.junit.Assert.assertEquals(left.topRight, right.topLeft)

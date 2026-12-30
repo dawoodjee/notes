@@ -62,8 +62,8 @@ android {
         applicationId = "com.adawoodjee.notes.poc"
         minSdk = 24
         targetSdk = 36
-        versionCode = 7
-        versionName = "0.6.0-dev6"
+        versionCode = 8
+        versionName = "0.6.0-dev7"
         vectorDrawables.useSupportLibrary = true
     }
 

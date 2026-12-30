@@ -101,6 +101,7 @@ internal val ISSUE_LED_AMBER = Color(0xFFE5A93B)
 fun NotesListScreen(
     notes: List<NoteListItem>,
     preparedSections: List<NoteGroupSection>?,
+    loading: Boolean = false,
     listState: LazyListState = rememberLazyListState(),
     folderTitle: String,
     selection: FolderSelection,
@@ -138,7 +139,7 @@ fun NotesListScreen(
         folders.associate { it.id to if (it.decryptFailed) "Locked folder" else it.name }
     }
     val showFolderLine = selection == FolderSelection.AllNotes || isSearching
-    val showEmptySmile = sections.isEmpty() && !isSearching
+    val showEmptySmile = !loading && sections.isEmpty() && !isSearching
     val screenBackground = if (showEmptySmile) colors.background else colors.secondary
 
     var openSwipeNoteId by remember { mutableStateOf<String?>(null) }
@@ -256,10 +257,16 @@ fun NotesListScreen(
                 }
             }
 
-            NotesTitle(headerTitle, notes.size.takeUnless { isSelectMode })
+            NotesTitle(headerTitle, notes.size.takeUnless { isSelectMode || loading })
 
             // List content
-            if (sections.isEmpty()) {
+            if (loading) {
+                Box(Modifier.fillMaxSize().padding(bottom = 120.dp), contentAlignment = Alignment.Center) {
+                    androidx.compose.material3.CircularProgressIndicator(
+                        modifier = Modifier.size(22.dp), strokeWidth = 2.dp, color = colors.mutedForeground,
+                    )
+                }
+            } else if (sections.isEmpty()) {
                 if (isSearching) {
                     Box(
                         contentAlignment = Alignment.Center,
@@ -1158,7 +1165,6 @@ private fun SwipeableNoteCardRow(
         if (!isSelectMode && animatedOffset < -2f) {
             Row(
                 modifier = Modifier
-                    .align(Alignment.CenterEnd)
                     .matchParentSize()
                     .offset { IntOffset((leftOpenPx + animatedOffset).roundToInt(), 0) },
                 horizontalArrangement = Arrangement.End,

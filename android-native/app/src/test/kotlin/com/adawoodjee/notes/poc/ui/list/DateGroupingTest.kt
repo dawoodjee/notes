@@ -28,6 +28,9 @@ class DateGroupingTest {
 
     @Test fun metadataUsesLocalMidnightAndWeekday() {
         assertEquals("00:05", formatNoteRowDate("2026-12-29T22:05:00Z", today, zone))
+        val synced = note(0).copy(updatedAt = "2026-12-29T22:05:00.123456+00:00")
+        assertEquals("00:05", formatNoteRowDate(synced.updatedAt, today, zone))
+        assertEquals("Today", groupNoteListItems(listOf(synced), true, today, zone).single().header)
         assertEquals("Yesterday", formatNoteRowDate(note(1).updatedAt, today, zone))
         assertEquals(today.minusDays(6).dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault()),
             formatNoteRowDate(note(6).updatedAt, today, zone))

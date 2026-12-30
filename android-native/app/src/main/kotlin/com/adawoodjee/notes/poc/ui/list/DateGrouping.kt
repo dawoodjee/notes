@@ -1,7 +1,7 @@
 package com.adawoodjee.notes.poc.ui.list
 
 import com.adawoodjee.notes.data.db.NoteListItem
-import java.time.Instant
+import java.time.OffsetDateTime
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -68,7 +68,7 @@ fun formatNoteRowDate(
     today: LocalDate = LocalDate.now(),
     zoneId: ZoneId = ZoneId.systemDefault(),
 ): String = try {
-    val zoned = Instant.parse(iso).atZone(zoneId)
+    val zoned = OffsetDateTime.parse(iso).atZoneSameInstant(zoneId)
     val date = zoned.toLocalDate()
     when {
         date == today -> zoned.format(TIME_FORMATTER)
@@ -81,7 +81,7 @@ fun formatNoteRowDate(
 }
 
 private fun parseLocalDate(iso: String, zoneId: ZoneId): LocalDate? = try {
-    Instant.parse(iso).atZone(zoneId).toLocalDate()
+    OffsetDateTime.parse(iso).atZoneSameInstant(zoneId).toLocalDate()
 } catch (_: Exception) {
     null
 }

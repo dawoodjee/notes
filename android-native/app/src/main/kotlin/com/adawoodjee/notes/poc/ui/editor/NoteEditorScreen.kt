@@ -405,7 +405,7 @@ fun NoteEditorScreen(
 
         // Soft fade scrim behind floating top controls
         ChromeTopScrim(
-            height = 96.dp,
+            height = ChromeMetrics.TopBarHeight,
             backgroundColor = colors.background,
             modifier = Modifier
                 .align(Alignment.TopCenter),

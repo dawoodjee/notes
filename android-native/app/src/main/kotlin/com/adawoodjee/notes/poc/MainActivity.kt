@@ -272,7 +272,7 @@ class MainActivity : AppCompatActivity() {
         val folderIndexFlow = combine(app.repository.observeActiveNotes(), app.repository.observeFolders()) { notes, folders ->
             FolderIndex(notes, folders.map { it.toFolderItem() })
         }.flowOn(Dispatchers.Default)
-            .stateIn(lifecycleScope, SharingStarted.WhileSubscribed(5_000), null)
+            .stateIn(lifecycleScope, SharingStarted.Eagerly, null)
 
         val trashedNotesFlow = app.repository.observeTrashedNotes()
             .stateIn(lifecycleScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -556,6 +556,7 @@ class MainActivity : AppCompatActivity() {
                         NotesListScreen(
                             notes = displayedNotes,
                             preparedSections = preparedSections,
+                            loading = index == null || (query.isNotBlank() && query != searchResults.first),
                             listState = if (query.isBlank()) browseState else resultsState,
                             folderTitle = folderTitle,
                             selection = currentSelection,
