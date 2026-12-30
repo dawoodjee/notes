@@ -65,6 +65,41 @@ import kotlin.math.roundToInt
  * without triggering Compose recomposition on normal typing keystrokes.
  */
 class SegmentEditorController {
+    // Created on a worker, consumed once by the first native view on the UI thread.
+    private var preparedBlock: PreparedBlock? = null
+    private class PreparedBlock(
+        val lines: List<DocLine>,
+        val colors: EditorStyleColors,
+        val spacing: Boolean,
+        val html: String,
+        val text: android.text.SpannableStringBuilder,
+    )
+
+    internal suspend fun prepareDocument(html: String, colors: EditorStyleColors, spacing: Boolean): NoteDocument {
+        val (document, block) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val doc = NoteDocument.fromHtml(html)
+            val segment = doc.segments.singleOrNull() as? TextBlockSegment
+            doc to segment?.lines?.takeIf { it.isNotEmpty() }?.let { lines ->
+                PreparedBlock(lines, colors, spacing, HtmlCodec.writeLines(lines),
+                    SpannableHtmlBridge.buildSpannable(lines, colors, spacing))
+            }
+        }
+        preparedBlock = block
+        return document
+    }
+
+    internal fun loadInitialBlock(editor: NotesEditText, lines: List<DocLine>) {
+        val block = preparedBlock
+        preparedBlock = null
+        if (block != null && block.lines === lines && block.colors == editor.styleColors &&
+            block.spacing == editor.blockSpacingEnabled
+        ) {
+            editor.loadLines(lines, block.html, block.text)
+        } else {
+            editor.loadLines(lines)
+        }
+    }
+
     private var activeEditorRef: WeakReference<NotesEditText>? = null
     private val segmentEditors = LinkedHashMap<String, WeakReference<NotesEditText>>()
     private var pendingDocument: NoteDocument? = null
@@ -788,7 +823,7 @@ private fun SingleTextBlockEditor(
                     this.blockSpacingEnabled = blockSpacingEnabled
                     setContentInsets(topPx = topInsetPx, bottomPx = bottomInsetPx)
                     updateThemeColors(editorColors)
-                    loadLines(lines)
+                    controller.loadInitialBlock(this, lines)
                     val restoredNow = if (!initialUndoHistoryJson.isNullOrBlank()) {
                         restoreUndoHistoryJson(initialUndoHistoryJson)
                         true

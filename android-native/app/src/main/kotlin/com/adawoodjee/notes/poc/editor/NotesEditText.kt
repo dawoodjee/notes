@@ -500,14 +500,18 @@ class NotesEditText @JvmOverloads constructor(
         loadLines(lines, canonicalInitialHtml = HtmlCodec.writeLines(lines))
     }
 
-    fun loadLines(lines: List<DocLine>, canonicalInitialHtml: String? = null) {
+    fun loadLines(
+        lines: List<DocLine>,
+        canonicalInitialHtml: String? = null,
+        preparedText: android.text.SpannableStringBuilder? = null,
+    ) {
         cancelCheckboxAnimators()
         removeCallbacks(trailingDirtyRunnable)
         removeCallbacks(idleUndoSnapshotRunnable)
         clearPendingInlineOverrides()
 
         val normalizedLines = lines.ifEmpty { listOf(DocLine(kind = "h1")) }
-        val built = SpannableHtmlBridge.buildSpannable(normalizedLines, styleColors, blockSpacingEnabled)
+        val built = preparedText ?: SpannableHtmlBridge.buildSpannable(normalizedLines, styleColors, blockSpacingEnabled)
         withProgrammaticChange {
             setText(built, BufferType.EDITABLE)
             setSelection(0)
@@ -574,20 +578,12 @@ class NotesEditText @JvmOverloads constructor(
         removeCallbacks(trailingDirtyRunnable)
         removeCallbacks(idleUndoSnapshotRunnable)
         isDirtySinceLastFlush = false
-
-        val ed = editableText ?: return HtmlCodec.toEnrichedHtml("")
-        val html = SpannableHtmlBridge.toHtml(ed)
-        if (hasUncommittedTypingSnapshot) {
-            val sStart = selectionStart.coerceIn(0, ed.length)
-            val sEnd = selectionEnd.coerceIn(0, ed.length)
-            undoStack.record(
-                EditorSnapshot(html = html, selectionStart = sStart, selectionEnd = sEnd),
-                forceBoundary = false,
-            )
-            hasUncommittedTypingSnapshot = false
-            emitSelectionAndHistoryIfChanged()
-        }
-        return html
+        // Every formatting operation records a boundary, and typing records its
+        // snapshot on idle or here. Reuse it when autosave also exports history.
+        val pending = hasUncommittedTypingSnapshot
+        commitPendingTypingSnapshotIfNeeded(forceBoundary = false)
+        if (pending) emitSelectionAndHistoryIfChanged()
+        return undoStack.current()?.html ?: SpannableHtmlBridge.toHtml(editableText)
     }
 
     /**

@@ -78,11 +78,13 @@ Installed on the S21 alongside Expo. Bottom navigation A is unchanged. The edito
 
 All 129 tests passed. The new viewport test reproduced the hidden caret before the fix and now verifies both caret visibility and manual scroll preservation. A second test edits a formatted 5,000-line note and compares the full document after undo, redo and reload. These tests do not establish hardware typing latency.
 
+S21 dark-mode checks passed for the toolbar, format panel, Done, closing swipe actions on menu open and Settings spacing. In the isolated debug build the mixed 5,000-line fixture produced a roughly 12-second slow frame during opening and additional long frames while typing. The follow-up build moves large document parsing and initial single-block span construction off the main thread and reuses the undo snapshot for saving. Retest before claiming smooth performance. The emulator service used Java 8 and could not run avdmanager, which requires Java 17.
+
 Remaining device checks
 
-- [ ] Reserve space for the floating formatting toolbar. On a 5,000-line note, verify smooth typing and scrolling on the S21 and Mobiwire. Keep the caret and last line visible when opening or dismissing the keyboard and formatting panel.
-- [ ] Close exposed swipe actions when opening a menu or sheet. Dismiss it and confirm the row stays closed, with no action triggered or change in scroll position.
-- [ ] Tighten the gap between Settings groups to match other grouped sheets. Check light and dark modes, larger text and a simulated sync error for a muted, single-line notice.
+- [ ] On a 5,000-line note, verify smooth typing and scrolling on the S21 and Mobiwire. Keep the caret and last line visible when opening or dismissing the keyboard and formatting panel.
+- [ ] Dismiss the menu or sheet and confirm the row stays closed, with no action triggered or change in scroll position.
+- [ ] Check light and dark modes, larger text and a simulated sync error for a muted, single-line notice.
 - [ ] Test a same-package Expo 0.5.3 upgrade on a disposable install. Verify encrypted local notes, folders, trash, lock, repeat launch, search, sign-in and recovery.
 - [ ] Measure Mobiwire cold launch and verify offline edits, reconnect and last-edit timestamps across both phones before production cutover.
 

@@ -58,6 +58,7 @@ import com.adawoodjee.notes.core.document.FindMatch
 import com.adawoodjee.notes.core.document.FindReplace
 import com.adawoodjee.notes.core.document.HtmlCodec
 import com.adawoodjee.notes.core.document.NoteDocument
+import com.adawoodjee.notes.poc.editor.toEditorStyleColors
 import com.adawoodjee.notes.core.folder.FolderItem
 import com.adawoodjee.notes.core.folder.SharedFolderState
 import com.adawoodjee.notes.data.db.NoteEntity
@@ -112,7 +113,23 @@ fun NoteEditorScreen(
     val scope = rememberCoroutineScope()
 
     val controller = remember(note.id) { SegmentEditorController() }
-    val initialDocument = remember(note.id) { NoteDocument.fromHtml(note.bodyHtml) }
+    var loaded by remember(note.id) {
+        mutableStateOf(if (note.bodyHtml.length < 32_768) NoteDocument.fromHtml(note.bodyHtml) else null)
+    }
+    val initialDocument = loaded
+    if (initialDocument == null) {
+        BackHandler(onBack = onNavigateBack)
+        LaunchedEffect(note.id, note.bodyHtml) {
+            loaded = controller.prepareDocument(note.bodyHtml, colors.toEditorStyleColors(density.density), blockSpacingEnabled)
+        }
+        Box(modifier.fillMaxSize().background(colors.background).statusBarsPadding()) {
+            NotesTopBar {
+                ChromeCircleButton(label = "Back", icon = NotesIcons.ChevronLeft, onClick = onNavigateBack)
+            }
+            com.adawoodjee.notes.poc.ui.components.EmptySmileWatermark()
+        }
+        return
+    }
     val styleState by controller.styleState.collectAsState()
     val canUndo by controller.canUndo.collectAsState()
     val canRedo by controller.canRedo.collectAsState()
@@ -308,7 +325,7 @@ fun NoteEditorScreen(
             lastSeenServerUpdatedAt = incomingServerTime
             return@LaunchedEffect
         }
-        val incoming = NoteDocument.fromHtml(note.bodyHtml)
+        val incoming = withContext(Dispatchers.Default) { NoteDocument.fromHtml(note.bodyHtml) }
         while (!controller.applyRemoteUpdate(incoming)) delay(250)
         lastSavedHtml = note.bodyHtml
         lastSeenServerUpdatedAt = incomingServerTime

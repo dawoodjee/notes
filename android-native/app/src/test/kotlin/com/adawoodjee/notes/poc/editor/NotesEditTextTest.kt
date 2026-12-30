@@ -17,6 +17,7 @@ import com.adawoodjee.notes.core.document.DocLine
 import com.adawoodjee.notes.core.document.DocUnit
 import com.adawoodjee.notes.core.document.FindReplace
 import com.adawoodjee.notes.core.document.HtmlCodec
+import com.adawoodjee.notes.core.document.TextBlockSegment
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -509,7 +510,13 @@ class NotesEditTextTest {
             for (i in 1 until 5000) append("<p>Line $i <b>bold</b></p>\n")
             append("</html>")
         }
-        editText.loadHtml(source)
+        val controller = SegmentEditorController()
+        val colors = editText.styleColors
+        val spacing = editText.blockSpacingEnabled
+        val document = kotlinx.coroutines.runBlocking {
+            controller.prepareDocument(source, colors, spacing)
+        }
+        controller.loadInitialBlock(editText, (document.segments.single() as TextBlockSegment).lines)
         editText.requestFocus()
         val offset = editText.text.toString().indexOf("Line 2500 ")
         assertTrue(offset > 0)
@@ -523,7 +530,7 @@ class NotesEditTextTest {
         assertEquals(expected, editText.flushHtmlNow())
         val reopened = NotesEditText(context)
         reopened.loadHtml(editText.flushHtmlNow())
-        assertEquals(expected, reopened.flushHtmlNow())
+        assertEquals(expected, SpannableHtmlBridge.toHtml(reopened.editableText))
     }
 
     @Test
