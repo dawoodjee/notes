@@ -72,6 +72,25 @@ Full Android switch-over targeting `0.6.0` (side-by-side `com.adawoodjee.notes.p
 4. **Stage 1.4 (`0.6.1` follow-up):** Midnight Mode only (full spec). *Voice to Note (Experimental) deferred past `0.6.1` (Phase 2 / `0.6.2+`).*
 5. **Stage 1.5 (`0.6.0` release gate):** Galaxy S21 + Mobiwire gate & `0.6.0` switch-over to `com.adawoodjee.notes`.
 
+### Stage 1.5 — 0.6.0-dev16 (code 17)
+
+Dev16 retains a single native selection, input connection and undo stack. Long notes cache encoded HTML in groups of at least ten paragraphs where possible. Boundaries fall outside lists and boxes. Rebuild the changed groups and one following group so a new list can merge with its neighbor. Reassemble full HTML for the existing persistence and sync paths. Very long uninterrupted lists can still require a large rebuild.
+
+Spacing refresh now uses neighboring paragraphs and numbered lists restart from the surrounding list run. Unchanged downstream paragraph styles moving by the edit delta skip redundant display invalidations. Paste creates separate list markers and continued tasks start unchecked. Capture pending typing and selection before a structural edit for undo.
+
+S21 devDebug results using [the mounted Dev15 method](dev15-editor-benchmark.md) with the single editor, two warm-ups and five measured passes. Times in milliseconds for 14 synchronous insertions and separate full HTML export. The 30 measured exports matched their expected canonical documents. These runs preceded the final fix for a heading spanning a cache boundary. The final build passed the dedicated regression and mounted structural test.
+
+| 5,000-line fixture | Top | Middle | End |
+| --- | ---: | ---: | ---: |
+| Prose edits | 571.7 | 442.1 | 316.5 |
+| Prose export | 6.2 | 5.7 | 6.1 |
+| Mixed-style paragraph edits | 514.4 | 419.2 | 373.3 |
+| Mixed-style export | 6.7 | 6.7 | 5.3 |
+
+Prose open median rose from 1,609 to 1,670 ms in this debug harness, which prepares the cache on the main thread. The app prepares initial single-segment documents on a worker. The runs measure neither keyboard-to-frame latency nor disk or network saves. The timing ranges for typing overlap with Dev15. Long-note typing remains the priority.
+
+All 148 unit tests passed. ParagraphDeviceTest on the S21 verified the native selection range after undo, composing text, checkbox continuation and exit, and history restore after reloading HTML. The phone normalized selection direction before replacement. Physical keyboard app testing with Samsung Keyboard and Gboard, scrolling, sync and Mobiwire checks remain open.
+
 ### Stage 1.5 — 0.6.0-dev15 (code 16)
 
 Dev15 keeps the existing native editor. Undo history encoding runs off the main thread, and repeated saves skip unchanged history after a successful write. All 142 unit tests passed. See the [S21 editor comparison](dev15-editor-benchmark.md) for the RecyclerView and Compose Rich Editor experiments, timing ranges, compatibility findings and remaining gates.

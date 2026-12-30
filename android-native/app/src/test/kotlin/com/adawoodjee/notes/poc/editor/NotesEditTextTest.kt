@@ -676,6 +676,137 @@ class NotesEditTextTest {
     }
 
     @Test
+    fun undoRestoresNativeRangeAfterMultilineReplacement() {
+        editText.loadHtml("<html>\n<p>First</p>\n<p>Second</p>\n<p>Third</p>\n</html>")
+        editText.setSelection(14, 2)
+        val before = editText.selectionStart to editText.selectionEnd
+        assertEquals(setOf(2, 14), setOf(before.first, before.second))
+        editText.editableText.replace(2, 14, "A\nB")
+        editText.undo()
+        assertEquals("First\nSecond\nThird", editText.text.toString())
+        assertEquals(before, editText.selectionStart to editText.selectionEnd)
+    }
+
+    @Test
+    fun immediateReturnUndoesOnlyTheBreakThenTheTyping() {
+        editText.loadHtml("<html>\n<ul data-type=\"dash\">\n<li>First</li>\n</ul>\n</html>")
+        editText.setSelection(5)
+        typeAtCursor(" item")
+        typeAtCursor("\n")
+        val continued = editText.flushHtmlNow()
+        assertEquals(listOf("dash", "dash"), lineKinds())
+        editText.undo()
+        assertEquals("First item", editText.text.toString())
+        assertEquals(10, editText.selectionStart)
+        editText.undo()
+        assertEquals("First", editText.text.toString())
+        editText.redo()
+        editText.redo()
+        assertEquals(continued, editText.flushHtmlNow())
+    }
+
+    @Test
+    fun multilinePasteIntoCheckedItemKeepsIndependentMarkersAndUndo() {
+        val original = "<html>\n<ul data-type=\"checkbox\">\n<li checked>First</li>\n<li checked>Last</li>\n</ul>\n</html>"
+        editText.loadHtml(original)
+        editText.setSelection(5)
+        typeAtCursor("\nSecond\n\nFourth")
+        val text = editText.editableText
+        val lines = SpannableHtmlBridge.toDocLines(text)
+        assertEquals(List(5) { "checkbox" }, lines.map { it.kind })
+        assertEquals(listOf(true, false, false, false, true), lines.map { it.checked })
+        assertEquals(5, text.getSpans(0, text.length, ListLineSpan::class.java).size)
+        val pasted = editText.flushHtmlNow()
+        editText.undo()
+        assertEquals(original, editText.flushHtmlNow())
+        editText.redo()
+        assertEquals(pasted, SpannableHtmlBridge.toHtml(editText.editableText))
+    }
+
+    @Test
+    fun incrementalSnapshotsMatchFullExportAcrossSelectionFormattingAndStructuralEdits() {
+        val lines = List(560) { i ->
+            DocLine(kind = if (i in 8..52) "ol" else "p", units = listOf(DocUnit("Row $i " + "abc ".repeat(16))))
+        }
+        editText.loadLines(lines)
+        fun position(i: Int) = editText.text.toString().indexOf("Row $i ")
+        fun verify() {
+            val text = editText.editableText as DocumentEditable
+            val reference = SpannableHtmlBridge.toHtml(text)
+            assertEquals(reference, text.snapshotHtml())
+            assertEquals(reference, editText.flushHtmlNow())
+        }
+        verify()
+        editText.setSelection(position(50) + 3, position(9) + 1)
+        editText.toggleBold()
+        verify()
+        editText.setSelection(position(10) + 3)
+        typeAtCursor("🙂")
+        verify()
+        editText.setSelection(position(49))
+        typeAtCursor("\n")
+        verify()
+        val text = editText.editableText
+        val numbers = text.getSpans(0, text.length, NumberedListSpan::class.java).sortedBy { text.getSpanStart(it) }
+        assertEquals((1..46).toList(), numbers.map { it.number })
+        text.replace(position(11) + 3, position(50) + 1, "joined\nnext")
+        verify()
+        editText.undo()
+        verify()
+        editText.redo()
+        verify()
+        editText.setSelection(position(550))
+        editText.toggleList("dash")
+        verify()
+        editText.setSelection(position(555))
+        typeAtCursor("end")
+        editText.setSelection(position(1))
+        typeAtCursor("start")
+        verify()
+        val saved = editText.flushHtmlNow()
+        editText.loadHtml(saved)
+        verify()
+    }
+
+    @Test
+    fun cachePreservesSpansCrossingGroupsAndJoiningListsAtAnEdge() {
+        val text = android.text.SpannableStringBuilder((0..64).joinToString("\n") { "Line $it" })
+        val cache = ParagraphSnapshot()
+        fun start(i: Int) = text.toString().indexOf("Line $i")
+        fun end(i: Int) = SpannableHtmlBridge.findParagraphEnd(text, start(i))
+        fun verify() = assertEquals(SpannableHtmlBridge.toHtml(text), cache.html(text))
+        text.setSpan(HeadingSpan(2), start(8), end(14), Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        text.setSpan(BoldMarkSpan(), start(8), end(15), Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        verify()
+        val pos = start(12)
+        text.insert(pos, "🙂")
+        cache.changed(pos, pos + 2, text.length)
+        verify()
+        for (i in listOf(30, 31, 29, 32, 28)) {
+            text.setSpan(DashListSpan(0, 0, 1f), start(i), end(i), Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+            cache.changed(start(i), end(i), text.length)
+            verify()
+        }
+    }
+
+    @Test
+    fun paragraphCacheHandlesRandomBatchEditsIncludingFinalEmptyLines() {
+        val random = kotlin.random.Random(16)
+        val buffer = android.text.SpannableStringBuilder("one\ntwo\nthree\n")
+        val cache = ParagraphSnapshot()
+        repeat(200) {
+            assertEquals(SpannableHtmlBridge.toHtml(buffer), cache.html(buffer))
+            repeat(random.nextInt(1, 5)) {
+                val start = random.nextInt(buffer.length + 1)
+                val end = random.nextInt(start, buffer.length + 1)
+                val insert = listOf("", "\n", "x\ny\n", "a&b", "\n\n", "test").random(random)
+                buffer.replace(start, end, insert)
+                cache.changed(start, start + insert.length, buffer.length)
+            }
+        }
+    }
+
+    @Test
     fun largeEditsSkipDistantStyleReflowButKeepLocalAndSelectionNotifications() {
         val text = DocumentEditable("First line\nSecond line\n" + "Body\n".repeat(7000))
         val local = BoldMarkSpan()

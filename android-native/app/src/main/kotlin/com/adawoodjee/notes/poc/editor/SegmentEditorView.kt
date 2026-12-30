@@ -73,6 +73,7 @@ class SegmentEditorController {
         val spacing: Boolean,
         val html: String,
         val text: android.text.SpannableStringBuilder,
+        val snapshot: ParagraphSnapshot?,
     )
 
     internal suspend fun prepareDocument(html: String, colors: EditorStyleColors, spacing: Boolean): NoteDocument {
@@ -80,8 +81,11 @@ class SegmentEditorController {
             val doc = NoteDocument.fromHtml(html)
             val segment = doc.segments.singleOrNull() as? TextBlockSegment
             doc to segment?.lines?.takeIf { it.isNotEmpty() }?.let { lines ->
-                PreparedBlock(lines, colors, spacing, HtmlCodec.writeLines(lines),
-                    SpannableHtmlBridge.buildSpannable(lines, colors, spacing))
+                val text = SpannableHtmlBridge.buildSpannable(lines, colors, spacing)
+                val snapshot = if (text.length >= DocumentEditable.LARGE_DOCUMENT) {
+                    ParagraphSnapshot().also { it.refresh(text) }
+                } else null
+                PreparedBlock(lines, colors, spacing, HtmlCodec.writeLines(lines), text, snapshot)
             }
         }
         preparedBlock = block
@@ -95,6 +99,7 @@ class SegmentEditorController {
             block.spacing == editor.blockSpacingEnabled
         ) {
             editor.loadLines(lines, block.html, block.text)
+            (editor.editableText as? DocumentEditable)?.snapshot = block.snapshot
         } else {
             editor.loadLines(lines)
         }

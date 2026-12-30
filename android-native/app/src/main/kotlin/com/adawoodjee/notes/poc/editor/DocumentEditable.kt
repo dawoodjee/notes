@@ -4,7 +4,6 @@ import android.text.Editable
 import android.text.SpanWatcher
 import android.text.Spannable
 import android.text.SpannableStringBuilder
-import android.text.style.UpdateLayout
 import java.util.IdentityHashMap
 
 /**
@@ -13,6 +12,26 @@ import java.util.IdentityHashMap
  * additionally measures every styled paragraph twice per keystroke.
  */
 internal class DocumentEditable(source: CharSequence) : SpannableStringBuilder(source) {
+    // Nullable during the SpannableStringBuilder constructor's virtual calls.
+    internal var snapshot: ParagraphSnapshot? = null
+
+    fun snapshotHtml(): String {
+        val cache = snapshot ?: ParagraphSnapshot().also { snapshot = it }
+        return cache.html(this)
+    }
+
+    fun spanChanged(span: Any) {
+        val cache = snapshot ?: return
+        if (!SpannableHtmlBridge.isEditorRelevantSpan(span)) return
+        val start = getSpanStart(span)
+        if (start >= 0) cache.changed(start, getSpanEnd(span), length)
+    }
+
+    override fun clearSpans() {
+        snapshot = null
+        super.clearSpans()
+    }
+
     private var shifting: Shift? = null
 
     private class Shift(val after: Int, val delta: Int) {
@@ -37,13 +56,20 @@ internal class DocumentEditable(source: CharSequence) : SpannableStringBuilder(s
         }
     }
 
+    fun textChanged(start: Int, count: Int) {
+        snapshot?.changed(start, start + count, length)
+    }
+
     override fun setSpan(what: Any, start: Int, end: Int, flags: Int) {
         if (what is SpanWatcher) shifting?.checkedListeners = false
+        spanChanged(what)
         super.setSpan(what, start, end, flags)
+        spanChanged(what)
     }
 
     override fun removeSpan(what: Any) {
         if (what is SpanWatcher) shifting?.checkedListeners = false
+        spanChanged(what)
         super.removeSpan(what)
     }
 
@@ -74,8 +100,10 @@ internal class DocumentEditable(source: CharSequence) : SpannableStringBuilder(s
                     override fun onSpanChanged(
                         buffer: Spannable, what: Any, oldStart: Int, oldEnd: Int, newStart: Int, newEnd: Int,
                     ) {
-                        if (what is UpdateLayout &&
-                            (what is HeadingSpan || what is InlineMarkSpan || what is CodeBlockMonoSpan) &&
+                        // TextView also invalidates display lists and checks sizing
+                        // for ParagraphStyle and CharacterStyle, even without UpdateLayout.
+                        if ((SpannableHtmlBridge.isEditorRelevantSpan(what) ||
+                                what is CodeBlockMonoSpan || what is BlockSpacingSpan) &&
                             newStart - oldStart == shift.delta && newEnd - oldEnd == shift.delta
                         ) return
                         listener.onSpanChanged(buffer, what, oldStart, oldEnd, newStart, newEnd)

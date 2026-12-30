@@ -359,8 +359,12 @@ object HtmlCodec {
         return lines.map { it.toDocLine() }
     }
 
-    fun writeLines(lines: List<DocLine>): String =
-        "<html>\n${writeLinesBody(lines)}</html>"
+    fun writeLines(lines: List<DocLine>): String = wrapBody(writeBody(lines))
+
+    /** Serialize a complete run, including all of its list and box delimiters. */
+    fun writeBody(lines: List<DocLine>): String = writeLinesBody(lines)
+
+    fun wrapBody(body: String): String = "$ENRICHED_PREFIX\n$body$ENRICHED_SUFFIX"
 
     fun isBlankNote(body: String): Boolean = toVisibleLines(body).isEmpty()
 

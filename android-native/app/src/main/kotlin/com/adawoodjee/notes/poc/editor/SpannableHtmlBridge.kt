@@ -421,8 +421,17 @@ object SpannableHtmlBridge {
 
     // HTML only needs boundaries where formatting changes. Public DocLines
     // still carry a unit per code point for cursor and range operations.
-    private fun collectLines(spanned: Spanned, fallbackBox: String, compact: Boolean): List<DocLine> {
-        val fullText = spanned.toString()
+    internal fun compactLines(text: Spanned, from: Int, to: Int): List<DocLine> =
+        collectLines(text, "", compact = true, from = from, to = to)
+
+    private fun collectLines(
+        spanned: Spanned,
+        fallbackBox: String,
+        compact: Boolean,
+        from: Int = 0,
+        to: Int = spanned.length,
+    ): List<DocLine> {
+        val fullText = android.text.TextUtils.substring(spanned, from, to)
         val totalLen = fullText.length
 
         // Collect all '\n'-delimited line boundaries in one linear pass.
@@ -443,14 +452,16 @@ object SpannableHtmlBridge {
         }
 
         // Single bulk getSpans call across the whole buffer to guarantee O(N + S log S) performance.
-        val rawSpans = spanned.getSpans(0, totalLen, Any::class.java)
+        val rawSpans = spanned.getSpans(from, to, Any::class.java)
         val indexedSpans = ArrayList<IndexedSpan>(rawSpans.size)
         for (span in rawSpans) {
             if (!isEditorRelevantSpan(span)) continue
             val sStart = spanned.getSpanStart(span)
             val sEnd = spanned.getSpanEnd(span)
-            if (sStart >= 0 && sEnd >= sStart) {
-                indexedSpans.add(IndexedSpan(span = span, start = sStart, end = sEnd))
+            if (sStart >= 0 && sEnd >= sStart && (sEnd > from || sStart == from)) {
+                // A pasted style may start in an earlier cached group. Clip
+                // its left edge without turning a preceding span into an empty marker.
+                indexedSpans.add(IndexedSpan(span, maxOf(0, sStart - from), sEnd - from))
             }
         }
         indexedSpans.sortBy { it.start }
@@ -641,105 +652,62 @@ object SpannableHtmlBridge {
         )
     }
 
-    /**
-     * Reconciles [BlockSpacingSpan] across [editable] after block-style or list mutations
-     * without running HTML serialization.
-     */
+    // The previous list item depends on the edited line, and the last
+    // edited line needs one following line of lookahead for list spacing.
     internal fun refreshBlockSpacingSpans(
         editable: Editable,
         density: Float,
         blockSpacingEnabled: Boolean = true,
+        start: Int = 0,
+        end: Int = editable.length,
     ) {
-        val totalLen = editable.length
-        if (!blockSpacingEnabled) {
-            for (existing in editable.getSpans(0, totalLen, BlockSpacingSpan::class.java)) {
-                editable.removeSpan(existing)
+        val first = findParagraphStart(editable, start.coerceIn(0, editable.length))
+        var cursor = if (first > 0) findParagraphStart(editable, first - 1) else 0
+        val limit = end.coerceIn(first, editable.length)
+        val spacing = intArrayOf(0, (H1_EXTRA_BOTTOM_DP * density).roundToInt(),
+            (H2_EXTRA_BOTTOM_DP * density).roundToInt(), (H3_EXTRA_BOTTOM_DP * density).roundToInt())
+        val listGap = (LIST_END_EXTRA_BOTTOM_DP * density).roundToInt()
+
+        fun kind(from: Int, to: Int): Int {
+            if (!blockSpacingEnabled) return 0
+            var heading = 0
+            for (span in editable.getSpans(from, to, Any::class.java)) {
+                if (span !is ListLineSpan && span !is HeadingSpan) continue
+                if (!paragraphSpanCoversLine(editable.getSpanStart(span), editable.getSpanEnd(span), from, to)) continue
+                if (span is ListLineSpan) return LINE_KIND_LIST
+                if (span is HeadingSpan && span.level in 1..3) heading = span.level
             }
-            return
+            return heading
         }
 
-        val lineStarts = ArrayList<Int>(16)
-        val lineEnds = ArrayList<Int>(16)
-        var cursor = 0
+        var lineEnd = findParagraphEnd(editable, cursor)
+        var current = kind(cursor, lineEnd)
         while (true) {
-            val nl = editable.indexOf('\n', cursor)
-            if (nl == -1) {
-                lineStarts.add(cursor)
-                lineEnds.add(totalLen)
-                break
-            } else {
-                lineStarts.add(cursor)
-                lineEnds.add(nl)
-                cursor = nl + 1
+            val next = lineEnd + 1
+            val nextEnd = if (next <= editable.length) findParagraphEnd(editable, next) else -1
+            val following = if (nextEnd >= 0) kind(next, nextEnd) else 0
+            val desired = when {
+                nextEnd < 0 -> 0
+                current == LINE_KIND_LIST -> if (following == LINE_KIND_LIST) 0 else listGap
+                else -> spacing[current]
             }
-        }
-
-        val lineCount = lineStarts.size
-        val lineKinds = IntArray(lineCount) // 0 = other, 1..3 = h1..h3, 4 = list
-        for (span in editable.getSpans(0, totalLen, HeadingSpan::class.java)) {
-            if (span.level !in 1..3) continue
-            val sStart = editable.getSpanStart(span)
-            val sEnd = editable.getSpanEnd(span)
-            for (i in 0 until lineCount) {
-                if (paragraphSpanCoversLine(sStart, sEnd, lineStarts[i], lineEnds[i])) {
-                    lineKinds[i] = span.level
+            var kept = false
+            for (span in editable.getSpans(cursor, lineEnd, BlockSpacingSpan::class.java)) {
+                if (!kept && desired > 0 && span.extraBottomPx == desired &&
+                    editable.getSpanStart(span) == cursor && editable.getSpanEnd(span) == lineEnd
+                ) {
+                    kept = true
+                } else {
+                    editable.removeSpan(span)
                 }
             }
-        }
-        for (span in editable.getSpans(0, totalLen, ListLineSpan::class.java)) {
-            val sStart = editable.getSpanStart(span)
-            val sEnd = editable.getSpanEnd(span)
-            for (i in 0 until lineCount) {
-                if (paragraphSpanCoversLine(sStart, sEnd, lineStarts[i], lineEnds[i])) {
-                    lineKinds[i] = LINE_KIND_LIST
-                }
+            if (!kept && desired > 0) {
+                editable.setSpan(BlockSpacingSpan(desired), cursor, lineEnd, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
             }
-        }
-
-        val h1SpacingPx = (H1_EXTRA_BOTTOM_DP * density).roundToInt()
-        val h2SpacingPx = (H2_EXTRA_BOTTOM_DP * density).roundToInt()
-        val h3SpacingPx = (H3_EXTRA_BOTTOM_DP * density).roundToInt()
-        val listEndSpacingPx = (LIST_END_EXTRA_BOTTOM_DP * density).roundToInt()
-        val existingByLine = arrayOfNulls<BlockSpacingSpan>(lineCount)
-
-        for (existing in editable.getSpans(0, totalLen, BlockSpacingSpan::class.java)) {
-            val sStart = editable.getSpanStart(existing)
-            val sEnd = editable.getSpanEnd(existing)
-            var matchedLine = -1
-            for (i in 0 until lineCount) {
-                if (sStart == lineStarts[i] && sEnd == lineEnds[i] && existingByLine[i] == null) {
-                    matchedLine = i
-                    break
-                }
-            }
-            if (matchedLine >= 0) {
-                existingByLine[matchedLine] = existing
-            } else {
-                editable.removeSpan(existing)
-            }
-        }
-
-        for (i in 0 until lineCount) {
-            val desiredPx = when {
-                i >= lineCount - 1 -> 0
-                lineKinds[i] == LINE_KIND_H1 -> h1SpacingPx
-                lineKinds[i] == LINE_KIND_H2 -> h2SpacingPx
-                lineKinds[i] == LINE_KIND_H3 -> h3SpacingPx
-                lineKinds[i] == LINE_KIND_LIST && lineKinds[i + 1] != LINE_KIND_LIST -> listEndSpacingPx
-                else -> 0
-            }
-            val current = existingByLine[i]
-            if (desiredPx <= 0) {
-                if (current != null) editable.removeSpan(current)
-            } else if (current == null || current.extraBottomPx != desiredPx) {
-                if (current != null) editable.removeSpan(current)
-                editable.setSpan(
-                    BlockSpacingSpan(desiredPx),
-                    lineStarts[i],
-                    lineEnds[i],
-                    Spanned.SPAN_INCLUSIVE_INCLUSIVE,
-                )
-            }
+            if (lineEnd >= limit || nextEnd < 0) break
+            cursor = next
+            lineEnd = nextEnd
+            current = following
         }
     }
 
@@ -883,7 +851,7 @@ object SpannableHtmlBridge {
         return null
     }
 
-    private fun isEditorRelevantSpan(span: Any): Boolean =
+    internal fun isEditorRelevantSpan(span: Any): Boolean =
         span is HeadingSpan ||
             span is ListLineSpan ||
             span is QuoteSpan ||
