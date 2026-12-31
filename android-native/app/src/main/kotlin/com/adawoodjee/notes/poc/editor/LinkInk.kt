@@ -21,7 +21,7 @@ internal class LinkInk(
     private val wide = style == LinkStyle.SQUARE
     // Keep the existing SQUARE wire value so older clients can still render the link.
     private val gutter = if (wide || pill) 4*d else 0f
-    private val cardWidth = minOf(available - 2*gutter - 14*d, 320*d)
+    private val cardWidth = minOf(available - 2*gutter - 8*d, 480*d)
     private val height = if (wide) cardWidth * 9/16 else 54*d
     private val gap = (5*d).roundToInt()
 

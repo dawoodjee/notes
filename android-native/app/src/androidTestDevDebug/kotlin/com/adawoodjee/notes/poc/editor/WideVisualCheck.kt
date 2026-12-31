@@ -1,0 +1,91 @@
+package com.adawoodjee.notes.poc.editor
+
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import com.adawoodjee.notes.poc.MainActivity
+import com.adawoodjee.notes.poc.NotesApplication
+import com.adawoodjee.notes.poc.ui.theme.UiPreferences
+import kotlinx.coroutines.runBlocking
+import org.junit.Rule
+import org.junit.Test
+
+/** Run only in a fresh, unsigned-in dev installation. */
+class WideVisualCheck {
+    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+
+    private fun findEditor(root: View): NotesEditText? {
+        if (root is NotesEditText) return root
+        if (root is ViewGroup) {
+            for (i in 0 until root.childCount) {
+                findEditor(root.getChildAt(i))?.let { return it }
+            }
+        }
+        return null
+    }
+
+    private fun tapViewAt(view: View, x: Float, y: Float) {
+        val now = SystemClock.uptimeMillis()
+        val down = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, x, y, 0)
+        val up = MotionEvent.obtain(now, now + 40, MotionEvent.ACTION_UP, x, y, 0)
+        view.dispatchTouchEvent(down)
+        view.dispatchTouchEvent(up)
+        down.recycle()
+        up.recycle()
+    }
+
+    @Test fun preview() {
+        val app = compose.activity.application as NotesApplication
+        check(app.packageName.endsWith(".dev") && app.vault.getSession() == null)
+        UiPreferences(app).rememberOpenNote(null)
+
+        val noteId = runBlocking {
+            val id = app.repository.createBlankNote()
+            app.repository.saveNoteBody(
+                id,
+                "<h1>Link Note</h1><p>Before the preview <a href=\"https://example.org\" data-notes-layout=\"square\">Dolomites</a> After the preview</p><p>Next paragraph</p>",
+            )
+            id
+        }
+
+        compose.waitUntil(8000) {
+            compose.onAllNodesWithText("Link Note").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Link Note").performClick()
+        compose.waitUntil(8000) {
+            compose.onAllNodesWithContentDescription("Note options").fetchSemanticsNodes().isNotEmpty()
+        }
+
+
+        fun shot(name: String) {
+            compose.waitForIdle()
+            SystemClock.sleep(320)
+            val screen = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+            app.openFileOutput(name, 0).use { screen.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        compose.runOnIdle {
+            val editor = checkNotNull(findEditor(compose.activity.window.decorView))
+            editor.requestFocus()
+            editor.setSelection(editor.editableText.indexOf("Dolomites") + 9)
+            app.getSystemService(android.view.inputmethod.InputMethodManager::class.java).showSoftInput(editor, 0)
+        }
+        SystemClock.sleep(550)
+        shot("wide1.png")
+        shot("wide2.png")
+        compose.runOnIdle {
+            val editor = checkNotNull(findEditor(compose.activity.window.decorView))
+            val l = editor.layout
+            val row = l.getLineForOffset(editor.editableText.indexOf("Dolomites"))
+            tapViewAt(editor,editor.totalPaddingLeft+l.getLineRight(row)/2,
+                editor.totalPaddingTop+(l.getLineTop(row)+l.getLineBottom(row))/2f)
+        }
+        compose.waitUntil(5000) { compose.onAllNodesWithContentDescription("Copy link").fetchSemanticsNodes().isNotEmpty() }
+        shot("popup.png")
+        SystemClock.sleep(900)
+        shot("settled.png")
+        runBlocking { app.repository.deleteNotePermanently(noteId) }
+    }
+}

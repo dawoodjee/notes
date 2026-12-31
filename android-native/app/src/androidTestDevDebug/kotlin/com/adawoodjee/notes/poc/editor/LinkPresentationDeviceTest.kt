@@ -92,13 +92,21 @@ class LinkPresentationDeviceTest {
             check(above >= h + 3*density) { "Preview height $h exceeds line ascent $above" }
             check(layout.getLineBottom(row) - layout.getLineBaseline(row) >= 4*density)
             check(card <= layout.width)
-            // The platform caret at both boundaries must share the card's full height.
+            // A caret beside the card shares its full height. A character that
+            // cannot fit beside the wide card wraps below it, and the caret at
+            // that boundary follows the text onto the next line.
             for (edge in listOf(start, end)) {
                 val path = android.graphics.Path()
                 layout.getCursorPath(edge, path, ed)
                 val rect = android.graphics.RectF()
                 path.computeBounds(rect, true)
-                check(rect.height() >= h) { "Caret at $edge is only ${rect.height()} high for card $h" }
+                val edgeRow = layout.getLineForOffset(edge)
+                if (edgeRow == row) {
+                    check(rect.height() >= h) { "Caret at $edge is only ${rect.height()} high for card $h" }
+                } else {
+                    check(edgeRow == row + 1) { "Caret at $edge landed on row $edgeRow, expected $row or ${row + 1}" }
+                    check(rect.height() < h) { "Wrapped caret at $edge is still ${rect.height()} high" }
+                }
             }
             check(layout.getLineForOffset(0) < row)
             check(layout.getLineForOffset(ed.length) > row)

@@ -2,6 +2,12 @@ package com.adawoodjee.notes.poc.ui.editor
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.rememberScrollState
@@ -41,7 +47,7 @@ fun LinkOptionsSheet(
     var urlError by remember(link) { mutableStateOf<String?>(null) }
     val invalid = stringResource(R.string.link_invalid)
 
-    CompactPrompt(onDismiss, radius = 18.dp) {
+    LinkPrompt(onDismiss) {
         if (editing) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(14.dp)) {
                 val fieldColors = OutlinedTextFieldDefaults.colors(
@@ -152,5 +158,31 @@ fun LinkOptionsSheet(
                 }
             }
         }
+    }
+}
+
+// Share the editor window and its already-consumed system bars. A second Android
+// window can lose the IME inset while the keyboard is moving on Samsung devices.
+@Composable
+private fun LinkPrompt(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+    val colors = NotesThemeTokens.colors
+    val title = stringResource(R.string.link_more)
+    BackHandler(onBack = onDismiss)
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = .12f)).clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+            onClick = onDismiss,
+        ))
+        Surface(
+            modifier = Modifier.imePadding()
+                .padding(horizontal = FormatMetrics.PillSide, vertical = FormatMetrics.PillAboveKeyboard)
+                .widthIn(max = 480.dp).fillMaxWidth().semantics { paneTitle = title },
+            shape = RoundedCornerShape(18.dp),
+            border = BorderStroke(1.dp, colors.border),
+            color = colors.background,
+            contentColor = colors.foreground,
+            content = content,
+        )
     }
 }
