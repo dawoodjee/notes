@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""Print compact SpannerCG locations for tracked files in this checkout."""
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+if len(sys.argv) != 2 or not sys.argv[1].strip():
+    sys.exit("Usage: scripts/cg SYMBOL")
+
+name = sys.argv[1]
+repo = Path(__file__).resolve().parents[1]
+for root in (repo, *repo.parents):
+    if (root / ".spannercg").is_dir() or (root / "spannercg.json").is_file():
+        break
+else:
+    sys.exit("No graph found. Use rg.")
+
+tracked = set(subprocess.check_output(["git", "ls-files", "-z"], cwd=repo, text=True).split("\0"))
+try:
+    hits = json.loads(subprocess.check_output(
+        ["spannercg", "query", "-p", str(root), "-l", "80", "-j", "--", name], cwd=repo
+    ))
+except (FileNotFoundError, subprocess.CalledProcessError, ValueError):
+    sys.exit("SpannerCG unavailable. Use rg.")
+
+count = 0
+for node in sorted((hit["node"] for hit in hits), key=lambda n: n["name"] != name):
+    try:
+        path = (root / node["filePath"]).relative_to(repo).as_posix()
+    except ValueError:
+        continue
+    if path not in tracked:
+        continue
+    print(f"{node['name']} {path}:{node['startLine']}-{node['endLine']}")
+    count += 1
+    if count == 8:
+        break
+if not count:
+    sys.exit("No tracked match in the top 80 graph results. Use rg.")
