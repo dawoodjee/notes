@@ -945,6 +945,7 @@ fun NoteEditorScreen(
                         dirtyToken++
                     }
                 },
+                onRetry = { retried -> controller.retryLinkPreview(retried.url) },
                 onOpen = { safeUrl ->
                     activeLink = null
                     runCatching {

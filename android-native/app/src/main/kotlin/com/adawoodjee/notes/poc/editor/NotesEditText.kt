@@ -1,6 +1,7 @@
 package com.adawoodjee.notes.poc.editor
 
 import android.animation.ValueAnimator
+import com.adawoodjee.notes.poc.R
 import com.adawoodjee.notes.poc.ui.theme.LinkStyle
 import com.adawoodjee.notes.poc.ui.theme.UiPreferences
 import android.content.Context
@@ -910,6 +911,7 @@ class NotesEditText @JvmOverloads constructor(
                 }
             }
             refreshListRegion(ed, selStart, selEnd)
+            refreshPresentationSpans()
         }
 
         recordUndoBoundaryNow()
@@ -955,6 +957,7 @@ class NotesEditText @JvmOverloads constructor(
                 ed.pulseForceRedraw(lStart, lEnd)
             }
             refreshListRegion(ed, selStart, selEnd)
+            refreshPresentationSpans()
         }
 
         recordUndoBoundaryNow()
@@ -991,6 +994,7 @@ class NotesEditText @JvmOverloads constructor(
             ed.setSpan(replacement, lStart, lEnd, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
             refreshListRegion(ed, lStart, lEnd)
             ed.pulseForceRedraw(lStart, lEnd)
+            refreshPresentationSpans()
         }
         recordUndoBoundaryNow()
         markContentDirty()
@@ -1048,6 +1052,7 @@ class NotesEditText @JvmOverloads constructor(
                 }
             }
             refreshListRegion(ed, lStart, lEnd)
+            refreshPresentationSpans()
         }
         recordUndoBoundaryNow()
         markContentDirty()
@@ -1721,8 +1726,12 @@ class NotesEditText @JvmOverloads constructor(
 
     private fun refreshPresentationSpans() {
         val ed = editableText
+        val contentWidth = width - totalPaddingLeft - totalPaddingRight
         for (rule in ed.getSpans(0, ed.length, RuleInk::class.java)) {
-            rule.textWidth = width - totalPaddingLeft - totalPaddingRight
+            rule.textWidth = contentWidth
+        }
+        for (span in ed.getSpans(0, ed.length, CodeBlockSpan::class.java)) {
+            span.contentWidth = contentWidth
         }
         for (span in ed.getSpans(0, ed.length, LinkMarkSpan::class.java)) renderLink(span)
     }
@@ -1732,6 +1741,8 @@ class NotesEditText @JvmOverloads constructor(
         val start = ed.getSpanStart(span)
         val end = ed.getSpanEnd(span)
         if (start < 0 || end <= start) return
+        val paraStart = SpannableHtmlBridge.findParagraphStart(ed, start)
+        val paraEnd = SpannableHtmlBridge.findParagraphEnd(ed, paraStart)
         ed.getSpans(start, end, LinkInk::class.java).forEach(ed::removeSpan)
         val label = ed.subSequence(start, end).toString()
         val preview = LinkPreviews.cached(span.url)
@@ -1745,12 +1756,36 @@ class NotesEditText @JvmOverloads constructor(
             LinkPreviews.request(context, span.url, request && isAttachedToWindow) { ref.get()?.renderLink(span) }
         }
         val display = if (style == LinkStyle.URL) span.url else title
-        if ((style == LinkStyle.URL || style == LinkStyle.TITLE) && display == label) return
+        if ((style == LinkStyle.URL || style == LinkStyle.TITLE) && display == label) {
+            ed.pulseForceRedraw(paraStart, paraEnd)
+            return
+        }
         val available = width - totalPaddingLeft - totalPaddingRight -
             (ed.getSpans(start, end, LeadingMarginSpan::class.java).sumOf { it.getLeadingMargin(true) })
         if (available < 96 * styleColors.density) return
-        ed.setSpan(LinkInk(style, display, EditorLinkUtils.host(span.url), preview?.image,
-            styleColors, available), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        // A wide card without a thumbnail would be an empty box; show the pill until
+        // a real image is cached. The stored layout still round-trips and returns.
+        val effective = if (style == LinkStyle.SQUARE && preview?.image == null) LinkStyle.PILL else style
+        val broken = LinkPreviews.broken(span.url)
+        val subtitle = when {
+            effective != LinkStyle.PILL -> ""
+            broken -> context.getString(R.string.link_preview_unavailable)
+            preview == null && !LinkPreviews.pending(span.url) -> context.getString(R.string.link_preview_offline)
+            !useLabel && preview?.title == null -> context.getString(R.string.link_no_title)
+            else -> EditorLinkUtils.host(span.url)
+        }
+        ed.setSpan(LinkInk(effective, display, EditorLinkUtils.host(span.url), preview?.image,
+            styleColors, available, subtitle, warn = broken && effective == LinkStyle.PILL),
+            start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        // LineHeightSpan swaps alone can leave stale line metrics in DynamicLayout.
+        ed.pulseForceRedraw(paraStart, paraEnd)
+    }
+
+    internal fun retryLinkPreview(url: String) {
+        val ed = editableText ?: return
+        val span = ed.getSpans(0, ed.length, LinkMarkSpan::class.java).firstOrNull { it.url == url } ?: return
+        val ref = java.lang.ref.WeakReference(this)
+        LinkPreviews.retry(context, url) { ref.get()?.renderLink(span) }
     }
 
     internal fun cycleLink(target: TappedLink, delta: Int): TappedLink? {
@@ -2366,6 +2401,7 @@ class NotesEditText @JvmOverloads constructor(
             }
             if (anyChanged) {
                 renumberOrderedLists(ed, selStart, selEnd)
+                refreshPresentationSpans()
             }
         }
 

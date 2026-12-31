@@ -41,12 +41,16 @@ class WideVisualCheck {
         val app = compose.activity.application as NotesApplication
         check(app.packageName.endsWith(".dev") && app.vault.getSession() == null)
         UiPreferences(app).rememberOpenNote(null)
+        LinkPreviews.seed("https://example.org",
+            LinkPreview("Dolomites", android.graphics.Bitmap.createBitmap(64, 36, android.graphics.Bitmap.Config.ARGB_8888)))
 
         val noteId = runBlocking {
             val id = app.repository.createBlankNote()
             app.repository.saveNoteBody(
                 id,
-                "<h1>Link Note</h1><p>Before the preview <a href=\"https://example.org\" data-notes-layout=\"square\">Dolomites</a> After the preview</p><p>Next paragraph</p>",
+                "<h1>Link Note</h1><p>Before the preview <a href=\"https://example.org\" data-notes-layout=\"square\">Dolomites</a> After the preview</p><p>Next paragraph</p>" +
+                    "<blockquote><p>The mountains are calling and I must go. Every walk begins with a single step.</p></blockquote>" +
+                    "<codeblock><p>fun trail(): List&lt;Point&gt; {</p><p>    return map { it.elevate() }</p><p>}</p></codeblock>",
             )
             id
         }
@@ -86,6 +90,16 @@ class WideVisualCheck {
         shot("popup.png")
         SystemClock.sleep(900)
         shot("settled.png")
+        compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        compose.runOnIdle {
+            val editor = checkNotNull(findEditor(compose.activity.window.decorView))
+            var p = editor.parent
+            while (p != null && p !is NotesScrollContainer) p = p.parent
+            (p as? NotesScrollContainer)?.fullScroll(android.view.View.FOCUS_DOWN)
+        }
+        SystemClock.sleep(400)
+        shot("blocks.png")
         runBlocking { app.repository.deleteNotePermanently(noteId) }
     }
 }

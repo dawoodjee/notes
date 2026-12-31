@@ -15,6 +15,8 @@ internal class LinkInk(
     private val picture: Bitmap?,
     private val colors: EditorStyleColors,
     private val available: Int,
+    private val subtitle: String = "",
+    private val warn: Boolean = false,
 ) : ReplacementSpan(), android.text.style.LineHeightSpan {
     private val d = colors.density
     private val pill = style == LinkStyle.PILL
@@ -105,13 +107,19 @@ internal class LinkInk(
                 image.centerX() + halfW, image.centerY() + halfH)
             canvas.drawBitmap(picture, null, crop, Paint(Paint.FILTER_BITMAP_FLAG))
         } else {
-            p.color = colors.codeBackground
+            p.shader = LinearGradient(image.left, image.top, image.left, image.bottom,
+                colors.codeBackground,
+                androidx.core.graphics.ColorUtils.blendARGB(colors.codeBackground, colors.background, .5f),
+                Shader.TileMode.CLAMP)
             canvas.drawRect(image,p)
-            p.color = colors.mutedForeground
+            p.shader = null
+            p.color = colors.linkColor
+            p.alpha = 150
             p.textSize = if (wide) 32*d else 18*d
             p.textAlign = Paint.Align.CENTER
             canvas.drawText(host.take(1).uppercase(),image.centerX(),image.centerY()-(p.ascent()+p.descent())/2,p)
             p.textAlign = Paint.Align.LEFT
+            p.alpha = 255
             p.textSize = 14*d
         }
         canvas.restoreToCount(picSave)
@@ -129,7 +137,14 @@ internal class LinkInk(
             p.typeface = Typeface.DEFAULT
             p.textSize = 12*d
             p.color = colors.mutedForeground
-            canvas.drawText(TextUtils.ellipsize(host,p,room,TextUtils.TruncateAt.END).toString(),left,40*d,p)
+            var textLeft = left
+            if (warn) {
+                p.color = 0xFFB98A2E.toInt()
+                canvas.drawCircle(left + 2.5f*d, 36*d, 2.5f*d, p)
+                p.color = colors.mutedForeground
+                textLeft += 9*d
+            }
+            canvas.drawText(TextUtils.ellipsize(subtitle.ifEmpty { host },p,room - (textLeft - left),TextUtils.TruncateAt.END).toString(),textLeft,40*d,p)
         }
         p.style = Paint.Style.STROKE
         p.strokeWidth = 2*d

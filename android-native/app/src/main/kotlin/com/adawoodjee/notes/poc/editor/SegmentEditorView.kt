@@ -460,6 +460,10 @@ class SegmentEditorController {
     fun cycleLink(link: TappedLink): TappedLink? =
         segmentEditors[link.segmentId]?.get()?.cycleLink(link, 1)
 
+    fun retryLinkPreview(url: String) {
+        for (ref in segmentEditors.values) ref.get()?.retryLinkPreview(url)
+    }
+
     fun updateLink(link: TappedLink, newText: String, newUrl: String): Boolean {
         val segId = link.segmentId ?: return false
         val editor = segmentEditors[segId]?.get() ?: activeEditorRef?.get() ?: return false

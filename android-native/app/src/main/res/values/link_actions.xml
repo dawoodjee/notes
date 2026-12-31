@@ -18,4 +18,8 @@
     <string name="editor_show_date">Show edit date</string>
     <string name="editor_show_date_hint">Show the last edit time above the note.</string>
     <string name="link_preview_info">New links use the last style you chose. Previews load from the linked site.</string>
+    <string name="link_no_title">No title</string>
+    <string name="link_preview_unavailable">Preview unavailable</string>
+    <string name="link_preview_offline">Offline</string>
+    <string name="link_retry">Retry preview</string>
 </resources>

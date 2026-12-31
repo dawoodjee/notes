@@ -38,6 +38,7 @@ fun LinkOptionsSheet(
     onSaveEdit: (newText: String, newUrl: String) -> Unit,
     onRemove: () -> Unit,
     onDismiss: () -> Unit,
+    onRetry: (TappedLink) -> Unit = {},
 ) {
     val colors = NotesThemeTokens.colors
     var more by remember(link) { mutableStateOf(false) }
@@ -120,6 +121,11 @@ fun LinkOptionsSheet(
                 if (more) {
                     IconButton(onClick = { more = false }) {
                         Icon(NotesIcons.ChevronLeft, stringResource(R.string.link_close), Modifier.size(19.dp))
+                    }
+                    if (com.adawoodjee.notes.poc.editor.LinkPreviews.cached(link.url)?.image == null) {
+                        TextButton(onClick = { onRetry(link); more = false }, modifier = Modifier.weight(1f)) {
+                            Text(stringResource(R.string.link_retry), color = colors.foreground)
+                        }
                     }
                     TextButton(onClick = { editing = true }, modifier = Modifier.weight(1f)) {
                         Text(stringResource(R.string.link_edit), color = colors.foreground)

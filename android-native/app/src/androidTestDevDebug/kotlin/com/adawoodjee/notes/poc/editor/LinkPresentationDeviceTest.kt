@@ -120,6 +120,9 @@ class LinkPresentationDeviceTest {
             editor.draw(Canvas(Bitmap.createBitmap(width, editor.height, Bitmap.Config.ARGB_8888)))
         }
         try {
+            // Wide cards now require a real thumbnail; give the fixture one.
+            LinkPreviews.seed("https://dolomites.org",
+                LinkPreview("Dolomites", Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)))
             prefs.linkStyle = LinkStyle.SQUARE
             editor.loadHtml("<html>\n<p>Above</p>\n<p>Before after</p>\n<p>Below</p>\n</html>")
             editor.setSelection(editor.editableText.indexOf("after"))

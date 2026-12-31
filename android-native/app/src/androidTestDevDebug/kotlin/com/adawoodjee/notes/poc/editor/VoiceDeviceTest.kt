@@ -53,4 +53,43 @@ class VoiceDeviceTest {
             prefs.rememberOpenNote(null)
         }
     }
+
+    @Test fun swipeDownDismissesEmptyAndConfirmsWithWords() {
+        val app = compose.activity.application as NotesApplication
+        check(app.packageName.endsWith(".dev") && app.vault.getSession() == null)
+        val prefs = UiPreferences(app)
+        val dao = app.database.noteDao()
+        val id = runBlocking {
+            val id = app.repository.createBlankNote()
+            app.repository.saveNoteBody(id, "<html>\n<h1>Swipe</h1>\n</html>")
+            dao.beginVoice(VoiceDraft(id, "fixture", "", 0, "old", 0, 0, "stale"))
+            id
+        }
+        fun waitFor(label: String) {
+            compose.waitUntil(10000) { compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
+        }
+        fun swipeAway() {
+            compose.onNodeWithContentDescription("Paused").performTouchInput {
+                swipe(start = center, end = center + androidx.compose.ui.geometry.Offset(0f, 500f),
+                    durationMillis = 400)
+            }
+        }
+        try {
+            prefs.rememberOpenNote(id)
+            compose.activityRule.scenario.recreate()
+            waitFor("...")
+            swipeAway()
+            compose.waitUntil(8000) { runBlocking { dao.voiceDraft(id) == null } }
+            compose.onNodeWithContentDescription("Start dictation").assertExists()
+            runBlocking { dao.beginVoice(VoiceDraft(id, "fixture2", "Words here", 4, "old", 0, 0, "stale")) }
+            compose.activityRule.scenario.recreate()
+            waitFor("Words here")
+            swipeAway()
+            waitFor("Discard dictation?")
+            compose.onNodeWithText("Discard").performClick()
+            compose.waitUntil(8000) { runBlocking { dao.voiceDraft(id) == null } }
+        } finally {
+            prefs.rememberOpenNote(null)
+        }
+    }
 }

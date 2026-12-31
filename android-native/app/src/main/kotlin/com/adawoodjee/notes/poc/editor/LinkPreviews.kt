@@ -19,6 +19,7 @@ internal data class LinkPreview(val title: String?, val image: Bitmap?)
 /** Only a local insertion or an explicit style change can contact a site. Never crawl a synced note. */
 internal object LinkPreviews {
     private val cached = LruCache<String, LinkPreview>(36)
+    private val failed = LruCache<String, Boolean>(64)
     private class Pending(var fetchAllowed: Boolean, val callbacks: MutableList<() -> Unit>)
     private val pending = mutableMapOf<String, Pending>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -44,6 +45,28 @@ internal object LinkPreviews {
 
     fun cached(url: String): LinkPreview? = cached.get(url)
 
+    /** A fetch was explicitly allowed and failed; distinct from never-fetched/offline. */
+    fun broken(url: String): Boolean = failed.get(url) == true
+
+    fun pending(url: String): Boolean = pending.containsKey(url)
+
+    /** Test hook: present a preview without any network or disk access. */
+    internal fun seed(url: String, preview: LinkPreview) {
+        failed.remove(url)
+        cached.put(url, preview)
+    }
+
+    /** Test hook: drop a URL so cases stay independent in one process. */
+    internal fun evict(url: String) {
+        cached.remove(url)
+        failed.remove(url)
+    }
+
+    fun retry(context: android.content.Context, url: String, result: () -> Unit) {
+        failed.remove(url)
+        request(context, url, allowFetch = true, result)
+    }
+
     fun request(context: android.content.Context, url: String, allowFetch: Boolean, result: () -> Unit) {
         cached(url)?.let { result(); return }
         pending[url]?.let {
@@ -66,8 +89,11 @@ internal object LinkPreviews {
                     }
                 } else null
                 if (preview != null) {
+                    failed.remove(url)
                     cached.put(url, preview)
                     work.callbacks.forEach { it() }
+                } else if (work.fetchAllowed) {
+                    failed.put(url, true)
                 }
             } finally {
                 pending.remove(url)

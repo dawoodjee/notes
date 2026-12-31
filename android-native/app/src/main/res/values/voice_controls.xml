@@ -18,4 +18,5 @@
     <string name="voice_discard_message">Your dictated text will be deleted.</string>
     <string name="voice_timer">%1$02d:%2$02d</string>
     <string name="voice_status_time">%1$s, %2$s</string>
+    <string name="voice_swipe_hint">Swipe down to dismiss</string>
 </resources>

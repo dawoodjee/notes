@@ -423,6 +423,8 @@ class QuoteSpan(
 ) : CharacterStyle(), LeadingMarginSpan, UpdateAppearance, DocumentStyle {
 
     private val barRect = RectF()
+    private val barPath = Path()
+    private val barRadii = FloatArray(8)
 
     override fun getLeadingMargin(first: Boolean): Int = (16f * density).roundToInt()
 
@@ -452,8 +454,19 @@ class QuoteSpan(
         val barOffset = 2f * density
         val left = if (dir >= 0) x + barOffset else x - barOffset - barWidth
         val right = left + barWidth
-        barRect.set(left, top + 1f * density, right, bottom - 1f * density)
-        c.drawRoundRect(barRect, barWidth * 0.5f, barWidth * 0.5f, p)
+        // One continuous bar per quote block: inset and round only its outer ends,
+        // never the seams between wrapped lines or consecutive quote paragraphs.
+        val (blockFirst, blockLast) = (text as? Spanned)?.blockEdges(this, start, end, QuoteSpan::class.java)
+            ?: (true to true)
+        val radius = barWidth * 0.5f
+        barRect.set(left, if (blockFirst) top + 1f * density else top.toFloat(),
+            right, if (blockLast) bottom - 1f * density else bottom.toFloat())
+        barRadii.fill(0f)
+        if (blockFirst) { barRadii[0] = radius; barRadii[1] = radius; barRadii[2] = radius; barRadii[3] = radius }
+        if (blockLast) { barRadii[4] = radius; barRadii[5] = radius; barRadii[6] = radius; barRadii[7] = radius }
+        barPath.reset()
+        barPath.addRoundRect(barRect, barRadii, Path.Direction.CW)
+        c.drawPath(barPath, p)
 
         p.style = oldStyle
         p.color = oldColor
@@ -466,16 +479,42 @@ class QuoteSpan(
 }
 
 /**
+ * Whether the visual line [start, end) is the first/last of the contiguous block of
+ * [type] spans containing [span]. Consecutive paragraphs keep their own spans, so a
+ * neighbouring span across the newline continues the block.
+ */
+private fun Spanned.blockEdges(span: Any, start: Int, end: Int, type: Class<*>): Pair<Boolean, Boolean> {
+    val s = getSpanStart(span)
+    val e = getSpanEnd(span)
+    if (s < 0 || e < 0) return true to true
+    val prevContinues = s > 0 && this[s - 1] == '\n' &&
+        getSpans(maxOf(0, s - 2), s, type).any { it !== span }
+    val nextContinues = e < length && this[e] == '\n' &&
+        getSpans(e + 1, minOf(length, e + 3), type).any { it !== span }
+    return (start <= s && !prevContinues) to (end >= e && !nextContinues)
+}
+
+/**
  * Code block paragraph background & margin span (`<codeblock><p>`), paired with [CodeBlockMonoSpan].
  */
 class CodeBlockSpan(
     val bgColor: Int,
     val density: Float,
-) : LeadingMarginSpan, LineBackgroundSpan, DocumentStyle {
+) : LeadingMarginSpan, LineBackgroundSpan, LineHeightSpan, DocumentStyle {
+
+    /** Content-box width of the host editor; refreshed on size changes. */
+    var contentWidth: Int = 0
 
     private val bgRect = RectF()
+    private val bgPath = Path()
+    private val bgRadii = FloatArray(8)
+    private val padH = 12f * density
+    private val padV = (10f * density).roundToInt()
 
-    override fun getLeadingMargin(first: Boolean): Int = (12f * density).roundToInt()
+    // TextView clips drawing to its padding box, so the panel stays inside the
+    // content box. A 24dp leading margin insets the text 12dp from the panel's
+    // left edge and wraps it 12dp short of the panel's right edge.
+    override fun getLeadingMargin(first: Boolean): Int = (24f * density).roundToInt()
 
     override fun drawLeadingMargin(
         c: Canvas,
@@ -491,6 +530,26 @@ class CodeBlockSpan(
         first: Boolean,
         layout: Layout?,
     ) = Unit
+
+    override fun chooseHeight(
+        text: CharSequence,
+        start: Int,
+        end: Int,
+        spanstartv: Int,
+        lineHeight: Int,
+        fm: Paint.FontMetricsInt,
+    ) {
+        val spanned = text as? Spanned ?: return
+        val (blockFirst, blockLast) = spanned.blockEdges(this, start, end, CodeBlockSpan::class.java)
+        if (blockFirst) {
+            fm.ascent -= padV
+            fm.top -= padV
+        }
+        if (blockLast) {
+            fm.descent += padV
+            fm.bottom += padV
+        }
+    }
 
     override fun drawBackground(
         canvas: Canvas,
@@ -509,9 +568,18 @@ class CodeBlockSpan(
         val oldStyle = paint.style
         paint.color = bgColor
         paint.style = Paint.Style.FILL
-        val radius = 6f * density
-        bgRect.set(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat())
-        canvas.drawRoundRect(bgRect, radius, radius, paint)
+        // One continuous panel per block: rounded only at the block's outer ends.
+        val (blockFirst, blockLast) = (text as? Spanned)?.blockEdges(this, start, end, CodeBlockSpan::class.java)
+            ?: (true to true)
+        val rightEdge = (if (contentWidth > 0) contentWidth else right) - padH
+        bgRect.set(padH, top.toFloat(), rightEdge, bottom.toFloat())
+        val radius = 10f * density
+        bgRadii.fill(0f)
+        if (blockFirst) { bgRadii[0] = radius; bgRadii[1] = radius; bgRadii[2] = radius; bgRadii[3] = radius }
+        if (blockLast) { bgRadii[4] = radius; bgRadii[5] = radius; bgRadii[6] = radius; bgRadii[7] = radius }
+        bgPath.reset()
+        bgPath.addRoundRect(bgRect, bgRadii, Path.Direction.CW)
+        canvas.drawPath(bgPath, paint)
         paint.color = oldColor
         paint.style = oldStyle
     }

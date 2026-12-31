@@ -3,9 +3,16 @@ package com.adawoodjee.notes.poc.ui.voice
 import android.icu.text.MeasureFormat
 import android.icu.util.Measure
 import android.icu.util.MeasureUnit
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.State
@@ -21,6 +28,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -39,6 +47,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -47,9 +56,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -63,6 +74,8 @@ import androidx.compose.ui.unit.dp
 import com.adawoodjee.notes.poc.R
 import com.adawoodjee.notes.poc.ui.components.NotesIcons
 import com.adawoodjee.notes.poc.ui.theme.NotesThemeTokens
+import com.adawoodjee.notes.poc.ui.theme.UiPreferences
+import kotlinx.coroutines.launch
 
 private const val QuickInsertSeconds = 30L
 private const val QuickInsertCharacters = 400
@@ -154,14 +167,47 @@ fun VoiceControls(
     val expandedReview = reviewing && !collapsed
     val lineHeight = 19.sp
     val textHeight = with(LocalDensity.current) { lineHeight.toDp() * 2 }
+    val context = LocalContext.current
+    val prefs = remember(context) { UiPreferences(context) }
+    val scope = rememberCoroutineScope()
+    val dragOffset = remember { Animatable(0f) }
+    val dismissThreshold = with(LocalDensity.current) { 56.dp.toPx() }
+    var showSwipeHint by rememberSaveable { mutableStateOf(!prefs.voiceSwipeHintSeen) }
+    val markHintSeen = {
+        prefs.voiceSwipeHintSeen = true
+        showSwipeHint = false
+    }
+    val requestDismiss = {
+        markHintSeen()
+        if (liveDraft.isBlank()) onDiscard() else confirmingDiscard = true
+    }
+    BackHandler(enabled = !busy) { requestDismiss() }
+    // Review mode keeps its text field scroll; the draft row and pill drag away.
+    val dragModifier = if (expandedReview) Modifier else Modifier
+        .graphicsLayer { translationY = dragOffset.value }
+        .draggable(
+            state = rememberDraggableState { delta ->
+                scope.launch { dragOffset.snapTo((dragOffset.value + delta).coerceAtLeast(0f)) }
+            },
+            orientation = Orientation.Vertical,
+            onDragStopped = {
+                if (dragOffset.value > dismissThreshold) {
+                    dragOffset.snapTo(0f)
+                    requestDismiss()
+                } else {
+                    dragOffset.animateTo(0f, spring())
+                }
+            },
+        )
     Box(
         modifier = modifier.fillMaxWidth().imePadding().padding(
             horizontal = FormatMetrics.PillSide, vertical = FormatMetrics.PillAboveKeyboard,
         ),
         contentAlignment = Alignment.BottomCenter,
     ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Surface(
-            modifier = if (collapsed) Modifier.widthIn(max = 340.dp) else Modifier.fillMaxWidth(),
+            modifier = dragModifier.then(if (collapsed) Modifier.widthIn(max = 340.dp) else Modifier.fillMaxWidth()),
             shape = RoundedCornerShape(FormatMetrics.PillHeight / 2),
             color = colors.background,
             contentColor = colors.foreground,
@@ -171,6 +217,12 @@ fun VoiceControls(
                 if (expandedReview) Modifier.verticalScroll(rememberScrollState()).padding(10.dp)
                 else Modifier.padding(horizontal = 4.dp),
             ) {
+                if (!expandedReview) {
+                    Box(Modifier.fillMaxWidth().padding(top = 3.dp, bottom = 1.dp),
+                        contentAlignment = Alignment.Center) {
+                        Box(Modifier.width(26.dp).height(3.dp).background(colors.border, CircleShape))
+                    }
+                }
                 if (expandedReview) {
                     OutlinedTextField(
                         value = reviewValue,
@@ -245,6 +297,15 @@ fun VoiceControls(
                 }
             }
         }
+        if (showSwipeHint && !expandedReview) {
+            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(NotesIcons.ChevronDown, null, Modifier.size(12.dp), tint = colors.mutedForeground)
+                androidx.compose.foundation.layout.Spacer(Modifier.width(3.dp))
+                Text(stringResource(R.string.voice_swipe_hint),
+                    color = colors.mutedForeground, fontSize = 10.sp)
+            }
+        }
+        }
     }
 
     if (confirmingDiscard) {
@@ -265,6 +326,7 @@ fun VoiceControls(
                     enabled = !busy,
                     onClick = {
                         confirmingDiscard = false
+                        markHintSeen()
                         onDiscard()
                     },
                 ) {
