@@ -1260,6 +1260,25 @@ class NotesEditText @JvmOverloads constructor(
         }
     }
 
+    /** Prepare dictated plain text using the same paragraph rules as paste, without the clipboard. */
+    internal fun insertDictation(start: Int, end: Int, words: String) {
+        require(start in 0..end && end <= length() && words.isNotBlank())
+        setSelection(start, end)
+        rememberSelectionForUndo()
+        val text = editableText
+        val prefix = if (start > 0 && text[start - 1].isLetterOrDigit() && words.first().isLetterOrDigit()) " " else ""
+        val suffix = if (end < text.length && text[end].isLetterOrDigit() && words.last().isLetterOrDigit()) " " else ""
+        val insert = prefix + words + suffix
+        pasting = true
+        try {
+            text.replace(start, end, insert)
+            setSelection((start + insert.length).coerceAtMost(text.length))
+        } finally {
+            pasting = false
+            commitPendingTypingSnapshotIfNeeded(forceBoundary = true)
+        }
+    }
+
     override fun onTextContextMenuItem(id: Int): Boolean {
         if (id != android.R.id.paste && id != android.R.id.pasteAsPlainText) {
             return super.onTextContextMenuItem(id)

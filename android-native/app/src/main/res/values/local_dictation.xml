@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="local_dictation_unavailable">On-device dictation is unavailable on this device.</string>
+    <string name="local_dictation_permission">Allow microphone access to use dictation.</string>
+    <string name="local_dictation_language_unavailable">On-device dictation is unavailable for the current speech language.</string>
+    <string name="local_dictation_no_speech">No speech was recognized.</string>
+    <string name="local_dictation_timeout">Dictation timed out.</string>
+    <string name="local_dictation_interrupted">Dictation was interrupted.</string>
+    <string name="local_dictation_busy">The speech recognizer is busy. Try again in a moment.</string>
+    <string name="local_dictation_failed">Dictation could not complete.</string>
+</resources>

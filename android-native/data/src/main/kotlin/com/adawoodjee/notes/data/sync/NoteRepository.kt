@@ -283,7 +283,7 @@ class NoteRepository(
     suspend fun deleteIfBlank(noteId: String) {
         val existing = noteDao.getNoteById(noteId) ?: return
         if (existing.decryptFailed) return
-        if (!HtmlCodec.isBlankNote(existing.bodyHtml)) return
+        if (!HtmlCodec.isBlankNote(existing.bodyHtml) || noteDao.voiceDraft(noteId) != null) return
 
         if (existing.serverUpdatedAt != null && syncEngine != null) {
             syncEngine.deleteNotePermanently(noteId)

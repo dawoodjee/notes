@@ -1,5 +1,16 @@
 package com.adawoodjee.notes.poc.ui.editor
 
+import androidx.lifecycle.withResumed
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import com.adawoodjee.notes.data.db.commitVoice
+import com.adawoodjee.notes.poc.NotesApplication
+import com.adawoodjee.notes.poc.editor.prepareVoice
+import com.adawoodjee.notes.poc.editor.voiceAnchor
+import com.adawoodjee.notes.poc.ui.voice.VoiceButton
+import com.adawoodjee.notes.poc.ui.voice.VoiceControls
+import com.adawoodjee.notes.poc.voice.VoiceSession
+import com.adawoodjee.notes.poc.work.SyncRetryWorker
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -159,6 +170,16 @@ fun NoteEditorScreen(
     var activeLink by remember(note.id) { mutableStateOf<TappedLink?>(null) }
     var leaving by remember(note.id) { mutableStateOf(false) }
 
+    val app = context.applicationContext as? NotesApplication
+    val voice = remember(note.id, note.isTrashed, note.decryptFailed) {
+        if (note.isTrashed || note.decryptFailed || app == null) null
+        else VoiceSession(context, app.database.noteDao(), scope)
+    }
+    LaunchedEffect(voice) { voice?.restore(note.id) }
+    LaunchedEffect(voice?.error) {
+        if (voice?.draft == null) voice?.error?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+    }
+
     // Find & Replace state (hides Format Pill / Format Panel while open)
     var findOpen by remember(note.id) { mutableStateOf(false) }
     var findQuery by remember(note.id) { mutableStateOf("") }
@@ -169,7 +190,7 @@ fun NoteEditorScreen(
 
     val imeVisible = WindowInsets.ime.getBottom(density) > 0
     val showDone = !findOpen && (editorFocused || formatPanelOpen || imeVisible)
-    val showFormatPill = !note.decryptFailed && !findOpen && (editorFocused || imeVisible) && !formatPanelOpen
+    val showFormatPill = voice?.draft == null && !note.decryptFailed && !findOpen && (editorFocused || imeVisible) && !formatPanelOpen
 
     fun refreshFindMatches(targetQuery: String, jumpToFirst: Boolean) {
         val text = controller.getPlainText()
@@ -236,7 +257,7 @@ fun NoteEditorScreen(
                 val html = controller.flushHtmlNow()
                 if (html != lastSavedHtml) {
                     withContext(Dispatchers.IO + NonCancellable) { onSaveBody(note.id, html) }
-                    lastSavedHtml = html
+                    lastSavedHtml = HtmlCodec.toEnrichedHtml(html)
                 }
                 if (dirtyToken == revision) hasLocalEdits = false
             }
@@ -263,14 +284,104 @@ fun NoteEditorScreen(
         true
     }
 
+    fun beginVoice() {
+        if (voice == null || voice.busy || leaving) return
+        if (voice.draft != null) {
+            voice.resume()
+            return
+        }
+        val anchor = controller.voiceAnchor(note.id, appendIfUnfocused = true)
+        if (anchor == null) {
+            Toast.makeText(context, R.string.voice_target, Toast.LENGTH_SHORT).show()
+            return
+        }
+        controller.dismissKeyboard()
+        scope.launch {
+            if (flushAndSave() && !leaving) voice.begin(anchor)
+        }
+    }
+
+    val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            scope.launch {
+                lifecycleOwner.lifecycle.withResumed { beginVoice() }
+            }
+        } else Toast.makeText(context, R.string.local_dictation_permission, Toast.LENGTH_LONG).show()
+    }
+    fun toggleVoice() {
+        val permission = android.Manifest.permission.RECORD_AUDIO
+        if (voice?.recording == true) voice.pause()
+        else if (context.checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED) beginVoice()
+        else microphone.launch(permission)
+    }
+
+    LaunchedEffect(voice?.request) {
+        val row = voice?.request ?: return@LaunchedEffect
+        if (app == null || leaving) return@LaunchedEffect voice.failed()
+        leaving = true
+        try {
+            controller.dismissKeyboard()
+            if (!flushAndSave() || hasLocalEdits) return@LaunchedEffect voice.failed()
+            val edit = controller.prepareVoice(row, row.transcript, voice.useCursor)
+            if (edit == null) {
+                if (voice.useCursor) {
+                    voice.failed()
+                    Toast.makeText(context, R.string.voice_target, Toast.LENGTH_SHORT).show()
+                } else voice.changed()
+                return@LaunchedEffect
+            }
+            saveMutex.withLock {
+                withContext(NonCancellable) {
+                    voice.consume {
+                        app.database.commitVoice(row, lastSavedHtml) {
+                            app.repository.saveNoteBody(note.id, edit.html)
+                        }
+                    }
+                    lastSavedHtml = HtmlCodec.toEnrichedHtml(edit.html)
+                    edit.display()
+                    hasLocalEdits = false
+                    runCatching {
+                        if (app.vault.getSession() != null && app.vault.hasAdoptedAccountKey()) {
+                            SyncRetryWorker.enqueue(context)
+                        }
+                    }
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            if (voice.draft != null) voice.failed() else onNavigateBack()
+        } finally {
+            leaving = false
+        }
+    }
+    if (voice?.conflict == true) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { voice.resolve(false) },
+            text = { androidx.compose.material3.Text(context.getString(R.string.voice_changed)) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { voice.resolve(true) }) {
+                    androidx.compose.material3.Text(context.getString(R.string.voice_here))
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { voice.resolve(false) }) {
+                    androidx.compose.material3.Text(context.getString(R.string.voice_keep))
+                }
+            },
+        )
+    }
+
     fun leaveEditor(trash: Boolean) {
-        if (leaving) return
+        if (leaving || voice?.busy == true) return
+        if (voice?.recording == true) return voice.pause()
         leaving = true
         controller.dismissKeyboard()
         if (findOpen) closeFind()
         formatPanelOpen = false
         scope.launch {
             try {
+                if (voice?.saveBeforeLeaving() == false) return@launch
                 // A keystroke can arrive while an earlier autosave is writing.
                 do {
                     if (!flushAndSave()) return@launch
@@ -349,18 +460,23 @@ fun NoteEditorScreen(
     }
 
     // Flush unsaved edits & undo history immediately on app backgrounding — NEVER delete blank notes here!
-    DisposableEffect(lifecycleOwner, note.id) {
+    DisposableEffect(lifecycleOwner, note.id, voice) {
         val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) voice?.foreground()
+            if (event == Lifecycle.Event.ON_PAUSE) voice?.background()
             if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
                 scope.launch { flushAndSave() }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            voice?.destroy()
+        }
     }
 
     // Apply incoming remote updates only when the editor is idle and local row is clean.
-    LaunchedEffect(note.serverUpdatedAt, note.bodyHtml, note.syncState, hasLocalEdits) {
+    LaunchedEffect(note.serverUpdatedAt, note.bodyHtml, note.syncState, hasLocalEdits, leaving) {
         if (note.decryptFailed) return@LaunchedEffect
         val incomingServerTime = note.serverUpdatedAt ?: return@LaunchedEffect
         if (incomingServerTime == lastSeenServerUpdatedAt) return@LaunchedEffect
@@ -468,6 +584,7 @@ fun NoteEditorScreen(
                             dirtyToken++
                         },
                         onLinkTapped = { tapped ->
+                            voice?.pause()
                             activeLink = tapped
                         },
                         modifier = Modifier
@@ -478,6 +595,17 @@ fun NoteEditorScreen(
                 }
                 Box(Modifier.fillMaxWidth()) {
                     Spacer(Modifier.imePadding())
+                    if (voice != null && !findOpen && !formatPanelOpen) {
+                        val draft = voice.draft
+                        if (draft != null) {
+                            VoiceControls(
+                                draft.transcript, voice.partial, voice.recording, voice.busy,
+                                draft.seconds, voice.error, ::toggleVoice, voice::discard, voice::insert,
+                                modifier = Modifier.align(Alignment.BottomCenter),
+                                onEdit = voice::edit,
+                            )
+                        }
+                    }
                     // Docked Find & Replace bar (takes Format Pill slot while open)
                     if (findOpen) {
                         FindBar(
@@ -620,7 +748,10 @@ fun NoteEditorScreen(
                     ChromeCircleButton(
                         label = "Note options",
                         icon = NotesIcons.MoreHorizontal,
-                        onClick = { menuOpen = true },
+                        onClick = {
+                            voice?.pause()
+                            menuOpen = true
+                        },
                     )
 
                     DropdownMenu(
@@ -730,6 +861,10 @@ fun NoteEditorScreen(
             }
         }
 
+        if (voice != null && voice.draft == null && !voice.busy && !findOpen && !formatPanelOpen) {
+            VoiceButton(::toggleVoice, Modifier.align(Alignment.BottomEnd).imePadding()
+                .padding(end = 16.dp, bottom = if (showFormatPill) 72.dp else 12.dp))
+        }
         if (leaving) {
             Box(Modifier.fillMaxSize().pointerInput(Unit) {
                 awaitPointerEventScope {

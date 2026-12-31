@@ -10,6 +10,19 @@ import kotlinx.coroutines.flow.flowOf
 
 @Dao
 interface NoteDao {
+    @androidx.room.Insert
+    suspend fun beginVoice(draft: VoiceDraft)
+
+    @Query("SELECT * FROM voice_drafts WHERE noteId = :id")
+    suspend fun voiceDraft(id: String): VoiceDraft?
+
+    @Query("UPDATE voice_drafts SET transcript = :text, seconds = :seconds WHERE noteId = :id AND token = :token")
+    suspend fun checkpointVoice(id: String, token: String, text: String, seconds: Long): Int
+
+    @Query("DELETE FROM voice_drafts WHERE noteId = :id AND token = :token")
+    suspend fun removeVoice(id: String, token: String): Int
+
+
     @Query(
         """
         SELECT id, title, snippet, updated_at, is_pinned, folder_id, decrypt_failed, sync_state, is_trashed

@@ -1,0 +1,53 @@
+package com.adawoodjee.notes.poc.editor
+
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import com.adawoodjee.notes.data.db.VoiceDraft
+import com.adawoodjee.notes.poc.MainActivity
+import com.adawoodjee.notes.poc.NotesApplication
+import com.adawoodjee.notes.poc.ui.theme.UiPreferences
+import kotlinx.coroutines.runBlocking
+import org.junit.Rule
+import org.junit.Test
+
+class VoiceDeviceTest {
+    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+
+    @Test fun recoverReviewAndInsertOnce() {
+        val app = compose.activity.application as NotesApplication
+        check(app.packageName.endsWith(".dev") && app.vault.getSession() == null)
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            val available = android.speech.SpeechRecognizer.isOnDeviceRecognitionAvailable(app)
+            android.util.Log.i("NotesVoiceTest", "On-device recognition available = $available")
+        }
+        val prefs = UiPreferences(app)
+        val dao = app.database.noteDao()
+        val id = runBlocking {
+            val id = app.repository.createBlankNote()
+            app.repository.saveNoteBody(id, "<html>\n<h1>Original</h1>\n</html>")
+            dao.beginVoice(VoiceDraft(id, "fixture", "Voice sample", 6, "old", 0, 0, "stale"))
+            id
+        }
+        fun waitFor(label: String) {
+            compose.waitUntil(10000) { compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
+        }
+        try {
+            prefs.rememberOpenNote(id)
+            compose.activityRule.scenario.recreate()
+            waitFor("Voice sample")
+            compose.onNodeWithContentDescription("Collapse dictation controls").performClick()
+            compose.onNodeWithContentDescription("Expand dictation controls").performClick()
+            compose.onNodeWithText("Review").performClick()
+            compose.onNode(hasSetTextAction()).performTextReplacement("Revised phrase")
+            compose.onNodeWithText("Insert").performClick()
+            waitFor("Insert here")
+            compose.onNodeWithText("Insert here").performClick()
+            compose.waitUntil(8000) { runBlocking { dao.voiceDraft(id) == null } }
+            val body = runBlocking { checkNotNull(dao.getNoteById(id)).bodyHtml }
+            check("Original" in body && "Voice sample" !in body && body.split("Revised phrase").size == 2)
+            compose.onNodeWithContentDescription("Start dictation").assertExists()
+        } finally {
+            prefs.rememberOpenNote(null)
+        }
+    }
+}

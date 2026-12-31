@@ -1,0 +1,12 @@
+<resources>
+    <string name="voice_storage">Couldn’t save the draft. Free up space and retry before leaving.</string>
+    <string name="voice_low">Recording paused. Free up storage before continuing.</string>
+    <string name="voice_recovered">Draft recovered. Check the last words.</string>
+    <string name="voice_limit">Long recording paused. Insert this draft before starting another.</string>
+    <string name="voice_changed">The note changed. Insert at the current cursor instead?</string>
+    <string name="voice_here">Insert here</string>
+    <string name="voice_keep">Keep draft</string>
+    <string name="voice_target">Tap in the note to choose an insertion point.</string>
+    <string name="voice_commit">Couldn’t insert. Your draft is still here.</string>
+    <string name="voice_saved">Voice draft saved</string>
+</resources>

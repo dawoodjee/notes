@@ -70,6 +70,32 @@ class NoteDaoTest {
         assertEquals(body, noteDao.getNoteById(id)?.bodyHtml)
     }
 
+    @Test fun voiceRecoveryIsAtomicAndLateResultsCannotRestoreConsumedDrafts() = runTest {
+        val id = repository.createBlankNote()
+        val before = checkNotNull(noteDao.getNoteById(id)).bodyHtml
+        val draft = VoiceDraft(id, "token", "", 0, "seg-0", 0, 0, "anchor")
+        noteDao.beginVoice(draft)
+        noteDao.checkpointVoice(id, "token", "Recovered", 33)
+        repository.deleteIfBlank(id)
+        assertNotNull(noteDao.getNoteById(id))
+        assertTrue(runCatching {
+            database.commitVoice(draft, before) {
+                repository.saveNoteBody(id, "<h1>Recovered</h1>")
+                error("disk full")
+            }
+        }.isFailure)
+        assertEquals(before, noteDao.getNoteById(id)?.bodyHtml)
+        assertEquals("Recovered", noteDao.voiceDraft(id)?.transcript)
+        assertTrue(runCatching { database.commitVoice(draft, "changed") {} }.isFailure)
+        database.commitVoice(draft, before) { repository.saveNoteBody(id, "<h1>Recovered</h1>") }
+        assertNull(noteDao.voiceDraft(id))
+        assertEquals(0, noteDao.checkpointVoice(id, "token", "late", 34))
+        assertTrue(runCatching { database.commitVoice(draft, before) {} }.isFailure)
+        noteDao.beginVoice(draft.copy(token = "next"))
+        noteDao.deleteById(id)
+        assertNull(noteDao.voiceDraft(id))
+    }
+
     @After
     fun tearDown() {
         database.close()
@@ -393,7 +419,7 @@ class NoteDaoTest {
     }
 
     @Test
-    fun `MIGRATION_2_3 passes Room full v3 schema validation for folders undo_history user_settings and account_deletions`() = runTest {
+    fun `MIGRATION_2_4 passes Room full v4 schema validation for folders undo_history user_settings and account_deletions`() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val dbFile = context.getDatabasePath("migration_2_3_test.db")
         dbFile.parentFile?.mkdirs()
@@ -445,13 +471,13 @@ class NoteDaoTest {
             v2Helper.writableDatabase.close()
             v2Helper.close()
 
-            // Opening at version 3 via Room executes MIGRATION_2_3 AND Room's strict TableInfo schema validator.
+            // Opening at version 4 via Room executes both migrations AND Room's strict TableInfo schema validator.
             val migratedRoomDb = androidx.room.Room.databaseBuilder(
                 context,
                 NotesDatabase::class.java,
                 dbFile.absolutePath,
             )
-                .addMigrations(NotesDatabaseProvider.MIGRATION_1_2, NotesDatabaseProvider.MIGRATION_2_3)
+                .addMigrations(NotesDatabaseProvider.MIGRATION_1_2, NotesDatabaseProvider.MIGRATION_2_3, NotesDatabaseProvider.MIGRATION_3_4)
                 .allowMainThreadQueries()
                 .build()
 
@@ -677,8 +703,8 @@ class NoteDaoTest {
     }
 
     @Test
-    fun `UserSettingDao AccountDeletionDao and AppLockStorage work at Room version 3 without schema bump`() = runTest {
-        assertEquals("Room schema version must remain 3", 3, database.openHelper.writableDatabase.version)
+    fun `UserSettingDao AccountDeletionDao and AppLockStorage work at Room version 4`() = runTest {
+        assertEquals("Room schema version", 4, database.openHelper.writableDatabase.version)
 
         val userSettingDao = database.userSettingDao()
         val accountDeletionDao = database.accountDeletionDao()

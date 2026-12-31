@@ -6,6 +6,18 @@ Save text before leaving the editor or moving the note to Trash. On a failed bod
 
 ## Voice input
 
+### Android 0.6.2-dev1
+
+Tap the microphone to start. Collapse the card to a pill or pause to edit. For up to 30 seconds and 400 Unicode code points, Insert waits for the final result and skips review. Longer drafts open review first. Leaving the foreground stops listening. Reopen the same note to recover the latest local transcript, check the last words and explicitly resume or insert.
+
+This preview uses Android on-device recognition on API 31+ where a service and language model are installed. Notes stores no audio and has no cloud fallback. Each utterance has a 60-second stop timer and a four-second final-result timeout. The service can stop earlier. Between utterances, checkpointing and restarting the recognizer can miss speech. Treat this as dictation, not continuous meeting capture.
+
+The encrypted Room database stores one local draft per note. Partial results and corrections are checkpointed at roughly 650 ms intervals, plus final results and interruptions. A sudden shutdown loses unreported speech and potentially the most recent changes since the last successful write. Below 16 MiB free, Notes blocks starting or pauses on a periodic check. If writing fails, keep the draft open and free space before leaving. At 30 minutes or 32,000 UTF-16 code units, insert the draft before continuing. Permanent deletion of a note also deletes its draft.
+
+A changed document requires confirmation at the current cursor. The note update and draft removal share a transaction. Only the resulting note is synced. Before wider rollout, test real speech, missing language packs, calls, repeated service restarts, battery consumption and storage exhaustion on hardware.
+
+### Next experiments
+
 Reuse the existing microphone artwork. Start with a compact floating draft inside the editor. Anchor it to the note ID, document revision and selected range. Keep changing hypotheses out of the document. Show the final text, allow correction, then insert it in one undoable operation. Preserve surrounding inline marks, paragraph type, list depth and checkbox state. If the target changed locally or through sync, preserve the draft and ask for a new insertion point. Never overwrite a changed selection. Keep partial text recoverable in encrypted local storage, including after an interruption. Discard clears the draft. Keep audio in memory by default and never upload it silently.
 
 Compare this with inline preview using the same draft buffer. Inline preview may draw provisional text but must never send it through save, undo or sync. Test partial revisions, late final results, a phone call, backgrounding, loss of microphone access, interruption during insert and duplicate delivery. An insertion must occur at most once.

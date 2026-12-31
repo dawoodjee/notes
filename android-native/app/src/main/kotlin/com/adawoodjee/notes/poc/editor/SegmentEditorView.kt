@@ -447,6 +447,9 @@ class SegmentEditorController {
         return true
     }
 
+    internal fun voiceEditor(id: String? = null): NotesEditText? =
+        if (id == null) primaryEditor() else segmentEditors[id]?.get()
+
     internal fun focusNewNote() {
         val editor = activeEditorRef?.get() ?: return
         if (editor.isAttachedToWindow && editor.requestFocus()) {

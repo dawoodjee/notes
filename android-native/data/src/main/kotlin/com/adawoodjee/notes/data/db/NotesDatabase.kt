@@ -11,6 +11,7 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 @Database(
     entities = [
         NoteEntity::class,
+        VoiceDraft::class,
         NoteSyncBaseEntity::class,
         SyncIssueEntity::class,
         SyncMetaEntity::class,
@@ -19,7 +20,7 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         UserSettingEntity::class,
         AccountDeletionEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class NotesDatabase : RoomDatabase() {
@@ -106,6 +107,16 @@ object NotesDatabaseProvider {
         }
     }
 
+    val MIGRATION_3_4 = object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("""CREATE TABLE IF NOT EXISTS voice_drafts (
+                noteId TEXT NOT NULL PRIMARY KEY, token TEXT NOT NULL, transcript TEXT NOT NULL,
+                seconds INTEGER NOT NULL, segment TEXT NOT NULL, start INTEGER NOT NULL,
+                end INTEGER NOT NULL, fingerprint TEXT NOT NULL,
+                FOREIGN KEY(noteId) REFERENCES notes(id) ON DELETE CASCADE)""")
+        }
+    }
+
     private val ftsCallback = object : RoomDatabase.Callback() {
         override fun onCreate(db: SupportSQLiteDatabase) {
             super.onCreate(db)
@@ -136,7 +147,7 @@ object NotesDatabaseProvider {
             dbName,
         )
             .openHelperFactory(factory)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
             .addCallback(ftsCallback)
             .build()
     }

@@ -1313,7 +1313,7 @@ class SyncEngine(
                         local.dirtyColumns.isEmpty() &&
                         local.syncState == SyncState.CLEAN &&
                         !local.decryptFailed
-                if (isCleanSyncedAndOwned) {
+                if (isCleanSyncedAndOwned && noteDao.voiceDraft(localId) == null) {
                     noteDao.deleteById(localId)
                     syncDao.clearSyncBase(localId)
                     syncDao.clearIssue(noteIssueKey(localId))
