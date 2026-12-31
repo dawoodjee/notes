@@ -64,4 +64,90 @@ class LinkPresentationDeviceTest {
             input.closeConnection()
         }
     }
+
+    @Test fun widePreviewEditsAndReflowsBetweenParagraphs() = runner.runOnMainSync {
+        val editor = NotesEditText(context).apply {
+            layoutParams = android.view.ViewGroup.LayoutParams(-1, -2)
+        }
+        val prefs = UiPreferences(context)
+        val old = prefs.linkStyle
+        val input = checkNotNull(editor.onCreateInputConnection(EditorInfo()))
+        val density = editor.resources.displayMetrics.density
+        fun checkLayout(widthDp: Int) {
+            val width = (widthDp*density).toInt()
+            repeat(2) {
+                editor.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                editor.layout(0, 0, width, editor.measuredHeight)
+            }
+            val ed = editor.editableText
+            val ink = ed.getSpans(0, ed.length, LinkInk::class.java).single()
+            val start = ed.getSpanStart(ink)
+            val end = ed.getSpanEnd(ink)
+            val layout = checkNotNull(editor.layout)
+            val row = layout.getLineForOffset(start)
+            val card = ink.getSize(editor.paint, ed, start, end, null)
+            val h = (card - 8*density)*9/16
+            val above = layout.getLineBaseline(row) - layout.getLineTop(row)
+            check(above >= h + 3*density) { "Preview height $h exceeds line ascent $above" }
+            check(layout.getLineBottom(row) - layout.getLineBaseline(row) >= 4*density)
+            check(card <= layout.width)
+            // The platform caret at both boundaries must share the card's full height.
+            for (edge in listOf(start, end)) {
+                val path = android.graphics.Path()
+                layout.getCursorPath(edge, path, ed)
+                val rect = android.graphics.RectF()
+                path.computeBounds(rect, true)
+                check(rect.height() >= h) { "Caret at $edge is only ${rect.height()} high for card $h" }
+            }
+            check(layout.getLineForOffset(0) < row)
+            check(layout.getLineForOffset(ed.length) > row)
+            for (other in 0 until layout.lineCount) {
+                if (other != row) check(layout.getLineBottom(other) - layout.getLineTop(other) < h) {
+                    "Row $other next to $row is taller than $h: " + (0 until layout.lineCount).map {
+                        layout.getLineStart(it) to layout.getLineBottom(it)-layout.getLineTop(it)
+                    }
+                }
+            }
+            editor.draw(Canvas(Bitmap.createBitmap(width, editor.height, Bitmap.Config.ARGB_8888)))
+        }
+        try {
+            prefs.linkStyle = LinkStyle.SQUARE
+            editor.loadHtml("<html>\n<p>Above</p>\n<p>Before after</p>\n<p>Below</p>\n</html>")
+            editor.setSelection(editor.editableText.indexOf("after"))
+            check(input.commitText("dolomites.org", 1))
+            check(input.commitText(" ", 1))
+            checkLayout(360)
+            checkLayout(310)
+            checkLayout(480)
+            val html = editor.flushHtmlNow()
+            editor.loadHtml(html)
+            checkLayout(360)
+            val start = editor.editableText.indexOf("dolomites.org")
+            editor.setSelection(start)
+            check(input.commitText("L", 1))
+            val end = editor.editableText.indexOf(" after")
+            editor.setSelection(end)
+            check(input.commitText("R", 1))
+            checkLayout(360)
+            assertEquals("dolomites.org", editor.findLinkAtOffset(editor.editableText, start+1)?.text)
+            check(input.deleteSurroundingText(1, 0))
+            checkLayout(360)
+            check(input.deleteSurroundingText(1, 0))
+            assertEquals("Above\nBefore L after\nBelow", editor.text.toString())
+            check("<a " !in editor.flushHtmlNow())
+            editor.undo()
+            checkLayout(360)
+            editor.setSelection(start + 1)
+            check(input.deleteSurroundingTextInCodePoints(0, 1))
+            assertEquals("Above\nBefore L after\nBelow", editor.text.toString())
+            editor.undo()
+            checkLayout(360)
+            editor.redo()
+            check("<a " !in editor.flushHtmlNow())
+        } finally {
+            prefs.linkStyle = old
+            input.closeConnection()
+        }
+    }
 }

@@ -218,7 +218,7 @@ object SpannableHtmlBridge {
                                             span = span,
                                             start = entry.value.start,
                                             end = uStart,
-                                            flags = Spanned.SPAN_EXCLUSIVE_INCLUSIVE,
+                                            flags = inlineFlags(span),
                                         ),
                                     )
                                 }
@@ -264,7 +264,7 @@ object SpannableHtmlBridge {
                                     span = span,
                                     start = run.start,
                                     end = lineEnd,
-                                    flags = Spanned.SPAN_EXCLUSIVE_INCLUSIVE,
+                                    flags = inlineFlags(span),
                                 ),
                             )
                         }
@@ -939,6 +939,11 @@ object SpannableHtmlBridge {
         }
         return units
     }
+
+    // A link has explicit edges. Typing next to a restored link must not extend
+    // its hidden label, including when the link ends a paragraph.
+    private fun inlineFlags(span: InlineMarkSpan) =
+        if (span is LinkMarkSpan) Spanned.SPAN_EXCLUSIVE_EXCLUSIVE else Spanned.SPAN_EXCLUSIVE_INCLUSIVE
 
     private fun createInlineSpan(mark: Mark, colors: EditorStyleColors): InlineMarkSpan? =
         when (mark.tag) {

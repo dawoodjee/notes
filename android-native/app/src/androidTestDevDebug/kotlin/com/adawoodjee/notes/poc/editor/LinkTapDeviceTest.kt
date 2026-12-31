@@ -89,7 +89,9 @@ class LinkTapDeviceTest {
             compose.onAllNodesWithContentDescription("Copy link").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("example.com").assertIsDisplayed().assertHasClickAction()
-        for (style in listOf("Title", "URL", "Pill", "Square")) {
+        compose.onNodeWithContentDescription("Start dictation").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Text styles").assertDoesNotExist()
+        for (style in listOf("Title", "URL", "Pill", "Wide")) {
             compose.onNodeWithText(style).assertIsDisplayed().performClick()
         }
         compose.onNodeWithText("Title").assertIsDisplayed()
@@ -111,6 +113,13 @@ class LinkTapDeviceTest {
             check(SpannableHtmlBridge.toHtml(editor.editableText!!).contains("<a href=\"https://docs.example.com\">Docs</a>"))
         }
 
+        compose.runOnIdle {
+            checkNotNull(findEditor(compose.activity.window.decorView)).requestFocus()
+        }
+        compose.waitUntil(5000) {
+            compose.onAllNodesWithContentDescription("Text styles").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithContentDescription("Start dictation").assertIsDisplayed()
         // Tap updated link and remove it -> text stays, link span is gone
         compose.runOnIdle {
             val editor = checkNotNull(findEditor(compose.activity.window.decorView))
@@ -125,6 +134,8 @@ class LinkTapDeviceTest {
         compose.waitUntil(5000) {
             compose.onAllNodesWithContentDescription("More link options").fetchSemanticsNodes().isNotEmpty()
         }
+        compose.onNodeWithContentDescription("Start dictation").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Text styles").assertDoesNotExist()
         compose.onNodeWithContentDescription("More link options").performClick()
         compose.onNodeWithText("Remove link").performClick()
         compose.waitForIdle()

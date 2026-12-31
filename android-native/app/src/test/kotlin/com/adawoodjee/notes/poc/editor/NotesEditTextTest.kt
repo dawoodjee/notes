@@ -1257,6 +1257,23 @@ class NotesEditTextTest {
         }
     }
 
+    @Test fun restoredLinkDoesNotAbsorbAdjacentTextOrLineBreaks() {
+        for (tail in listOf("", " tail")) {
+            val link = "<a href=\"https://example.org\" data-notes-layout=\"square\">Site</a>"
+            editText.loadHtml("<html>\n<p>See $link$tail</p>\n</html>")
+            editText.setSelection(8)
+            typeAtCursor("R")
+            editText.setSelection(4)
+            typeAtCursor("L")
+            assertEquals("Site", editText.findLinkAtOffset(editText.editableText, 5)?.text)
+            assertNull(editText.findLinkAtOffset(editText.editableText, 9))
+            editText.setSelection(9)
+            typeAtCursor("\n")
+            assertEquals("Site", editText.findLinkAtOffset(editText.editableText, 5)?.text)
+            assertEquals("See LSite\nR$tail", editText.text.toString())
+        }
+    }
+
     @Test fun spaceLinksDomainAndStyleSurvivesReloadAndUndo() {
         val prefs = UiPreferences(context)
         assertFalse(prefs.showEditDate)

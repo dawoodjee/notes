@@ -6,7 +6,11 @@ Save text before leaving the editor or moving the note to Trash. On a failed bod
 
 ## Voice input
 
-### Android 0.6.2-dev4
+### Android 0.6.2-dev5
+
+The fourth link layout is now Wide. Keep the existing `square` value in saved anchors and preferences for compatibility. Render a 16:9 center crop with room for the full-height caret. Only the line containing the card should grow. Backspace after a preview or forward delete before it removes the whole preview. Undo restores the original anchor. The link popup temporarily replaces formatting and dictation controls.
+
+### Android 0.6.2-dev4 (historical)
 
 Space after a web address creates an anchor. Swipe the link or tap the style in its popup to cycle Title, URL, Pill and Square. A list item always takes swipe priority. Tap the domain to open. Editor settings hold the last style for new links (initially Title) and an optional last-edited date (initially hidden).
 

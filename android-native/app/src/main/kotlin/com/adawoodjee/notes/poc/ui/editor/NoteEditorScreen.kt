@@ -599,6 +599,7 @@ fun NoteEditorScreen(
                         },
                         onLinkTapped = { tapped ->
                             voice?.pause()
+                            if (formatPanelOpen) closeFormatPanel(restoreKeyboard = false)
                             activeLink = tapped
                         },
                         modifier = Modifier
@@ -609,7 +610,7 @@ fun NoteEditorScreen(
                 }
                 Box(Modifier.fillMaxWidth()) {
                     Spacer(Modifier.imePadding())
-                    if (voice != null && !findOpen && !formatPanelOpen) {
+                    if (activeLink == null && voice != null && !findOpen && !formatPanelOpen) {
                         val draft = voice.draft
                         if (draft != null) {
                             VoiceControls(
@@ -859,8 +860,8 @@ fun NoteEditorScreen(
             }
         }
 
-        // Floating 48dp Format Pill above keyboard
-        androidx.compose.animation.AnimatedVisibility(
+        // The popup owns this slot immediately, without a fading toolbar underneath.
+        if (activeLink == null) androidx.compose.animation.AnimatedVisibility(
             visible = showFormatPill,
             enter = if (reduceMotion) fadeIn(androidx.compose.animation.core.snap()) else fadeIn() + slideInVertically { it / 2 },
             exit = if (reduceMotion) fadeOut(androidx.compose.animation.core.snap()) else fadeOut() + slideOutVertically { it / 2 },
@@ -893,7 +894,7 @@ fun NoteEditorScreen(
             )
         }
 
-        if (voice != null && voice.draft == null && !voice.busy && !findOpen && !formatPanelOpen) {
+        if (activeLink == null && voice != null && voice.draft == null && !voice.busy && !findOpen && !formatPanelOpen) {
             VoiceButton(::toggleVoice, Modifier.align(Alignment.BottomEnd).imePadding()
                 .padding(end = 12.dp, bottom = FormatMetrics.PillAboveKeyboard))
         }

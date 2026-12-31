@@ -1265,8 +1265,37 @@ class NotesEditText @JvmOverloads constructor(
         emitSelectionAndHistoryIfChanged()
     }
 
+    private fun tryDeleteAtKey(key: Int): Boolean = when (key) {
+        KeyEvent.KEYCODE_DEL -> tryDeleteAtCursor(1, 0)
+        KeyEvent.KEYCODE_FORWARD_DEL -> tryDeleteAtCursor(0, 1)
+        else -> false
+    }
+
+    private fun tryDeleteAtCursor(before: Int, after: Int): Boolean {
+        val backspace = before == 1 && after == 0
+        if (!backspace && !(before == 0 && after == 1)) return false
+        val pos = selectionStart
+        if (pos < 0 || pos != selectionEnd) return false
+        val ed = editableText
+        val offset = pos - before
+        if (offset in 0 until ed.length && android.view.inputmethod.BaseInputConnection.getComposingSpanStart(ed) < 0) {
+            for (ink in ed.getSpans(offset, offset + 1, LinkInk::class.java)) {
+                val start = ed.getSpanStart(ink)
+                val end = ed.getSpanEnd(ink)
+                if (pos != (if (backspace) end else start)) continue
+                // The visible preview is one object, even when its label is a long URL.
+                recordUndoBoundaryNow()
+                ed.delete(start, end)
+                recordUndoBoundaryNow()
+                emitSelectionAndHistoryIfChanged()
+                return true
+            }
+        }
+        return backspace && tryRemoveListMarker()
+    }
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_DEL && tryRemoveListMarker()) {
+        if (tryDeleteAtKey(keyCode)) {
             return true
         }
         return super.onKeyDown(keyCode, event)
@@ -1337,22 +1366,21 @@ class NotesEditText @JvmOverloads constructor(
                 replaceSelectionFromKeyboard { super.setComposingText(text, newCursorPosition) }
 
             override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
-                if (beforeLength == 1 && afterLength == 0 && tryRemoveListMarker()) {
+                if (tryDeleteAtCursor(beforeLength, afterLength)) {
                     return true
                 }
                 return super.deleteSurroundingText(beforeLength, afterLength)
             }
 
             override fun deleteSurroundingTextInCodePoints(beforeLength: Int, afterLength: Int): Boolean {
-                if (beforeLength == 1 && afterLength == 0 && tryRemoveListMarker()) return true
+                if (tryDeleteAtCursor(beforeLength, afterLength)) return true
                 return super.deleteSurroundingTextInCodePoints(beforeLength, afterLength)
             }
 
             override fun sendKeyEvent(event: KeyEvent): Boolean {
                 if (
                     event.action == KeyEvent.ACTION_DOWN &&
-                    event.keyCode == KeyEvent.KEYCODE_DEL &&
-                    tryRemoveListMarker()
+                    tryDeleteAtKey(event.keyCode)
                 ) {
                     return true
                 }

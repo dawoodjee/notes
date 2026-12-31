@@ -12,7 +12,7 @@
     <string name="link_title_style">Title</string>
     <string name="link_url_style">URL</string>
     <string name="link_pill_style">Pill</string>
-    <string name="link_square_style">Square</string>
+    <string name="link_square_style">Wide</string>
     <string name="link_default">Default link style</string>
     <string name="link_cycle">Change link style. Current style, %1$s</string>
     <string name="editor_show_date">Show edit date</string>
