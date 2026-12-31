@@ -301,7 +301,12 @@ class CheckboxListSpan(
     val checkCutoutColor: Int,
     val density: Float,
     var animProgress: Float = if (checked) 1f else 0f,
-) : LeadingMarginSpan, ListLineSpan {
+) : CharacterStyle(), UpdateAppearance, LeadingMarginSpan, ListLineSpan {
+
+    override fun updateDrawState(tp: TextPaint) {
+        // Completion is derived from the checkbox, independent of explicit strike formatting.
+        if (checked) tp.isStrikeThruText = true
+    }
 
     override val kind: String = "checkbox"
 
@@ -659,3 +664,24 @@ class LinkMarkSpan(
 class AtomUnitSpan(
     val rawHtml: String,
 ) : DocumentStyle
+
+
+/** The atom occupies a single cursor position and the rule uses the actual text column. */
+internal class RuleInk(private val density: Float, private val ink: Int) : android.text.style.ReplacementSpan() {
+    override fun getSize(paint: Paint, text: CharSequence, start: Int, end: Int, fm: Paint.FontMetricsInt?) =
+        (12 * density).roundToInt()
+
+    override fun draw(canvas: Canvas, text: CharSequence, start: Int, end: Int, x: Float,
+                      top: Int, y: Int, bottom: Int, paint: Paint) {
+        val clip = canvas.clipBounds
+        val inset = 12 * density
+        val mid = y + (paint.ascent() + paint.descent()) / 2
+        val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = ink
+            alpha = 95
+            strokeWidth = density
+            strokeCap = Paint.Cap.ROUND
+        }
+        canvas.drawLine(maxOf(x, clip.left.toFloat()) + inset, mid, clip.right - inset, mid, line)
+    }
+}

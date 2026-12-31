@@ -1216,4 +1216,51 @@ class NotesEditTextTest {
         reopenedExternal.redo()
         assertEquals(externalV3, reopenedExternal.flushHtmlNow())
     }
+
+    @Test fun starAndPointersAreUndoable() {
+        for (prefix in listOf("*", "👉", "👈🏽", "☝️", "🫵")) {
+            editText.loadHtml("<html>\n<p>Head</p>\n<br>\n</html>")
+            editText.setSelection(5)
+            typeAtCursor(prefix)
+            typeAtCursor(" ")
+            assertEquals("ul", editText.currentStyleState().listKind)
+            editText.undo()
+            assertEquals("Head\n$prefix ", editText.text.toString())
+        }
+    }
+
+    @Test fun ruleRoundTripAndUndo() {
+        for (prefix in listOf("---", "_____")) {
+            editText.loadHtml("<html>\n<p>Before</p>\n<br>\n<p>After</p>\n</html>")
+            editText.setSelection(7)
+            typeAtCursor(prefix)
+            typeAtCursor("\n")
+            val html = editText.flushHtmlNow()
+            assertTrue(html, "<hr>" in html && "After" in html)
+            editText.undo()
+            assertEquals("Before\n$prefix\n\nAfter", editText.text.toString())
+            editText.loadHtml(html)
+            assertEquals(1, editText.editableText.getSpans(0, editText.length(), RuleInk::class.java).size)
+            assertEquals(html, SpannableHtmlBridge.toHtml(editText.editableText))
+        }
+    }
+
+    @Test fun checkboxGutterTogglesStrikeAndPersists() {
+        editText.loadHtml("<html>\n<h1>Tasks</h1>\n<ul data-type=\"checkbox\">\n<li>Buy milk</li>\n</ul>\n</html>")
+        editText.measure(MeasureSpec.makeMeasureSpec(700, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        editText.layout(0, 0, 700, editText.measuredHeight)
+        val span = editText.editableText.getSpans(0, editText.length(), CheckboxListSpan::class.java).single()
+        val x = editText.totalPaddingLeft + span.getLeadingMargin(true) / 2f
+        val y = editText.totalPaddingTop + editText.layout.getLineBaseline(1).toFloat()
+        for (done in listOf(true, false)) {
+            for (action in listOf(0, 1)) {
+                val event = android.view.MotionEvent.obtain(0, 40, action, x, y, 0)
+                editText.dispatchTouchEvent(event)
+                event.recycle()
+            }
+            assertEquals(done, span.checked)
+            assertEquals(done, TextPaint().also(span::updateDrawState).isStrikeThruText)
+            assertEquals(done, "<li checked>" in editText.flushHtmlNow())
+        }
+    }
 }

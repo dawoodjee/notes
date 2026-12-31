@@ -1,5 +1,6 @@
 package com.adawoodjee.notes.poc.editor
 
+import com.adawoodjee.notes.core.document.FindMatch
 import com.adawoodjee.notes.core.document.NoteDocument
 import com.adawoodjee.notes.core.document.TextBlockSegment
 import com.adawoodjee.notes.data.db.VoiceDraft
@@ -47,5 +48,10 @@ internal fun SegmentEditorController.prepareVoice(
         editor.setSelection(anchor.start, anchor.end)
         editor.replaceDocumentHtml(segmentHtml)
         editor.setSelection(cursor.coerceIn(0, editor.length()))
+        editor.post {
+            if (editor.isAttachedToWindow && editor.selectionEnd == cursor) {
+                editor.scrollToFindMatch(FindMatch(cursor, cursor), onlyIfHidden = true)
+            }
+        }
     }
 }

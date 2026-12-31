@@ -25,11 +25,13 @@ internal class VoiceSession(
     private val spaceAvailable: () -> Boolean = {
         StatFs(context.filesDir.path).availableBytes > 16L * 1024 * 1024
     },
-    engine: (Context, (String) -> Unit, (String) -> Unit, (String) -> Unit) -> Dictation = ::LocalDictation,
+    private val engine: ((Context, (String) -> Unit, (String) -> Unit, (String) -> Unit) -> Dictation)? = null,
 ) {
     var draft by mutableStateOf<VoiceDraft?>(null)
         private set
     var partial by mutableStateOf("")
+        private set
+    var preparing by mutableStateOf(false)
         private set
     var recording by mutableStateOf(false)
         private set
@@ -50,12 +52,27 @@ internal class VoiceSession(
     private var listening = false
     private fun startUtterance() {
         listening = true
-        recognizer.start()
+        recognizer?.start()
     }
     private var finishing = false
     private var insertOnFinal = false
     private var foreground = true
-    private val recognizer = engine(context, ::hypothesis, ::finalizeWords, ::interrupt)
+    private var recognizer: Dictation? = null
+    private var quietSince = 0L
+    private fun selectEngine(): Dictation {
+        if (engine != null) return engine.invoke(context, ::hypothesis, ::finalizeWords, ::interrupt)
+        if (VoiceModels.ready(context)) {
+            preparing = true
+            return TinyDictation(context.applicationContext, ::hypothesis, ::finalizeWords, ::interrupt) {
+                preparing = false
+            }
+        }
+        return LocalDictation(context, ::hypothesis, ::finalizeWords) { message ->
+            if (message == context.getString(R.string.local_dictation_no_speech)) {
+                finalizeWords(partial)
+            } else interrupt(message)
+        }
+    }
 
     private fun joined(words: String): String {
         val prior = draft?.transcript.orEmpty()
@@ -107,7 +124,7 @@ internal class VoiceSession(
         if (draft != null) resume()
     }
 
-    private fun full() = (draft?.seconds ?: 0) >= 1800 || joined(partial).length >= 32000
+    private fun full() = (draft?.transcript?.length ?: 0) + partial.length >= 250_000
 
     private fun checkpointSoon(immediate: Boolean = false) {
         if (!immediate && delayed?.isActive == true) return
@@ -137,6 +154,7 @@ internal class VoiceSession(
 
     private fun hypothesis(words: String) {
         if (!recording) return
+        if (words.isNotBlank()) quietSince = android.os.SystemClock.elapsedRealtime()
         partial = words
         checkpointSoon()
         if (full() && !finishing) pause()
@@ -147,7 +165,9 @@ internal class VoiceSession(
         partial = words
         listening = false
         val insert = insertOnFinal
-        if (finishing || full()) {
+        if (words.isNotBlank()) quietSince = android.os.SystemClock.elapsedRealtime()
+        if (finishing || full() || recognizer is TinyDictation ||
+            android.os.SystemClock.elapsedRealtime() - quietSince >= 60_000L) {
             stop()
             if (full()) error = context.getString(R.string.voice_limit)
             checkpointSoon(true)
@@ -170,10 +190,12 @@ internal class VoiceSession(
     private fun stop() {
         if (!recording) return
         recording = false
+        preparing = false
         listening = false
         timer?.cancel()
         next?.cancel()
-        recognizer.cancel()
+        recognizer?.destroy()
+        recognizer = null
         finishing = false
         insertOnFinal = false
         busy = false
@@ -194,6 +216,8 @@ internal class VoiceSession(
             return
         }
         error = null
+        quietSince = android.os.SystemClock.elapsedRealtime()
+        recognizer = selectEngine()
         recording = true
         timer = scope.launch {
             if (!enoughSpace()) {
@@ -205,7 +229,10 @@ internal class VoiceSession(
                 delay(1000)
                 val row = draft ?: break
                 draft = row.copy(seconds = row.seconds + 1)
-                if (full()) interrupt(context.getString(R.string.voice_limit))
+                if (recognizer is LocalDictation && android.os.SystemClock.elapsedRealtime() - quietSince >= 60_000L) {
+                    stop()
+                    checkpointSoon(true)
+                } else if (full()) interrupt(context.getString(R.string.voice_limit))
                 else if (row.seconds % 5L == 4L && !enoughSpace()) interrupt(context.getString(R.string.voice_low))
             }
         }
@@ -222,7 +249,7 @@ internal class VoiceSession(
         finishing = true
         busy = true
         insertOnFinal = insert
-        recognizer.finish()
+        recognizer?.finish()
     }
 
     fun edit(value: String) {
@@ -322,6 +349,6 @@ internal class VoiceSession(
     fun foreground() { foreground = true }
     fun destroy() {
         background()
-        recognizer.destroy()
+        recognizer?.destroy()
     }
 }

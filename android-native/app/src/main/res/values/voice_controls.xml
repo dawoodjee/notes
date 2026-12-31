@@ -9,7 +9,7 @@
     <string name="voice_review">Review</string>
     <string name="voice_review_title">Review dictation</string>
     <string name="voice_draft">Dictated text</string>
-    <string name="voice_empty_draft">Dictated text will appear here.</string>
+    <string name="voice_empty_draft">...</string>
     <string name="voice_expand">Expand dictation controls</string>
     <string name="voice_compact">Collapse dictation controls</string>
     <string name="voice_insert">Insert</string>

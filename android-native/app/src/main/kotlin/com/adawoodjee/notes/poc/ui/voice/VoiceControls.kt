@@ -58,8 +58,6 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.adawoodjee.notes.poc.R
-import com.adawoodjee.notes.poc.ui.components.ChromeButtonVariant
-import com.adawoodjee.notes.poc.ui.components.ChromeCircleButton
 import com.adawoodjee.notes.poc.ui.components.NotesIcons
 import com.adawoodjee.notes.poc.ui.theme.NotesThemeTokens
 
@@ -68,15 +66,13 @@ private const val QuickInsertCharacters = 400
 
 @Composable
 fun VoiceButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    ChromeCircleButton(
-        label = stringResource(R.string.voice_start),
-        onClick = onClick,
-        modifier = modifier,
-        icon = VoiceMic,
-        variant = ChromeButtonVariant.ACCENT,
-        surfaceSize = 44.dp,
-        circleSize = 44.dp,
-    )
+    val colors = NotesThemeTokens.colors
+    Surface(modifier.size(48.dp), shape = CircleShape, color = colors.background,
+        border = BorderStroke(1.dp, colors.border)) {
+        IconButton(onClick) {
+            Icon(VoiceWave, stringResource(R.string.voice_start), Modifier.size(21.dp), tint = colors.mutedForeground)
+        }
+    }
 }
 
 /**
@@ -99,6 +95,7 @@ fun VoiceControls(
     onInsert: (String) -> Unit,
     modifier: Modifier = Modifier,
     onEdit: (String) -> Unit = {},
+    preparing: Boolean = false,
 ) {
     val colors = NotesThemeTokens.colors
     var collapsed by rememberSaveable { mutableStateOf(false) }
@@ -131,6 +128,7 @@ fun VoiceControls(
     val status = stringResource(
         when {
             busy -> R.string.voice_processing
+            preparing -> R.string.voice_preparing
             recording -> R.string.voice_listening
             reviewing -> R.string.voice_review_title
             else -> R.string.voice_paused
@@ -218,10 +216,10 @@ fun VoiceControls(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
-                            modifier = Modifier.size(36.dp).background(colors.accent, CircleShape),
+                            modifier = Modifier.size(36.dp).background(colors.secondary, CircleShape),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(VoiceMic, null, Modifier.size(20.dp), tint = colors.tint)
+                            Icon(VoiceWave, null, Modifier.size(20.dp), tint = colors.mutedForeground)
                         }
                         Column(Modifier.weight(1f)) {
                             Text(
@@ -259,7 +257,8 @@ fun VoiceControls(
                                 .heightIn(min = 56.dp, max = 108.dp)
                                 .verticalScroll(rememberScrollState(), reverseScrolling = true)
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
-                            color = if (liveDraft.isBlank()) colors.mutedForeground else colors.foreground,
+                            color = colors.mutedForeground,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
@@ -272,7 +271,7 @@ fun VoiceControls(
                             .heightIn(max = 80.dp)
                             .verticalScroll(rememberScrollState())
                             .padding(horizontal = 8.dp, vertical = 4.dp),
-                        color = colors.destructive,
+                        color = colors.mutedForeground,
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
@@ -381,11 +380,8 @@ private fun VoiceIconButton(
     }
 }
 
-private val VoiceMic by lazy {
-    voiceIcon(
-        "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z",
-        "M5.5 11.5v.5a6.5 6.5 0 0 0 13 0v-.5 M12 18.5V22 M9 22h6",
-    )
+private val VoiceWave by lazy {
+    voiceIcon("M3 10v4 M6.6 6v12 M10.2 3v18 M13.8 8v8 M17.4 5v14 M21 10v4")
 }
 
 private val VoicePause by lazy { voiceIcon("M9 5v14 M15 5v14") }

@@ -237,6 +237,10 @@ object SpannableHtmlBridge {
 
                 if (unit.atom) {
                     sb.append(OBJECT_REPLACEMENT_CHAR)
+                    if (unit.ch == "<hr>") {
+                        pendingSpans.add(PendingSpan(RuleInk(colors.density, colors.mutedForeground),
+                            uStart, uStart + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE))
+                    }
                     pendingSpans.add(
                         PendingSpan(
                             span = AtomUnitSpan(unit.ch),

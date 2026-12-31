@@ -104,8 +104,8 @@ fun FloatingFormatPill(
                 .fillMaxWidth()
                 .height(FormatMetrics.PillHeight)
                 .clip(RoundedCornerShape(FormatMetrics.PillHeight / 2))
-                .background(colors.popover)
-                .border(0.75.dp, colors.border, RoundedCornerShape(FormatMetrics.PillHeight / 2))
+                .background(colors.background)
+                .border(1.dp, colors.border, RoundedCornerShape(FormatMetrics.PillHeight / 2))
                 .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 6.dp),
         ) {

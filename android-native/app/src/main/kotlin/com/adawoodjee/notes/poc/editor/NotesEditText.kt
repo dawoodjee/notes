@@ -303,7 +303,8 @@ class NotesEditText @JvmOverloads constructor(
                         return
                     }
 
-                    if (!pasting && tryStartDashList(s, insertedStart, insertedCount, replacedCount)) return
+                    if (!pasting && enterAt >= 0 && tryRule(s, enterAt)) return
+                    if (!pasting && tryStartList(s, insertedStart, insertedCount, replacedCount)) return
 
                     if (enterAt >= 0 && enterAt < s.length && s[enterAt] == '\n') {
                         commitPendingTypingSnapshotIfNeeded(forceBoundary = false)
@@ -1101,7 +1102,7 @@ class NotesEditText @JvmOverloads constructor(
      * Smooth-scrolls the hosting [NotesScrollContainer] / [NestedScrollView] (or self)
      * to vertically center [match] inside the safe viewport inset height WITHOUT stealing focus.
      */
-    fun scrollToFindMatch(match: FindMatch) {
+    fun scrollToFindMatch(match: FindMatch, onlyIfHidden: Boolean = false) {
         val l = layout ?: return
         val ed = text ?: return
         if (ed.isEmpty() || l.lineCount <= 0) return
@@ -1130,6 +1131,10 @@ class NotesEditText @JvmOverloads constructor(
             } else {
                 topInset = parentScroll.paddingTop
                 bottomInset = parentScroll.paddingBottom
+            }
+            if (onlyIfHidden) {
+                val y = offsetInScroll + totalPaddingTop - parentScroll.scrollY
+                if (y + l.getLineTop(line) >= topInset && y + l.getLineBottom(line) <= viewportHeight - bottomInset) return
             }
             val safeHeight = (viewportHeight - topInset - bottomInset).coerceAtLeast(1)
             val safeCenterOffset = topInset + safeHeight / 2
@@ -1537,18 +1542,25 @@ class NotesEditText @JvmOverloads constructor(
         val nextChecked = !span.checked
         span.checked = nextChecked
         (editableText as? DocumentEditable)?.spanChanged(span)
+        // DynamicLayout caches rendered paragraphs. Invalidating the view alone leaves
+        // the old display list in place until the next keystroke.
+        fun repaint() {
+            val start = editableText.getSpanStart(span)
+            if (start >= 0) editableText.pulseForceRedraw(start, editableText.getSpanEnd(span))
+            invalidateLayoutLine(layoutLine)
+        }
         val targetProgress = if (nextChecked) 1f else 0f
 
         activeAnimators.remove(span)?.cancel()
         if (reduceMotion) {
             span.animProgress = targetProgress
-            invalidateLayoutLine(layoutLine)
+            repaint()
         } else {
             val animator = ValueAnimator.ofFloat(span.animProgress, targetProgress).apply {
                 duration = 180L
                 addUpdateListener { anim ->
                     span.animProgress = anim.animatedValue as Float
-                    invalidateLayoutLine(layoutLine)
+                    repaint()
                 }
             }
             activeAnimators[span] = animator
@@ -1580,7 +1592,7 @@ class NotesEditText @JvmOverloads constructor(
         val paraEnd = SpannableHtmlBridge.findParagraphEnd(ed, paraStart)
 
         val checkbox = findListSpanForLine(ed, paraStart, paraEnd) as? CheckboxListSpan ?: return null
-        return if (checkbox.hitTestCheckbox(lx, lineTop, lineBottom, styleColors.density)) {
+        return if (checkbox.hitTestCheckbox(if (l.getParagraphDirection(line) < 0) l.width - lx else lx, lineTop, lineBottom, styleColors.density)) {
             checkbox to line
         } else {
             null
@@ -1709,13 +1721,52 @@ class NotesEditText @JvmOverloads constructor(
         return SpannableHtmlBridge.findParagraphStart(ed, l.getLineStart(line))
     }
 
-    private fun tryStartDashList(ed: Editable, start: Int, count: Int, replaced: Int): Boolean {
-        // Accept a typed space or the IME committing the full prefix. Never scan
-        // or reinterpret an existing line when deleting, pasting prose or typing inside it.
-        if (count !in 1..2 || replaced > count - 1) return false
-        val lineStart = start + count - 2
-        if (lineStart < 0 || ed[lineStart + 1] != ' ' || ed[lineStart] != '-') return false
-        if (lineStart > 0 && ed[lineStart - 1] != '\n') return false
+    private fun tryRule(ed: Editable, enter: Int): Boolean {
+        if (enter < 3 || ed[enter - 1] !in "-_") return false
+        val from = SpannableHtmlBridge.findParagraphStart(ed, enter)
+        if (enter - from < 3 || (from until enter).any { ed[it] != ed[from] }) return false
+        if (ed.getSpans(from, enter, Any::class.java).any {
+                it is ListLineSpan || it is CodeBlockSpan || it is QuoteSpan
+            }) return false
+        recordUndoBoundaryNow()
+        clearPendingInlineOverrides()
+        withProgrammaticChange {
+            clearBlockSpansOnLine(ed, from, enter)
+            ed.replace(from, enter, OBJECT_REPLACEMENT_CHAR.toString())
+            ed.setSpan(AtomUnitSpan("<hr>"), from, from + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            ed.setSpan(RuleInk(styleColors.density, styleColors.mutedForeground),
+                from, from + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            setSelection(from + 2)
+            refreshListRegion(ed, from, from + 2)
+        }
+        recordUndoBoundaryNow()
+        markContentDirty()
+        emitSelectionAndHistoryIfChanged()
+        return true
+    }
+
+    private fun tryStartList(ed: Editable, start: Int, count: Int, replaced: Int): Boolean {
+        val after = start + count
+        if (count !in 1..6 || replaced >= count || after < 2 || ed[after - 1] != ' ') return false
+        // Only inspect a short prefix. A space in a long paragraph stays constant time.
+        var lineStart = after - 2
+        while (lineStart > 0 && ed[lineStart - 1] != '\n') {
+            if (after - lineStart >= 6) return false
+            lineStart--
+        }
+        val prefix = ed.subSequence(lineStart, after - 1).toString()
+        val kind = when (prefix) {
+            "-" -> "dash"
+            "*" -> "ul"
+            else -> {
+                val cp = prefix.codePointAt(0)
+                if (cp !in 0x1F446..0x1F449 && cp != 0x261D && cp != 0x1FAF5) return false
+                val suffix = prefix.substring(Character.charCount(cp)).removePrefix("\uFE0F")
+                if (suffix.isNotEmpty() && (suffix.length != 2 || suffix.codePointAt(0) !in 0x1F3FB..0x1F3FF)) return false
+                "ul"
+            }
+        }
+        val width = after - lineStart
         val end = SpannableHtmlBridge.findParagraphEnd(ed, lineStart)
         if (ed.getSpans(lineStart, end, Any::class.java).any {
                 it is ListLineSpan || it is CodeBlockSpan || it is QuoteSpan
@@ -1726,11 +1777,11 @@ class NotesEditText @JvmOverloads constructor(
         clearPendingInlineOverrides()
         withProgrammaticChange {
             clearBlockSpansOnLine(ed, lineStart, end)
-            ed.delete(lineStart, lineStart + 2)
-            ed.setSpan(createListSpan("dash", 0, false, 1), lineStart, end - 2, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+            ed.delete(lineStart, after)
+            ed.setSpan(createListSpan(kind, 0, false, 1), lineStart, end - width, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
             setSelection(lineStart)
-            refreshListRegion(ed, lineStart, end - 2)
-            ed.pulseForceRedraw(lineStart, end - 2)
+            refreshListRegion(ed, lineStart, end - width)
+            ed.pulseForceRedraw(lineStart, end - width)
         }
         recordUndoBoundaryNow()
         markContentDirty()

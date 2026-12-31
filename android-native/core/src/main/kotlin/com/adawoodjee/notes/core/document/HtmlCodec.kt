@@ -233,6 +233,12 @@ object HtmlCodec {
             val attrs = readHtmlTagAttrs(m.group(3)!!) ?: return null
 
             when {
+                tag == "hr" && !closing -> {
+                    val standalone = line == null
+                    if (standalone) start("p", 0, false, "")
+                    line!!.units.add(DocUnit(ch = "<hr>", atom = true, marks = emptyList()))
+                    if (standalone) line = null
+                }
                 tag == "br" && !closing -> {
                     val current = line
                     if (current != null) {
@@ -366,7 +372,7 @@ object HtmlCodec {
 
     fun wrapBody(body: String): String = "$ENRICHED_PREFIX\n$body$ENRICHED_SUFFIX"
 
-    fun isBlankNote(body: String): Boolean = toVisibleLines(body).isEmpty()
+    fun isBlankNote(body: String): Boolean = !body.contains("<hr>", ignoreCase = true) && toVisibleLines(body).isEmpty()
 
     fun toPlainText(body: String): String =
         decodeEntities(toVisibleLines(body).joinToString("\n\n"))
@@ -517,7 +523,9 @@ internal fun writeLinesBody(lines: List<DocLine>): String {
         val text = writeUnits(line.units)
         if (!list) {
             val tag = if (box.isNotEmpty()) "p" else line.kind
-            if (text.isNotEmpty() || tag != "p" || style.isNotEmpty()) {
+            if (text == "<hr>" && tag == "p" && box.isEmpty()) {
+                out.append("<hr>\n")
+            } else if (text.isNotEmpty() || tag != "p" || style.isNotEmpty()) {
                 out.append('<').append(tag).append(style).append('>')
                     .append(text)
                     .append("</").append(tag).append(">\n")

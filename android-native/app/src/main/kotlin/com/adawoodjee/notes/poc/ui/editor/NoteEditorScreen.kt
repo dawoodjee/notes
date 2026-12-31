@@ -9,6 +9,8 @@ import com.adawoodjee.notes.poc.editor.prepareVoice
 import com.adawoodjee.notes.poc.editor.voiceAnchor
 import com.adawoodjee.notes.poc.ui.voice.VoiceButton
 import com.adawoodjee.notes.poc.ui.voice.VoiceControls
+import com.adawoodjee.notes.poc.ui.voice.ModelDialog
+import com.adawoodjee.notes.poc.voice.VoiceModels
 import com.adawoodjee.notes.poc.voice.VoiceSession
 import com.adawoodjee.notes.poc.work.SyncRetryWorker
 import android.content.ClipData
@@ -308,11 +310,23 @@ fun NoteEditorScreen(
             }
         } else Toast.makeText(context, R.string.local_dictation_permission, Toast.LENGTH_LONG).show()
     }
-    fun toggleVoice() {
+    fun startListening() {
         val permission = android.Manifest.permission.RECORD_AUDIO
         if (voice?.recording == true) voice.pause()
         else if (context.checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED) beginVoice()
         else microphone.launch(permission)
+    }
+
+    var modelDialog by remember(note.id) { mutableStateOf(false) }
+    fun toggleVoice() {
+        if (voice?.recording == true || VoiceModels.ready(context)) startListening()
+        else modelDialog = true
+    }
+    if (modelDialog) {
+        ModelDialog(onDismiss = { modelDialog = false }, onStart = {
+            modelDialog = false
+            startListening()
+        })
     }
 
     LaunchedEffect(voice?.request) {
@@ -578,7 +592,7 @@ fun NoteEditorScreen(
                         blockSpacingEnabled = blockSpacingEnabled,
                         initialUndoHistoryJson = historyForMount,
                         topInsetDp = 0.dp,
-                        bottomInsetDp = 16.dp,
+                        bottomInsetDp = if (showFormatPill) 76.dp else 16.dp,
                         onContentDirty = {
                             hasLocalEdits = true
                             dirtyToken++
@@ -603,6 +617,7 @@ fun NoteEditorScreen(
                                 draft.seconds, voice.error, ::toggleVoice, voice::discard, voice::insert,
                                 modifier = Modifier.align(Alignment.BottomCenter),
                                 onEdit = voice::edit,
+                                preparing = voice.preparing,
                             )
                         }
                     }
@@ -624,40 +639,6 @@ fun NoteEditorScreen(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .imePadding(),
-                        )
-                    }
-
-                    // Floating 48dp Format Pill above keyboard
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = showFormatPill,
-                        enter = if (reduceMotion) fadeIn(androidx.compose.animation.core.snap()) else fadeIn() + slideInVertically { it / 2 },
-                        exit = if (reduceMotion) fadeOut(androidx.compose.animation.core.snap()) else fadeOut() + slideOutVertically { it / 2 },
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .imePadding(),
-                    ) {
-                        FloatingFormatPill(
-                            styleState = styleState,
-                            lastUsedListKind = lastUsedListKind,
-                            activeHue = styleState.activeHighlightHue ?: activeHue,
-                            onOpenPanel = { openFormatPanel() },
-                            onToggleBold = { controller.toggleBold() },
-                            onToggleItalic = { controller.toggleItalic() },
-                            onToggleUnderline = { controller.toggleUnderline() },
-                            onToggleStrike = { controller.toggleStrike() },
-                            onToggleHighlight = { controller.toggleHighlight(activeHue) },
-                            onPickHue = { hue ->
-                                onSelectHue(hue)
-                                controller.applyHighlight(hue)
-                            },
-                            onToggleList = { kind ->
-                                onRememberListKind(kind)
-                                controller.toggleList(kind)
-                            },
-                            onIndent = { controller.indentList() },
-                            onOutdent = { controller.outdentList() },
-                            onToggleQuote = { controller.setBlockStyle(if (styleState.quote) "p" else "blockquote") },
-                            onToggleInlineCode = { controller.toggleInlineCode() },
                         )
                     }
 
@@ -861,9 +842,43 @@ fun NoteEditorScreen(
             }
         }
 
+        // Floating 48dp Format Pill above keyboard
+        androidx.compose.animation.AnimatedVisibility(
+            visible = showFormatPill,
+            enter = if (reduceMotion) fadeIn(androidx.compose.animation.core.snap()) else fadeIn() + slideInVertically { it / 2 },
+            exit = if (reduceMotion) fadeOut(androidx.compose.animation.core.snap()) else fadeOut() + slideOutVertically { it / 2 },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .imePadding().padding(end = if (voice != null) 56.dp else 0.dp),
+        ) {
+            FloatingFormatPill(
+                styleState = styleState,
+                lastUsedListKind = lastUsedListKind,
+                activeHue = styleState.activeHighlightHue ?: activeHue,
+                onOpenPanel = { openFormatPanel() },
+                onToggleBold = { controller.toggleBold() },
+                onToggleItalic = { controller.toggleItalic() },
+                onToggleUnderline = { controller.toggleUnderline() },
+                onToggleStrike = { controller.toggleStrike() },
+                onToggleHighlight = { controller.toggleHighlight(activeHue) },
+                onPickHue = { hue ->
+                    onSelectHue(hue)
+                    controller.applyHighlight(hue)
+                },
+                onToggleList = { kind ->
+                    onRememberListKind(kind)
+                    controller.toggleList(kind)
+                },
+                onIndent = { controller.indentList() },
+                onOutdent = { controller.outdentList() },
+                onToggleQuote = { controller.setBlockStyle(if (styleState.quote) "p" else "blockquote") },
+                onToggleInlineCode = { controller.toggleInlineCode() },
+            )
+        }
+
         if (voice != null && voice.draft == null && !voice.busy && !findOpen && !formatPanelOpen) {
             VoiceButton(::toggleVoice, Modifier.align(Alignment.BottomEnd).imePadding()
-                .padding(end = 16.dp, bottom = if (showFormatPill) 72.dp else 12.dp))
+                .padding(end = 12.dp, bottom = FormatMetrics.PillAboveKeyboard))
         }
         if (leaving) {
             Box(Modifier.fillMaxSize().pointerInput(Unit) {

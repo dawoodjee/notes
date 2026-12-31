@@ -9,4 +9,16 @@
     <string name="voice_target">Tap in the note to choose an insertion point.</string>
     <string name="voice_commit">Couldn’t insert. Your draft is still here.</string>
     <string name="voice_saved">Voice draft saved</string>
+    <string name="voice_preparing">Starting…</string>
+    <string name="voice_model_title">Offline dictation</string>
+    <string name="voice_model_size">Download TinyASR (31 MB) for continuous on-device dictation.</string>
+    <string name="voice_model_loading">Downloading · %1$d%%</string>
+    <string name="voice_model_wait">Waiting to resume · %1$d%%</string>
+    <string name="voice_model_retry">Download interrupted. Try again.</string>
+    <string name="voice_model_space">Free up space, then retry the download.</string>
+    <string name="voice_model_done">TinyASR is ready.</string>
+    <string name="voice_download">Download</string>
+    <string name="voice_android">Use Android</string>
+    <string name="voice_hide">Hide</string>
+    <string name="voice_repair">Model damaged. Downloading a verified copy.</string>
 </resources>

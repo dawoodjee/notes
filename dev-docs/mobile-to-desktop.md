@@ -6,7 +6,17 @@ Save text before leaving the editor or moving the note to Trash. On a failed bod
 
 ## Voice input
 
-### Android 0.6.2-dev1
+### Android 0.6.2-dev2
+
+The waveform beside the formatting bar opens the offline model download. TinyASR is the default once installed. Android on-device recognition remains available on API 31+ while the model is missing. The 31 MiB language model supports English, Spanish, Italian and Portuguese. This preview follows the app locale and defaults to English. Add an independent language picker later.
+
+WorkManager persists a unique download across process and connection changes. The worker uses HTTPS, byte ranges, an immutable revision and SHA-256 verification before atomic promotion. It retries network errors with backoff. Low space and permanent server errors can require a manual retry. Keep roughly 100 MiB free for the archive, detector and verified expanded cache. No microphone starts when a download finishes.
+
+Silero runs as part of TinyASR. Speech resets the silence counter, and 1,500 consecutive unvoiced 40 ms frames finish the session without an error. TinyASR keeps listening across sentence boundaries. Dev2 lifts the previous 30-minute limit. A 250,000 UTF-16 code unit guard, lifecycle interruptions and storage protection can still pause dictation. The encrypted draft is local to the note. Reopen it and check the final words after any interruption.
+
+The native libraries are checked in for arm64-v8a and armeabi-v7a with NEON. Rebuild with Rust 1.101, the Android aarch64-linux-android and armv7-linux-androideabi targets and ANDROID_NDK_HOME set to NDK 27.1.12297006. Run `tools/tinyasr/build.sh` from android-native, then `python3 tools/tinyasr/verify-apk.py app/build/outputs/apk/live/release/*.apk` after assembly. The latter catches Android asset renaming, missing libraries and missing JNI exports.
+
+### Android 0.6.2-dev1 (historical)
 
 Tap the microphone to start. Collapse the card to a pill or pause to edit. For up to 30 seconds and 400 Unicode code points, Insert waits for the final result and skips review. Longer drafts open review first. Leaving the foreground stops listening. Reopen the same note to recover the latest local transcript, check the last words and explicitly resume or insert.
 
@@ -22,9 +32,13 @@ Reuse the existing microphone artwork. Start with a compact floating draft insid
 
 Compare this with inline preview using the same draft buffer. Inline preview may draw provisional text but must never send it through save, undo or sync. Test partial revisions, late final results, a phone call, backgrounding, loss of microphone access, interruption during insert and duplicate delivery. An insertion must occur at most once.
 
-Evaluate [Telegram TinyASR](https://huggingface.co/TelegramMessenger/TinyASR) and its [runtime](https://github.com/dkaraush/tinyasr) first. The published INT4 models are about 30–38 MiB per download. Benchmark streaming and a final second pass on S21 and Mobiwire before selecting a model. Measure first text latency, finalization time, peak memory, battery, transcription error and punctuation across accents, languages, names, numbers and noise. Verify CPU ABI support, model availability per language and redistribution notices.
+Continue benchmarking [Telegram TinyASR](https://huggingface.co/TelegramMessenger/TinyASR) and its [runtime](https://github.com/dkaraush/tinyasr) first. The published INT4 models are about 30–38 MiB per download. Benchmark streaming and a final second pass on S21 and Mobiwire before selecting a model. Measure first text latency, finalization time, peak memory, battery, transcription error and punctuation across accents, languages, names, numbers and noise. Verify CPU ABI support, model availability per language and redistribution notices.
 
 Start with built-in punctuation and paragraph splitting. Add explicit, localized commands for lists, headings and new lines with literal dictation available. Evaluate an optional second model for cleanup separately, following [FluidVoice](https://github.com/altic-dev/FluidVoice). Only process the transcript. Preserve the original, keep names, numbers and negations intact, preview transformations, and reject unknown structures. Map validated operations to editor commands. Never insert model-generated HTML directly.
+
+## Later theme exploration
+
+Savanna uses sunset shades and sun-inspired primary buttons. Check legibility across sunset shades and preserve control positions.
 
 ## Shared editing and desktop
 

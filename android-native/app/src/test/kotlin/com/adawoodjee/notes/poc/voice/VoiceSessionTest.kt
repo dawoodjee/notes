@@ -83,12 +83,12 @@ class VoiceSessionTest {
         assertNull(dao.voiceDraft("n"))
         assertNotNull(error)
         space = true
-        dao.beginVoice(row.copy(seconds = 1800, transcript = "safe"))
+        dao.beginVoice(row.copy(seconds = 1800, transcript = "a".repeat(250_000)))
         restore("n")
         resume()
         assertFalse(recording)
         assertEquals(0, starts)
-        assertEquals("safe", draft?.transcript)
+        assertEquals(250_000, draft?.transcript?.length)
     }
 
     @Test fun pauseDuringPreflight() = scenario { dao ->
