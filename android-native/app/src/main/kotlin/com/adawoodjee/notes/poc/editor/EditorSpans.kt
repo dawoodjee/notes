@@ -1,5 +1,6 @@
 package com.adawoodjee.notes.poc.editor
 
+import com.adawoodjee.notes.poc.ui.theme.LinkStyle
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -644,6 +645,22 @@ class LinkMarkSpan(
     val sourceMark: Mark? = null,
 ) : CharacterStyle(), UpdateAppearance, InlineMarkSpan {
 
+    private companion object {
+        val layoutAttr = Regex("""\sdata-notes-layout="([^"]*)"""")
+    }
+
+    val layout: LinkStyle = sourceMark?.open?.let { layoutAttr.find(it)?.groupValues?.get(1) }
+        ?.let { value -> LinkStyle.entries.firstOrNull { it.name.equals(value, true) } } ?: LinkStyle.TITLE
+
+    fun styled(style: LinkStyle): LinkMarkSpan {
+        val open = layoutAttr.replace(toMark().open, "").dropLast(1) +
+            " data-notes-layout=\""+style.name.lowercase()+"\">"
+        val mark = HtmlCodec.readLines(HtmlCodec.wrapBody("<p>"+open+"x</a></p>\n"))
+            ?.firstOrNull()?.units?.firstOrNull()?.marks?.firstOrNull()
+            ?: return this
+        return LinkMarkSpan(url, linkColor, mark)
+    }
+
     override fun updateDrawState(tp: TextPaint) {
         tp.color = linkColor
         tp.isUnderlineText = true
@@ -667,21 +684,21 @@ class AtomUnitSpan(
 
 
 /** The atom occupies a single cursor position and the rule uses the actual text column. */
-internal class RuleInk(private val density: Float, private val ink: Int) : android.text.style.ReplacementSpan() {
+internal class RuleInk(private val density: Float, private val ink: Int, var textWidth: Int = 0) : android.text.style.ReplacementSpan() {
     override fun getSize(paint: Paint, text: CharSequence, start: Int, end: Int, fm: Paint.FontMetricsInt?) =
         (12 * density).roundToInt()
 
     override fun draw(canvas: Canvas, text: CharSequence, start: Int, end: Int, x: Float,
                       top: Int, y: Int, bottom: Int, paint: Paint) {
-        val clip = canvas.clipBounds
-        val inset = 12 * density
-        val mid = y + (paint.ascent() + paint.descent()) / 2
+        val right = if (textWidth > 0) textWidth.toFloat() else canvas.clipBounds.right.toFloat()
+        val inset = 14 * density
+        val mid = (top + bottom) * .5f
         val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = ink
             alpha = 95
             strokeWidth = density
             strokeCap = Paint.Cap.ROUND
         }
-        canvas.drawLine(maxOf(x, clip.left.toFloat()) + inset, mid, clip.right - inset, mid, line)
+        canvas.drawLine(x + inset, mid, right - inset, mid, line)
     }
 }

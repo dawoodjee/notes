@@ -1,6 +1,9 @@
 package com.adawoodjee.notes.poc.ui.editor
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,6 +27,7 @@ fun LinkOptionsSheet(
     link: TappedLink,
     canEdit: Boolean,
     onOpen: (String) -> Unit,
+    onCycle: () -> Unit,
     onCopy: (String) -> Unit,
     onSaveEdit: (newText: String, newUrl: String) -> Unit,
     onRemove: () -> Unit,
@@ -37,7 +41,7 @@ fun LinkOptionsSheet(
     var urlError by remember(link) { mutableStateOf<String?>(null) }
     val invalid = stringResource(R.string.link_invalid)
 
-    CompactPrompt(onDismiss) {
+    CompactPrompt(onDismiss, radius = 18.dp) {
         if (editing) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(14.dp)) {
                 val fieldColors = OutlinedTextFieldDefaults.colors(
@@ -121,12 +125,21 @@ fun LinkOptionsSheet(
                         }
                     }
                 } else {
-                    Text(link.url, Modifier.weight(1f).padding(horizontal = 10.dp), maxLines = 1,
-                        overflow = TextOverflow.Ellipsis, color = colors.mutedForeground, fontSize = 14.sp)
-                    VerticalDivider(Modifier.height(22.dp), color = colors.border)
                     val safe = EditorLinkUtils.normalizeUrl(link.url)
-                    IconButton(onClick = { safe?.let(onOpen) }, enabled = safe != null) {
-                        Icon(NotesIcons.ExternalLink, stringResource(R.string.link_open), Modifier.size(19.dp))
+                    Box(Modifier.weight(1f).heightIn(min = 48.dp)
+                        .clickable(enabled = safe != null, onClickLabel = stringResource(R.string.link_open)) {
+                            safe?.let(onOpen)
+                        }.padding(horizontal = 10.dp), contentAlignment = Alignment.CenterStart) {
+                        Text(EditorLinkUtils.host(link.url), maxLines = 1,
+                            overflow = TextOverflow.Ellipsis, color = colors.mutedForeground, fontSize = 14.sp)
+                    }
+                    VerticalDivider(Modifier.height(22.dp), color = colors.border)
+                    if (canEdit && link.segmentId != null) {
+                        val style = stringResource(link.layout.label)
+                        val description = stringResource(R.string.link_cycle, style)
+                        TextButton(onClick = onCycle, modifier = Modifier.semantics {
+                            contentDescription = description
+                        }) { Text(style, color = colors.foreground, maxLines = 1) }
                     }
                     IconButton(onClick = { onCopy(link.url) }) {
                         Icon(NotesIcons.Copy, stringResource(R.string.link_copy), Modifier.size(19.dp))

@@ -126,8 +126,7 @@ fun VoiceControls(
     val canInsert = !busy && liveDraft.isNotBlank() &&
         if (reviewing) !recording && reviewValue.text.isNotBlank()
         else recording || text.isNotBlank()
-    val recovered = stringResource(R.string.voice_recovered)
-    val shownError = error?.takeIf { it.isNotBlank() && (!collapsed || it != recovered) }
+    val shownError = error?.takeIf { it.isNotBlank() }
 
     val status = stringResource(
         when {
@@ -215,7 +214,7 @@ fun VoiceControls(
                                 .padding(horizontal = 6.dp, vertical = 4.dp),
                                 contentAlignment = Alignment.CenterStart) {
                                 Text(
-                                    if (preparing || busy) status else liveDraft.ifBlank { stringResource(R.string.voice_empty_draft) },
+                                    liveDraft.ifBlank { stringResource(R.string.voice_empty_draft) },
                                     modifier = Modifier.heightIn(max = textHeight)
                                         .verticalScroll(rememberScrollState(), reverseScrolling = true, enabled = false),
                                     color = colors.mutedForeground,

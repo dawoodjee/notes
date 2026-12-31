@@ -91,7 +91,7 @@ internal class VoiceSession(
             val row = dao.voiceDraft(id)
             if (row != null) {
                 draft = row
-                error = context.getString(R.string.voice_recovered)
+                error = null
             }
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { error = context.getString(R.string.voice_storage) }
@@ -109,7 +109,7 @@ internal class VoiceSession(
             error = null
             dao.voiceDraft(row.noteId)?.let {
                 draft = it
-                error = context.getString(R.string.voice_recovered)
+                error = null
                 return
             }
             if (!enoughSpace()) {
@@ -339,7 +339,7 @@ internal class VoiceSession(
 
     fun background() {
         foreground = false
-        if (recording) interrupt(context.getString(R.string.local_dictation_interrupted))
+        if (recording) stop()
         if (draft != null) scope.launch(start = CoroutineStart.UNDISPATCHED) {
             withContext(NonCancellable) { checkpoint() }
         }

@@ -35,6 +35,7 @@ class VoiceDeviceTest {
             prefs.rememberOpenNote(id)
             compose.activityRule.scenario.recreate()
             waitFor("Voice sample")
+            compose.onNodeWithText("Draft recovered. Check the last words.").assertDoesNotExist()
             compose.onNodeWithContentDescription("Collapse dictation controls").performClick()
             compose.onNodeWithText("Draft recovered. Check the last words.").assertDoesNotExist()
             compose.onNodeWithContentDescription("Review").assertDoesNotExist()

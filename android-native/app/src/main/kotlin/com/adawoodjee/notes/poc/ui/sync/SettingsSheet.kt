@@ -53,6 +53,7 @@ import com.adawoodjee.notes.core.folder.FolderItem
 import com.adawoodjee.notes.data.db.SyncIssueEntity
 import com.adawoodjee.notes.poc.BuildConfig
 import com.adawoodjee.notes.poc.R
+import com.adawoodjee.notes.poc.ui.theme.LinkStyle
 import com.adawoodjee.notes.poc.ui.components.ChromeCircleButton
 import com.adawoodjee.notes.poc.ui.components.NotesIcons
 import com.adawoodjee.notes.poc.ui.security.PinSetupDialog
@@ -222,6 +223,10 @@ fun SettingsSheet(
                 }
 
                 SettingsPage.WRITING -> {
+                    val context = LocalContext.current
+                    val preferences = remember(context) { com.adawoodjee.notes.poc.ui.theme.UiPreferences(context) }
+                    var showDate by remember { mutableStateOf(preferences.showEditDate) }
+                    var linkStyle by remember { mutableStateOf(preferences.linkStyle) }
                     SettingsSubHeader(title = "Editor", onBack = navigateBack, onClose = onDismiss)
                     GroupCard {
                         ToggleRow(
@@ -230,7 +235,25 @@ fun SettingsSheet(
                             checked = blockSpacingEnabled,
                             onCheckedChange = onToggleBlockSpacing,
                         )
+                        ToggleRow(
+                            title = context.getString(R.string.editor_show_date),
+                            subtitle = context.getString(R.string.editor_show_date_hint),
+                            checked = showDate,
+                            onCheckedChange = { showDate = it; preferences.showEditDate = it },
+                        )
                     }
+                    Text(context.getString(R.string.link_default), color = colors.mutedForeground,
+                        fontSize = 13.sp, modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 6.dp))
+                    GroupCard {
+                        for (style in LinkStyle.entries) {
+                            SelectRow(context.getString(style.label), selected = linkStyle == style) {
+                                preferences.linkStyle = style
+                                linkStyle = style
+                            }
+                        }
+                    }
+                    Text(context.getString(R.string.link_preview_info), color = colors.mutedForeground,
+                        fontSize = 12.sp, modifier = Modifier.padding(12.dp))
                 }
 
                 SettingsPage.SECURITY -> {

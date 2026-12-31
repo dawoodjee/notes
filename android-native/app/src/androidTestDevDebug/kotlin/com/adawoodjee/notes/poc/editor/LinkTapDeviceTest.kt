@@ -88,8 +88,11 @@ class LinkTapDeviceTest {
         compose.waitUntil(5000) {
             compose.onAllNodesWithContentDescription("Copy link").fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithText("https://example.com").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Open").assertIsDisplayed()
+        compose.onNodeWithText("example.com").assertIsDisplayed().assertHasClickAction()
+        for (style in listOf("Title", "URL", "Pill", "Square")) {
+            compose.onNodeWithText(style).assertIsDisplayed().performClick()
+        }
+        compose.onNodeWithText("Title").assertIsDisplayed()
         compose.onNodeWithText("Edit link").assertDoesNotExist()
         compose.onNodeWithContentDescription("More link options").performClick()
         compose.onNodeWithText("Edit link").assertIsDisplayed()

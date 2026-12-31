@@ -1,6 +1,8 @@
 package com.adawoodjee.notes.poc.editor
 
 import android.animation.ValueAnimator
+import com.adawoodjee.notes.poc.ui.theme.LinkStyle
+import com.adawoodjee.notes.poc.ui.theme.UiPreferences
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -125,6 +127,10 @@ class NotesEditText @JvmOverloads constructor(
     private val touchSlop: Int = ViewConfiguration.get(context).scaledTouchSlop
     private var downOnCheckboxSpan: CheckboxListSpan? = null
     private var downCheckboxLine: Int = -1
+    private val linkPrefs by lazy { UiPreferences(context) }
+    private var freshRule: EditorSnapshot? = null
+    private var literalRuleStart = -1
+    private var swipeLink: TappedLink? = null
     private var downOnLink: TappedLink? = null
     private var downOnLinkConsumedDown: Boolean = false
     private var touchDownX: Float = 0f
@@ -211,6 +217,8 @@ class NotesEditText @JvmOverloads constructor(
 
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {
                     if (isApplyingProgrammaticChange) return
+                    freshRule = null
+                    if (start <= literalRuleStart && count > 0) literalRuleStart = -1
                     removedBreak = false
                     retainedMarker = null
                     followingStyles = null
@@ -303,7 +311,8 @@ class NotesEditText @JvmOverloads constructor(
                         return
                     }
 
-                    if (!pasting && enterAt >= 0 && tryRule(s, enterAt)) return
+                    if (!pasting && insertedCount > 0 && tryRule(s, insertedStart + insertedCount, enterAt)) return
+                    if (!pasting && insertedCount > 0 && autoLink(s, insertedStart + insertedCount - 1)) return
                     if (!pasting && tryStartList(s, insertedStart, insertedCount, replacedCount)) return
 
                     if (enterAt >= 0 && enterAt < s.length && s[enterAt] == '\n') {
@@ -649,6 +658,7 @@ class NotesEditText @JvmOverloads constructor(
                 SpannableHtmlBridge.buildSpannable(lines, colors, blockSpacingEnabled),
                 BufferType.EDITABLE,
             )
+            refreshPresentationSpans()
             val len = editableText.length
             setSelection(savedSelStart.coerceIn(0, len), savedSelEnd.coerceIn(0, len))
             restoreVerticalScrollY(savedScrollY, suppressPreDrawJump = true)
@@ -670,6 +680,8 @@ class NotesEditText @JvmOverloads constructor(
     private var usesDocumentEditable = false
 
     private fun setDocumentText(built: CharSequence) {
+        freshRule = null
+        literalRuleStart = -1
         // Use platform emoji rendering for large notes. EmojiCompat's batch
         // watcher otherwise requests another full reflow on every key.
         val large = built.length >= DocumentEditable.LARGE_DOCUMENT
@@ -679,6 +691,7 @@ class NotesEditText @JvmOverloads constructor(
             usesDocumentEditable = true
         }
         setText(built, BufferType.EDITABLE)
+        refreshPresentationSpans()
     }
 
     fun loadLines(
@@ -1074,8 +1087,12 @@ class NotesEditText @JvmOverloads constructor(
 
     fun undo() {
         commitPendingTypingSnapshotIfNeeded(forceBoundary = false)
+        val revertRule = freshRule != null && undoStack.current() === freshRule
         val target = undoStack.undo() ?: return
+        val literalStart = if (revertRule) freshRule!!.selectionEnd - 2 else -1
+        freshRule = null
         applySnapshot(target)
+        literalRuleStart = literalStart
     }
 
     fun redo() {
@@ -1347,6 +1364,7 @@ class NotesEditText @JvmOverloads constructor(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                swipeLink = null
                 suppressBringIntoView = false
                 touchDownX = event.x
                 touchDownY = event.y
@@ -1374,6 +1392,7 @@ class NotesEditText @JvmOverloads constructor(
                 } else {
                     null
                 }
+                swipeLink = hitLink
                 downOnLink = hitLink
                 if (hitLink != null && !wasFocusedOnTouchDown) {
                     // Consume ACTION_DOWN in reading mode so tapping a link doesn't pop up the keyboard.
@@ -1509,7 +1528,12 @@ class NotesEditText @JvmOverloads constructor(
                     }
 
                     val delta = if (dx > 0f) 1 else -1
-                    if (swipeLineAt(touchDownLineStart, delta)) {
+                    val link = swipeLink
+                    val end = SpannableHtmlBridge.findParagraphEnd(editableText, touchDownLineStart)
+                    val useLink = link != null && findListSpanForLine(editableText, touchDownLineStart, end) == null
+                    val changed = if (useLink) cycleLink(checkNotNull(link), -delta) != null
+                        else swipeLineAt(touchDownLineStart, delta)
+                    if (changed) {
                         performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                     }
                     return true
@@ -1638,6 +1662,7 @@ class NotesEditText @JvmOverloads constructor(
                     text = ed.subSequence(s, e).toString(),
                     url = span.url,
                     isExplicitSpan = true,
+                    layout = span.layout,
                 )
             }
         }
@@ -1661,6 +1686,84 @@ class NotesEditText @JvmOverloads constructor(
         )
     }
 
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (initialized && w != oldw) refreshPresentationSpans()
+    }
+
+    private fun refreshPresentationSpans() {
+        val ed = editableText
+        for (rule in ed.getSpans(0, ed.length, RuleInk::class.java)) {
+            rule.textWidth = width - totalPaddingLeft - totalPaddingRight
+        }
+        for (span in ed.getSpans(0, ed.length, LinkMarkSpan::class.java)) renderLink(span)
+    }
+
+    private fun renderLink(span: LinkMarkSpan, request: Boolean = false) {
+        val ed = editableText
+        val start = ed.getSpanStart(span)
+        val end = ed.getSpanEnd(span)
+        if (start < 0 || end <= start) return
+        ed.getSpans(start, end, LinkInk::class.java).forEach(ed::removeSpan)
+        val label = ed.subSequence(start, end).toString()
+        val preview = LinkPreviews.cached(span.url)
+        val useLabel = label != span.url && label != span.url.removePrefix("https://") &&
+            label != span.url.removePrefix("http://")
+        val title = if (useLabel) label else preview?.title ?: span.url
+        val style = span.layout
+        if ((request || width > 0) && preview == null && style != LinkStyle.URL &&
+            (!useLabel || style != LinkStyle.TITLE)) {
+            val ref = java.lang.ref.WeakReference(this)
+            LinkPreviews.request(context, span.url, request && isAttachedToWindow) { ref.get()?.renderLink(span) }
+        }
+        val display = if (style == LinkStyle.URL) span.url else title
+        if ((style == LinkStyle.URL || style == LinkStyle.TITLE) && display == label) return
+        val available = width - totalPaddingLeft - totalPaddingRight -
+            (ed.getSpans(start, end, LeadingMarginSpan::class.java).sumOf { it.getLeadingMargin(true) })
+        if (available < 96 * styleColors.density) return
+        ed.setSpan(LinkInk(style, display, EditorLinkUtils.host(span.url), preview?.image,
+            styleColors, available), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    }
+
+    internal fun cycleLink(target: TappedLink, delta: Int): TappedLink? {
+        val ed = editableText
+        if (target.start !in 0 until ed.length || target.end > ed.length) return null
+        val hit = findLinkAtOffset(ed, target.start) ?: return null
+        if (hit.url != target.url || hit.end != target.end || hit.start != target.start) return null
+        commitPendingTypingSnapshotIfNeeded(forceBoundary = false)
+        val existing = ed.getSpans(hit.start, hit.end, LinkMarkSpan::class.java).firstOrNull()
+        val layout = hit.layout.cycle(delta)
+        val span = (existing ?: LinkMarkSpan(hit.url, styleColors.linkColor)).styled(layout)
+        if (existing != null) ed.removeSpan(existing)
+        ed.setSpan(span, hit.start, hit.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        renderLink(span, request = true)
+        linkPrefs.linkStyle = layout
+        recordUndoBoundaryNow()
+        markContentDirty()
+        emitSelectionAndHistoryIfChanged()
+        return hit.copy(isExplicitSpan = true, layout = layout)
+    }
+
+    private fun autoLink(ed: Editable, space: Int): Boolean {
+        if (space <= 0 || ed[space] != ' ') return false
+        var start = space
+        while (start > 0 && !ed[start-1].isWhitespace() && space - start < 2048) start--
+        if (space - start !in 4..2047) return false
+        if ((start until space).none { ed[it] == '.' || ed[it] == ':' }) return false
+        if (ed.getSpans(start, space, Any::class.java).any {
+                it is LinkMarkSpan || it is CodeBlockSpan || it is InlineCodeSpan
+            }) return false
+        val (raw, url) = EditorLinkUtils.typedUrl(ed.subSequence(start, space).toString()) ?: return false
+        recordUndoBoundaryNow()
+        val span = LinkMarkSpan(url, styleColors.linkColor).styled(linkPrefs.linkStyle)
+        ed.setSpan(span, start, start + raw.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        renderLink(span, request = true)
+        recordUndoBoundaryNow()
+        markContentDirty()
+        emitSelectionAndHistoryIfChanged()
+        return true
+    }
+
     fun updateLink(start: Int, end: Int, newText: String, newUrl: String): Boolean {
         val ed = editableText ?: return false
         if (start < 0 || end < start || end > ed.length) return false
@@ -1675,13 +1778,18 @@ class NotesEditText @JvmOverloads constructor(
             for (span in existing) {
                 ed.removeSpan(span)
             }
+            ed.getSpans(start, end, LinkInk::class.java).forEach(ed::removeSpan)
             ed.replace(start, end, display)
+            val updated = LinkMarkSpan(url = normalized, linkColor = styleColors.linkColor)
+            val layout = existing.firstOrNull()?.layout ?: linkPrefs.linkStyle
+            val replacement = if (layout == LinkStyle.TITLE) updated else updated.styled(layout)
             ed.setSpan(
-                LinkMarkSpan(url = normalized, linkColor = styleColors.linkColor),
+                replacement,
                 start,
                 start + display.length,
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
             )
+            renderLink(replacement, request = true)
             setSelection((start + display.length).coerceIn(0, ed.length))
         }
 
@@ -1696,6 +1804,7 @@ class NotesEditText @JvmOverloads constructor(
         if (start < 0 || end < start || end > ed.length) return false
         val existing = ed.getSpans(start, end, LinkMarkSpan::class.java)
         if (existing.isEmpty()) return false
+        ed.getSpans(start, end, LinkInk::class.java).forEach(ed::removeSpan)
 
         commitPendingTypingSnapshotIfNeeded(forceBoundary = false)
         lastUserInputUptimeMs = SystemClock.uptimeMillis()
@@ -1721,9 +1830,25 @@ class NotesEditText @JvmOverloads constructor(
         return SpannableHtmlBridge.findParagraphStart(ed, l.getLineStart(line))
     }
 
-    private fun tryRule(ed: Editable, enter: Int): Boolean {
-        if (enter < 3 || ed[enter - 1] !in "-_") return false
+    private fun tryRule(ed: Editable, after: Int, enterAt: Int): Boolean {
+        if (after !in 1..ed.length) return false
+        val last = ed[after - 1]
+        if (last == '\n') {
+            if (enterAt != after - 1) return false
+        } else if (last !in "-_ " || (after < ed.length && ed[after] != '\n')) {
+            literalRuleStart = -1
+            return false
+        }
+        val immediate = last in "-_"
+        val enter = if (immediate) after else after - 1
+        if (immediate && (enter < 4 || enter > 4 && ed[enter - 5] != '\n')) return false
+        if (enter < 3 || ed[enter - 1] !in "-_" || ed[enter - 2] != ed[enter - 1]) return false
         val from = SpannableHtmlBridge.findParagraphStart(ed, enter)
+        if (from == literalRuleStart) {
+            if (last == '\n') literalRuleStart = -1
+            return false
+        }
+        if (immediate && enter - from != 4) return false
         if (enter - from < 3 || (from until enter).any { ed[it] != ed[from] }) return false
         if (ed.getSpans(from, enter, Any::class.java).any {
                 it is ListLineSpan || it is CodeBlockSpan || it is QuoteSpan
@@ -1732,14 +1857,15 @@ class NotesEditText @JvmOverloads constructor(
         clearPendingInlineOverrides()
         withProgrammaticChange {
             clearBlockSpansOnLine(ed, from, enter)
-            ed.replace(from, enter, OBJECT_REPLACEMENT_CHAR.toString())
+            ed.replace(from, after, OBJECT_REPLACEMENT_CHAR.toString() + "\n")
             ed.setSpan(AtomUnitSpan("<hr>"), from, from + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            ed.setSpan(RuleInk(styleColors.density, styleColors.mutedForeground),
+            ed.setSpan(RuleInk(styleColors.density, styleColors.mutedForeground, width - totalPaddingLeft - totalPaddingRight),
                 from, from + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             setSelection(from + 2)
             refreshListRegion(ed, from, from + 2)
         }
         recordUndoBoundaryNow()
+        freshRule = undoStack.current()
         markContentDirty()
         emitSelectionAndHistoryIfChanged()
         return true
@@ -1938,6 +2064,10 @@ class NotesEditText @JvmOverloads constructor(
         val ed = editableText ?: return false
         if (selectionStart != selectionEnd) return false
         val pos = selectionStart
+        if (freshRule?.selectionEnd == pos && freshRule === undoStack.current()) {
+            undo()
+            return true
+        }
         if (pos < 0) return false
 
         val lStart = SpannableHtmlBridge.findParagraphStart(ed, pos)
@@ -2396,6 +2526,7 @@ class NotesEditText @JvmOverloads constructor(
                 SpannableHtmlBridge.buildSpannable(lines, styleColors, blockSpacingEnabled),
                 BufferType.EDITABLE,
             )
+            refreshPresentationSpans()
             val newLen = editableText.length
             setSelection(
                 snapshot.selectionStart.coerceIn(0, newLen),

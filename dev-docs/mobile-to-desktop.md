@@ -6,7 +6,15 @@ Save text before leaving the editor or moving the note to Trash. On a failed bod
 
 ## Voice input
 
-### Android 0.6.2-dev3
+### Android 0.6.2-dev4
+
+Space after a web address creates an anchor. Swipe the link or tap the style in its popup to cycle Title, URL, Pill and Square. A list item always takes swipe priority. Tap the domain to open. Editor settings hold the last style for new links (initially Title) and an optional last-edited date (initially hidden).
+
+The editable label and href stay on the anchor. Preserve the optional data-notes-layout attribute across web and iPad edits. Test those round trips before relying on layout retention across clients. Inserting a link or choosing a preview can load public HTTPS metadata. Opening a note uses only local previews. The encrypted cache holds up to 36 entries with a seven-day disk lifetime. Missing titles fall back to the URL and missing images use the site initial.
+
+Type four dashes or underscores, or three followed by Space or Enter, to insert a divider. Immediate Backspace or Undo restores the literal input. Dictation restores saved drafts quietly and still reports actionable failures.
+
+### Android 0.6.2-dev3 (historical)
 
 TinyASR is the only recording engine. The compact download prompt shares the formatter surface and margins with the link action menu. Tap a transcript to review it, including an empty draft to reach Discard. The check inserts a short draft or opens review for longer dictation. Collapsing hides the recovery reminder while keeping actionable errors visible. The meter follows speech-gated microphone amplitude with reduced motion support.
 

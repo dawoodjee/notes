@@ -1,5 +1,7 @@
 package com.adawoodjee.notes.poc.editor
 
+import com.adawoodjee.notes.poc.ui.theme.LinkStyle
+import com.adawoodjee.notes.poc.ui.theme.UiPreferences
 import android.app.Application
 import android.content.Context
 import android.graphics.Bitmap
@@ -1227,6 +1229,94 @@ class NotesEditTextTest {
             editText.undo()
             assertEquals("Head\n$prefix ", editText.text.toString())
         }
+    }
+
+    @Test fun ruleFourthOrSpaceAndImmediateBackspace() {
+        for (trigger in listOf("-", " ", "\n")) {
+            editText.loadHtml("<html>\n<p>Before</p>\n<br>\n<p>After</p>\n</html>")
+            editText.setSelection(7)
+            repeat(3) { typeAtCursor("-") }
+            assertFalse("<hr>" in editText.flushHtmlNow())
+            typeAtCursor(trigger)
+            assertTrue(editText.flushHtmlNow(), "<hr>" in editText.flushHtmlNow())
+            val key = android.view.KeyEvent.KEYCODE_DEL
+            editText.onKeyDown(key, android.view.KeyEvent(0, key))
+            assertEquals("Before\n---$trigger\nAfter", editText.text.toString())
+            typeAtCursor(" ")
+            assertFalse("<hr>" in editText.flushHtmlNow())
+        }
+    }
+
+    @Test fun ruleDoesNotReplaceProseOrLists() {
+        for (html in listOf("<p>text</p>", "<ul><li>text</li></ul>")) {
+            editText.loadHtml("<html>\n$html\n</html>")
+            editText.setSelection(editText.length())
+            typeAtCursor("----")
+            typeAtCursor(" ")
+            assertFalse("<hr>" in editText.flushHtmlNow())
+        }
+    }
+
+    @Test fun spaceLinksDomainAndStyleSurvivesReloadAndUndo() {
+        val prefs = UiPreferences(context)
+        assertFalse(prefs.showEditDate)
+        prefs.linkStyle = LinkStyle.TITLE
+        editText.loadHtml("<html>\n<p>Visit </p>\n</html>")
+        editText.setSelection(editText.length())
+        typeAtCursor("dolomites.org,")
+        typeAtCursor(" ")
+        val ed = editText.editableText
+        val start = ed.indexOf("dolomites")
+        val hit = checkNotNull(editText.findLinkAtOffset(ed, start))
+        assertEquals("https://dolomites.org", hit.url)
+        assertEquals("dolomites.org", hit.text)
+        assertEquals(LinkStyle.TITLE, hit.layout)
+        val url = checkNotNull(editText.cycleLink(hit, 1))
+        assertEquals(LinkStyle.URL, url.layout)
+        val pill = checkNotNull(editText.cycleLink(url, 1))
+        assertEquals(LinkStyle.PILL, prefs.linkStyle)
+        val html = editText.flushHtmlNow()
+        assertTrue(html, "data-notes-layout=\"pill\"" in html)
+        editText.undo()
+        assertEquals(LinkStyle.URL, editText.findLinkAtOffset(editText.editableText, start)?.layout)
+        editText.loadHtml(html)
+        assertEquals(pill.layout, editText.findLinkAtOffset(editText.editableText, start)?.layout)
+        editText.setSelection(editText.length())
+        typeAtCursor(" https://example.org")
+        typeAtCursor(" ")
+        assertEquals(LinkStyle.PILL, editText.findLinkAtOffset(editText.editableText, editText.length()-3)?.layout)
+        prefs.linkStyle = LinkStyle.TITLE
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun horizontalSwipePrioritizesBulletAndCyclesFreeLink() {
+        val anchor = "<a href=\"https://example.org\">Explore the Dolomites</a>"
+        val d = context.resources.displayMetrics.density
+        editText.onLinkTapped = { error("Swipe must not open popup") }
+        for (bullet in listOf(true, false)) {
+            val body = if (bullet) "<ul><li>First</li><li>$anchor</li></ul>" else "<p>$anchor</p>"
+            editText.loadHtml("<html>\n$body\n</html>")
+            editText.setSelection(0)
+            editText.measure(MeasureSpec.makeMeasureSpec((360*d).toInt(), MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            editText.layout(0, 0, editText.measuredWidth, editText.measuredHeight)
+            val offset = editText.editableText.indexOf("Dolomites")
+            val layout = editText.layout
+            val line = layout.getLineForOffset(offset)
+            val x = editText.totalPaddingLeft + layout.getPrimaryHorizontal(offset)
+            val y = editText.totalPaddingTop + (layout.getLineTop(line) + layout.getLineBottom(line)) / 2f
+            val dx = if (bullet) 80*d else -80*d
+            for ((action, motion) in listOf(0 to 0f, 2 to dx/2, 1 to dx)) {
+                val event = android.view.MotionEvent.obtain(0, 60, action, x + motion, y, 0)
+                editText.dispatchTouchEvent(event)
+                event.recycle()
+            }
+            val link = checkNotNull(editText.findLinkAtOffset(editText.editableText, offset))
+            assertEquals(if (bullet) LinkStyle.TITLE else LinkStyle.URL, link.layout)
+            assertEquals(if (bullet) 1 else 0, SpannableHtmlBridge.toDocLines(editText.editableText).last().level)
+        }
+        UiPreferences(context).linkStyle = LinkStyle.TITLE
     }
 
     @Test fun ruleRoundTripAndUndo() {

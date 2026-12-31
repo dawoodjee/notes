@@ -16,7 +16,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.adawoodjee.notes.poc.ui.theme.NotesThemeTokens
 
 @Composable
-internal fun CompactPrompt(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+internal fun CompactPrompt(onDismiss: () -> Unit, radius: androidx.compose.ui.unit.Dp = FormatMetrics.PillHeight / 2, content: @Composable () -> Unit) {
     val colors = NotesThemeTokens.colors
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(
         usePlatformDefaultWidth = false, decorFitsSystemWindows = false,
@@ -31,7 +31,7 @@ internal fun CompactPrompt(onDismiss: () -> Unit, content: @Composable () -> Uni
             Surface(modifier = Modifier.safeDrawingPadding().imePadding()
                 .padding(horizontal = FormatMetrics.PillSide, vertical = FormatMetrics.PillAboveKeyboard)
                 .widthIn(max = 480.dp).fillMaxWidth(),
-                shape = RoundedCornerShape(FormatMetrics.PillHeight / 2),
+                shape = RoundedCornerShape(radius),
                 border = BorderStroke(1.dp, colors.border),
                 color = colors.background, contentColor = colors.foreground,
                 content = content)

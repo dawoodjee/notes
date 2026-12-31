@@ -54,7 +54,7 @@ class LineSwipeDeviceTest {
             val id = app.repository.createBlankNote()
             app.repository.saveNoteBody(
                 id,
-                "<h1>Swipe Note</h1><p>Plain line</p><ul><li>Bullet one</li><li>Bullet two</li></ul>",
+                "<h1>Swipe Note</h1><p>Plain line</p><ul><li>Bullet one</li><li><a href=\"https://example.org\">Bullet two</a></li></ul>",
             )
             id
         }
@@ -95,8 +95,9 @@ class LineSwipeDeviceTest {
 
             // 3. Swipe right on Bullet two -> level 1; swipe left -> level 0
             val bulletY = lineCenterY("Bullet two")
-            swipeHorizontal(editor, 100f * d, 220f * d, bulletY)
+            swipeHorizontal(editor, 65f * d, 185f * d, bulletY)
             check(SpannableHtmlBridge.toDocLines(editor.editableText!!)[3].level == 1)
+            check(editor.editableText.getSpans(0, editor.length(), LinkMarkSpan::class.java).single().layout.name == "TITLE")
             swipeHorizontal(editor, 220f * d, 100f * d, bulletY)
             check(SpannableHtmlBridge.toDocLines(editor.editableText!!)[3].level == 0)
 

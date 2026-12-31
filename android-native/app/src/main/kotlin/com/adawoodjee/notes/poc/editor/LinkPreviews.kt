@@ -1,0 +1,116 @@
+package com.adawoodjee.notes.poc.editor
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.LruCache
+import kotlinx.coroutines.*
+import okhttp3.Dns
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.jsoup.Jsoup
+import java.net.InetAddress
+import java.net.UnknownHostException
+import java.util.concurrent.TimeUnit
+
+internal data class LinkPreview(val title: String?, val image: Bitmap?)
+
+/** Only a local insertion or an explicit style change can contact a site. Never crawl a synced note. */
+internal object LinkPreviews {
+    private val cached = LruCache<String, LinkPreview>(36)
+    private class Pending(var fetchAllowed: Boolean, val callbacks: MutableList<() -> Unit>)
+    private val pending = mutableMapOf<String, Pending>()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val dispatcher = Dispatchers.IO.limitedParallelism(2)
+
+    private fun publicAddress(address: InetAddress): Boolean {
+        if (address.isAnyLocalAddress || address.isLoopbackAddress || address.isLinkLocalAddress ||
+            address.isSiteLocalAddress || address.isMulticastAddress) return false
+        val bytes = address.address
+        val first = bytes[0].toInt() and 255
+        val second = bytes[1].toInt() and 255
+        if (bytes.size == 16) return first in 32..63
+        return first in 1..223 && !(first == 100 && second in 64..127) &&
+            !(first == 198 && second in 18..19)
+    }
+
+    private val client by lazy {
+        OkHttpClient.Builder().dns(object : Dns {
+            override fun lookup(hostname: String) = Dns.SYSTEM.lookup(hostname)
+                .filter(::publicAddress).ifEmpty { throw UnknownHostException() }
+        }).followRedirects(false).callTimeout(6, TimeUnit.SECONDS).build()
+    }
+
+    fun cached(url: String): LinkPreview? = cached.get(url)
+
+    fun request(context: android.content.Context, url: String, allowFetch: Boolean, result: () -> Unit) {
+        cached(url)?.let { result(); return }
+        pending[url]?.let {
+            it.fetchAllowed = it.fetchAllowed || allowFetch
+            it.callbacks.add(result)
+            return
+        }
+        if (pending.size >= 36 && !allowFetch) return
+        val work = Pending(allowFetch, mutableListOf(result))
+        pending[url] = work
+        val app = context.applicationContext
+        scope.launch {
+            try {
+                val disk = withContext(dispatcher) {
+                    runCatching { LinkPreviewCache.read(LinkPreviewCache.file(app.cacheDir, url)) }.getOrNull()
+                }
+                val preview = disk ?: if (work.fetchAllowed) withContext(dispatcher) {
+                    runCatching { fetch(url) }.getOrNull()?.also {
+                        runCatching { LinkPreviewCache.write(LinkPreviewCache.file(app.cacheDir, url), it) }
+                    }
+                } else null
+                if (preview != null) {
+                    cached.put(url, preview)
+                    work.callbacks.forEach { it() }
+                }
+            } finally {
+                pending.remove(url)
+            }
+        }
+    }
+
+    private fun fetch(url: String): LinkPreview? {
+        val (base, html) = read(url.toHttpUrlOrNull() ?: return null, false) ?: return null
+        val doc = Jsoup.parse(html.inputStream(), null, base.toString())
+        val title = (doc.selectFirst("meta[property=og:title]")?.attr("content")?.takeIf { it.isNotBlank() }
+            ?: doc.title()).replace(Regex("\\s+"), " ").trim().take(220).ifEmpty { null }
+        val image = runCatching {
+            val address = doc.selectFirst("meta[property=og:image],meta[name=twitter:image]")
+                ?.absUrl("content")?.toHttpUrlOrNull() ?: return@runCatching null
+            val bytes = read(address, true)?.second ?: return@runCatching null
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (bounds.outWidth !in 1..16384 || bounds.outHeight !in 1..16384) return@runCatching null
+            val options = BitmapFactory.Options().apply { inSampleSize = 1 }
+            while (maxOf(bounds.outWidth, bounds.outHeight) / options.inSampleSize > 448) options.inSampleSize *= 2
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        }.getOrNull()
+        return if (title == null && image == null) null else LinkPreview(title, image)
+    }
+
+    private fun read(initial: HttpUrl, image: Boolean): Pair<HttpUrl, ByteArray>? {
+        var url = initial
+        val limit = if (image) 2_097_152L else 262_144L
+        repeat(4) {
+            if (!url.isHttps || url.port != 443 || url.username.isNotEmpty() || url.password.isNotEmpty() ||
+                '.' !in url.host || url.host.endsWith(".local")) return null
+            val request = Request.Builder().url(url).build()
+            client.newCall(request).execute().use { response ->
+                if (response.isRedirect) {
+                    url = url.resolve(response.header("Location") ?: return null) ?: return null
+                } else {
+                    val type = response.body?.contentType() ?: return null
+                    if (!response.isSuccessful || (if (image) type.type != "image" else type.subtype != "html")) return null
+                    return url to response.peekBody(limit).bytes()
+                }
+            }
+        }
+        return null
+    }
+}

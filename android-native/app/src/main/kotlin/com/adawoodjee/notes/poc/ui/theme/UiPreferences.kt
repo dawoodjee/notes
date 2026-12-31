@@ -1,6 +1,14 @@
 package com.adawoodjee.notes.poc.ui.theme
 
 import android.content.Context
+import com.adawoodjee.notes.poc.R
+
+enum class LinkStyle(val label: Int) {
+    TITLE(R.string.link_title_style), URL(R.string.link_url_style),
+    PILL(R.string.link_pill_style), SQUARE(R.string.link_square_style);
+
+    fun cycle(delta: Int = 1) = entries[Math.floorMod(ordinal + delta, entries.size)]
+}
 
 /**
  * Persists lightweight device-local UI preferences without touching sync or Room schemas.
@@ -85,6 +93,14 @@ class UiPreferences(context: Context) {
         set(value) {
             prefs.edit().putString(KEY_LAST_HIGHLIGHT_HUE, value).apply()
         }
+
+    var showEditDate: Boolean
+        get() = prefs.getBoolean("show_edit_date", false)
+        set(value) { prefs.edit().putBoolean("show_edit_date", value).apply() }
+
+    var linkStyle: LinkStyle
+        get() = LinkStyle.entries.firstOrNull { it.name == prefs.getString("link_style", null) } ?: LinkStyle.TITLE
+        set(value) { prefs.edit().putString("link_style", value.name).apply() }
 
     var blockSpacingEnabled: Boolean
         get() = prefs.getBoolean(KEY_BLOCK_SPACING_ENABLED, true)

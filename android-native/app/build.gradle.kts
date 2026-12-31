@@ -63,8 +63,8 @@ android {
         minSdk = 24
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         targetSdk = 36
-        versionCode = 31
-        versionName = "0.6.2-dev3"
+        versionCode = 32
+        versionName = "0.6.2-dev4"
         vectorDrawables.useSupportLibrary = true
     }
 
@@ -175,6 +175,7 @@ android {
 
 dependencies {
     implementation(project(":data"))
+    implementation("org.jsoup:jsoup:1.18.3")
     coreLibraryDesugaring(libs.desugar.jdk.libs)
 
     implementation(libs.androidx.core.ktx)

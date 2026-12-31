@@ -1,6 +1,7 @@
 package com.adawoodjee.notes.poc.editor
 
 import com.adawoodjee.notes.core.dataio.MarkdownCodec
+import com.adawoodjee.notes.poc.ui.theme.LinkStyle
 
 /**
  * Snapshot of a link tapped inside [NotesEditText] or a [com.adawoodjee.notes.core.document.LinkCardSegment].
@@ -13,12 +14,32 @@ data class TappedLink(
     val text: String,
     val url: String,
     val isExplicitSpan: Boolean,
+    val layout: LinkStyle = LinkStyle.URL,
 )
 
 /**
  * Pure-Kotlin URL normalization and single-paragraph plain-URL hit testing.
  */
 object EditorLinkUtils {
+
+    fun host(url: String): String = runCatching {
+        java.net.URI(url).host?.removePrefix("www.") ?: url
+    }.getOrDefault(url)
+
+    private val domain = Regex("""(?i)(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}(?:[/?#][^\s<>"]*)?""")
+
+    fun typedUrl(token: String): Pair<String, String>? {
+        val raw = token.take(trimTrailingPunctuation(token, 0, token.length))
+        if (raw.isEmpty() || raw.any { it.isWhitespace() }) return null
+        val url = when {
+            raw.substringBefore('/').substringBefore('?').substringBefore('#').length <= 253 &&
+                domain.matches(raw) -> normalizeUrl("https://$raw")
+            PLAIN_URL_RE.matches(raw) -> normalizeUrl(raw)
+            else -> null
+        } ?: return null
+        if (url.startsWith("http", true) && runCatching { java.net.URI(url).host }.getOrNull() == null) return null
+        return raw to url
+    }
 
     private val PLAIN_URL_RE = Regex(
         """(?i)(?:https?://[^\s<>"]+)|(?:mailto:[^\s<>"]+@[^\s<>"]+)|(?:\bwww\.[^\s<>"]+\.[a-z]{2,}[^\s<>"]*)""",
