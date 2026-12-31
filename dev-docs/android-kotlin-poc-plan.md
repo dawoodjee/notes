@@ -72,6 +72,14 @@ Full Android switch-over targeting `0.6.0` (side-by-side `com.adawoodjee.notes.p
 4. **Stage 1.4 (`0.6.1` follow-up):** Midnight Mode only (full spec). *Voice to Note (Experimental) deferred past `0.6.1` (Phase 2 / `0.6.2+`).*
 5. **Stage 1.5 (`0.6.0` release gate):** Galaxy S21 + Mobiwire gate & `0.6.0` switch-over to `com.adawoodjee.notes`.
 
+### 0.6.1 (code 28) — Android reliability
+
+Back and Trash wait for the latest body write. A failed write keeps the editor open with Retry. Save and Trash check the affected row count. Undo history for notes containing images is stored per text segment and restored only for matching content. Remote structural changes rebuild the segment layout.
+
+179 local tests passed. The new reconnect test uses two Room databases with a shared test account and a simulated transport. Five S21 device tests passed across navigation, swipe, links and paragraph editing. All three APKs verified with the production certificate. Physical Mobiwire testing, a two-phone reconnect exercise and a fresh disposable Expo migration with account recovery remain open.
+
+The [mobile and desktop plan](mobile-to-desktop.md) supersedes the earlier feature order for future releases.
+
 ### Stage 1.5 — 0.6.0 (code 27, production cutover)
 
 Switched `android-native` to production package `com.adawoodjee.notes`, label `"Notes"`, deep-link scheme `notes://`, and release signing with the EAS production keystore (`/Users/quan/React/notes-apk/notes-eas-release.jks`, SHA-256 cert `f07d7219...`) via gitignored `keystore.properties` for seamless in-place upgrades over Expo 0.5.x. All 173 unit tests passed. Signed release APKs: `23 MB` universal (`notes-0.6.0.apk`, SHA-256 `3cb93cd99a283011bdac9c79717ee98bdd3551cfb28341a038d503dee1070bc2`), `8.2 MB` `arm64-v8a`, `6.5 MB` `armeabi-v7a`.

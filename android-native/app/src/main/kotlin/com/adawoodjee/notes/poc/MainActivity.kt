@@ -527,11 +527,7 @@ class MainActivity : AppCompatActivity() {
                                     app.repository.togglePin(openNote.id)
                                 }
                             },
-                            onTrash = {
-                                lifecycleScope.launch(Dispatchers.IO) {
-                                    app.repository.trashNote(openNote.id)
-                                }
-                            },
+                            onTrash = { check(app.repository.trashNote(openNote.id)) },
                             onRestore = {
                                 lifecycleScope.launch(Dispatchers.IO) {
                                     app.repository.restoreNote(openNote.id)

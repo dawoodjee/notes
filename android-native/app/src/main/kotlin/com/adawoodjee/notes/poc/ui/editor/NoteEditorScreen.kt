@@ -62,6 +62,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.adawoodjee.notes.core.document.FindMatch
 import com.adawoodjee.notes.core.document.FindReplace
 import com.adawoodjee.notes.core.document.HtmlCodec
+import androidx.compose.ui.res.stringResource
+import com.adawoodjee.notes.poc.R
+import com.adawoodjee.notes.poc.editor.layoutKey
 import com.adawoodjee.notes.core.document.NoteDocument
 import com.adawoodjee.notes.poc.editor.toEditorStyleColors
 import com.adawoodjee.notes.core.folder.FolderItem
@@ -105,7 +108,7 @@ fun NoteEditorScreen(
     onMoveNote: (noteId: String, folderId: String?) -> Unit,
     onCreateFolder: (parentId: String?, name: String) -> Unit,
     onTogglePin: () -> Unit,
-    onTrash: () -> Unit,
+    onTrash: suspend () -> Unit,
     onRestore: (() -> Unit)? = null,
     onDeleteForever: (() -> Unit)? = null,
     onNavigateBack: () -> Unit,
@@ -126,6 +129,7 @@ fun NoteEditorScreen(
     var loaded by remember(note.id) {
         mutableStateOf(if (note.bodyHtml.length < 32_768) NoteDocument.fromHtml(note.bodyHtml) else null)
     }
+    var historyForMount by remember(note.id) { mutableStateOf(initialUndoHistoryJson) }
     val initialDocument = loaded
     if (initialDocument == null) {
         BackHandler(onBack = onNavigateBack)
@@ -219,58 +223,75 @@ fun NoteEditorScreen(
 
     var savedHistoryRevision by remember(note.id) { mutableStateOf<Any?>(null) }
 
-    suspend fun flushAndSave() = saveMutex.withLock {
-        if (note.decryptFailed) return@withLock
-        val history = withContext(Dispatchers.Main.immediate) {
-            controller.captureUndoHistory()
+    var failure by remember(note.id) { mutableStateOf<Int?>(null) }
+
+    suspend fun flushAndSave(): Boolean = saveMutex.withLock {
+        if (note.decryptFailed) {
+            if (hasLocalEdits) failure = R.string.editor_save_failed
+            return@withLock !hasLocalEdits
         }
-        if (hasLocalEdits) {
-            val savingRevision = dirtyToken
-            val html = withContext(Dispatchers.Main.immediate) {
-                controller.flushHtmlNow()
-            }
-            if (html == lastSavedHtml) {
-                hasLocalEdits = false
-            } else {
-                try {
-                    withContext(Dispatchers.IO + NonCancellable) {
-                        onSaveBody(note.id, html)
-                    }
+        try {
+            if (hasLocalEdits) {
+                val revision = dirtyToken
+                val html = controller.flushHtmlNow()
+                if (html != lastSavedHtml) {
+                    withContext(Dispatchers.IO + NonCancellable) { onSaveBody(note.id, html) }
                     lastSavedHtml = html
-                    if (dirtyToken == savingRevision) hasLocalEdits = false
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    // Leave hasLocalEdits = true so next idle/pause/back retries automatically.
                 }
+                if (dirtyToken == revision) hasLocalEdits = false
             }
+            if (failure == R.string.editor_save_failed) failure = null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            failure = R.string.editor_save_failed
+            return@withLock false
         }
-        if (history != null && history.revision !== savedHistoryRevision &&
-            (hasLocalEdits || lastSavedHtml != note.bodyHtml || canUndo || canRedo)) {
-            withContext(Dispatchers.IO + NonCancellable) {
-                onSaveUndoHistory(note.id, history.encode())
+        // Undo persistence is independent of the durable body. Retry it on the next flush.
+        try {
+            val history = controller.captureUndoHistory()
+            if (history != null && history.revision != savedHistoryRevision &&
+                (lastSavedHtml != note.bodyHtml || canUndo || canRedo)) {
+                withContext(Dispatchers.IO + NonCancellable) { onSaveUndoHistory(note.id, history.encode()) }
                 savedHistoryRevision = history.revision
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            savedHistoryRevision = null
         }
+        true
     }
 
-    fun handleBackToList() {
+    fun leaveEditor(trash: Boolean) {
         if (leaving) return
         leaving = true
         controller.dismissKeyboard()
         if (findOpen) closeFind()
         formatPanelOpen = false
-        val shouldCheckBlank = hasLocalEdits || HtmlCodec.isBlankNote(note.bodyHtml)
         scope.launch {
-            flushAndSave()
-            if (shouldCheckBlank && !note.decryptFailed) {
-                withContext(Dispatchers.IO + NonCancellable) {
-                    onDeleteIfBlank(note.id)
+            try {
+                // A keystroke can arrive while an earlier autosave is writing.
+                do {
+                    if (!flushAndSave()) return@launch
+                } while (hasLocalEdits)
+                if (trash) {
+                    onTrash()
+                } else if (!note.decryptFailed && HtmlCodec.isBlankNote(lastSavedHtml)) {
+                    withContext(Dispatchers.IO + NonCancellable) { onDeleteIfBlank(note.id) }
                 }
+                onNavigateBack()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                failure = if (trash) R.string.editor_trash_failed else R.string.editor_save_failed
+            } finally {
+                leaving = false
             }
-            onNavigateBack()
         }
     }
+
+    fun handleBackToList() = leaveEditor(false)
 
     fun openFormatPanel() {
         if (findOpen) closeFind()
@@ -298,7 +319,7 @@ fun NoteEditorScreen(
         }
     }
 
-    BackHandler(enabled = !leaving) {
+    BackHandler {
         when {
             findOpen -> closeFind()
             formatPanelOpen -> closeFormatPanel(restoreKeyboard = false)
@@ -343,13 +364,21 @@ fun NoteEditorScreen(
         if (note.decryptFailed) return@LaunchedEffect
         val incomingServerTime = note.serverUpdatedAt ?: return@LaunchedEffect
         if (incomingServerTime == lastSeenServerUpdatedAt) return@LaunchedEffect
-        if (note.syncState != SyncState.CLEAN || hasLocalEdits) return@LaunchedEffect
+        if (note.syncState != SyncState.CLEAN || hasLocalEdits || leaving) return@LaunchedEffect
         if (note.bodyHtml == lastSavedHtml) {
             lastSeenServerUpdatedAt = incomingServerTime
             return@LaunchedEffect
         }
         val incoming = withContext(Dispatchers.Default) { NoteDocument.fromHtml(note.bodyHtml) }
-        while (!controller.applyRemoteUpdate(incoming)) delay(250)
+        while (true) {
+            if (hasLocalEdits || leaving) return@LaunchedEffect
+            if (controller.applyRemoteUpdate(incoming)) break
+            delay(250)
+        }
+        if (incoming.layoutKey() != initialDocument.layoutKey()) {
+            loaded = incoming
+            historyForMount = null
+        }
         lastSavedHtml = note.bodyHtml
         lastSeenServerUpdatedAt = incomingServerTime
         if (findOpen) refreshFindMatches(findQuery, jumpToFirst = false)
@@ -424,27 +453,29 @@ fun NoteEditorScreen(
                         controller.focusNewNote()
                     }
                 }
-                SegmentEditorView(
-                    document = initialDocument,
-                    controller = controller,
-                    colors = colors,
-                    reduceMotion = reduceMotion,
-                    blockSpacingEnabled = blockSpacingEnabled,
-                    initialUndoHistoryJson = initialUndoHistoryJson,
-                    topInsetDp = 0.dp,
-                    bottomInsetDp = 16.dp,
-                    onContentDirty = {
-                        hasLocalEdits = true
-                        dirtyToken++
-                    },
-                    onLinkTapped = { tapped ->
-                        activeLink = tapped
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .clipToBounds(),
-                )
+                androidx.compose.runtime.key(initialDocument.layoutKey()) {
+                    SegmentEditorView(
+                        document = initialDocument,
+                        controller = controller,
+                        colors = colors,
+                        reduceMotion = reduceMotion,
+                        blockSpacingEnabled = blockSpacingEnabled,
+                        initialUndoHistoryJson = historyForMount,
+                        topInsetDp = 0.dp,
+                        bottomInsetDp = 16.dp,
+                        onContentDirty = {
+                            hasLocalEdits = true
+                            dirtyToken++
+                        },
+                        onLinkTapped = { tapped ->
+                            activeLink = tapped
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .clipToBounds(),
+                    )
+                }
                 Box(Modifier.fillMaxWidth()) {
                     Spacer(Modifier.imePadding())
                     // Docked Find & Replace bar (takes Format Pill slot while open)
@@ -676,8 +707,7 @@ fun NoteEditorScreen(
                                 },
                                 onClick = {
                                     menuOpen = false
-                                    onTrash()
-                                    onNavigateBack()
+                                    leaveEditor(true)
                                 },
                             )
                         }
@@ -700,6 +730,26 @@ fun NoteEditorScreen(
             }
         }
 
+        if (leaving) {
+            Box(Modifier.fillMaxSize().pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                        .changes.forEach { it.consume() }
+                }
+            })
+        }
+        failure?.let { message ->
+            androidx.compose.material3.Snackbar(
+                modifier = Modifier.align(Alignment.BottomCenter).imePadding().padding(12.dp),
+                action = {
+                    androidx.compose.material3.TextButton(onClick = {
+                        failure = null
+                        if (message == R.string.editor_trash_failed) leaveEditor(true)
+                        else scope.launch { flushAndSave() }
+                    }) { Text(stringResource(R.string.editor_retry)) }
+                },
+            ) { Text(stringResource(message)) }
+        }
         if (movingNote) {
             FolderPickerSheet(
                 label = note.title.ifBlank { "New Note" },

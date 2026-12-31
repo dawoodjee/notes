@@ -656,6 +656,43 @@ class SyncEngineTest {
     }
 
     @Test
+    fun `offline draft reaches a second local database after reconnect with formatting and edit time`() = runTest {
+        var online = false
+        var remote: RemoteNoteDto? = null
+        val wire = object : SyncTransport by transport {
+            override suspend fun fetchNoteForMerge(noteId: String): RemoteNoteDto? {
+                if (!online) throw UnknownHostException("offline")
+                return remote
+            }
+            override suspend fun insertNote(note: RemoteNoteDto) { remote = note }
+            override suspend fun pullNotes(sinceUpdatedAt: String?) = listOfNotNull(remote)
+            override suspend fun pullAllNoteIds() = setOfNotNull(remote?.id)
+        }
+        val first = SyncEngine(noteDao = noteDao, syncDao = syncDao, vault = vault, transport = wire)
+        val id = repository.createBlankNote()
+        val html = "<html>\n<h1>Offline</h1>\n<ul><li>First</li><li></li></ul>\n</html>"
+        repository.saveNoteBody(id, html)
+        val original = checkNotNull(noteDao.getNoteById(id))
+        first.syncNow()
+        assertEquals(SyncStatus.Offline, first.syncStatus.value)
+        assertNull(remote)
+        assertTrue(noteDao.getDirtyNotes().any { it.id == id })
+        online = true
+        first.syncNow()
+        assertTrue(noteDao.getDirtyNotes().isEmpty())
+        val second = NotesDatabaseProvider.openInMemory(ApplicationProvider.getApplicationContext<Context>())
+        try {
+            SyncEngine(noteDao = second.noteDao(), syncDao = second.syncDao(), vault = vault, transport = wire).syncNow()
+            val received = checkNotNull(second.noteDao().getNoteById(id))
+            assertEquals(original.bodyHtml, received.bodyHtml)
+            assertEquals(original.updatedAt, received.updatedAt)
+            assertTrue(second.noteDao().getDirtyNotes().isEmpty())
+        } finally {
+            second.close()
+        }
+    }
+
+    @Test
     fun `connectivity errors set SyncStatus Offline and record zero sync_issues rows`() = runTest {
         val throwingTransport = object : SyncTransport {
             var errorToThrow: Throwable = IOException("Network unreachable")

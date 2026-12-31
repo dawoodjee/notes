@@ -60,6 +60,26 @@ import java.lang.ref.WeakReference
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+internal fun NoteDocument.layoutKey() = segments.map {
+    when (it) {
+        is TextBlockSegment -> it.id
+        is ImageSegment -> it
+        is LinkCardSegment -> it
+    }
+}
+
+internal fun segmentHistory(json: String?, segment: TextBlockSegment): String? {
+    if (json == null) return null
+    return try {
+        val stack = org.json.JSONObject(json).getJSONObject("segments").getString(segment.id)
+        val history = org.json.JSONObject(stack)
+        val saved = history.getJSONArray("entries").getJSONObject(history.getInt("currentIndex"))
+        stack.takeIf { saved.getString("html") == HtmlCodec.writeLines(segment.lines) }
+    } catch (_: org.json.JSONException) {
+        null
+    }
+}
+
 /**
  * Bridges Compose toolbars/ViewModels to the active native [NotesEditText] instance(s)
  * without triggering Compose recomposition on normal typing keystrokes.
@@ -122,7 +142,11 @@ class SegmentEditorController {
     private val _isFocused = MutableStateFlow(false)
     val isFocused: StateFlow<Boolean> = _isFocused.asStateFlow()
 
+    private var boundDocument: NoteDocument? = null
+
     internal fun bindDocument(document: NoteDocument) {
+        if (boundDocument === document) return
+        boundDocument = document
         pendingDocument = document
     }
 
@@ -343,8 +367,21 @@ class SegmentEditorController {
         }
     }
 
-    internal fun captureUndoHistory(): UndoRedoStack.Export? =
-        primaryEditor()?.captureUndoHistory()
+    internal fun captureUndoHistory(): UndoRedoStack.Export? {
+        val doc = pendingDocument ?: return primaryEditor()?.captureUndoHistory()
+        if (doc.segments.size <= 1) return primaryEditor()?.captureUndoHistory()
+        // A single active stack would restore edits into the wrong side of an image.
+        val stacks = doc.segments.filterIsInstance<TextBlockSegment>().associate { block ->
+            val editor = segmentEditors[block.id]?.get() ?: return null
+            block.id to editor.captureUndoHistory()
+        }
+        if (stacks.isEmpty()) return null
+        return UndoRedoStack.Export(stacks.mapValues { it.value.revision }) {
+            val sections = org.json.JSONObject()
+            stacks.forEach { (id, stack) -> sections.put(id, stack.encode()) }
+            org.json.JSONObject().put("segments", sections).toString()
+        }
+    }
 
     fun restoreUndoHistoryJson(json: String) {
         primaryEditor()?.restoreUndoHistoryJson(json)
@@ -385,12 +422,13 @@ class SegmentEditorController {
     }
 
     fun applyRemoteUpdate(doc: NoteDocument): Boolean {
+        if (mountedEditorsInOrder().any { !it.isUserTypingIdle() || it.isComposing() }) return false
         val active = activeEditorRef?.get()
-        if (active != null && (active.isComposing() || !active.isUserTypingIdle())) {
-            return false
-        }
-
+        val previous = pendingDocument
         pendingDocument = doc
+        // Compose will remount changed structures. Never apply a whole note to
+        // a single active paragraph from the old layout.
+        if (previous != null && previous.layoutKey() != doc.layoutKey()) return true
         if (doc.segments.size <= 1 && doc.segments.all { it is TextBlockSegment }) {
             val lines = (doc.segments.firstOrNull() as? TextBlockSegment)?.lines
                 ?: listOf(DocLine(kind = "h1"))
@@ -778,7 +816,9 @@ fun SegmentEditorView(
                             scrollbarColor = scrollbarColor,
                             reduceMotion = reduceMotion,
                             blockSpacingEnabled = blockSpacingEnabled,
-                            initialUndoHistoryJson = null,
+                            initialUndoHistoryJson = remember(segment, initialUndoHistoryJson) {
+                                segmentHistory(initialUndoHistoryJson, segment)
+                            },
                             fillViewport = false,
                             makeActiveOnAttach = makeActive,
                             topInsetPx = inlineSegmentVerticalPx,

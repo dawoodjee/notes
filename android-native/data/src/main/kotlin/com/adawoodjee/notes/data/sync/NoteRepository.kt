@@ -144,8 +144,8 @@ class NoteRepository(
      * and marks `BODY`, `TITLE`, `UPDATED_AT` dirty.
      */
     suspend fun saveNoteBody(noteId: String, bodyHtml: String) {
-        val existing = noteDao.getNoteById(noteId) ?: return
-        if (existing.decryptFailed) return
+        val existing = checkNotNull(noteDao.getNoteById(noteId))
+        check(!existing.decryptFailed)
 
         val enriched = HtmlCodec.toEnrichedHtml(bodyHtml)
         val parsed = HtmlCodec.parseTitleAndSnippet(enriched)
@@ -157,7 +157,7 @@ class NoteRepository(
             NoteColumn.TITLE,
             NoteColumn.UPDATED_AT,
         )
-        noteDao.updateBodyFields(
+        val written = noteDao.updateBodyFields(
             id = noteId,
             title = parsed.title,
             snippet = parsed.snippet,
@@ -167,6 +167,7 @@ class NoteRepository(
             dirtyColumns = dirty,
             syncState = SyncState.DIRTY,
         )
+        check(written == 1)
     }
 
     /**
@@ -194,9 +195,9 @@ class NoteRepository(
         )
     }
 
-    suspend fun trashNote(noteId: String) {
-        val existing = noteDao.getNoteById(noteId) ?: return
-        if (existing.decryptFailed) return
+    suspend fun trashNote(noteId: String): Boolean {
+        val existing = noteDao.getNoteById(noteId) ?: return false
+        if (existing.decryptFailed) return false
 
         val now = nowIsoProvider()
         val dirty = DirtyColumns.markDirty(
@@ -205,7 +206,7 @@ class NoteRepository(
             NoteColumn.TRASHED_AT,
             NoteColumn.UPDATED_AT,
         )
-        noteDao.updateMetadataFields(
+        val written = noteDao.updateMetadataFields(
             id = noteId,
             isPinned = existing.isPinned,
             isTrashed = true,
@@ -215,6 +216,7 @@ class NoteRepository(
             dirtyColumns = dirty,
             syncState = SyncState.DIRTY,
         )
+        return written == 1
     }
 
     suspend fun restoreNote(noteId: String) {

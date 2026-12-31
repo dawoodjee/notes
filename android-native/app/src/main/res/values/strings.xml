@@ -1,3 +1,7 @@
 <resources>
     <string name="app_name">Notes PoC</string>
+    <string name="about_changelog_0_6_1">Changes are saved before you leave the editor or move a note to Trash. If saving fails, the editor stays open.</string>
+    <string name="editor_save_failed">Couldn’t save changes. Try again.</string>
+    <string name="editor_trash_failed">Couldn’t move note to Trash.</string>
+    <string name="editor_retry">Retry</string>
 </resources>

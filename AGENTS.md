@@ -9,3 +9,9 @@ It filters workspace hits to tracked files in this checkout. Read only the relev
 line ranges. For call paths, use `spannercg explore --max-files 2 "Class method"`
 and keep only relevant results. Avoid rereading source already returned.
 Use `rg` for missing or stale hits, untracked files and the vendored editor.
+
+## Internationalization
+
+Use localization resources for new UI copy, locale-aware formatting and plurals,
+and layout that supports RTL and longer translations. Preserve Unicode text and
+selection boundaries. Keep speech language independent of interface language.

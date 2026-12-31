@@ -47,6 +47,29 @@ class NoteDaoTest {
         )
     }
 
+    @Test
+    fun missingAndUnreadableRowsCannotReportSuccessfulWrites() = runTest {
+        val id = repository.createBlankNote()
+        val note = checkNotNull(noteDao.getNoteById(id))
+        noteDao.upsertNote(note.copy(decryptFailed = true))
+        assertTrue(runCatching { repository.saveNoteBody(id, "discarded") }.isFailure)
+        assertFalse(repository.trashNote(id))
+        assertEquals(note.bodyHtml, noteDao.getNoteById(id)?.bodyHtml)
+        noteDao.deleteById(id)
+        assertTrue(runCatching { repository.saveNoteBody(id, "discarded") }.isFailure)
+        assertFalse(repository.trashNote(id))
+    }
+
+    @Test
+    fun trashAndRestoreKeepLastSavedFormatting() = runTest {
+        val id = repository.createBlankNote()
+        val body = "<html>\n<h1>Draft</h1>\n<ul><li>Last edit</li></ul>\n</html>"
+        repository.saveNoteBody(id, body)
+        assertTrue(repository.trashNote(id))
+        repository.restoreNote(id)
+        assertEquals(body, noteDao.getNoteById(id)?.bodyHtml)
+    }
+
     @After
     fun tearDown() {
         database.close()

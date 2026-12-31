@@ -61,7 +61,7 @@ interface NoteDao {
         updatedAt: String,
         dirtyColumns: String,
         syncState: String,
-    )
+    ): Int
 
     @Query(
         """
@@ -85,7 +85,7 @@ interface NoteDao {
         updatedAt: String,
         dirtyColumns: String,
         syncState: String,
-    )
+    ): Int
 
     @Query("SELECT * FROM notes WHERE dirty_columns != '' ORDER BY updated_at ASC")
     suspend fun getDirtyNotes(): List<NoteEntity>
