@@ -15,7 +15,10 @@ import java.io.IOException
 import java.io.InputStream
 import java.security.MessageDigest
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.GZIPInputStream
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 @Keep
 internal object TinyNative {
@@ -70,6 +73,25 @@ internal class SilenceWindow {
     }
 }
 
+internal class SpeechLevel {
+    private var envelope = 0f
+
+    fun push(frame: FloatArray, voiced: Boolean): Float {
+        val target = if (voiced) {
+            var energy = 0f
+            for (sample in frame) energy += sample * sample
+            val rms = sqrt(energy / frame.size)
+            // Speech rarely approaches full-scale PCM. Map 20% RMS to the top of the meter.
+            (rms * 5f).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+        val response = if (target > envelope) 0.65f else 0.45f
+        envelope += (target - envelope) * response
+        return (envelope * 100f).roundToInt() / 100f
+    }
+}
+
 private fun File.matchesDigest(expected: String): Boolean {
     if (!isFile) return false
     val sha = MessageDigest.getInstance("SHA-256")
@@ -106,6 +128,7 @@ internal class TinyDictation(
     private val onPartial: (String) -> Unit,
     private val onFinal: (String) -> Unit,
     private val onError: (String) -> Unit,
+    private val onLevel: (Float) -> Unit,
     private val onReady: () -> Unit,
 ) : Dictation {
     companion object {
@@ -114,6 +137,8 @@ internal class TinyDictation(
     private class Run {
         @Volatile var finishing = false
         @Volatile var cancelled = false
+        @Volatile var level = 0f
+        val levelPending = AtomicBoolean(false)
     }
     private val main = Handler(Looper.getMainLooper())
     private var current: Run? = null
@@ -155,10 +180,21 @@ internal class TinyDictation(
         }
     }
 
+    private fun publishLevel(run: Run, level: Float) {
+        if (run.level == level) return
+        run.level = level
+        if (!run.levelPending.compareAndSet(false, true)) return
+        main.post {
+            run.levelPending.set(false)
+            if (!run.cancelled && !run.finishing) onLevel(run.level)
+        }
+    }
+
     @SuppressLint("MissingPermission")
     private fun listen(run: Run, handle: Long) {
         val transcript = StreamingTranscript()
         val silence = SilenceWindow()
+        val speechLevel = SpeechLevel()
         fun feed(audio: FloatArray?, n: Int) {
             val bytes = checkNotNull(TinyNative.feed(handle, audio, n))
             if (bytes.size <= 2) return
@@ -195,10 +231,13 @@ internal class TinyDictation(
                 if (used < frame.size) continue
                 feed(frame, used)
                 used = 0
-                if (silence.push(TinyNative.voiced(handle))) break
+                val voiced = TinyNative.voiced(handle)
+                if (silence.push(voiced)) break
+                publishLevel(run, speechLevel.push(frame, voiced))
             }
             // Drain the audio already captured while the decoder was running, bounded to the ring size.
-            if (run.finishing && !run.cancelled) {
+            if (run.finishing && !run.cancelled &&
+                recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
                 val remaining = 16000 * 3
                 val tail = FloatArray(remaining + used)
                 frame.copyInto(tail, endIndex = used)
@@ -209,6 +248,7 @@ internal class TinyDictation(
             }
             if (used > 0 && !run.cancelled) feed(frame, used)
         } finally {
+            publishLevel(run, 0f)
             recorder.release()
         }
         if (!run.cancelled) {

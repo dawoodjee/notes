@@ -1,6 +1,14 @@
 package com.adawoodjee.notes.poc.ui.voice
 
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import com.adawoodjee.notes.poc.ui.editor.CompactPrompt
+import com.adawoodjee.notes.poc.ui.theme.NotesThemeTokens
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
@@ -28,23 +36,28 @@ internal fun ModelDialog(onDismiss: () -> Unit, onStart: () -> Unit) {
         state == WorkInfo.State.FAILED -> stringResource(R.string.voice_model_retry)
         else -> stringResource(R.string.voice_model_size)
     }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.voice_model_title)) },
-        text = { Text(status) },
-        confirmButton = {
-            when {
-                ready -> TextButton(onClick = onStart) { Text(stringResource(R.string.voice_start)) }
-                running -> TextButton(onClick = onDismiss) { Text(stringResource(R.string.voice_hide)) }
-                else -> TextButton(onClick = { VoiceModels.enqueue(context) }) {
-                    Text(stringResource(R.string.voice_download))
+    val colors = NotesThemeTokens.colors
+    CompactPrompt(onDismiss) {
+        Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.voice_model_title), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Text(status, fontSize = 12.sp, lineHeight = 16.sp, color = colors.mutedForeground)
+            }
+            VerticalDivider(Modifier.height(22.dp), color = colors.border)
+            TextButton(onClick = {
+                when {
+                    ready -> onStart()
+                    running -> onDismiss()
+                    else -> VoiceModels.enqueue(context)
                 }
+            }) {
+                Text(stringResource(when {
+                    ready -> R.string.voice_start
+                    running -> R.string.voice_hide
+                    else -> R.string.voice_download
+                }), color = colors.foreground)
             }
-        },
-        dismissButton = {
-            if (!ready && android.os.Build.VERSION.SDK_INT >= 31) {
-                TextButton(onClick = onStart) { Text(stringResource(R.string.voice_android)) }
-            }
-        },
-    )
+        }
+    }
 }

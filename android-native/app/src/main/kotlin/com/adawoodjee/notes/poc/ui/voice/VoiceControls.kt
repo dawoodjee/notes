@@ -4,12 +4,17 @@ import android.icu.text.MeasureFormat
 import android.icu.util.Measure
 import android.icu.util.MeasureUnit
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.runtime.State
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.sp
+import com.adawoodjee.notes.poc.ui.editor.FormatMetrics
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -22,8 +27,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -81,7 +84,6 @@ fun VoiceButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
  * is the recognizer's current hypothesis. Resolve the hypothesis into [text] or clear it
  * before exposing a paused, ready session. While recording, insertion requests finalization.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun VoiceControls(
     text: String,
@@ -96,6 +98,7 @@ fun VoiceControls(
     modifier: Modifier = Modifier,
     onEdit: (String) -> Unit = {},
     preparing: Boolean = false,
+    level: State<Float>? = null,
 ) {
     val colors = NotesThemeTokens.colors
     var collapsed by rememberSaveable { mutableStateOf(false) }
@@ -119,11 +122,12 @@ fun VoiceControls(
     }
     val quickInsert = seconds <= QuickInsertSeconds &&
         liveDraft.codePointCount(0, liveDraft.length) <= QuickInsertCharacters
-    val canReview = !busy && liveDraft.isNotBlank()
+    val canReview = !busy
     val canInsert = !busy && liveDraft.isNotBlank() &&
         if (reviewing) !recording && reviewValue.text.isNotBlank()
         else recording || text.isNotBlank()
-    val shownError = error?.takeIf { it.isNotBlank() }
+    val recovered = stringResource(R.string.voice_recovered)
+    val shownError = error?.takeIf { it.isNotBlank() && (!collapsed || it != recovered) }
 
     val status = stringResource(
         when {
@@ -148,160 +152,97 @@ fun VoiceControls(
     }
     val insertDraft: () -> Unit = { onInsert(if (reviewing) reviewValue.text else text) }
 
+    val expandedReview = reviewing && !collapsed
+    val lineHeight = 19.sp
+    val textHeight = with(LocalDensity.current) { lineHeight.toDp() * 2 }
     Box(
-        modifier = modifier.fillMaxWidth().imePadding().padding(horizontal = 12.dp, vertical = 8.dp),
+        modifier = modifier.fillMaxWidth().imePadding().padding(
+            horizontal = FormatMetrics.PillSide, vertical = FormatMetrics.PillAboveKeyboard,
+        ),
         contentAlignment = Alignment.BottomCenter,
     ) {
         Surface(
-            modifier = if (collapsed) {
-                Modifier.widthIn(max = 360.dp)
-            } else {
-                Modifier.widthIn(max = 460.dp).fillMaxWidth()
-            },
-            shape = if (collapsed && shownError == null) CircleShape else RoundedCornerShape(24.dp),
-            color = colors.card,
+            modifier = if (collapsed) Modifier.widthIn(max = 340.dp) else Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(FormatMetrics.PillHeight / 2),
+            color = colors.background,
             contentColor = colors.foreground,
             border = BorderStroke(1.dp, colors.border),
-            shadowElevation = 4.dp,
         ) {
             Column(
-                modifier = if (collapsed) Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                else Modifier.verticalScroll(rememberScrollState()).padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                if (expandedReview) Modifier.verticalScroll(rememberScrollState()).padding(10.dp)
+                else Modifier.padding(horizontal = 4.dp),
             ) {
-                if (collapsed) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        VoiceIconButton(NotesIcons.ChevronUp, stringResource(R.string.voice_expand)) {
-                            collapsed = false
-                        }
-                        Box(
-                            Modifier.padding(end = 6.dp).size(6.dp).background(
-                                if (recording && !busy) colors.tint else colors.mutedForeground,
-                                CircleShape,
-                            ),
-                        )
-                        VoiceTimer(
-                            seconds,
-                            modifier = Modifier.weight(1f, fill = false),
-                            status = status,
-                        )
-                        VoiceIconButton(
-                            if (recording) VoicePause else VoicePlay,
-                            toggleLabel,
-                            enabled = !busy,
-                            onClick = toggleRecording,
-                        )
-                        if (quickInsert && !reviewing) {
-                            VoiceIconButton(
-                                NotesIcons.Check,
-                                insertLabel,
-                                tint = colors.tint,
-                                enabled = canInsert,
-                                onClick = insertDraft,
-                            )
-                        } else {
-                            VoiceIconButton(
-                                NotesIcons.Pencil,
-                                reviewLabel,
-                                tint = colors.tint,
-                                enabled = reviewing || canReview,
-                            ) {
-                                if (reviewing) collapsed = false else openReview()
-                            }
-                        }
-                    }
-                } else {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            modifier = Modifier.size(36.dp).background(colors.secondary, CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(VoiceWave, null, Modifier.size(20.dp), tint = colors.mutedForeground)
-                        }
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                status,
-                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                                style = MaterialTheme.typography.labelLarge,
-                            )
-                            VoiceTimer(seconds)
+                if (expandedReview) {
+                    OutlinedTextField(
+                        value = reviewValue,
+                        onValueChange = { value ->
+                            val changed = value.text != reviewValue.text
+                            reviewValue = value
+                            if (changed) onEdit(value.text)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        readOnly = busy || recording,
+                        label = { Text(stringResource(R.string.voice_draft)) },
+                        minLines = 2, maxLines = 5,
+                        shape = RoundedCornerShape(16.dp),
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.foreground),
+                    )
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        VoiceIconButton(NotesIcons.Trash, stringResource(R.string.voice_discard),
+                            enabled = !busy) { confirmingDiscard = true }
+                        VoiceIconButton(if (recording) VoicePause else VoicePlay, toggleLabel,
+                            enabled = !busy, onClick = toggleRecording)
+                        androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                        TextButton(onClick = insertDraft, enabled = canInsert) {
+                            Text(insertLabel, color = if (canInsert) colors.foreground else colors.mutedForeground)
                         }
                         VoiceIconButton(NotesIcons.ChevronDown, stringResource(R.string.voice_compact)) {
                             collapsed = true
                         }
                     }
-                    if (reviewing) {
-                        OutlinedTextField(
-                            value = reviewValue,
-                            onValueChange = { value ->
-                                val textChanged = value.text != reviewValue.text
-                                reviewValue = value
-                                if (textChanged) onEdit(value.text)
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            readOnly = busy || recording,
-                            label = { Text(stringResource(R.string.voice_draft)) },
-                            minLines = 2,
-                            maxLines = 5,
-                            shape = RoundedCornerShape(16.dp),
-                            textStyle = MaterialTheme.typography.bodyMedium,
-                        )
-                    } else {
-                        Text(
-                            text = liveDraft.ifBlank { stringResource(R.string.voice_empty_draft) },
-                            modifier = Modifier.fillMaxWidth()
-                                .background(colors.secondary, RoundedCornerShape(16.dp))
-                                .heightIn(min = 56.dp, max = 108.dp)
-                                .verticalScroll(rememberScrollState(), reverseScrolling = true)
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            color = colors.mutedForeground,
-                            fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                }
-
-                if (shownError != null) {
-                    Text(
-                        shownError,
-                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-                            .heightIn(max = 80.dp)
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        color = colors.mutedForeground,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-
-                if (!collapsed) {
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
+                } else {
+                    Row(
+                        modifier = Modifier.heightIn(min = FormatMetrics.PillHeight),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        SoundWave(level, recording, status)
+                        if (collapsed) {
+                            VoiceTimer(seconds, Modifier.padding(horizontal = 8.dp), status)
+                        } else {
+                            // Pin the last two lines to the bottom as provisional words change.
+                            Box(Modifier.weight(1f).heightIn(min = 44.dp)
+                                .clickable(enabled = canReview, onClickLabel = reviewLabel, onClick = openReview)
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                                contentAlignment = Alignment.CenterStart) {
+                                Text(
+                                    if (preparing || busy) status else liveDraft.ifBlank { stringResource(R.string.voice_empty_draft) },
+                                    modifier = Modifier.heightIn(max = textHeight)
+                                        .verticalScroll(rememberScrollState(), reverseScrolling = true, enabled = false),
+                                    color = colors.mutedForeground,
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        lineHeight = lineHeight, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
+                                )
+                            }
+                        }
+                        VerticalDivider(Modifier.height(22.dp), color = colors.border)
+                        VoiceIconButton(if (recording) VoicePause else VoicePlay, toggleLabel,
+                            enabled = !busy, onClick = toggleRecording)
+                        if (!collapsed) {
+                            VoiceIconButton(NotesIcons.Check, if (quickInsert) insertLabel else reviewLabel,
+                                enabled = canInsert, tint = colors.foreground,
+                                onClick = if (quickInsert) insertDraft else openReview)
+                        }
                         VoiceIconButton(
-                            NotesIcons.Trash,
-                            stringResource(R.string.voice_discard),
-                            enabled = !busy,
-                        ) { confirmingDiscard = true }
-                        TextButton(onClick = toggleRecording, enabled = !busy) { Text(toggleLabel) }
-                        if (!reviewing && quickInsert) {
-                            TextButton(onClick = openReview, enabled = canReview) { Text(reviewLabel) }
-                        }
-                        val showInsert = reviewing || quickInsert
-                        Button(
-                            onClick = if (showInsert) insertDraft else openReview,
-                            enabled = if (showInsert) canInsert else canReview,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = colors.tintButton,
-                                contentColor = colors.onAccent,
-                            ),
-                        ) {
-                            Text(if (showInsert) insertLabel else reviewLabel)
-                        }
+                            if (collapsed) NotesIcons.ChevronUp else NotesIcons.ChevronDown,
+                            stringResource(if (collapsed) R.string.voice_expand else R.string.voice_compact),
+                        ) { collapsed = !collapsed }
                     }
+                }
+                if (shownError != null) {
+                    Text(shownError, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                        .heightIn(max = 80.dp).verticalScroll(rememberScrollState())
+                        .padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
+                        color = colors.mutedForeground, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -335,6 +276,27 @@ fun VoiceControls(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun SoundWave(level: State<Float>?, recording: Boolean, status: String) {
+    val color = NotesThemeTokens.colors.mutedForeground
+    val reduceMotion = NotesThemeTokens.reduceMotion
+    val bars = remember { floatArrayOf(.28f, .67f, 1f, .45f, .83f, .37f) }
+    Canvas(Modifier.padding(start = 9.dp, end = 4.dp).size(22.dp)
+        .semantics { contentDescription = status }) {
+        val amplitude = when {
+            !recording -> 0f
+            reduceMotion -> .55f
+            else -> level?.value?.coerceIn(0f, 1f) ?: 0f
+        }
+        bars.forEachIndexed { i, weight ->
+            val x = (i + .5f) * size.width / bars.size
+            val height = 1.dp.toPx() + (size.height / 2 - 2.dp.toPx()) * amplitude * weight
+            drawLine(color, Offset(x, center.y - height), Offset(x, center.y + height),
+                1.8.dp.toPx(), StrokeCap.Round)
+        }
     }
 }
 
@@ -375,7 +337,7 @@ private fun VoiceIconButton(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    IconButton(onClick = onClick, enabled = enabled) {
+    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(44.dp)) {
         Icon(icon, label, Modifier.size(20.dp), tint = if (enabled) tint else tint.copy(alpha = 0.38f))
     }
 }

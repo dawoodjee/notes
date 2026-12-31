@@ -6,7 +6,13 @@ Save text before leaving the editor or moving the note to Trash. On a failed bod
 
 ## Voice input
 
-### Android 0.6.2-dev2
+### Android 0.6.2-dev3
+
+TinyASR is the only recording engine. The compact download prompt shares the formatter surface and margins with the link action menu. Tap a transcript to review it, including an empty draft to reach Discard. The check inserts a short draft or opens review for longer dictation. Collapsing hides the recovery reminder while keeping actionable errors visible. The meter follows speech-gated microphone amplitude with reduced motion support.
+
+Link layout swiping remains a design prototype. Plan to retain the underlying URL and editable label, isolate gestures from paragraph swipes, and apply the last chosen style only to new links. Resolve metadata privacy, offline fallback and cross-client round trips before enabling remote thumbnails.
+
+### Android 0.6.2-dev2 (historical)
 
 The waveform beside the formatting bar opens the offline model download. TinyASR is the default once installed. Android on-device recognition remains available on API 31+ while the model is missing. The 31 MiB language model supports English, Spanish, Italian and Portuguese. This preview follows the app locale and defaults to English. Add an independent language picker later.
 

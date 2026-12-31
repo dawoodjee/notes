@@ -71,7 +71,7 @@ class LinkTapDeviceTest {
             tapViewAt(editor, rightOfLine, y)
         }
         compose.waitForIdle()
-        compose.onNodeWithText("Copy link").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Copy link").assertDoesNotExist()
 
         // Clear focus (reading mode) and tap directly on the link -> sheet opens without keyboard.
         compose.runOnIdle {
@@ -86,10 +86,12 @@ class LinkTapDeviceTest {
             tapViewAt(editor, x, y)
         }
         compose.waitUntil(5000) {
-            compose.onAllNodesWithText("Copy link").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithContentDescription("Copy link").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("https://example.com").assertIsDisplayed()
-        compose.onNodeWithText("Open").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Open").assertIsDisplayed()
+        compose.onNodeWithText("Edit link").assertDoesNotExist()
+        compose.onNodeWithContentDescription("More link options").performClick()
         compose.onNodeWithText("Edit link").assertIsDisplayed()
         compose.onNodeWithText("Remove link").assertIsDisplayed()
 
@@ -118,8 +120,9 @@ class LinkTapDeviceTest {
             tapViewAt(editor, x, y)
         }
         compose.waitUntil(5000) {
-            compose.onAllNodesWithText("Remove link").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithContentDescription("More link options").fetchSemanticsNodes().isNotEmpty()
         }
+        compose.onNodeWithContentDescription("More link options").performClick()
         compose.onNodeWithText("Remove link").performClick()
         compose.waitForIdle()
         compose.runOnIdle {

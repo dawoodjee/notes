@@ -618,6 +618,7 @@ fun NoteEditorScreen(
                                 modifier = Modifier.align(Alignment.BottomCenter),
                                 onEdit = voice::edit,
                                 preparing = voice.preparing,
+                                level = voice.level,
                             )
                         }
                     }

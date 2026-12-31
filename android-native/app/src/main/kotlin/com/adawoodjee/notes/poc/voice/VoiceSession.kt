@@ -43,6 +43,8 @@ internal class VoiceSession(
         private set
     var conflict by mutableStateOf(false)
         private set
+    private val audioLevel = mutableFloatStateOf(0f)
+    val level: State<Float> = audioLevel
     private val lock = Mutex()
     private var delayed: Job? = null
     private var timer: Job? = null
@@ -61,17 +63,15 @@ internal class VoiceSession(
     private var quietSince = 0L
     private fun selectEngine(): Dictation {
         if (engine != null) return engine.invoke(context, ::hypothesis, ::finalizeWords, ::interrupt)
-        if (VoiceModels.ready(context)) {
-            preparing = true
-            return TinyDictation(context.applicationContext, ::hypothesis, ::finalizeWords, ::interrupt) {
-                preparing = false
-            }
-        }
-        return LocalDictation(context, ::hypothesis, ::finalizeWords) { message ->
-            if (message == context.getString(R.string.local_dictation_no_speech)) {
-                finalizeWords(partial)
-            } else interrupt(message)
-        }
+        preparing = true
+        return TinyDictation(
+            context.applicationContext,
+            ::hypothesis,
+            ::finalizeWords,
+            ::interrupt,
+            onLevel = { audioLevel.floatValue = it },
+            onReady = { preparing = false },
+        )
     }
 
     private fun joined(words: String): String {
@@ -189,6 +189,7 @@ internal class VoiceSession(
 
     private fun stop() {
         if (!recording) return
+        audioLevel.floatValue = 0f
         recording = false
         preparing = false
         listening = false
@@ -229,10 +230,7 @@ internal class VoiceSession(
                 delay(1000)
                 val row = draft ?: break
                 draft = row.copy(seconds = row.seconds + 1)
-                if (recognizer is LocalDictation && android.os.SystemClock.elapsedRealtime() - quietSince >= 60_000L) {
-                    stop()
-                    checkpointSoon(true)
-                } else if (full()) interrupt(context.getString(R.string.voice_limit))
+                if (full()) interrupt(context.getString(R.string.voice_limit))
                 else if (row.seconds % 5L == 4L && !enoughSpace()) interrupt(context.getString(R.string.voice_low))
             }
         }
@@ -247,6 +245,7 @@ internal class VoiceSession(
             return
         }
         finishing = true
+        audioLevel.floatValue = 0f
         busy = true
         insertOnFinal = insert
         recognizer?.finish()
