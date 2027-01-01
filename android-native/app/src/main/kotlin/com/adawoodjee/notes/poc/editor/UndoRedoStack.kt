@@ -66,6 +66,22 @@ class UndoRedoStack(
         lastEditCoalescible = false
     }
 
+    // Enrich the edit in place. Typing since the request must stay independently undoable.
+    internal fun completeLink(action: EditorSnapshot, before: String, after: String, occurrence: Int) {
+        val first = entries.indexOfFirst { it === action }
+        if (first < 0) return
+        for (i in first..currentIndex) {
+            val entry = entries[i]
+            var start = -before.length
+            repeat(occurrence + 1) {
+                start = entry.html.indexOf(before, start + before.length)
+                if (start < 0) return
+            }
+            entries[i] = entry.copy(html = entry.html.replaceRange(start, start + before.length, after))
+            revision = Any()
+        }
+    }
+
     fun breakCoalescing() {
         lastEditCoalescible = false
     }

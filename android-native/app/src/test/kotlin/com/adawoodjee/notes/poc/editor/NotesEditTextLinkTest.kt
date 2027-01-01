@@ -81,4 +81,26 @@ class NotesEditTextLinkTest {
         assertTrue(editor.updateLink(hit.start, hit.end, "Example Org", "https://example.org/test"))
         assertTrue(SpannableHtmlBridge.toHtml(editor.editableText!!).contains("<a href=\"https://example.org/test\">Example Org</a>"))
     }
+
+    @Test fun previewOnlyJoinsAnExplicitEdit() {
+        val url = "https://alps.test"
+        LinkPreviews.seed(url, LinkPreview("A & B", null))
+        try {
+            val editor = createEditor("""<p><a href="$url" data-notes-extra="old">Peak</a></p>""")
+            fun html() = SpannableHtmlBridge.toHtml(editor.editableText!!)
+            assertFalse(html().contains("data-notes-title"))
+            editor.cycleLink(editor.findLinkAtOffset(editor.editableText!!, 1)!!, 1)
+            assertTrue(html(), html().contains("A &amp; B"))
+            assertTrue(html().contains("data-notes-extra"))
+            editor.undo()
+            assertFalse(html().contains("data-notes-title"))
+            editor.redo()
+            assertTrue(html().contains("data-notes-title"))
+            editor.updateLink(0, 4, "Hill", "https://other.test")
+            assertFalse(html().contains("data-notes-title"))
+            assertTrue(html().contains("data-notes-extra"))
+        } finally {
+            LinkPreviews.evict(url)
+        }
+    }
 }

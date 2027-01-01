@@ -1895,6 +1895,35 @@ class NotesEditText @JvmOverloads constructor(
         LinkPreviews.retry(context, url, ref) { ref.get()?.refreshLinks(url) }
     }
 
+    // Only callers that created a local undo boundary may change saved attributes.
+    private fun completePreview(span: LinkMarkSpan) {
+        val action = undoStack.current() ?: return
+        val before = span.toMark().open
+        val ed = editableText
+        val start = ed.getSpanStart(span)
+        if (start < 0) return
+        val occurrence = ed.getSpans(0, start, LinkMarkSpan::class.java)
+            .count { ed.getSpanStart(it) < start && it.toMark().open == before }
+        val owner = java.lang.ref.WeakReference(this)
+        LinkPreviews.request(context, span.url, isAttachedToWindow, owner) {
+            val view = owner.get() ?: return@request
+            val text = view.editableText
+            val from = text.getSpanStart(span)
+            val to = text.getSpanEnd(span)
+            if (from < 0 || to <= from) return@request
+            val preview = LinkPreviews.cached(span.url) ?: return@request
+            if (preview.upgrade) return@request
+            val enriched = span.edited(preview = preview)
+            val after = enriched.toMark().open
+            if (before == after) return@request
+            text.removeSpan(span)
+            text.setSpan(enriched, from, to, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            view.renderLink(enriched)
+            view.undoStack.completeLink(action, before, after, occurrence)
+            view.markContentDirty()
+        }
+    }
+
     internal fun cycleLink(target: TappedLink, delta: Int): TappedLink? {
         val ed = editableText
         if (target.start !in 0 until ed.length || target.end > ed.length) return null
@@ -1909,6 +1938,7 @@ class NotesEditText @JvmOverloads constructor(
         renderLink(span, request = true)
         linkPrefs.linkStyle = layout
         recordUndoBoundaryNow()
+        completePreview(span)
         markContentDirty()
         emitSelectionAndHistoryIfChanged()
         return hit.copy(isExplicitSpan = true, layout = layout)
@@ -1929,6 +1959,7 @@ class NotesEditText @JvmOverloads constructor(
         ed.setSpan(span, start, start + raw.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         renderLink(span, request = true)
         recordUndoBoundaryNow()
+        completePreview(span)
         markContentDirty()
         emitSelectionAndHistoryIfChanged()
         return true
@@ -1943,6 +1974,7 @@ class NotesEditText @JvmOverloads constructor(
         commitPendingTypingSnapshotIfNeeded(forceBoundary = false)
         lastUserInputUptimeMs = SystemClock.uptimeMillis()
 
+        var added: LinkMarkSpan? = null
         withProgrammaticChange {
             val existing = ed.getSpans(start, end, LinkMarkSpan::class.java)
             for (span in existing) {
@@ -1950,9 +1982,11 @@ class NotesEditText @JvmOverloads constructor(
             }
             ed.getSpans(start, end, LinkInk::class.java).forEach(ed::removeSpan)
             ed.replace(start, end, display)
-            val updated = LinkMarkSpan(url = normalized, linkColor = styleColors.linkColor)
+            val old = existing.firstOrNull()
+            val updated = old?.edited(normalized) ?: LinkMarkSpan(normalized, styleColors.linkColor)
             val layout = existing.firstOrNull()?.layout ?: linkPrefs.linkStyle
-            val replacement = if (layout == LinkStyle.TITLE) updated else updated.styled(layout)
+            val replacement = if (old != null || layout == LinkStyle.TITLE) updated else updated.styled(layout)
+            if (old == null) added = replacement
             ed.setSpan(
                 replacement,
                 start,
@@ -1964,6 +1998,7 @@ class NotesEditText @JvmOverloads constructor(
         }
 
         recordUndoBoundaryNow()
+        added?.let(::completePreview)
         markContentDirty()
         emitSelectionAndHistoryIfChanged()
         return true

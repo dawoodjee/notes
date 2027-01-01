@@ -22,6 +22,7 @@ internal object LinkPreviewCache {
     private const val LIMIT = 2_097_152
     // Legacy entries start with a short UTF length (at most 220 title characters).
     private const val VERSION: Byte = -1
+    private const val WITH_ADDRESS: Byte = -2
     private const val WEEK = 7L * 24 * 60 * 60 * 1000
     private val key by lazy {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -51,17 +52,19 @@ internal object LinkPreviewCache {
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, bytes, 0, 12))
         cipher.updateAAD(file.name.toByteArray())
         val plain = cipher.doFinal(bytes, 12, bytes.size - 12)
-        val legacy = plain.first() != VERSION
+        val withAddress = plain.first() == WITH_ADDRESS
+        val legacy = !withAddress && plain.first() != VERSION
         val data = DataInputStream(plain.inputStream())
         if (!legacy) data.readByte()
         val title = data.readUTF().ifEmpty { null }
+        val address = if (withAddress) data.readUTF().ifEmpty { null } else null
         val image = if (data.available() > 0) BitmapFactory.decodeStream(data) else null
         // Claim the one automatic refresh before contacting the site. Keep the original
         // pixels on disk even if offline, and skip the fetch if we cannot persist the claim.
         val upgrade = legacy && image != null && runCatching {
             store(file, byteArrayOf(VERSION) + plain)
         }.getOrDefault(false)
-        return LinkPreview(title, image, upgrade = upgrade)
+        return LinkPreview(title, image, upgrade = upgrade, imageUrl = address)
     }
 
     @Suppress("DEPRECATION") // WEBP supports lossy colour with alpha back to API 24.
@@ -70,8 +73,9 @@ internal object LinkPreviewCache {
         while (true) {
             val bytes = ByteArrayOutputStream()
             DataOutputStream(bytes).apply {
-                writeByte(VERSION.toInt())
+                writeByte(WITH_ADDRESS.toInt())
                 writeUTF(preview.title.orEmpty())
+                writeUTF(preview.imageUrl.orEmpty())
             }
             if (image != null && !image.compress(Bitmap.CompressFormat.WEBP, 90, bytes)) return
             if (store(file, bytes.toByteArray()) || image == null) return
