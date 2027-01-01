@@ -626,6 +626,17 @@ export interface SanitizationConfig {
  * Props for the `<EnrichedTextInput />` rich-text editor component.
  */
 export interface EnrichedTextInputProps extends Omit<ViewProps, 'children'> {
+  webLinks?: {
+    style: string;
+    address: (raw: string, picture?: boolean) => string | null;
+    show: (link: {
+      action: 'popup' | 'menu' | 'edit' | 'open';
+      from: number; to: number; rect: DOMRect;
+      url: string; words: string; style: string; editable: boolean;
+      apply: (change: { style?: string; words?: string; url?: string } | null) => void;
+      focus: () => void;
+    }) => void;
+  };
     /**
      * Ref to the imperative handle that exposes editor commands.
      * Create with `useRef<EnrichedTextInputInstance>(null)`.

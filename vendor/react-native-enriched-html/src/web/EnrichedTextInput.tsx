@@ -1,3 +1,4 @@
+import { linkAction, linkSpace } from './linkActions';
 import { clearFindPaint, paintFindMatch } from './findPaint';
 import {
   useCallback,
@@ -158,6 +159,7 @@ export const EnrichedTextInput = ({
   onChangeText,
   onChangeHtml,
   onChangeState,
+  webLinks,
   onLinkDetected,
   onLinkPress,
   onSubmitEditing,
@@ -225,6 +227,7 @@ export const EnrichedTextInput = ({
   const submitBehaviorRef = useStableRef(submitBehavior);
   const onSubmitEditingRef = useStableRef(onSubmitEditing);
   const onKeyPressRef = useStableRef(onKeyPress);
+  const links = useStableRef(webLinks);
   const onLinkPressRef = useStableRef(onLinkPress);
   const useHtmlNormalizerRef = useStableRef(useHtmlNormalizer);
   const sanitizationConfigRef = useStableRef(sanitizationConfig);
@@ -365,13 +368,24 @@ export const EnrichedTextInput = ({
       },
       editorProps: {
         ...clearOfBottom,
-        handleKeyDown: (view, event) => handleKeyDown(view.state.doc, event),
+        handleKeyDown: (view, event) => {
+          if (!event.isComposing && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k')
+            return linkAction(editorInstanceRef.current, links.current, event);
+          if (!event.isComposing && event.key === ' ' && linkSpace(editorInstanceRef.current, links.current)) return true;
+          return handleKeyDown(view.state.doc, event);
+        },
         handleDOMEvents: {
+          contextmenu: (_, event) => linkAction(editorInstanceRef.current, links.current, event),
+          mouseover: (_, event) => {
+            const a = (event.target as HTMLElement).closest('a');
+            if (a) a.title = a.getAttribute('href') ?? '';
+            return false;
+          },
           click: (view, event) => {
             if (handleCheckboxPress(event, editor, view)) {
               return true;
             }
-            return handleLinkPress(event);
+            return linkAction(editorInstanceRef.current, links.current, event) || handleLinkPress(event);
           },
           mousedown: (view, event) =>
             handleLinkMouseDown(event) || handleClickBelowText(view, event),
@@ -401,6 +415,10 @@ export const EnrichedTextInput = ({
     },
     [tiptapContent, extensions]
   );
+
+  useEffect(() => {
+    editor?.setEditable(editable, false);
+  }, [editor, editable]);
 
   useEffect(() => {
     editorInstanceRef.current = editor ?? null;

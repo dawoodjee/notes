@@ -1,0 +1,85 @@
+import { getMarkRange } from '@tiptap/core';
+import { closeHistory } from '@tiptap/pm/history';
+import { TextSelection } from '@tiptap/pm/state';
+import type { Editor } from '@tiptap/react';
+import type { EnrichedTextInputProps } from '../types';
+
+type Options = EnrichedTextInputProps['webLinks'];
+const layout = 'data-notes-layout';
+
+export function linkAction(editor: Editor | null, options: Options, event: MouseEvent | KeyboardEvent) {
+  if (!options || !editor) return false;
+  const { view, state } = editor;
+  const { doc, selection, schema } = state;
+  const type = schema.marks.link!;
+  const key = event instanceof KeyboardEvent;
+  const anchor = (event.target as HTMLElement).closest('a');
+  if (!key && !anchor) return false;
+  const pos = anchor ? view.posAtDOM(anchor, 0) : selection.from;
+  const range = getMarkRange(doc.resolve(pos), type);
+  const { from, to } = range ?? selection;
+  const start = doc.resolve(from);
+  if (!range && (!editor.isEditable || !start.sameParent(doc.resolve(to)) ||
+      !start.parent.type.allowsMarkType(type) || schema.marks.code?.isInSet(start.marks()) ||
+      doc.rangeHasMark(from, to, schema.marks.code!))) return false;
+  event.preventDefault();
+  const mark = range && type.isInSet(start.nodeAfter?.marks ?? []);
+  const words = doc.textBetween(from, to);
+  const url = mark?.attrs.href ?? '';
+  const notes = mark?.attrs.notes ?? {};
+  const rect = anchor?.getBoundingClientRect() ?? DOMRect.fromRect({
+    x: view.coordsAtPos(from).left, y: view.coordsAtPos(from).top,
+    height: view.coordsAtPos(from).bottom - view.coordsAtPos(from).top,
+  });
+  options.show({
+    action: key ? (editor.isEditable ? 'edit' : 'popup') :
+      event.type === 'contextmenu' ? 'menu' :
+      event.metaKey || event.ctrlKey || event.detail === 2 ? 'open' : 'popup',
+    from, to, rect, words, url, editable: editor.isEditable,
+    style: notes[layout] ?? (url === words ? 'url' : options.style),
+    focus: () => { if (!editor.isDestroyed) view.focus(); },
+    apply(change) {
+      // A remote update may have replaced the note while the form was open.
+      if (editor.isDestroyed || !editor.isEditable || editor.state.doc !== doc) return;
+      const tr = closeHistory(editor.state.tr);
+      if (!change) tr.removeMark(from, to, type);
+      else {
+        const href = change.url === undefined ? url : options.address(change.url);
+        if (!href) return;
+        const attrs = { ...notes };
+        if (change.style) attrs[layout] = change.style;
+        if (href !== url) {
+          delete attrs['data-notes-title'];
+          delete attrs['data-notes-image'];
+        }
+        const next = type.create({ href, notes: attrs });
+        const label = change.words || words || href;
+        if (label === words) tr.addMark(from, to, next);
+        else tr.replaceWith(from, to, schema.text(label, next.addToSet(start.nodeAfter?.marks ?? start.marks())));
+        tr.setSelection(TextSelection.create(tr.doc, from + label.length));
+      }
+      view.dispatch(tr.removeStoredMark(type));
+      view.dispatch(closeHistory(view.state.tr));
+      view.focus();
+    },
+  });
+  return true;
+}
+
+export function linkSpace(editor: Editor | null, options: Options) {
+  if (!options || !editor?.isEditable) return false;
+  const { selection, schema, tr } = editor.state;
+  const { $from, from } = selection;
+  const link = schema.marks.link!;
+  if (!selection.empty || !$from.parent.type.allowsMarkType(link) ||
+      schema.marks.code?.isInSet($from.marks())) return false;
+  const token = $from.parent.textBetween(0, $from.parentOffset, '', ' ').match(/\S+$/)?.[0];
+  if (!token || tr.doc.rangeHasMark(from - token.length, from, link)) return false;
+  const raw = token.replace(/[.,;:!?'"]+$/, '');
+  const href = options.address(raw);
+  if (!href) return false;
+  tr.addMark(from - token.length, from - token.length + raw.length,
+    link.create({ href, notes: { [layout]: options.style } }));
+  editor.view.dispatch(tr.removeStoredMark(link).insertText(' '));
+  return true;
+}
