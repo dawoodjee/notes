@@ -583,9 +583,23 @@ fun NoteEditorScreen(
                         controller.focusNewNote()
                     }
                 }
+                val dateEnabled = remember(note.id) { com.adawoodjee.notes.poc.ui.theme.UiPreferences(context).showEditDate }
+                val editDate = if (dateEnabled && !note.decryptFailed) {
+                    remember(note.updatedAt, context.resources.configuration.locales[0]) {
+                        runCatching {
+                            val local = java.time.OffsetDateTime.parse(note.updatedAt)
+                                .atZoneSameInstant(java.time.ZoneId.systemDefault())
+                            val locale = context.resources.configuration.locales[0]
+                            val day = android.text.format.DateFormat.getBestDateTimePattern(locale, "dMMM")
+                            val time = if (android.text.format.DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a"
+                            local.format(java.time.format.DateTimeFormatter.ofPattern("$day · $time", locale))
+                        }.getOrDefault("")
+                    }
+                } else ""
                 androidx.compose.runtime.key(initialDocument.layoutKey()) {
                     SegmentEditorView(
                         document = initialDocument,
+                        editDate = editDate,
                         controller = controller,
                         colors = colors,
                         reduceMotion = reduceMotion,
@@ -706,23 +720,7 @@ fun NoteEditorScreen(
                 }
             }
 
-            val dateEnabled = remember(note.id) { com.adawoodjee.notes.poc.ui.theme.UiPreferences(context).showEditDate }
-            if (dateEnabled && !note.decryptFailed) {
-                val date = remember(note.updatedAt, context.resources.configuration.locales[0]) {
-                    runCatching {
-                        val local = java.time.OffsetDateTime.parse(note.updatedAt)
-                            .atZoneSameInstant(java.time.ZoneId.systemDefault())
-                        val locale = context.resources.configuration.locales[0]
-                        val day = android.text.format.DateFormat.getBestDateTimePattern(locale, "dMMM")
-                        val time = if (android.text.format.DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a"
-                        local.format(java.time.format.DateTimeFormatter.ofPattern("$day · $time", locale))
-                    }.getOrDefault("")
-                }
-                Text(date, Modifier.weight(1f), color = colors.mutedForeground, maxLines = 1,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    fontSize = 12.sp,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            } else Spacer(modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.weight(1f))
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,

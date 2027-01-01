@@ -37,6 +37,46 @@ class EditorExitTest {
         return null
     }
 
+    @Test fun dateScrollsWithText() = checkScrollingDate("")
+
+    @Test fun dateScrollsAcrossImages() = checkScrollingDate("<p><img src=\"photo\" alt=\"Pic\"></p>")
+
+    private fun checkScrollingDate(image: String) {
+        com.adawoodjee.notes.poc.ui.theme.UiPreferences(RuntimeEnvironment.getApplication()).showEditDate = true
+        val body = "<html>\n<h1>First</h1>\n$image\n" + "<p>Line</p>\n".repeat(80) + "</html>"
+        val note = androidx.compose.runtime.mutableStateOf(NoteEntity("test", null, "", "", body,
+            "", null, false, false, null, false, "", "", null, "", "clean", false)
+            .copy(updatedAt = "2026-01-01T12:00:00Z"))
+        lateinit var root: View
+        compose.setContent {
+            root = LocalView.current
+            NotesTheme {
+                NoteEditorScreen(note.value, emptyList(), null, "ul", HighlightHue.PURPLE,
+                    onRememberListKind = {}, onSelectHue = {}, onSaveBody = { _, _ -> },
+                    onSaveUndoHistory = { _, _ -> }, onDeleteIfBlank = {}, onMoveNote = { _, _ -> },
+                    onCreateFolder = { _, _ -> }, onTogglePin = {}, onTrash = {}, onNavigateBack = {})
+            }
+        }
+        val date = compose.onNodeWithText(" · ", substring = true)
+        date.assertIsDisplayed()
+        val old = date.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text]
+        val editor = compose.runOnIdle {
+            checkNotNull(findEditor(root.rootView)).also {
+                it.setSelection(2)
+                note.value = note.value.copy(updatedAt = "2026-01-02T12:00:00Z")
+            }
+        }
+        assertNotEquals(old, date.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text])
+        compose.runOnIdle {
+            assertSame(editor, findEditor(root.rootView))
+            assertEquals(2, editor.selectionStart)
+            assertFalse(editor.text.toString().contains(" · "))
+            if (image.isEmpty()) (editor.parent as NotesScrollContainer).scrollTo(0, 300)
+        }
+        if (image.isNotEmpty()) compose.onNode(hasScrollAction()).performTouchInput { swipeUp() }
+        date.assertIsNotDisplayed()
+    }
+
     private fun mountDraft() {
         val note = NoteEntity("test", null, "", "", "<html>\n<h1></h1>\n</html>",
             "", null, false, false, null, false, "", "", null, "", "clean", false)

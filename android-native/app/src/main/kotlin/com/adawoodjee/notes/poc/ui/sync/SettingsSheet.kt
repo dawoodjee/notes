@@ -28,6 +28,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -49,6 +51,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -246,32 +249,32 @@ fun SettingsSheet(
                             checked = showDate,
                             onCheckedChange = { showDate = it; preferences.showEditDate = it },
                         )
-                    }
-                    Text(context.getString(R.string.link_default), color = colors.mutedForeground,
-                        fontSize = 13.sp, modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 6.dp))
-                    GroupCard {
-                        for (style in LinkStyle.entries) {
-                            SelectRow(context.getString(style.label), selected = linkStyle == style) {
-                                preferences.linkStyle = style
-                                linkStyle = style
-                            }
+                        ChoiceRow(
+                            title = stringResource(R.string.link_default),
+                            subtitle = stringResource(R.string.link_preview_info),
+                            options = LinkStyle.entries,
+                            selected = linkStyle,
+                            label = { context.getString(it.label) },
+                        ) {
+                            preferences.linkStyle = it
+                            linkStyle = it
                         }
-                    }
-                    Text(context.getString(R.string.link_preview_info), color = colors.mutedForeground,
-                        fontSize = 12.sp, modifier = Modifier.padding(12.dp))
-                    var timeout by remember { mutableStateOf(preferences.silenceTimeout) }
-                    val locale = LocalConfiguration.current.locales[0]
-                    val format = remember(locale) { MeasureFormat.getInstance(locale, MeasureFormat.FormatWidth.WIDE) }
-                    Text(context.getString(R.string.voice_silence_timeout), color = colors.mutedForeground,
-                        fontSize = 13.sp, modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 6.dp))
-                    GroupCard {
-                        for (option in SilenceTimeout.entries) {
-                            val duration = if (option.seconds < 60) Measure(option.seconds, MeasureUnit.SECOND)
-                                else Measure(option.seconds / 60, MeasureUnit.MINUTE)
-                            SelectRow(format.formatMeasures(duration), selected = timeout == option) {
-                                preferences.silenceTimeout = option
-                                timeout = option
-                            }
+                        var timeout by remember { mutableStateOf(preferences.silenceTimeout) }
+                        val locale = LocalConfiguration.current.locales[0]
+                        val format = remember(locale) { MeasureFormat.getInstance(locale, MeasureFormat.FormatWidth.WIDE) }
+                        ChoiceRow(
+                            title = stringResource(R.string.voice_silence_timeout),
+                            subtitle = stringResource(R.string.voice_silence_hint),
+                            options = SilenceTimeout.entries,
+                            selected = timeout,
+                            label = {
+                                val duration = if (it.seconds < 60) Measure(it.seconds, MeasureUnit.SECOND)
+                                    else Measure(it.seconds / 60, MeasureUnit.MINUTE)
+                                format.formatMeasures(duration)
+                            },
+                        ) {
+                            preferences.silenceTimeout = it
+                            timeout = it
                         }
                     }
                 }
@@ -1076,6 +1079,61 @@ private fun groupSyncIssues(issues: List<SyncIssueEntity>): List<Pair<String, Li
         buckets.getOrPut(label) { mutableListOf() }.add(issue)
     }
     return buckets.entries.map { it.key to it.value }
+}
+
+@Composable
+private fun <T> ChoiceRow(
+    title: String,
+    subtitle: String,
+    options: List<T>,
+    selected: T,
+    label: (T) -> String,
+    onSelect: (T) -> Unit,
+) {
+    val colors = NotesThemeTokens.colors
+    var expanded by remember { mutableStateOf(false) }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxWidth()
+            .clickable(role = Role.DropdownList, onClickLabel = stringResource(R.string.editor_show_choices)) {
+                expanded = true
+            }
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+    ) {
+        Column(Modifier.weight(3f)) {
+            Text(title, fontSize = 15.sp, color = colors.foreground)
+            Text(subtitle, fontSize = 12.sp, lineHeight = 16.sp, color = colors.mutedForeground)
+        }
+        Box(Modifier.weight(2f), contentAlignment = Alignment.CenterEnd) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(label(selected), Modifier.weight(1f, fill = false), fontSize = 14.sp,
+                    color = colors.foreground, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                Icon(NotesIcons.ChevronDown, null, Modifier.size(16.dp), tint = colors.mutedForeground)
+            }
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                shape = RoundedCornerShape(16.dp),
+                containerColor = colors.popover,
+            ) {
+                for (option in options) {
+                    DropdownMenuItem(
+                        text = { Text(label(option), color = colors.popoverForeground) },
+                        trailingIcon = {
+                            if (option == selected) {
+                                Icon(NotesIcons.Check, null, Modifier.size(18.dp), tint = colors.popoverForeground)
+                            }
+                        },
+                        onClick = {
+                            expanded = false
+                            onSelect(option)
+                        },
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable

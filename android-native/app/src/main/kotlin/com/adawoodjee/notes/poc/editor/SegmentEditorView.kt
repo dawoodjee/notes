@@ -15,7 +15,9 @@ import android.view.inputmethod.InputMethodManager
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,6 +35,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -41,6 +45,8 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.widget.NestedScrollView
@@ -758,6 +764,7 @@ fun SegmentEditorView(
     reduceMotion: Boolean,
     onContentDirty: () -> Unit,
     modifier: Modifier = Modifier,
+    editDate: String = "",
     topInsetDp: Dp = 0.dp,
     bottomInsetDp: Dp = 48.dp,
     blockSpacingEnabled: Boolean = true,
@@ -786,24 +793,35 @@ fun SegmentEditorView(
         val segmentId = singleSegment?.id ?: "seg-0"
         val segmentLines = singleSegment?.lines ?: remember { listOf(DocLine(kind = "h1")) }
 
-        SingleTextBlockEditor(
-            segmentId = segmentId,
-            lines = segmentLines,
-            controller = controller,
-            editorColors = editorColors,
-            scrollbarColor = scrollbarColor,
-            reduceMotion = reduceMotion,
-            blockSpacingEnabled = blockSpacingEnabled,
-            initialUndoHistoryJson = initialUndoHistoryJson,
-            fillViewport = true,
-            makeActiveOnAttach = true,
-            topInsetPx = topInsetPx,
-            bottomInsetPx = bottomInsetPx,
-            onContentDirty = { latestOnDirty() },
-            onFocusChanged = { latestOnFocusChanged(it) },
-            onLinkTapped = { latestOnLinkTapped(it) },
-            modifier = modifier.fillMaxSize(),
-        )
+        // Reserve space in the editor padding so cursor, find and touch coordinates
+        // include the date while the editor remains the scroll view's direct child.
+        val scroll = remember { mutableIntStateOf(0) }
+        val dateHeightPx = if (editDate.isEmpty()) 0 else with(densityObj) { DateLineHeight.roundToPx() }
+        Box(modifier.fillMaxSize()) {
+            SingleTextBlockEditor(
+                segmentId = segmentId,
+                lines = segmentLines,
+                controller = controller,
+                editorColors = editorColors,
+                scrollbarColor = scrollbarColor,
+                reduceMotion = reduceMotion,
+                blockSpacingEnabled = blockSpacingEnabled,
+                initialUndoHistoryJson = initialUndoHistoryJson,
+                fillViewport = true,
+                makeActiveOnAttach = true,
+                topInsetPx = topInsetPx,
+                bottomInsetPx = bottomInsetPx,
+                onContentDirty = { latestOnDirty() },
+                onFocusChanged = { latestOnFocusChanged(it) },
+                onLinkTapped = { latestOnLinkTapped(it) },
+                modifier = Modifier.fillMaxSize(),
+                dateHeightPx = dateHeightPx,
+                dateScroll = scroll,
+            )
+            if (editDate.isNotEmpty()) {
+                EditDate(editDate, colors, Modifier.offset { IntOffset(0, topInsetPx - scroll.intValue) })
+            }
+        }
     } else {
         Column(
             modifier = modifier
@@ -813,6 +831,7 @@ fun SegmentEditorView(
             if (topInsetDp > 0.dp) {
                 Spacer(modifier = Modifier.height(topInsetDp))
             }
+            if (editDate.isNotEmpty()) EditDate(editDate, colors)
             var firstTextAssigned = false
             for (segment in document.segments) {
                 when (segment) {
@@ -885,6 +904,15 @@ private class LoadedSegmentTag(
     var undoHistoryRestored: Boolean = false,
 )
 
+private val DateLineHeight = 20.sp
+
+@Composable
+private fun EditDate(date: String, colors: NotesColors, modifier: Modifier = Modifier) {
+    Text(date, modifier.fillMaxWidth(), color = colors.mutedForeground, fontSize = 12.sp,
+        lineHeight = DateLineHeight, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+}
+
 @Composable
 private fun SingleTextBlockEditor(
     segmentId: String,
@@ -903,6 +931,8 @@ private fun SingleTextBlockEditor(
     onFocusChanged: (Boolean) -> Unit,
     onLinkTapped: (TappedLink) -> Unit,
     modifier: Modifier = Modifier,
+    dateHeightPx: Int = 0,
+    dateScroll: MutableIntState? = null,
 ) {
     val holder = remember(segmentId, fillViewport) { arrayOfNulls<NotesEditText>(1) }
 
@@ -919,7 +949,7 @@ private fun SingleTextBlockEditor(
                 val editText = NotesEditText(ctx).apply {
                     this.reduceMotion = reduceMotion
                     this.blockSpacingEnabled = blockSpacingEnabled
-                    setContentInsets(topPx = topInsetPx, bottomPx = bottomInsetPx)
+                    setContentInsets(topPx = topInsetPx + dateHeightPx, bottomPx = bottomInsetPx)
                     updateThemeColors(editorColors)
                     controller.loadInitialBlock(this, lines)
                     val restoredNow = if (!initialUndoHistoryJson.isNullOrBlank()) {
@@ -946,6 +976,9 @@ private fun SingleTextBlockEditor(
                     this.reduceMotion = reduceMotion
                     this.scrollbarColor = scrollbarColor
                     setTrackInsets(topPx = topInsetPx, bottomPx = bottomInsetPx)
+                    setOnScrollChangeListener(NestedScrollView.OnScrollChangeListener { _, _, y, _, _ ->
+                        dateScroll?.intValue = y
+                    })
                     attachEditor(editText)
                     controller.attachSegmentEditor(segmentId, editText, makeActive = makeActiveOnAttach)
                 }
@@ -964,7 +997,7 @@ private fun SingleTextBlockEditor(
                     reduceMotion = reduceMotion,
                     blockSpacingEnabled = blockSpacingEnabled,
                     initialUndoHistoryJson = initialUndoHistoryJson,
-                    topInsetPx = topInsetPx,
+                    topInsetPx = topInsetPx + dateHeightPx,
                     bottomInsetPx = bottomInsetPx,
                     onContentDirty = onContentDirty,
                     onFocusChanged = onFocusChanged,
