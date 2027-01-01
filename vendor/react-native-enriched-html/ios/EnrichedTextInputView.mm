@@ -2799,7 +2799,7 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
   NSRange selection = textView.selectedRange;
   NSTextStorage *storage = textView.textStorage;
   if (selection.length || selection.location != NSMaxRange(range) ||
-      textView.markedTextRange || textView.insertingDictation) return NO;
+      textView.markedTextRange) return NO;
 
   if (_freshRule && !text.length && range.length == 1 &&
       range.location == _ruleStart + 1 &&

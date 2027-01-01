@@ -96,5 +96,26 @@
     "a": "<ul>\n<li><a href=\"https://example.org/a\" data-notes-layout=\"pill\">Example</a></li>\n</ul>",
     "b": "<ul>\n<li>go to <a href=\"https://example.org/a\">Example two</a></li>\n</ul>",
     "want": "<ul>\n<li>go to <a href=\"https://example.org/a\" data-notes-layout=\"pill\">Example two</a></li>\n</ul>"
+  },
+  {
+    "name": "a line swapped for another link leaves the edited line its own address",
+    "base": "<p>See <a href=\"https://example.org/a\">Example</a></p>",
+    "a": "<p>Meeting <a href=\"https://example.com/b\">agenda</a></p>",
+    "b": "<p>Look at <a href=\"https://example.org/a\">Example</a> today</p>",
+    "want": "<p>Meeting <a href=\"https://example.com/b\">agenda</a></p>\n<p>Look at <a href=\"https://example.org/a\">Example</a> today</p>"
+  },
+  {
+    "name": "words typed over a link are not a link again",
+    "base": "<p>See <a href=\"https://example.org/a\">Example</a> now</p>",
+    "a": "<p>See something else now</p>",
+    "b": "<p>See <a href=\"https://example.org/a\" data-notes-layout=\"pill\">Example</a> now</p>",
+    "want": "<p>See something else now</p>"
+  },
+  {
+    "name": "a whole line typed over a link is not a link again",
+    "base": "<p><a href=\"https://example.org/a\">Example</a></p>",
+    "a": "<p>Totally other</p>",
+    "b": "<p><a href=\"https://example.org/a\" data-notes-layout=\"pill\">Example</a></p>",
+    "want": "<p>Totally other</p>"
   }
 ]

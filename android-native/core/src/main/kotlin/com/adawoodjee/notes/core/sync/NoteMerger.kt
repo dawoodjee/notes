@@ -279,11 +279,6 @@ private fun alignAlike(a: List<DocLine>, b: List<DocLine>): List<Pair<Int, Int>>
     if (a.isEmpty() || b.isEmpty() || a.size.toLong() * b.size.toLong() > MAX_ALIKE_PAIRS) {
         return emptyList()
     }
-    // An entirely retyped label can lose both its words and its link.
-    if (a.size == 1 && b.size == 1 && a[0].units.any { link(it) != null }) {
-        val first = link(a[0].units.first())
-        if (b[0].units.any { link(it) != null } || a[0].units.all { link(it) === first }) return listOf(0 to 0)
-    }
     val ba = a.map(::bag)
     val bb = b.map(::bag)
     val score = Array(a.size) { i ->
@@ -364,18 +359,14 @@ private fun mergeLine(b: DocLine, x: DocLine, y: DocLine): List<DocLine> {
 
     val cx = changes(b.units, x.units)
     val cy = changes(b.units, y.units)
-    val base = runs(b.units)
-    val left = x.units.toMutableList()
-    val right = y.units.toMutableList()
-    if (base.isNotEmpty()) mergeLinks(base, left, right, cx, cy)
+    val (left, right) = mergeLinks(b.units, x.units, y.units, cx, cy, twice = false)
     val mergedUnits = mergeUnits(b.units, left, right, cx, cy)
     return if (mergedUnits != null) {
         listOf(DocLine(kind = kind, box = box, level = level, checked = checked, align = align, units = mergedUnits))
     } else {
-        listOf(
-            DocLine(kind = kind, box = box, level = level, checked = checked, align = align, units = left),
-            DocLine(kind = kind, box = box, level = level, checked = checked, align = align, units = right),
-        )
+        mergeLinks(b.units, x.units, y.units, cx, cy, twice = true).toList().map { own ->
+            DocLine(kind = kind, box = box, level = level, checked = checked, align = align, units = own)
+        }
     }
 }
 
@@ -442,18 +433,53 @@ private fun applyLink(units: MutableList<DocUnit>, run: Run, mark: Mark?) {
     }
 }
 
-private fun mergeLinks(base: List<Run>, x: MutableList<DocUnit>, y: MutableList<DocUnit>, cx: UnitChanges, cy: UnitChanges) {
+/**
+ * Both sides, with each link's fields merged. When the line is to be there
+ * [twice], each copy keeps its own address and what was read from it: only the
+ * style is shared, or one line would point where the other one should.
+ */
+private fun mergeLinks(
+    b: List<DocUnit>,
+    xs: List<DocUnit>,
+    ys: List<DocUnit>,
+    cx: UnitChanges,
+    cy: UnitChanges,
+    twice: Boolean,
+): Pair<List<DocUnit>, List<DocUnit>> {
+    val base = runs(b)
+    if (base.isEmpty()) return xs to ys
+    val x = xs.toMutableList()
+    val y = ys.toMutableList()
     val left = counterparts(base, x, cx)
     val right = counterparts(base, y, cy)
+    fun text(units: List<DocUnit>, r: Run) = (r.from until r.to).joinToString("") { plain(units[it]) }
     for ((i, r) in base.withIndex()) {
-        val a = left[i] ?: continue
-        val b = right[i] ?: continue
+        val mine = left[i] ?: continue
+        val theirs = right[i] ?: continue
         val old = r.mark!!
-        val merged = if (a.mark != null && b.mark != null) mergeLink(old, a.mark, b.mark)
-            else (a.mark ?: b.mark)?.takeUnless { sameMark(old, it) }?.let { linkMark(linkAttrs(it)) }
-        applyLink(x, a, merged)
-        applyLink(y, b, merged)
+        if (mine.mark != null && theirs.mark != null) {
+            val merged = mergeLink(old, mine.mark, theirs.mark)
+            fun own(m: Mark) = if (twice && linkAttrs(m)["href"] != linkAttrs(merged)["href"]) restyled(m, merged) else merged
+            applyLink(x, mine, own(mine.mark))
+            applyLink(y, theirs, own(theirs.mark))
+        } else if (!twice) {
+            // Taken away by one. The other's new style keeps it, but not on
+            // words typed in its place.
+            val kept = mine.mark ?: theirs.mark
+            val same = if (mine.mark != null) text(y, theirs) else text(x, mine)
+            val merged = kept?.takeIf { !sameMark(old, it) && same == text(b, r) }?.let { linkMark(linkAttrs(it)) }
+            applyLink(x, mine, merged)
+            applyLink(y, theirs, merged)
+        }
     }
+    return x to y
+}
+
+/** [mark] with the style of [from]. */
+private fun restyled(mark: Mark, from: Mark): Mark {
+    val layout = linkAttrs(from)["data-notes-layout"]
+    val rest = linkAttrs(mark).filterKeys { it != "data-notes-layout" }
+    return linkMark(if (layout == null) rest else rest + ("data-notes-layout" to layout))
 }
 
 private fun linkAttrs(mark: Mark) = readHtmlTagAttrs(mark.open.substring(2, mark.open.length - 1))!!

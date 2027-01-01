@@ -174,10 +174,6 @@ const range = (a: number, b: number) => Array.from({ length: Math.max(0, b - a) 
 
 function alignAlike(a: Line[], b: Line[]): [number, number][] {
   if (!a.length || !b.length || a.length * b.length > 40_000) return [];
-  // A completely retyped label may have no common words. If the entire
-  // line was one link, its replacement may also have lost the link.
-  if (a.length === 1 && b.length === 1 && hasLink(a[0]) &&
-      (hasLink(b[0]) || a[0].units.every((u) => link(u) === link(a[0].units[0])))) return [[0, 0]];
   const ba = a.map(bag);
   const bb = b.map(bag);
   const score = ba.map((p, i) =>
@@ -258,14 +254,10 @@ function mergeLine(b: Line, x: Line, y: Line): Line[] {
   };
   const X = changes(b.units, x.units);
   const Y = changes(b.units, y.units);
-  const base = runs(b.units);
-  if (base.length) {
-    x = { ...x, units: x.units.slice() };
-    y = { ...y, units: y.units.slice() };
-    mergeLinks(base, x.units, y.units, X, Y);
-  }
-  const units = mergeUnits(b.units, x.units, y.units, X, Y);
-  return units ? [{ ...shape, units }] : [{ ...shape, units: x.units }, { ...shape, units: y.units }];
+  const linked = (twice: boolean) => mergeLinks(b.units, x.units, y.units, X, Y, twice);
+  const [xu, yu] = linked(false);
+  const units = mergeUnits(b.units, xu, yu, X, Y);
+  return units ? [{ ...shape, units }] : linked(true).map((own) => ({ ...shape, units: own }));
 }
 
 const link = (u: Unit) => u.marks.find((m) => m.tag === 'a');
@@ -341,20 +333,48 @@ function applyLink(units: Unit[], run: Run, mark?: Mark) {
   }
 }
 
-function mergeLinks(base: Run[], x: Unit[], y: Unit[], X: ReturnType<typeof changes>, Y: ReturnType<typeof changes>) {
+/**
+ * Both sides, with each link's fields merged. When the line is to be there
+ * `twice`, each copy keeps its own address and what was read from it: only the
+ * style is shared, or one line would point where the other one should.
+ */
+function mergeLinks(b: Unit[], xs: Unit[], ys: Unit[], X: ReturnType<typeof changes>, Y: ReturnType<typeof changes>, twice: boolean): [Unit[], Unit[]] {
+  const base = runs(b);
+  if (!base.length) return [xs, ys];
+  const [x, y] = [xs.slice(), ys.slice()];
   const left = counterparts(base, x, X);
   const right = counterparts(base, y, Y);
+  const text = (units: Unit[], r: Run) => units.slice(r.from, r.to).map(plain).join('');
   base.forEach((r, i) => {
-    const a = left[i];
-    const b = right[i];
-    if (!a || !b) return;
+    const mine = left[i];
+    const theirs = right[i];
+    if (!mine || !theirs) return;
     const old = r.mark!;
-    const kept = a.mark ?? b.mark;
-    const merged = a.mark && b.mark ? mergeLink(old, a.mark, b.mark)
-      : kept && !sameMark(old, kept) ? linkMark(linkAttrs(kept)) : undefined;
-    applyLink(x, a, merged);
-    applyLink(y, b, merged);
+    if (mine.mark && theirs.mark) {
+      const merged = mergeLink(old, mine.mark, theirs.mark);
+      const own = (m: Mark) => (twice && linkAttrs(m).get('href') !== linkAttrs(merged).get('href') ? restyled(m, merged) : merged);
+      applyLink(x, mine, own(mine.mark));
+      applyLink(y, theirs, own(theirs.mark));
+    } else if (!twice) {
+      // Taken away by one. The other's new style keeps it, but not on words
+      // typed in its place.
+      const kept = mine.mark ?? theirs.mark;
+      const same = mine.mark ? text(y, theirs) : text(x, mine);
+      const merged = kept && !sameMark(old, kept) && same === text(b, r) ? linkMark(linkAttrs(kept)) : undefined;
+      applyLink(x, mine, merged);
+      applyLink(y, theirs, merged);
+    }
   });
+  return [x, y];
+}
+
+/** `mark` with the style of `from`. */
+function restyled(mark: Mark, from: Mark): Mark {
+  const attrs = new Map(linkAttrs(mark));
+  const layout = linkAttrs(from).get('data-notes-layout');
+  if (layout === undefined) attrs.delete('data-notes-layout');
+  else attrs.set('data-notes-layout', layout);
+  return linkMark(attrs);
 }
 
 function mergeLink(base: Mark, x: Mark, y: Mark): Mark {

@@ -330,6 +330,12 @@ describe('mergeNote: links', () => {
     oneOf(both(link('title'), link('pill'), link('square')), link('pill'), link('square'));
   });
 
+  it('kept twice, each line keeps its own address', () => {
+    const line = (href: string, text: string, layout = '') => doc(`<p><a href="https://${href}"${layout}>${text}</a></p>`);
+    const got = both(line('a.org', 'Example'), line('b.org', 'First'), line('a.org', 'Second', ' data-notes-layout="pill"'));
+    expect(/b\.org"[^>]*>First</.test(got) && /a\.org"[^>]*>Second</.test(got) ? 'own' : got).toBe('own');
+  });
+
   it('a label changed two ways keeps both lines, both with the new style', () => {
     const link = (text: string, layout: string) => doc(`<p><a href="https://example.org" data-notes-layout="${layout}">${text}</a></p>`);
     const got = both(link('Example', 'title'), link('First', 'pill'), link('Second', 'title'));

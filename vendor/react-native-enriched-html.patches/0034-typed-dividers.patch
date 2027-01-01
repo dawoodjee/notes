@@ -1,5 +1,5 @@
 diff --git a/ios/EnrichedTextInputView.mm b/ios/EnrichedTextInputView.mm
-index 019095d..752481d 100644
+index 019095d..58164e5 100644
 --- a/ios/EnrichedTextInputView.mm
 +++ b/ios/EnrichedTextInputView.mm
 @@ -89,6 +89,9 @@ @implementation EnrichedTextInputView {
@@ -46,7 +46,7 @@ index 019095d..752481d 100644
 +  NSRange selection = textView.selectedRange;
 +  NSTextStorage *storage = textView.textStorage;
 +  if (selection.length || selection.location != NSMaxRange(range) ||
-+      textView.markedTextRange || textView.insertingDictation) return NO;
++      textView.markedTextRange) return NO;
 +
 +  if (_freshRule && !text.length && range.length == 1 &&
 +      range.location == _ruleStart + 1 &&
@@ -125,33 +125,6 @@ index 019095d..752481d 100644
      // Re-stamp custom meta-attributes captured in shouldChangeTextInRange: onto
      // the new range so autocorrect/predictive replacements keep their styling.
      if (_capturedAttributesBeforeChange != nil) {
-diff --git a/ios/enrichedInputTextView/EnrichedInputTextView.h b/ios/enrichedInputTextView/EnrichedInputTextView.h
-index 3f517cb..8d2ed8c 100644
---- a/ios/enrichedInputTextView/EnrichedInputTextView.h
-+++ b/ios/enrichedInputTextView/EnrichedInputTextView.h
-@@ -3,4 +3,5 @@
- 
- @interface EnrichedInputTextView : UITextView
- @property(nonatomic, weak) id input;
-+@property(nonatomic, readonly) BOOL insertingDictation;
- @end
-diff --git a/ios/enrichedInputTextView/EnrichedInputTextView.mm b/ios/enrichedInputTextView/EnrichedInputTextView.mm
-index 71ecb61..5128c4a 100644
---- a/ios/enrichedInputTextView/EnrichedInputTextView.mm
-+++ b/ios/enrichedInputTextView/EnrichedInputTextView.mm
-@@ -141,6 +141,12 @@ - (void)copy:(id)sender {
-   [pasteboard setItems:@[ item ]];
- }
- 
-+- (void)insertDictationResult:(NSArray<UIDictationPhrase *> *)result {
-+  _insertingDictation = YES;
-+  [super insertDictationResult:result];
-+  _insertingDictation = NO;
-+}
-+
- - (void)paste:(id)sender {
-   EnrichedTextInputView *typedInput = (EnrichedTextInputView *)_input;
-   if (typedInput == nullptr) {
 diff --git a/ios/utils/ShortcutsUtils.h b/ios/utils/ShortcutsUtils.h
 index 5812c85..1567ed2 100644
 --- a/ios/utils/ShortcutsUtils.h
