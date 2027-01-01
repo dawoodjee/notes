@@ -21,6 +21,8 @@
  * branch could run. Same shape as every other seam in this tree.
  */
 
+import { askAgain } from '@/lib/pwa/askAgain';
+
 export const LEGACY_DB_FILENAME = 'notes.db';
 export const ENCRYPTED_DB_FILENAME = 'notes-v2.db';
 
@@ -54,12 +56,12 @@ const COMPANIONS = ['', '-wal', '-journal'];
  * key has vanished -- and "already absent" is the state it is trying to reach.
  */
 export async function wipeLocalDatabase(): Promise<void> {
-  const root = await navigator.storage?.getDirectory?.();
+  const root = await askAgain(async () => navigator.storage?.getDirectory?.());
   if (!root) return;
 
   for (const suffix of COMPANIONS) {
     try {
-      await root.removeEntry(`${ENCRYPTED_DB_FILENAME}${suffix}`);
+      await askAgain(() => root.removeEntry(`${ENCRYPTED_DB_FILENAME}${suffix}`));
     } catch (err) {
       /**
        * `NotFoundError` is the normal case and the desired end state. ANYTHING

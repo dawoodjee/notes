@@ -45,6 +45,7 @@
  * use the key". That is web's residual gap versus native and it is stated
  * plainly in the findings doc rather than papered over here.
  */
+import { askAgain } from '@/lib/pwa/askAgain';
 
 export type SecureStorageOptions = {
   /** Accepted and ignored: there is no keychain here to be picky about. */
@@ -85,7 +86,7 @@ function openStore(): Promise<IDBDatabase> {
 }
 
 function run<T>(store: string, mode: IDBTransactionMode, body: (s: IDBObjectStore) => IDBRequest): Promise<T> {
-  return openStore().then(
+  return askAgain(() => openStore().then(
     (db) =>
       new Promise<T>((resolve, reject) => {
         const tx = db.transaction(store, mode);
@@ -98,7 +99,7 @@ function run<T>(store: string, mode: IDBTransactionMode, body: (s: IDBObjectStor
         request.onsuccess = () => resolve(request.result as T);
         request.onerror = () => reject(request.error);
       })
-  );
+  ));
 }
 
 /**
