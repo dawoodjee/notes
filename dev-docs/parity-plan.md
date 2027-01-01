@@ -1,0 +1,70 @@
+# Parity plan: web, then iPad, then desktop
+
+**Status: proposed 2027-01-01, waiting for Adam's review.** Android 0.6.2-dev11 is the reference. Each stage gets its own branch, and a short plan before any code. Technical notes on the Android features are in `mobile-to-desktop.md`.
+
+## Where things stand (checked in the code)
+
+| Feature | Android | Web | iPad |
+|---|---|---|---|
+| Link style survives an edit | yes | **no, dropped** | **no, dropped** |
+| Dividers survive an edit | yes | **no, deleted** | **no, deleted** |
+| Link popup, open, edit, styles | yes | no | no |
+| Picture previews | yes | no | no |
+| Dictation | yes | built on `i5-voice`, never merged | built on `i5-voice`, never merged |
+| Code block look, edit date, Midnight | yes | no | no |
+
+**Proof of the two losses:** the clean-up step each editor uses was run on Android's HTML. Web (`htmlNormalizer.ts`) and iPad (`GumboNormalizer.c`) both returned the link without `data-notes-layout`, and `<p>a</p><hr><p>b</p>` without the `<hr>`. Opening a note is harmless. Editing it there saves the loss, and sync carries it back to Android.
+
+**`i5-voice`:** 13 commits, and Git reports no conflicts with `main`. No real voice has been tested on it. Dictation works in Chrome only on web, and on newer iPadOS versions.
+
+## Stages
+
+| | Stage | Done when |
+|---|---|---|
+| 1 | **Stop the losses.** Web and iPad keep link styles and dividers, and show dividers. One shared set of sample notes runs through all three editors. | Every sample note comes back unchanged after an edit on each |
+| 2 | **Web links.** Popup, title/address/pill/wide styles, and the computer behaviour below. | Browser tests pass in Chrome's and Safari's engines |
+| 3 | **Web catch-up.** Merge `i5-voice`, then the code block look, edit date, Editor settings and Midnight. | The same note looks the same on Android and web |
+| 4 | **iPad.** Links and cards inside the native editor, then the rest of stage 3. | Adam has used it on the real iPad |
+| 5 | **Desktop.** The web app inside Tauri: Mac first, then Windows, then Linux. | A signed Mac app works offline and updates itself |
+
+Stage 1 ships by itself, on web and iPad, before anything else. Stage 4 begins with a trial of drawing one card in the iPad editor, because that is the riskiest piece. Stage 5 begins with a trial of the encrypted database inside Tauri.
+
+Adding images is not in this plan. Android can't do it yet either.
+
+## Links on a computer
+
+| You do | It does |
+|---|---|
+| Click | Shows the popup beside the link. In a text link, the cursor lands there too |
+| Double-click | Opens it in a new tab, or the browser on desktop |
+| Cmd-click or Ctrl-click | Opens it at once |
+| Right-click | Open, Copy, Edit, Style, Remove |
+| Cmd+K or Ctrl+K | Adds or edits a link |
+| Hover | Shows the full address |
+
+There is no swipe with a mouse: the popup and right-click menu change the style. iPad does what Android does with a finger, and what web does with a trackpad. *Cost:* double-click no longer selects a word inside a link.
+
+## Questions for Adam
+
+1. **Pictures on web.** Browsers aren't allowed to read other sites.
+   - **A (recommended):** web shows the site's name now. Later, previews made on a phone, tablet or desktop sync to web, encrypted. *Cost:* a new kind of synced record, and someone who only uses web never sees pictures.
+   - **B:** our server fetches them. *Cost:* the server sees which links are in people's notes.
+   - **C:** site names only, for good.
+2. **Desktop needs new tools:** Rust and Tauri, and an Apple Developer account for a Mac app that opens without warnings. Confirm before stage 5.
+
+## Who does what
+
+| Work | Model |
+|---|---|
+| Plan, review, device checks, merge | Opus 5.6, medium |
+| Building stages 1, 2, 3 and 5 | Astra 6.3, medium |
+| iPad card drawing (stage 4) and the Tauri database trial (stage 5) | Astra 6.3, high |
+| Second review of stage 1 and the desktop's key storage | Opus 5.6, high, in a fresh thread |
+
+- One Astra run at a time, one clear job each. No duplicate runs.
+- A new thread for each stage, started from this file, so old conversation isn't paid for again.
+- Two medium-sized Android runs used about 23% of a 5-hour Codex allowance and 4% of the week. Plan on three or four runs in a sitting.
+
+## Decisions Log
+
+Nothing decided yet.
