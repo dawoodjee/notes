@@ -37,6 +37,12 @@ static NSString *const DividerKey = @"EnrichedDivider";
 - (NSString *)getKey { return DividerKey; }
 - (AttributeEntry *)getEntryIfPresent:(NSRange)range { return nil; }
 
+- (BOOL)styleCondition:(id)value range:(NSRange)range {
+  NSString *text = self.host.textView.textStorage.string;
+  return [super styleCondition:value range:range] &&
+         range.location < text.length && [text characterAtIndex:range.location] == 0xFFFC;
+}
+
 - (void)applyStyling:(NSRange)range {
   DividerAttachment *rule = [DividerAttachment new];
   rule.host = self.host;
@@ -57,7 +63,7 @@ static NSString *const DividerKey = @"EnrichedDivider";
 
 + (BOOL)onlyDivider:(UITextView *)view at:(NSInteger)index {
   NSString *s = view.textStorage.string;
-  return index >= 0 && index < s.length &&
+  return index >= 0 && index < s.length && [s characterAtIndex:index] == 0xFFFC &&
          (index == 0 || [s characterAtIndex:index - 1] == '\n') &&
          (index + 1 == s.length || [s characterAtIndex:index + 1] == '\n') &&
          [view.textStorage attribute:DividerKey atIndex:index effectiveRange:nil] != nil;

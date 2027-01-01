@@ -43,12 +43,19 @@
   }
 
   UITextView *textView = host.textView;
-  [textView.textStorage replaceCharactersInRange:range withString:text];
-  if (additionalAttrs != nullptr) {
-    [textView.textStorage
-        addAttributes:additionalAttrs
-                range:NSMakeRange(range.location, [text length])];
+  // Plain replacement inherits the first selected character's attributes,
+  // including its attachment. Only an explicit insertion may add one back.
+  NSMutableDictionary *attrs = [textView.typingAttributes mutableCopy];
+  [attrs removeObjectForKey:@"EnrichedDivider"];
+  [attrs removeObjectForKey:@"EnrichedImage"];
+  [attrs removeObjectForKey:NSAttachmentAttributeName];
+  if (additionalAttrs) {
+    [attrs addEntriesFromDictionary:additionalAttrs];
   }
+  NSAttributedString *replacement =
+      [[NSAttributedString alloc] initWithString:text attributes:attrs];
+  [textView.textStorage replaceCharactersInRange:range
+                           withAttributedString:replacement];
 
   if (withSelection) {
     if (![textView isFirstResponder]) {
