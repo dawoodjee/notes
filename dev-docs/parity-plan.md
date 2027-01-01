@@ -1,19 +1,19 @@
 # Parity plan: web, then iPad, then desktop
 
-**Status: stage 1 approved by Adam, 2027-01-01.** Android 0.6.2-dev11 is the reference. Each stage gets its own branch, and a short plan before any code. Technical notes on the Android features are in `mobile-to-desktop.md`.
+**Status: stage 1 built and checked, 2027-01-01; not yet released on web or installed on the iPad.** Android 0.6.2-dev11 is the reference. Each stage gets its own branch, and a short plan before any code. Technical notes on the Android features are in `mobile-to-desktop.md`.
 
 ## Where things stand (checked in the code)
 
 | Feature | Android | Web | iPad |
 |---|---|---|---|
-| Link style survives an edit | yes | **no, dropped** | **no, dropped** |
-| Dividers survive an edit | yes | **no, deleted** | **no, deleted** |
+| Link style survives an edit | yes | yes, stage 1 | yes, stage 1 |
+| Dividers survive an edit | yes | yes, stage 1 | yes, stage 1 |
 | Link popup, open, edit, styles | yes | no | no |
 | Picture previews | yes | no | no |
 | Dictation | yes | built on `i5-voice`, never merged | built on `i5-voice`, never merged |
 | Code block look, edit date, Midnight | yes | no | no |
 
-**Proof of the two losses:** the clean-up step each editor uses was run on Android's HTML. Web (`htmlNormalizer.ts`) and iPad (`GumboNormalizer.c`) both returned the link without `data-notes-layout`, and `<p>a</p><hr><p>b</p>` without the `<hr>`. Opening a note is harmless. Editing it there saves the loss, and sync carries it back to Android.
+**Proof of the two losses, before stage 1:** the clean-up step each editor uses was run on Android's HTML. Web (`htmlNormalizer.ts`) and iPad (`GumboNormalizer.c`) both returned the link without `data-notes-layout`, and `<p>a</p><hr><p>b</p>` without the `<hr>`. Opening a note is harmless. Editing it there saves the loss, and sync carries it back to Android.
 
 **`i5-voice`:** 13 commits, and Git reports no conflicts with `main`. No real voice has been tested on it. Dictation works in Chrome only on web, and on newer iPadOS versions.
 
@@ -65,6 +65,22 @@ Branch `parity-1-stop-losses`. Editor patch `0033` (`i5-voice` holds `0030` to `
 - Opening a note must write nothing.
 
 **Not in this stage:** cards, popups, and making a divider by typing `----` on web or iPad (stage 3).
+
+### Stage 1 outcome, 2027-01-01
+
+| Check | Result |
+|---|---|
+| Logic tests | 889 of 889 |
+| Web tests, Chrome's and Safari's engines | 150 of 150 |
+| Two devices syncing | 6 of 6 |
+| 34 sample notes, a letter typed in each | All kept: Android (test), web (both engines), iOS (real keys, iPhone 17 Pro simulator) |
+| iOS by hand, in a real note | Backspace and undo on a divider, typing beside one, pasting over one, Select All and paste, retyping a link's label, typing a new address: right each time |
+| Look | Light on the iPad simulator, both ways up; dark on the iPhone simulator |
+
+- **Typing wasn't tested on an iPad.** The simulator tool can't send keys to the iPad. Both run the same app and editor. The iPad was only looked at.
+- **The second review found eight problems.** Seven are fixed. The eighth is question 1 below.
+- **VoiceOver, not checked:** the simulator tool can't see the iOS note editor as a text field. VoiceOver may not read it either. Check it in stage 4.
+- **Found, not fixed:** pictures lose their description (`alt`) on web and iOS, and Android imports `---` from Markdown as text. Both for stage 3.
 
 ## Questions for Adam
 
