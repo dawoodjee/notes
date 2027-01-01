@@ -1,6 +1,6 @@
 # Parity plan: web, then iPad, then desktop
 
-**Status, 2027-01-01:** 0.5.5 is live on web.notes.casa and on Adam's iPad, 0.6.2-dev12 on the phone. Stages 2 and 3 are on `main` as 0.5.6 and 0.6.2-dev13, waiting for Adam's go. Next: stage 4. Android 0.6.2-dev11 is the reference. Each stage gets its own branch, and a short plan before any code. Technical notes on the Android features are in `mobile-to-desktop.md`.
+**Status, 2027-01-01:** stages 1 to 3 are out: 0.5.6 on web.notes.casa, on Adam's iPad and as the public iPhone and iPad files, and 0.6.2-dev13 on Adam's phone. Next: stage 4, link cards and code blocks on the iPad. Android 0.6.2-dev11 is the reference. Each stage gets its own branch, and a short plan before any code. Technical notes on the Android features are in `mobile-to-desktop.md`.
 
 ## Where things stand (checked in the code)
 
@@ -223,3 +223,9 @@ Adam, on the stage 2 plan: "yes, but add more tasks to each batch so that we don
 - **Android writes a link's page title and picture address into the note** (`data-notes-title`, `data-notes-image`), when a link is added or its style changed. *Cost:* links from before show the site's name on web until then.
 - **Dictation reaches the web with this,** in Chrome. It was held back from 0.5.4 and 0.5.5.
 - *Cost:* a bigger change to review at once, and nothing of either stage ships until both are ready.
+
+### 2027-01-01: 0.5.6 goes out everywhere
+Adam: "make the update everywhere its ready".
+- **The privacy page changed first,** in words Adam approved: a link's picture loads from its own website, and dictation stays on the device. It said the app "sends nothing anywhere", which link pictures made untrue.
+- **Web:** `20270101-fea2b8b`. To go back, point `~/web-apps/open-notes/current` at `20270101-f638218`.
+- **Public Android stays at 0.6.0.** It doesn't save page titles or pictures into links, and it merges links the old way. *Cost:* the web shows only site names for its links until the next public Android version.
