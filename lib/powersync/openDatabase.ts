@@ -32,6 +32,9 @@ export interface OpenOptions {
  */
 export const isSessionOnlyDatabase = false;
 
+/** Web only, where an open can get stuck. See the web half. */
+export const OPEN_TRIES_MS: number[] = [];
+
 /** Web only, where a page must let go of the file. Closing is enough here. */
 export function releaseDatabase(): void {}
 
