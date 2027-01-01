@@ -8,6 +8,10 @@ NS_ASSUME_NONNULL_BEGIN
 
 @interface ShortcutsUtils : NSObject
 
++ (NSRange)dividerLineIn:(NSString *)string
+                   range:(NSRange)range
+                    text:(NSString *)text;
+
 + (BOOL)tryHandlingParagraphShortcutsInRange:(NSRange)range
                              replacementText:(NSString *)text
                                        input:(EnrichedTextInputView *)input;

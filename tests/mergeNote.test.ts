@@ -6,6 +6,8 @@
  * Every case runs both ways round, because either device may upload first and
  * the note has to come out the same.
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, it, expect } from './harness';
 import { mergeBody } from '../lib/powersync/mergeBody';
 import { isWellFormedHtml } from '../lib/notes/canonicalHtml';
@@ -310,4 +312,35 @@ describe('mergeNote: 4,000 random notes, edited on both devices', () => {
       }
       expect({ kinds, first }).toEqual({ kinds: {}, first: [] });
     });
+});
+
+/**
+ * A link's address, style and page title are merged one by one, and apply to
+ * the whole link. Android's NoteMerger.kt is held to the same cases: the two
+ * must agree, or devices keep correcting each other.
+ */
+describe('mergeNote: links', () => {
+  const cases: { name: string; base: string; a: string; b: string; want: string }[] = JSON.parse(
+    readFileSync(join(__dirname, 'fixtures/linkMerges.json'), 'utf8')
+  );
+  for (const c of cases) it(c.name, () => expect(both(doc(c.base), doc(c.a), doc(c.b))).toBe(flat(doc(c.want))));
+
+  it('two styles picked at once: one of them, the same on both devices', () => {
+    const link = (layout: string) => doc(`<p><a href="https://example.org" data-notes-layout="${layout}">Example</a></p>`);
+    oneOf(both(link('title'), link('pill'), link('square')), link('pill'), link('square'));
+  });
+
+  it('kept twice, each line keeps its own address', () => {
+    const line = (href: string, text: string, layout = '') => doc(`<p><a href="https://${href}"${layout}>${text}</a></p>`);
+    const got = both(line('a.org', 'Example'), line('b.org', 'First'), line('a.org', 'Second', ' data-notes-layout="pill"'));
+    expect(/b\.org"[^>]*>First</.test(got) && /a\.org"[^>]*>Second</.test(got) ? 'own' : got).toBe('own');
+  });
+
+  it('a label changed two ways keeps both lines, both with the new style', () => {
+    const link = (text: string, layout: string) => doc(`<p><a href="https://example.org" data-notes-layout="${layout}">${text}</a></p>`);
+    const got = both(link('Example', 'title'), link('First', 'pill'), link('Second', 'title'));
+    expect(got.split('data-notes-layout="pill"').length - 1).toBe(2);
+    expect(got).toContain('>First<');
+    expect(got).toContain('>Second<');
+  });
 });

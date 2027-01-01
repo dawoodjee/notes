@@ -337,6 +337,11 @@ export const EnrichedTextInput = ({
       extensions,
       editable,
       autofocus: autoFocus,
+      // WebKit can focus before onCreate. Expose the empty heading seed
+      // immediately, or the app sees a paragraph and toggles the title off
+      // just after onCreate puts it in. Avoid parsing long notes twice.
+      content: tiptapContent && /^<h([1-6])><\/h\1>$/.test(tiptapContent)
+        ? tiptapContent : '',
       onCreate: ({ editor: _editor }) => {
         // Setting initial content in this way ensures all custom plugins are run and applied
         runSafelyInEditor(_editor, (e) =>
