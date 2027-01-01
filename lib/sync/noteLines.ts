@@ -236,7 +236,10 @@ function writeUnits(units: Unit[]): string {
   let open: Mark[] = [];
   const to = (next: Mark[]) => {
     let same = 0;
-    while (same < open.length && same < next.length && sameMark(open[same], next[same])) same++;
+    // Two neighbouring anchors can end up with identical fields after a merge.
+    // Only characters belonging to the same anchor share its mark object.
+    while (same < open.length && same < next.length &&
+      (open[same].tag === 'a' ? open[same] === next[same] : sameMark(open[same], next[same]))) same++;
     for (let i = open.length - 1; i >= same; i--) out += `</${open[i].tag}>`;
     for (let i = same; i < next.length; i++) out += next[i].open;
     open = next;

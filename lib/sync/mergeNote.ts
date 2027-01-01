@@ -29,9 +29,10 @@ export function mergeNote(base: string, local: string, server: string): { body: 
 
   // By code unit, not localeCompare: two phones may be set to two languages.
   // The first line that differs decides; there is one, or they'd be the same.
-  const at = l.findIndex((line, i) => !s[i] || !sameLine(line, s[i]));
-  const written = (lines: Line[]) => (at >= 0 && lines[at] ? writeLines([lines[at]]) : '');
-  const swap = at < 0 ? l.length > s.length : written(l) > written(s);
+  const differing = l.findIndex((line, i) => !s[i] || !sameLine(line, s[i]));
+  const at = differing < 0 ? l.length : differing;
+  const written = (lines: Line[]) => (lines[at] ? writeLines([lines[at]]) : '');
+  const swap = written(l) > written(s);
   const merged = mergeLines(b, swap ? s : l, swap ? l : s);
   if (sameLines(merged, l)) return { body: local, clean: false };
   if (sameLines(merged, s)) return { body: server, clean: false };
@@ -163,7 +164,10 @@ const range = (a: number, b: number) => Array.from({ length: Math.max(0, b - a) 
 
 function alignAlike(a: Line[], b: Line[]): [number, number][] {
   if (!a.length || !b.length || a.length * b.length > 40_000) return [];
-  if (a.length === 1 && b.length === 1 && hasLink(a[0]) && hasLink(b[0])) return [[0, 0]];
+  // A completely retyped label may have no common words. If the entire
+  // line was one link, its replacement may also have lost the link.
+  if (a.length === 1 && b.length === 1 && hasLink(a[0]) &&
+      (hasLink(b[0]) || a[0].units.every((u) => link(u) === link(a[0].units[0])))) return [[0, 0]];
   const ba = a.map(bag);
   const bb = b.map(bag);
   const score = ba.map((p, i) =>

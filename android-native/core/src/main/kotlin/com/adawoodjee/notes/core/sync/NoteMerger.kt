@@ -57,11 +57,11 @@ object NoteMerger {
         if (sameLines(b, l)) return MergeResult(body = server, clean = true)
 
         // Deterministic side ordering by UTF-16 code unit comparison, never locale-dependent.
-        val at = l.indices.firstOrNull { i -> i >= s.size || !sameLine(l[i], s[i]) } ?: -1
+        val at = l.indices.firstOrNull { i -> i >= s.size || !sameLine(l[i], s[i]) } ?: l.size
         fun written(lines: List<DocLine>): String =
             if (at in lines.indices) writeLines(listOf(lines[at])) else ""
 
-        val swap = if (at < 0) l.size > s.size else written(l) > written(s)
+        val swap = written(l) > written(s)
         val merged = mergeLines(b, if (swap) s else l, if (swap) l else s)
         if (sameLines(merged, l)) return MergeResult(body = local, clean = false)
         if (sameLines(merged, s)) return MergeResult(body = server, clean = false)
@@ -271,8 +271,10 @@ private fun alignAlike(a: List<DocLine>, b: List<DocLine>): List<Pair<Int, Int>>
     if (a.isEmpty() || b.isEmpty() || a.size.toLong() * b.size.toLong() > MAX_ALIKE_PAIRS) {
         return emptyList()
     }
-    if (a.size == 1 && b.size == 1 && a[0].units.any { link(it) != null } && b[0].units.any { link(it) != null }) {
-        return listOf(0 to 0)
+    // An entirely retyped label can lose both its words and its link.
+    if (a.size == 1 && b.size == 1 && a[0].units.any { link(it) != null }) {
+        val first = link(a[0].units.first())
+        if (b[0].units.any { link(it) != null } || a[0].units.all { link(it) === first }) return listOf(0 to 0)
     }
     val ba = a.map(::bag)
     val bb = b.map(::bag)
