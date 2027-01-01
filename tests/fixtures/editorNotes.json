@@ -29,7 +29,7 @@
   },
   {
     "name": "Link future fields",
-    "html": "<html>\n<h1>Link future fields</h1>\n<p><a href=\"https://example.org\" data-notes-image=\"https://example.org/a.png?x=1&amp;y=2\" data-notes-layout=\"square\" data-notes-title=\"Salt &amp; &quot;pepper&quot; &lt;3\">Example</a></p>\n<p>Type here</p>\n</html>"
+    "html": "<html>\n<h1>Link future fields</h1>\n<p><a href=\"https://example.org\" data-notes-image=\"https://images.test/a.png?x=1&amp;y=2\" data-notes-layout=\"square\" data-notes-title=\"Salt &amp; &quot;pepper&quot; &lt;3\">Example</a></p>\n<p>Type here</p>\n</html>"
   },
   {
     "name": "Links side by side",
