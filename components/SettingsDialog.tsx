@@ -1,3 +1,4 @@
+import { editorCopy } from '@/lib/settings/editorCopy';
 import React, { useEffect, useState } from 'react';
 import { IconButton } from './IconButton';
 import { ScrollView, Text as RNText, View } from 'react-native';
@@ -181,7 +182,7 @@ export default function SettingsDialog({ isOpen, onClose, startAt = 'root' }: Se
                   label="Appearance"
                   onPress={() => setView('appearance')}
                 />
-                <SettingsRow icon={PenLine} label="Writing" onPress={() => setView('writing')} />
+                <SettingsRow icon={PenLine} label={editorCopy.editor} onPress={() => setView('writing')} />
                 <SettingsRow
                   icon={ShieldCheck}
                   label="Security"

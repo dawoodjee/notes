@@ -1,3 +1,4 @@
+import { editorCopy as copy } from '@/lib/settings/editorCopy';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { EnrichedTextInputProps } from 'react-native-enriched-html';
@@ -8,9 +9,6 @@ import { DURATION } from '@/lib/theme/motion';
 
 type WebLinks = NonNullable<EnrichedTextInputProps['webLinks']>;
 type Link = Parameters<WebLinks['show']>[0];
-const copy = { open: 'Open', edit: 'Edit', remove: 'Remove', copy: 'Copy', more: 'More',
-  style: 'Style', words: 'Words', address: 'Address', save: 'Save', cancel: 'Cancel', link: 'Link' };
-
 function open(raw: string) {
   const url = address(raw);
   if (url) window.open(url, '_blank', 'noopener,noreferrer');
@@ -104,7 +102,7 @@ function Popup({ link, dismiss }: { link: Link; dismiss: () => void }) {
       </>}
       {link.editable && <>
         {mode !== 'popup' && button(copy.edit, () => setMode('edit'))}
-        {mode !== 'more' && button(menu ? copy.style : styles[link.style as keyof typeof styles] || copy.style, () => setMode('style'))}
+        {mode !== 'more' && button(menu ? copy.linkStyle : styles[link.style as keyof typeof styles] || copy.linkStyle, () => setMode('style'))}
         {mode === 'popup' ? button(copy.more, () => setMode('more')) : button(copy.remove, () => { link.apply(null); close(); })}
       </>}
     </>}
