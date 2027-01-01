@@ -15,6 +15,9 @@ const NOTES: { name: string; html: string }[] = JSON.parse(
   readFileSync(join(process.cwd(), 'tests/fixtures/editorNotes.json'), 'utf8')
 );
 
+// The sample picture's address is made up.
+test.use({ allowConsole: /Failed to load resource/ });
+
 async function listen(page: Page) {
   await page.addInitScript(() => {
     const w = window as any;
@@ -71,6 +74,8 @@ async function caretAt(page: Page, text: string, offset: number) {
   await editor(page).evaluate((root, [t, n]) => {
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     while (walker.nextNode()) {
+      // A checkbox's hidden label repeats its item's text.
+      if (walker.currentNode.parentElement!.closest('[contenteditable="false"]')) continue;
       const at = walker.currentNode.textContent!.indexOf(t as string);
       if (at >= 0) return getSelection()!.collapse(walker.currentNode, at + (n as number));
     }

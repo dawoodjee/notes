@@ -1,11 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { readLines, sameLines } from '../../lib/sync/noteLines';
 import { editor, expect, openNotes, test, type Page } from '../fixtures';
-
-const notes: { name: string; html: string }[] = JSON.parse(
-  readFileSync(join(process.cwd(), 'tests/fixtures/editorNotes.json'), 'utf8')
-);
 
 async function seed(page: Page, html: string) {
   await page.addInitScript((body) => {
@@ -35,21 +29,6 @@ async function expectBody(page: Page, html: string) {
     const got = readLines((await saved(page)) ?? '');
     return got && sameLines(got, want);
   }).toBe(true);
-}
-
-for (const { name, html: sample } of notes.filter((n) =>
-  ['Nested lists', 'Empty list items', 'Indented list', 'Images'].includes(n.name)
-)) {
-  test(`a divider survives typing in the editable paragraph of ${name}`, async ({ page }) => {
-    // WebKit also loads images in detached documents, outside page.route.
-    const html = sample.replace('https://example.test/a.png', '/icons/icon-192.png');
-    await seed(page, html);
-    await editor(page).focus();
-    // Checkbox labels also contain their descendants' text.
-    await editor(page).locator('p').filter({ hasText: /^Type here$/ }).evaluate((p) => getSelection()!.collapse(p.firstChild, 9));
-    await page.keyboard.type('x');
-    await expectBody(page, html.replace('Type here', 'Type herex'));
-  });
 }
 
 test('inline rules survive editing, copy, forward delete and undo', async ({ page }) => {

@@ -1,5 +1,35 @@
-/** The edit gate uses toPlainText to compare the words before and after a redraw.
- * The other helpers cover the former plain-text editor's restricted format. */
+/**
+ * `toPlainText` is in use: the edit gate (editGate.ts) compares a note's words
+ * with it before and after a redraw. The rest served the plain-text web editor
+ * that Stage 13f replaced, and only the tests call it now.
+ */
+
+/**
+ * Plain text in, the app's stored HTML out, and back again.
+ *
+ * ── WHY THIS EXISTS ───────────────────────────────────────────────────────
+ *
+ * Web has no rich editor. The native one is `react-native-enriched-html`, whose
+ * web implementation drags in the whole `@tiptap` chain that Stage 12b had to
+ * keep out of the bundle, and Stage 13 owns what the web editor actually
+ * becomes. Until then web either edits notes as plain text or does not edit
+ * them at all -- and "does not edit them at all" was the dead end this
+ * sub-phase exists to remove. Adam's requirement, 2026-08-22: the user must be
+ * "able to work offline, create and export notes".
+ *
+ * So: a lossless-enough plain-text projection, and an explicit refusal to
+ * flatten anything it would damage.
+ *
+ * ── THE REFUSAL IS THE IMPORTANT HALF ─────────────────────────────────────
+ *
+ * Round-tripping a formatted note through plain text destroys the formatting
+ * SILENTLY -- open a note with bold and a bulleted list on web, touch nothing,
+ * and an autosave would write back a flat document. That is data loss caused
+ * by looking. `isPlainTextSafe` is what stops it: a note is editable on web
+ * only if its body is already nothing but a heading and paragraphs, so the
+ * projection has nothing to lose.
+ */
+
 import { stripEnrichedWrapper } from './htmlMigrate';
 
 /**
