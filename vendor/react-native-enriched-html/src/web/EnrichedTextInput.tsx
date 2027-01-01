@@ -376,11 +376,6 @@ export const EnrichedTextInput = ({
         },
         handleDOMEvents: {
           contextmenu: (_, event) => linkAction(editorInstanceRef.current, links.current, event),
-          mouseover: (_, event) => {
-            const a = (event.target as HTMLElement).closest('a');
-            if (a) a.title = a.getAttribute('href') ?? '';
-            return false;
-          },
           click: (view, event) => {
             if (handleCheckboxPress(event, editor, view)) {
               return true;

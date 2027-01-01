@@ -1,3 +1,4 @@
+import { useLinkPopup } from './LinkPopup';
 import React, {
   forwardRef,
   useCallback,
@@ -116,6 +117,7 @@ import { NOTE_MARGIN } from '@/lib/layout/noteMargin';
 const TITLE_DELETE_MS = 400;
 
 export interface RichEditorProps {
+  readOnly?: boolean;
   initialContent?: string;
   /**
    * Which write produced `initialContent` (Note.bodyRev): lets the echo check
@@ -380,6 +382,7 @@ function timed<A extends unknown[]>(name: string, fn: (...args: A) => void) {
 
 const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEditor(
   {
+    readOnly,
     initialContent = '',
     contentRev = null,
     onChange,
@@ -402,6 +405,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
   handle
 ) {
   logRender('RichEditor');
+  const { webLinks, popup } = useLinkPopup();
   const ref = useRef<EnrichedTextInputInstance>(null);
 
   /**
@@ -1500,6 +1504,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
 
   return (
     <Box className="flex-1 bg-background flex flex-col">
+      {popup}
       {/* touchAction / userSelect are web-only. RNGH's defaults ('none' for
           both) would stop a finger scrolling the note and stop text selection
           in a phone browser; vertical panning stays the browser's, and a
@@ -1511,6 +1516,8 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       >
         <EnrichedTextInput
           ref={ref}
+          editable={!readOnly}
+          {...(webLinks && { webLinks, linkRegex: /^https?:\/\/[a-z0-9.-]+\.[a-z]{2,63}(?:[/?#]\S*)?$/i })}
           defaultValue={seedRef.current}
           autoFocus={autoFocus}
           onFocus={handleFocus}

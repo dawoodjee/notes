@@ -74,7 +74,9 @@ export function linkSpace(editor: Editor | null, options: Options) {
   if (!selection.empty || !$from.parent.type.allowsMarkType(link) ||
       schema.marks.code?.isInSet($from.marks())) return false;
   const token = $from.parent.textBetween(0, $from.parentOffset, '', ' ').match(/\S+$/)?.[0];
-  if (!token || tr.doc.rangeHasMark(from - token.length, from, link)) return false;
+  if (!token) return false;
+  const existing = link.isInSet($from.nodeBefore?.marks ?? []);
+  if (!existing?.attrs.auto && tr.doc.rangeHasMark(from - token.length, from, link)) return false;
   const raw = token.replace(/[.,;:!?'"]+$/, '');
   const href = options.address(raw);
   if (!href) return false;

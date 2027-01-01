@@ -727,6 +727,7 @@ export default function NoteEditorPane({
             <RichEditor
               ref={editorRef}
               key={selectedNote.id}
+              readOnly={!canEdit}
               initialContent={selectedNote.body}
               contentRev={selectedNote.bodyRev}
               onChange={onNoteChange}

@@ -15,3 +15,27 @@ test('Space links a domain, hover shows its address', async ({ page }) => {
   await link.hover();
   await expect(link).toHaveAttribute('title', 'https://dolomites.org');
 });
+
+test('edit, undo and remove from the context menu', async ({ page }) => {
+  const link = await start(page);
+  await link.click();
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByLabel('Words').fill('Alps');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(link).toHaveText('Alps');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(link).toHaveText('dolomites.org');
+  await link.click({ button: 'right' });
+  await page.getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect(link).toHaveCount(0);
+});
+
+test('keyboard link form returns focus', async ({ page }) => {
+  await openNotes(page);
+  await write(page, 'Mountains');
+  await page.keyboard.press('ControlOrMeta+k');
+  await expect(page.getByLabel('Address', { exact: true })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(editor(page)).toBeFocused();
+});
