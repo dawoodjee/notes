@@ -47,6 +47,16 @@ static NSUInteger RuleLength(NSString *s, BOOL underscores) {
   return count;
 }
 
+/// Whether the line at [start] is the three or more dashes that make a divider.
++ (BOOL)isTypedDividerIn:(NSString *)string at:(NSUInteger)start {
+  if (start >= string.length) return NO;
+  NSUInteger end = [string rangeOfString:@"\n" options:0
+                                   range:NSMakeRange(start, string.length - start)].location;
+  NSString *line = [string substringWithRange:
+      NSMakeRange(start, (end == NSNotFound ? string.length : end) - start)];
+  return RuleLength(line, [line hasPrefix:@"_"]) >= 3;
+}
+
 + (NSRange)dividerLineIn:(NSString *)string
                    range:(NSRange)range
                     text:(NSString *)text {
