@@ -31,3 +31,16 @@ test('Editor preferences include the optional date and new link style', async ({
   await page.getByText('Diary', { exact: true }).first().click();
   await expect(page.getByLabel('Last edited date')).toBeVisible();
 });
+
+test('Midnight is local and restores the previous colours', async ({ page }) => {
+  await openNotes(page);
+  await settings(page);
+  await page.getByText('Appearance', { exact: true }).click();
+  await page.getByText('Midnight', { exact: true }).click();
+  await page.reload();
+  const restore = page.getByRole('button', { name: 'Restore previous theme' });
+  await expect(restore).toBeVisible();
+  await expect(editor(page)).toHaveCSS('color', 'rgb(140, 142, 134)');
+  await restore.click();
+  await expect(editor(page)).not.toHaveCSS('color', 'rgb(140, 142, 134)');
+});

@@ -1,3 +1,5 @@
+import { Moon } from 'lucide-react-native';
+import { editorCopy } from '@/lib/settings/editorCopy';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IconButton } from './IconButton';
 import { DialogButton } from './DialogButton';
@@ -160,7 +162,8 @@ export default function NoteListPane({
   // The bottom bar is one of the few places styled with inline `style` rather
   // than classes (it predates the settings primitives), so its colours can't
   // come from a token and have to be picked here.
-  const { theme, colors } = useTheme();
+  const { theme, colors, midnight } = useTheme();
+
   // Minimal's list is the note's own colour, with only a line between them.
   const surface = theme === 'minimal' ? 'bg-background' : 'bg-secondary';
   const type = useTypeScale();
@@ -358,6 +361,9 @@ export default function NoteListPane({
     setPulledSaying(SAYINGS[sayingIndex]);
     sayingTimer.current = setTimeout(closeSaying, 4000);
   };
+  const moon = midnight.visible && !isSelectMode ? (
+    <IconButton icon={Moon} label={midnight.active ? editorCopy.restore : editorCopy.activate} onPress={midnight.toggle} />
+  ) : null;
   const showSayings = useCompactHeader && Platform.OS !== 'web' && !isSelectMode;
   const hasRestoredScroll = useRef<boolean>(false);
 
@@ -477,6 +483,7 @@ export default function NoteListPane({
             />
           }
         >
+          {moon}
           {isSelectMode ? (
             <DoneButton onPress={exitSelectMode} />
           ) : (
@@ -506,6 +513,7 @@ export default function NoteListPane({
                 onPress={onOpenFolders}
               />
             )}
+            {moon}
             {isSelectMode ? (
               <DoneButton onPress={exitSelectMode} />
             ) : (

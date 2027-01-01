@@ -1,14 +1,16 @@
+import { editorCopy as copy } from '@/lib/settings/editorCopy';
 import React from 'react';
 import { ScrollView, View } from 'react-native';
-import { Check } from 'lucide-react-native';
+import { Check, Moon } from 'lucide-react-native';
 import {
   SettingsGroup,
+  SettingsToggle,
   SettingsRow,
   SettingsSegmented,
   SettingsSubHeader,
 } from '@/components/ui/settings-group';
 import { Icon } from '@/components/ui/icon';
-import { APP_THEMES } from '@/contexts/ThemeContext';
+import { APP_THEMES, useTheme } from '@/contexts/ThemeContext';
 import type { ThemePreference } from '@/contexts/ThemeContext';
 import {
   themeFor,
@@ -58,6 +60,8 @@ export function AppearanceView({
   themeChoice: ThemeChoice;
   setThemeChoice: (next: ThemeChoice) => Promise<void>;
 }) {
+  const { midnight } = useTheme();
+  const hour = (h: number) => new Date(2000, 0, 1, h).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
   return (
     <>
       <SettingsSubHeader title="Appearance" onBack={onBack} />
@@ -80,6 +84,12 @@ export function AppearanceView({
           />
         </SettingsGroup>
 
+        <SettingsGroup>
+          <SettingsRow label={copy.automatic} sublabel={hour(21) + ' – ' + hour(6)}
+            right={<SettingsToggle label={copy.automatic} value={midnight.auto} onChange={auto => midnight.update({ auto })} />} />
+          <SettingsRow label={copy.moon}
+            right={<SettingsToggle label={copy.moon} value={midnight.icon} onChange={icon => midnight.update({ icon })} />} />
+        </SettingsGroup>
         <SettingsGroup caption="Theme">
           {APP_THEMES.filter((t) => t.available).map((t) => (
             <SettingsRow
@@ -87,11 +97,12 @@ export function AppearanceView({
               icon={t.icon}
               label={t.label}
               sublabel={t.blurb}
-              onPress={() =>
-                void setThemeChoice({ ...themeChoice, theme: t.value as AvailableTheme })
-              }
+              onPress={() => {
+                if (midnight.active) midnight.toggle();
+                void setThemeChoice({ ...themeChoice, theme: t.value as AvailableTheme });
+              }}
               right={
-                themeChoice.theme === t.value ? (
+                !midnight.active && themeChoice.theme === t.value ? (
                   <Icon as={Check} className="w-5 h-5 text-tint" />
                 ) : (
                   // Something, or the row draws its own ">" and looks like it
@@ -101,6 +112,8 @@ export function AppearanceView({
               }
             />
           ))}
+          <SettingsRow label={copy.midnight} icon={Moon} onPress={midnight.toggle}
+            right={midnight.active ? <Icon as={Check} className="w-5 h-5 text-tint" /> : <View />} />
           <SettingsRow
             label="Apply"
             sublabel={themeSummary(themeChoice)}
