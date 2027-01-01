@@ -891,6 +891,9 @@ TEST(GumboParserTest, DashedListsKeepTheirKind) {
 }
 
 TEST(GumboParserTest, NotesLinksAndDividers) {
+  EXPECT_EQ(GumboParser::normalizePastedHtml(
+                "<p><hr>After</p><h2>X<hr>Y</h2><ul><li>A<hr>B</li></ul>"),
+            "<p><hr>After</p><h2>X<hr>Y</h2><ul><li>A<hr>B</li></ul>");
   EXPECT_EQ(GumboParser::normalizeHtml("<p>a</p>\n<hr>\n<hr/>\n<p>b</p>"),
             "<p>a</p><hr><hr><p>b</p>");
   EXPECT_EQ(GumboParser::normalizeHtml(
