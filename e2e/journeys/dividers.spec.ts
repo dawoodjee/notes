@@ -96,3 +96,25 @@ test('Backspace removes a divider item without joining its neighbours', async ({
   await page.keyboard.press('ControlOrMeta+z');
   await expectBody(page, html);
 });
+
+test('pasting over a divider and the following text replaces both with plain text', async ({ page }) => {
+  const html = '<html><h1>Paste</h1><p><hr>Old end</p></html>';
+  await seed(page, html);
+  const root = editor(page);
+  await root.focus();
+  await root.getByRole('separator').evaluate((rule) => {
+    const range = document.createRange();
+    range.setStartBefore(rule);
+    range.setEnd(rule.nextSibling!, 3);
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(range);
+  });
+  await expect.poll(() => root.evaluate(() => getSelection()?.toString())).toBe('Old');
+  await root.evaluate((el) => {
+    const data = new DataTransfer();
+    data.setData('text/plain', 'New');
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await expect(root.getByRole('separator')).toHaveCount(0);
+  await expectBody(page, html.replace('<hr>Old', 'New'));
+});

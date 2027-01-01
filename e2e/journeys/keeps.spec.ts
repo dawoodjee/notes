@@ -182,3 +182,37 @@ test('Find paints the right word after a divider', async ({ page }) => {
     )
     .toBe('fig');
 });
+
+test('a typed address links, extends and unlinks when broken', async ({ page }) => {
+  await openNotes(page);
+  await write(page, 'Typing');
+  await page.keyboard.press('Enter');
+  const address = 'https://example.org';
+  const link = editor(page).locator('a');
+  await page.keyboard.type(address);
+  await expect(link).toHaveAttribute('href', address);
+  await page.keyboard.type('/path');
+  await expect(link).toHaveAttribute('href', address + '/path');
+  await caretAt(page, address, address.indexOf('.'));
+  await page.keyboard.press('Delete');
+  await expect(link).toHaveCount(0);
+  await expect(editor(page)).toContainText('https://exampleorg/path');
+});
+
+test('editing the same line keeps pasted addresses and their titles', async ({ page }) => {
+  await listen(page);
+  await openNotes(page);
+  await write(page, 'Addresses');
+  await page.keyboard.press('Enter');
+  const links = '<a href="https://example.org/a" data-notes-title=" A --&gt; B ]&gt; &lt;/title&gt; ">https://example.org/a</a>' +
+    '<a href="https://example.org/b">https://example.org/b</a>, and';
+  await editor(page).evaluate((el, html) => {
+    const data = new DataTransfer();
+    data.setData('text/html', html);
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  }, links);
+  await caretAfter(page, 'and');
+  await page.keyboard.type(' more');
+  await expect.poll(() => last(page)).toContain('and more');
+  expect(await last(page)).toContain(links + ' more');
+});
