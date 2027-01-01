@@ -68,19 +68,19 @@ class VoiceDeviceTest {
         fun waitFor(label: String) {
             compose.waitUntil(10000) { compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
         }
-        fun swipeAway() {
+        fun swipeAway(x: Float = 0f) {
             compose.onNodeWithContentDescription("Paused").performTouchInput {
-                swipe(start = center, end = center + androidx.compose.ui.geometry.Offset(0f, 500f),
+                swipe(start = center, end = center + androidx.compose.ui.geometry.Offset(x, if (x == 0f) 500f else 0f),
                     durationMillis = 400)
             }
         }
         try {
             prefs.rememberOpenNote(id)
             compose.activityRule.scenario.recreate()
-            waitFor("Swipe down to close")
+            waitFor("Swipe to close")
             val centres = listOf("Paused", "Resume", "Collapse dictation controls").map {
                 compose.onNodeWithContentDescription(it).fetchSemanticsNode().boundsInRoot.center.y
-            } + compose.onNodeWithText("Swipe down to close").fetchSemanticsNode().boundsInRoot.center.y
+            } + compose.onNodeWithText("Swipe to close").fetchSemanticsNode().boundsInRoot.center.y
             check(centres.max() - centres.min() <= 2f) { "controls are not on one line: $centres" }
             swipeAway()
             compose.waitUntil(8000) { runBlocking { dao.voiceDraft(id) == null } }
@@ -92,7 +92,12 @@ class VoiceDeviceTest {
             waitFor("Discard dictation?")
             compose.onNodeWithText("Keep").performClick()
             waitFor("Words here")
-            swipeAway()
+            swipeAway(500f)
+            waitFor("Discard dictation?")
+            compose.onNodeWithText("Keep").performClick()
+            waitFor("Words here")
+            compose.onNodeWithContentDescription("Collapse dictation controls").performClick()
+            swipeAway(-500f)
             waitFor("Discard dictation?")
             compose.onNodeWithText("Discard").performClick()
             compose.waitUntil(8000) { runBlocking { dao.voiceDraft(id) == null } }

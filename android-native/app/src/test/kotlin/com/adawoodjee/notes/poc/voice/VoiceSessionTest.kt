@@ -1,6 +1,10 @@
 package com.adawoodjee.notes.poc.voice
 
 import android.app.Application
+import android.speech.SpeechRecognizer
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowLooper
+import org.robolectric.shadows.ShadowSpeechRecognizer
 import com.adawoodjee.notes.data.db.*
 import kotlinx.coroutines.*
 import org.junit.Assert.*
@@ -98,5 +102,43 @@ class VoiceSessionTest {
         assertEquals(0, finishes)
         assertTrue(saveBeforeLeaving())
         assertNull(dao.voiceDraft("n"))
+    }
+
+    @Test fun silenceSettingIsSampledOnResume() = scenario {
+        val prefs = context.getSharedPreferences("notes_poc_ui_prefs", 0)
+        prefs.edit().putInt("silence_seconds", 120).apply()
+        begin(row)
+        while (starts == 0) delay(5)
+        prefs.edit().putInt("silence_seconds", 15).apply()
+        android.os.SystemClock.sleep(61000)
+        final("")
+        assertTrue(recording)
+        pause()
+        resume()
+        while (starts < 2) delay(5)
+        android.os.SystemClock.sleep(15000)
+        final("")
+        assertFalse(recording)
+    }
+
+    @Test fun quietLocalUtterancesReturnControlToTheSession() {
+        shadowOf(context).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        ShadowSpeechRecognizer.setIsOnDeviceRecognitionAvailable(true)
+        val results = mutableListOf<String>()
+        val engine = LocalDictation(context, {}, { results.add(it) }, { fail(it) })
+        fun listen(): ShadowSpeechRecognizer {
+            engine.start()
+            ShadowLooper.idleMainLooper()
+            return shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer()).also {
+                it.triggerOnReadyForSpeech(android.os.Bundle())
+            }
+        }
+        listen()
+        ShadowLooper.idleMainLooper(8, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals(listOf(""), results)
+        listen().triggerOnError(SpeechRecognizer.ERROR_NO_MATCH)
+        listen().triggerOnError(SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+        assertEquals(listOf("", "", ""), results)
+        engine.destroy()
     }
 }

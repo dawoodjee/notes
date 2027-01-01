@@ -131,6 +131,16 @@ class NotesEditText @JvmOverloads constructor(
     private val linkPrefs by lazy { UiPreferences(context) }
     private var freshRule: EditorSnapshot? = null
     private var literalRuleStart = -1
+    private val previewOwner = java.lang.ref.WeakReference(this)
+    private var pendingTap: TappedLink? = null
+    private var secondTap = false
+    private var tapX = 0f
+    private var tapY = 0f
+    private val showLinkOptions = Runnable {
+        val link = pendingTap
+        pendingTap = null
+        if (link != null && findLinkAtOffset(editableText, link.start) == link) onLinkTapped?.invoke(link)
+    }
     private var swipeLink: TappedLink? = null
     private var downOnLink: TappedLink? = null
     private var downOnLinkConsumedDown: Boolean = false
@@ -1435,6 +1445,11 @@ class NotesEditText @JvmOverloads constructor(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                removeCallbacks(showLinkOptions)
+                secondTap = pendingTap != null &&
+                    hypot(event.x - tapX, event.y - tapY) <= ViewConfiguration.get(context).scaledDoubleTapSlop
+                val previous = pendingTap
+                pendingTap = null
                 swipeLink = null
                 suppressBringIntoView = false
                 touchDownX = event.x
@@ -1463,6 +1478,7 @@ class NotesEditText @JvmOverloads constructor(
                 } else {
                     null
                 }
+                secondTap = secondTap && previous == hitLink
                 swipeLink = hitLink
                 downOnLink = hitLink
                 if (hitLink != null && !wasFocusedOnTouchDown) {
@@ -1561,7 +1577,14 @@ class NotesEditText @JvmOverloads constructor(
                             super.onTouchEvent(cancelEvent)
                             cancelEvent.recycle()
                         }
-                        onLinkTapped?.invoke(activeLink)
+                        if (secondTap) {
+                            openEditorLink(context, activeLink.url)
+                        } else {
+                            pendingTap = activeLink
+                            tapX = touchDownX
+                            tapY = touchDownY
+                            postDelayed(showLinkOptions, ViewConfiguration.getDoubleTapTimeout().toLong())
+                        }
                         return true
                     }
                 }
@@ -1624,6 +1647,8 @@ class NotesEditText @JvmOverloads constructor(
     }
 
     override fun onDetachedFromWindow() {
+        removeCallbacks(showLinkOptions)
+        pendingTap = null
         removeCallbacks(trailingDirtyRunnable)
         removeCallbacks(idleUndoSnapshotRunnable)
         cancelCheckboxAnimators()
@@ -1811,8 +1836,9 @@ class NotesEditText @JvmOverloads constructor(
         val style = span.layout
         if ((request || presentationWidth > 0) && (request || !LinkPreviews.broken(span.url)) && preview == null && style != LinkStyle.URL &&
             (!useLabel || style != LinkStyle.TITLE)) {
-            val ref = java.lang.ref.WeakReference(this)
-            LinkPreviews.request(context, span.url, request && isAttachedToWindow) { ref.get()?.renderLink(span) }
+            val ref = previewOwner
+            val url = span.url
+            LinkPreviews.request(context, url, request && isAttachedToWindow, ref) { ref.get()?.refreshLinks(url) }
         }
         val display = if (style == LinkStyle.URL) span.url else title
         if ((style == LinkStyle.URL || style == LinkStyle.TITLE) && display == label) {
@@ -1841,9 +1867,9 @@ class NotesEditText @JvmOverloads constructor(
 
     internal fun retryLinkPreview(url: String) {
         val ed = editableText ?: return
-        val span = ed.getSpans(0, ed.length, LinkMarkSpan::class.java).firstOrNull { it.url == url } ?: return
-        val ref = java.lang.ref.WeakReference(this)
-        LinkPreviews.retry(context, url) { ref.get()?.renderLink(span) }
+        if (ed.getSpans(0, ed.length, LinkMarkSpan::class.java).none { it.url == url }) return
+        val ref = previewOwner
+        LinkPreviews.retry(context, url, ref) { ref.get()?.refreshLinks(url) }
     }
 
     internal fun cycleLink(target: TappedLink, delta: Int): TappedLink? {

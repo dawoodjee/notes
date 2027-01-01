@@ -3,6 +3,10 @@ package com.adawoodjee.notes.poc.ui.theme
 import android.content.Context
 import com.adawoodjee.notes.poc.R
 
+enum class SilenceTimeout(val seconds: Int) {
+    FIFTEEN_SECONDS(15), THIRTY_SECONDS(30), ONE_MINUTE(60), TWO_MINUTES(120), FIVE_MINUTES(300)
+}
+
 enum class LinkStyle(val label: Int) {
     TITLE(R.string.link_title_style), URL(R.string.link_url_style),
     PILL(R.string.link_pill_style), SQUARE(R.string.link_square_style);
@@ -97,6 +101,13 @@ class UiPreferences(context: Context) {
     var showEditDate: Boolean
         get() = prefs.getBoolean("show_edit_date", false)
         set(value) { prefs.edit().putBoolean("show_edit_date", value).apply() }
+
+    var silenceTimeout: SilenceTimeout
+        get() {
+            val seconds = runCatching { prefs.getInt("silence_seconds", 60) }.getOrNull()
+            return SilenceTimeout.entries.firstOrNull { it.seconds == seconds } ?: SilenceTimeout.ONE_MINUTE
+        }
+        set(value) { prefs.edit().putInt("silence_seconds", value.seconds).apply() }
 
     var linkStyle: LinkStyle
         get() = LinkStyle.entries.firstOrNull { it.name == prefs.getString("link_style", null) } ?: LinkStyle.TITLE

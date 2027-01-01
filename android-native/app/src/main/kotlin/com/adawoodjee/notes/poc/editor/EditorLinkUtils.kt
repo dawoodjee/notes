@@ -1,5 +1,10 @@
 package com.adawoodjee.notes.poc.editor
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import com.adawoodjee.notes.poc.R
 import com.adawoodjee.notes.core.dataio.MarkdownCodec
 import com.adawoodjee.notes.poc.ui.theme.LinkStyle
 
@@ -17,11 +22,19 @@ data class TappedLink(
     val layout: LinkStyle = LinkStyle.URL,
 )
 
+internal fun openEditorLink(context: Context, url: String) {
+    val safe = EditorLinkUtils.normalizeUrl(url) ?: return
+    runCatching {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safe)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }.onFailure {
+        Toast.makeText(context, R.string.link_open_failed, Toast.LENGTH_SHORT).show()
+    }
+}
+
 /**
  * Pure-Kotlin URL normalization and single-paragraph plain-URL hit testing.
  */
 object EditorLinkUtils {
-
     fun host(url: String): String = runCatching {
         java.net.URI(url).host?.removePrefix("www.") ?: url
     }.getOrDefault(url)

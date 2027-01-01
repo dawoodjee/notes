@@ -12,6 +12,7 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -1067,6 +1068,7 @@ private fun updateMountedNotesEditText(
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun LinkCardPlaceholder(
     segment: LinkCardSegment,
@@ -1074,13 +1076,16 @@ fun LinkCardPlaceholder(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     Surface(
-        modifier = modifier,
+        modifier = modifier.combinedClickable(
+            enabled = onClick != null,
+            onClick = { onClick?.invoke() },
+            onDoubleClick = { openEditorLink(context, segment.url) },
+        ),
         shape = RoundedCornerShape(12.dp),
         color = colors.card,
         border = BorderStroke(1.dp, colors.border),
-        onClick = { onClick?.invoke() },
-        enabled = onClick != null,
     ) {
         Row(
             modifier = Modifier

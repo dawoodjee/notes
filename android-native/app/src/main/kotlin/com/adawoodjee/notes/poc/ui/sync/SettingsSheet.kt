@@ -2,6 +2,11 @@ package com.adawoodjee.notes.poc.ui.sync
 
 import android.content.Intent
 import android.net.Uri
+import android.icu.text.MeasureFormat
+import android.icu.util.Measure
+import android.icu.util.MeasureUnit
+import androidx.compose.ui.platform.LocalConfiguration
+import com.adawoodjee.notes.poc.ui.theme.SilenceTimeout
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -254,6 +259,21 @@ fun SettingsSheet(
                     }
                     Text(context.getString(R.string.link_preview_info), color = colors.mutedForeground,
                         fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+                    var timeout by remember { mutableStateOf(preferences.silenceTimeout) }
+                    val locale = LocalConfiguration.current.locales[0]
+                    val format = remember(locale) { MeasureFormat.getInstance(locale, MeasureFormat.FormatWidth.WIDE) }
+                    Text(context.getString(R.string.voice_silence_timeout), color = colors.mutedForeground,
+                        fontSize = 13.sp, modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 6.dp))
+                    GroupCard {
+                        for (option in SilenceTimeout.entries) {
+                            val duration = if (option.seconds < 60) Measure(option.seconds, MeasureUnit.SECOND)
+                                else Measure(option.seconds / 60, MeasureUnit.MINUTE)
+                            SelectRow(format.formatMeasures(duration), selected = timeout == option) {
+                                preferences.silenceTimeout = option
+                                timeout = option
+                            }
+                        }
+                    }
                 }
 
                 SettingsPage.SECURITY -> {

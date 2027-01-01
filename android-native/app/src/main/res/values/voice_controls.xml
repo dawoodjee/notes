@@ -17,5 +17,6 @@
     <string name="voice_discard_title">Discard dictation?</string>
     <string name="voice_timer">%1$02d:%2$02d</string>
     <string name="voice_status_time">%1$s, %2$s</string>
-    <string name="voice_swipe_hint">Swipe down to close</string>
+    <string name="voice_swipe_hint">Swipe to close</string>
+    <string name="voice_silence_timeout">Stop dictation after silence</string>
 </resources>

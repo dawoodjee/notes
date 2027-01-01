@@ -181,4 +181,81 @@ class CardAndCodeLayoutTest {
         assertTrue("card never changed", ink(e) !== before)
         LinkPreviews.evict(refused)
     }
+
+    private fun attached(html: String): NotesEditText {
+        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val editor = NotesEditText(activity).apply { loadHtml(html) }
+        activity.setContentView(editor, FrameLayout.LayoutParams(-1, -2))
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        check(editor.isAttachedToWindow && editor.width > 0)
+        return editor
+    }
+
+    @org.robolectric.annotation.Implements(value = LinkPreviewCache::class, isInAndroidSdk = false)
+    internal class PreviewDisk {
+        @org.robolectric.annotation.Implementation
+        fun read(file: java.io.File) = LinkPreview("Mountains", Bitmap.createBitmap(16, 9, Bitmap.Config.ARGB_8888))
+    }
+
+    @Config(shadows = [PreviewDisk::class])
+    @Test fun delayedRetryUpdatesBothCardsInTheWindow() {
+        LinkPreviews.fail(url)
+        val card = """<p><a href="$url" data-notes-layout="square">$url</a></p>"""
+        val e = attached("<html>\n$card$card<p>Below</p>\n</html>")
+        val before = e.height
+        e.retryLinkPreview(url)
+        val end = System.currentTimeMillis() + 5000
+        while (LinkPreviews.pending(url) && System.currentTimeMillis() < end) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            Thread.sleep(10)
+        }
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS)
+        check(LinkPreviews.cached(url)?.image != null)
+        val l = e.layout
+        assertTrue(e.height > before)
+        assertEquals(lines(e).toString(), l.getLineTop(1), l.getLineTop(2) - l.getLineTop(1))
+    }
+
+    @Test fun retryDoesNotSettleForACachedTitle() {
+        val address = "http://127.0.0.1"
+        LinkPreviews.seed(address, LinkPreview("Old title", null))
+        var done = false
+        LinkPreviews.retry(app, address) { done = true }
+        try {
+            assertTrue(LinkPreviews.pending(address))
+        } finally {
+            val end = System.currentTimeMillis() + 5000
+            while (!done && System.currentTimeMillis() < end) {
+                org.robolectric.shadows.ShadowLooper.idleMainLooper()
+                Thread.sleep(10)
+            }
+            LinkPreviews.evict(address)
+        }
+    }
+
+    @Test fun doubleTapOpensCardWithoutShowingOptions() {
+        LinkPreviews.seed(url, LinkPreview("Mountains", null))
+        val e = attached("<html>\n<p><a href=\"$url\" data-notes-layout=\"pill\">$url</a></p>\n</html>")
+        var taps = 0
+        e.onLinkTapped = { taps++ }
+        fun tap() {
+            val now = android.os.SystemClock.uptimeMillis()
+            for (action in 0..1) {
+                val event = android.view.MotionEvent.obtain(now, now + action * 20, action,
+                    e.totalPaddingLeft + 24*d, e.totalPaddingTop + 24*d, 0)
+                e.onTouchEvent(event)
+                event.recycle()
+            }
+        }
+        tap()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(0, taps)
+        tap()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(0, taps)
+        assertEquals(url, org.robolectric.Shadows.shadowOf(app).nextStartedActivity.dataString)
+        tap()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(1, taps)
+    }
 }

@@ -65,11 +65,13 @@ internal class StreamingTranscript {
     }
 }
 
-internal class SilenceWindow {
+internal class SilenceWindow(seconds: Int = 60) {
+    // 640 samples at 16 kHz = 40 ms per Silero decision.
+    private val limit = seconds.coerceIn(1, 300) * 25
     private var frames = 0
     fun push(voiced: Boolean): Boolean {
         frames = if (voiced) 0 else frames + 1
-        return frames >= 1500 // 640 samples at 16 kHz = 40 ms per Silero decision.
+        return frames >= limit
     }
 }
 
@@ -130,6 +132,7 @@ internal class TinyDictation(
     private val onError: (String) -> Unit,
     private val onLevel: (Float) -> Unit,
     private val onReady: () -> Unit,
+    private val silenceSeconds: Int,
 ) : Dictation {
     companion object {
         private val worker = Executors.newSingleThreadExecutor()
@@ -193,7 +196,7 @@ internal class TinyDictation(
     @SuppressLint("MissingPermission")
     private fun listen(run: Run, handle: Long) {
         val transcript = StreamingTranscript()
-        val silence = SilenceWindow()
+        val silence = SilenceWindow(silenceSeconds)
         val speechLevel = SpeechLevel()
         fun feed(audio: FloatArray?, n: Int) {
             val bytes = checkNotNull(TinyNative.feed(handle, audio, n))

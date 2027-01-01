@@ -6,6 +6,7 @@ import androidx.compose.runtime.*
 import com.adawoodjee.notes.data.db.NoteDao
 import com.adawoodjee.notes.data.db.VoiceDraft
 import com.adawoodjee.notes.poc.R
+import com.adawoodjee.notes.poc.ui.theme.UiPreferences
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -61,6 +62,11 @@ internal class VoiceSession(
     private var foreground = true
     private var recognizer: Dictation? = null
     private var quietSince = 0L
+    private var silenceSeconds = 60
+
+    private fun silenceExpired() = recognizer !is TinyDictation &&
+        android.os.SystemClock.elapsedRealtime() - quietSince >= silenceSeconds * 1000L
+
     private fun selectEngine(): Dictation {
         if (engine != null) return engine.invoke(context, ::hypothesis, ::finalizeWords, ::interrupt)
         preparing = true
@@ -71,6 +77,7 @@ internal class VoiceSession(
             ::interrupt,
             onLevel = { audioLevel.floatValue = it },
             onReady = { preparing = false },
+            silenceSeconds = silenceSeconds,
         )
     }
 
@@ -162,12 +169,11 @@ internal class VoiceSession(
 
     private fun finalizeWords(words: String) {
         if (!recording) return
-        partial = words
+        if (words.isNotBlank() || recognizer is TinyDictation) partial = words
         listening = false
         val insert = insertOnFinal
         if (words.isNotBlank()) quietSince = android.os.SystemClock.elapsedRealtime()
-        if (finishing || full() || recognizer is TinyDictation ||
-            android.os.SystemClock.elapsedRealtime() - quietSince >= 60_000L) {
+        if (finishing || full() || recognizer is TinyDictation || silenceExpired()) {
             stop()
             if (full()) error = context.getString(R.string.voice_limit)
             checkpointSoon(true)
@@ -218,6 +224,7 @@ internal class VoiceSession(
         }
         error = null
         quietSince = android.os.SystemClock.elapsedRealtime()
+        silenceSeconds = UiPreferences(context).silenceTimeout.seconds
         recognizer = selectEngine()
         recording = true
         timer = scope.launch {
@@ -230,7 +237,8 @@ internal class VoiceSession(
                 delay(1000)
                 val row = draft ?: break
                 draft = row.copy(seconds = row.seconds + 1)
-                if (full()) interrupt(context.getString(R.string.voice_limit))
+                if (silenceExpired()) pause()
+                else if (full()) interrupt(context.getString(R.string.voice_limit))
                 else if (row.seconds % 5L == 4L && !enoughSpace()) interrupt(context.getString(R.string.voice_low))
             }
         }

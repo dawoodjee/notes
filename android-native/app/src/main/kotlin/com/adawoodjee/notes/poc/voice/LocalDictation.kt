@@ -93,7 +93,7 @@ internal class LocalDictation(
         private var ready = false
         private var awaitingResult = false
         private val initialTimeout = Runnable {
-            fail(if (ready) R.string.local_dictation_no_speech else R.string.local_dictation_timeout)
+            if (ready) quiet(cancelRecognition = true) else fail(R.string.local_dictation_timeout)
         }
         private val recordingLimit = Runnable { finish() }
         private val resultTimeout = Runnable { fail(R.string.local_dictation_timeout) }
@@ -147,6 +147,11 @@ internal class LocalDictation(
             if (release(cancelRecognition)) reportError(message)
         }
 
+        // A quiet utterance can end well before the session timeout.
+        private fun quiet(cancelRecognition: Boolean) {
+            if (release(cancelRecognition)) onFinal("")
+        }
+
         override fun onReadyForSpeech(params: Bundle?) {
             ready = true
         }
@@ -168,9 +173,7 @@ internal class LocalDictation(
 
         override fun onResults(results: Bundle?) {
             if (!release(cancelRecognition = false)) return
-            val transcript = transcriptFrom(results)
-            if (transcript == null) reportError(R.string.local_dictation_no_speech)
-            else onFinal(transcript)
+            onFinal(transcriptFrom(results).orEmpty())
         }
 
         override fun onError(error: Int) {
@@ -179,7 +182,7 @@ internal class LocalDictation(
                 SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED,
                 SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> R.string.local_dictation_language_unavailable
                 SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
-                SpeechRecognizer.ERROR_NO_MATCH -> R.string.local_dictation_no_speech
+                SpeechRecognizer.ERROR_NO_MATCH -> return quiet(cancelRecognition = false)
                 SpeechRecognizer.ERROR_AUDIO,
                 SpeechRecognizer.ERROR_CLIENT,
                 SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> R.string.local_dictation_interrupted

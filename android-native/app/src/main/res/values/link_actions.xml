@@ -21,4 +21,5 @@
     <string name="link_no_title">No title</string>
     <string name="link_preview_unavailable">Preview unavailable</string>
     <string name="link_retry">Retry preview</string>
+    <string name="link_open_failed">Unable to open link</string>
 </resources>

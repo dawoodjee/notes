@@ -17,7 +17,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.fadeIn
@@ -87,6 +86,7 @@ import com.adawoodjee.notes.data.db.SyncState
 import com.adawoodjee.notes.poc.editor.HighlightHue
 import com.adawoodjee.notes.poc.editor.SegmentEditorController
 import com.adawoodjee.notes.poc.editor.SegmentEditorView
+import com.adawoodjee.notes.poc.editor.openEditorLink
 import com.adawoodjee.notes.poc.editor.TappedLink
 import com.adawoodjee.notes.poc.ui.components.ChromeButtonVariant
 import com.adawoodjee.notes.poc.ui.components.NotesTopBar
@@ -948,14 +948,7 @@ fun NoteEditorScreen(
                 onRetry = { retried -> controller.retryLinkPreview(retried.url) },
                 onOpen = { safeUrl ->
                     activeLink = null
-                    runCatching {
-                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl)).apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        }
-                        context.startActivity(intent)
-                    }.onFailure {
-                        Toast.makeText(context, "Unable to open link", Toast.LENGTH_SHORT).show()
-                    }
+                    openEditorLink(context, safeUrl)
                 },
                 onCopy = { urlToCopy ->
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager

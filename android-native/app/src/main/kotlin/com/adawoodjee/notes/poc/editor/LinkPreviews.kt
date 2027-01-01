@@ -20,7 +20,8 @@ internal data class LinkPreview(val title: String?, val image: Bitmap?)
 internal object LinkPreviews {
     private val cached = LruCache<String, LinkPreview>(36)
     private val failed = LruCache<String, Boolean>(64)
-    private class Pending(var fetchAllowed: Boolean, val callbacks: MutableList<() -> Unit>)
+    // One callback per editor refreshes all current occurrences, even if their spans changed.
+    private class Pending(var fetchAllowed: Boolean, var retry: Boolean, val callbacks: MutableMap<Any, () -> Unit>)
     private val pending = mutableMapOf<String, Pending>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val dispatcher = Dispatchers.IO.limitedParallelism(2)
@@ -68,20 +69,22 @@ internal object LinkPreviews {
         failed.put(url, true)
     }
 
-    fun retry(context: android.content.Context, url: String, result: () -> Unit) {
+    fun retry(context: android.content.Context, url: String, owner: Any = Any(), result: () -> Unit) {
         failed.remove(url)
-        request(context, url, allowFetch = true, result)
+        request(context, url, allowFetch = true, owner = owner, retry = true, result = result)
     }
 
-    fun request(context: android.content.Context, url: String, allowFetch: Boolean, result: () -> Unit) {
-        cached(url)?.let { result(); return }
+    fun request(context: android.content.Context, url: String, allowFetch: Boolean,
+                owner: Any = Any(), retry: Boolean = false, result: () -> Unit) {
+        if (!retry && cached(url) != null) { result(); return }
         pending[url]?.let {
             it.fetchAllowed = it.fetchAllowed || allowFetch
-            it.callbacks.add(result)
+            it.retry = it.retry || retry
+            it.callbacks[owner] = result
             return
         }
         if (pending.size >= 36 && !allowFetch) return
-        val work = Pending(allowFetch, mutableListOf(result))
+        val work = Pending(allowFetch, retry, mutableMapOf(owner to result))
         pending[url] = work
         val app = context.applicationContext
         scope.launch {
@@ -89,7 +92,7 @@ internal object LinkPreviews {
                 val disk = withContext(dispatcher) {
                     runCatching { LinkPreviewCache.read(LinkPreviewCache.file(app.cacheDir, url)) }.getOrNull()
                 }
-                val preview = disk ?: if (work.fetchAllowed) withContext(dispatcher) {
+                val preview = disk?.takeUnless { work.retry && it.image == null } ?: if (work.fetchAllowed) withContext(dispatcher) {
                     runCatching { fetch(url) }.getOrNull()?.also {
                         runCatching { LinkPreviewCache.write(LinkPreviewCache.file(app.cacheDir, url), it) }
                     }
@@ -102,7 +105,7 @@ internal object LinkPreviews {
                 } else if (work.fetchAllowed) {
                     failed.put(url, true)
                 }
-                if (preview != null || work.fetchAllowed) work.callbacks.forEach { it() }
+                if (preview != null || work.fetchAllowed) work.callbacks.values.forEach { it() }
             } finally {
                 if (pending[url] === work) pending.remove(url)
             }

@@ -10,9 +10,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.foundation.gestures.draggable2D
+import androidx.compose.foundation.gestures.rememberDraggable2DState
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.State
@@ -46,6 +46,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -96,6 +97,7 @@ fun VoiceButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
  * is the recognizer's current hypothesis. Resolve the hypothesis into [text] or clear it
  * before exposing a paused, ready session. While recording, insertion requests finalization.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun VoiceControls(
     text: String,
@@ -169,36 +171,50 @@ fun VoiceControls(
     val textHeight = with(LocalDensity.current) { lineHeight.toDp() * 2 }
     val reduceMotion = NotesThemeTokens.reduceMotion
     val scope = rememberCoroutineScope()
-    val dragOffset = remember { Animatable(0f) }
+    val dragOffset = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
     val dismissThreshold = with(LocalDensity.current) { 56.dp.toPx() }
-    val requestDismiss = { if (liveDraft.isBlank()) onDiscard() else confirmingDiscard = true }
+    val requestDismiss by rememberUpdatedState {
+        if (!busy) {
+            if (liveDraft.isBlank()) onDiscard() else confirmingDiscard = true
+        }
+    }
     // If a discard could not be saved, the draft still exists: bring its pill back.
-    LaunchedEffect(shownError) { if (shownError != null) dragOffset.snapTo(0f) }
+    LaunchedEffect(shownError, busy, confirmingDiscard, expandedReview) {
+        if (shownError != null || busy || confirmingDiscard || expandedReview) dragOffset.snapTo(Offset.Zero)
+    }
     BackHandler(enabled = !busy) {
         if (confirmingDiscard) confirmingDiscard = false else requestDismiss()
     }
     // Review mode keeps its text field scroll; the draft row and pill drag away.
     val dragModifier = if (expandedReview || confirmingDiscard) Modifier else Modifier
         .graphicsLayer {
-            translationY = dragOffset.value
-            alpha = 1f - (dragOffset.value / (dismissThreshold * 2)).coerceIn(0f, 1f)
+            translationX = dragOffset.value.x
+            translationY = dragOffset.value.y
+            alpha = 1f - (dragOffset.value.getDistance() / (dismissThreshold * 2)).coerceIn(0f, 1f)
         }
-        .draggable(
-            state = rememberDraggableState { delta ->
-                scope.launch { dragOffset.snapTo((dragOffset.value + delta).coerceAtLeast(0f)) }
+        .draggable2D(
+            state = rememberDraggable2DState { delta ->
+                scope.launch {
+                    val next = dragOffset.value + delta
+                    dragOffset.snapTo(next.copy(y = next.y.coerceAtLeast(0f)))
+                }
             },
-            orientation = Orientation.Vertical,
             enabled = !busy,
             onDragStopped = {
-                val dismiss = dragOffset.value > dismissThreshold
-                when {
-                    reduceMotion -> dragOffset.snapTo(0f)
-                    // Nothing to lose: let it continue off the way it was pushed.
-                    dismiss && liveDraft.isBlank() -> dragOffset.animateTo(dismissThreshold * 2, tween(120))
-                    dismiss -> dragOffset.snapTo(0f)
-                    else -> dragOffset.animateTo(0f, spring())
+                scope.launch {
+                    val offset = dragOffset.value
+                    val horizontal = kotlin.math.abs(offset.x) > offset.y
+                    val dismiss = maxOf(kotlin.math.abs(offset.x), offset.y) > dismissThreshold
+                    when {
+                        reduceMotion -> dragOffset.snapTo(Offset.Zero)
+                        dismiss && liveDraft.isBlank() -> {
+                            val target = if (horizontal) Offset(kotlin.math.sign(offset.x), 0f) else Offset(0f, 1f)
+                            dragOffset.animateTo(offset + target * (dismissThreshold * 2), tween(120))
+                        }
+                        else -> dragOffset.animateTo(Offset.Zero, spring())
+                    }
+                    if (dismiss) requestDismiss()
                 }
-                if (dismiss) requestDismiss()
             },
         )
     Box(
