@@ -12,7 +12,7 @@
  * - The answer doesn't depend on which device asks. The two versions are put
  *   in a fixed order first, so whichever uploads first, the note is the same.
  */
-import { plain, readLines, sameLine, sameLines, sameMark, shapeOf, textOf, writeLines, type Line, type Mark, type Unit } from './noteLines';
+import { linkAttrs, linkMark, plain, readLines, sameLine, sameLines, sameMark, shapeOf, textOf, writeLines, type Line, type Mark, type Unit } from './noteLines';
 
 /**
  * The merged note, or null when one of the three can't be read as lines (the
@@ -31,7 +31,7 @@ export function mergeNote(base: string, local: string, server: string): { body: 
   // The first line that differs decides; there is one, or they'd be the same.
   const at = l.findIndex((line, i) => !s[i] || !sameLine(line, s[i]));
   const written = (lines: Line[]) => (at >= 0 && lines[at] ? writeLines([lines[at]]) : '');
-  const swap = written(l) > written(s);
+  const swap = at < 0 ? l.length > s.length : written(l) > written(s);
   const merged = mergeLines(b, swap ? s : l, swap ? l : s);
   if (sameLines(merged, l)) return { body: local, clean: false };
   if (sameLines(merged, s)) return { body: server, clean: false };
@@ -163,6 +163,7 @@ const range = (a: number, b: number) => Array.from({ length: Math.max(0, b - a) 
 
 function alignAlike(a: Line[], b: Line[]): [number, number][] {
   if (!a.length || !b.length || a.length * b.length > 40_000) return [];
+  if (a.length === 1 && b.length === 1 && hasLink(a[0]) && hasLink(b[0])) return [[0, 0]];
   const ba = a.map(bag);
   const bb = b.map(bag);
   const score = ba.map((p, i) =>
@@ -238,8 +239,108 @@ function mergeLine(b: Line, x: Line, y: Line): Line[] {
     checked: either(b.checked, x.checked, y.checked),
     align: either(b.align, x.align, y.align),
   };
-  const units = mergeUnits(b.units, x.units, y.units);
+  const X = changes(b.units, x.units);
+  const Y = changes(b.units, y.units);
+  const base = runs(b.units);
+  if (base.length) {
+    x = { ...x, units: x.units.slice() };
+    y = { ...y, units: y.units.slice() };
+    mergeLinks(base, x.units, y.units, X, Y);
+  }
+  const units = mergeUnits(b.units, x.units, y.units, X, Y);
   return units ? [{ ...shape, units }] : [{ ...shape, units: x.units }, { ...shape, units: y.units }];
+}
+
+const link = (u: Unit) => u.marks.find((m) => m.tag === 'a');
+const hasLink = (line: Line) => line.units.some(link);
+
+interface Run {
+  from: number;
+  to: number;
+  mark?: Mark;
+}
+
+function runs(units: Unit[]): Run[] {
+  const all: Run[] = [];
+  for (let from = 0; from < units.length;) {
+    const mark = link(units[from]);
+    let to = from + 1;
+    while (to < units.length && link(units[to]) === mark) to++;
+    if (mark) all.push({ from, to, mark });
+    from = to;
+  }
+  return all;
+}
+
+// Project each label through the word diff. A replacement still occupies its
+// old slot even if not one letter survived. Expand to the whole new anchor,
+// but skip splits and joins: neither has a unique counterpart.
+function counterparts(base: Run[], side: Unit[], diff: ReturnType<typeof changes>) {
+  const links = runs(side);
+  const used = new Set<Run>();
+  const shared = new Set<Run>();
+  const matches = base.map(({ from, to }) => {
+    let start = side.length;
+    let end = 0;
+    for (let i = from; i < to; i++) {
+      const j = diff.at[i];
+      if (j >= 0) {
+        start = Math.min(start, j);
+        end = Math.max(end, j + 1);
+      }
+    }
+    for (const h of diff.hunks) {
+      if (h.from >= to || h.to <= from || h.mine === h.mineTo) continue;
+      start = Math.min(start, h.mine);
+      end = Math.max(end, h.mineTo);
+    }
+    const hits = links.filter((r) => r.from < end && r.to > start);
+    for (const r of hits) {
+      if (used.has(r)) shared.add(r);
+      used.add(r);
+    }
+    if (hits.length > 1) return null;
+    return hits[0] ?? { from: start, to: end };
+  });
+  return matches.map((r) => r && !shared.has(r) ? r : null);
+}
+
+function mergeLinks(base: Run[], x: Unit[], y: Unit[], X: ReturnType<typeof changes>, Y: ReturnType<typeof changes>) {
+  const left = counterparts(base, x, X);
+  const right = counterparts(base, y, Y);
+  function apply(units: Unit[], run: Run, mark?: Mark) {
+    for (let i = run.from; i < run.to; i++) {
+      const marks = units[i].marks.filter((m) => m.tag !== 'a');
+      if (mark) marks.push(mark);
+      units[i] = { ...units[i], marks };
+    }
+  }
+  base.forEach((r, i) => {
+    const a = left[i];
+    const b = right[i];
+    if (!a || !b) return;
+    const old = r.mark!;
+    const kept = a.mark ?? b.mark;
+    const merged = a.mark && b.mark ? mergeLink(old, a.mark, b.mark)
+      : kept && !sameMark(old, kept) ? kept : undefined;
+    apply(x, a, merged);
+    apply(y, b, merged);
+  });
+}
+
+function mergeLink(base: Mark, x: Mark, y: Mark): Mark {
+  const [b, a, c] = [base, x, y].map(linkAttrs);
+  const changedX = a.get('href') !== b.get('href');
+  const changedY = c.get('href') !== b.get('href');
+  const page = changedX === changedY ? null : changedX ? a : c;
+  const attrs = new Map<string, string>();
+  for (const name of new Set([...a.keys(), ...c.keys()])) {
+    const source = page && name.startsWith('data-notes-') && name !== 'data-notes-layout'
+      ? page : a.get(name) === b.get(name) ? c : a;
+    const value = source.get(name);
+    if (value !== undefined) attrs.set(name, value);
+  }
+  return linkMark(attrs);
 }
 
 interface Token {
@@ -341,9 +442,7 @@ interface Piece {
 }
 
 /** Null when the same words became different things: then both lines are kept. */
-function mergeUnits(b: Unit[], x: Unit[], y: Unit[]): Unit[] | null {
-  const X = changes(b, x);
-  const Y = changes(b, y);
+function mergeUnits(b: Unit[], x: Unit[], y: Unit[], X: ReturnType<typeof changes>, Y: ReturnType<typeof changes>): Unit[] | null {
   const out: Piece[] = [];
   const skipY = new Set<Hunk>();
   /** Hunks written as a joined word instead. */

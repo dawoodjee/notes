@@ -4,6 +4,8 @@ import com.adawoodjee.notes.core.document.DocLine
 import com.adawoodjee.notes.core.document.DocUnit
 import com.adawoodjee.notes.core.document.Mark
 import com.adawoodjee.notes.core.document.canonicalHtml
+import com.adawoodjee.notes.core.document.escapeAttr
+import com.adawoodjee.notes.core.document.readHtmlTagAttrs
 import com.adawoodjee.notes.core.document.isWellFormedHtml
 import com.adawoodjee.notes.core.document.plain
 import com.adawoodjee.notes.core.document.readLines
@@ -59,7 +61,7 @@ object NoteMerger {
         fun written(lines: List<DocLine>): String =
             if (at in lines.indices) writeLines(listOf(lines[at])) else ""
 
-        val swap = written(l) > written(s)
+        val swap = if (at < 0) l.size > s.size else written(l) > written(s)
         val merged = mergeLines(b, if (swap) s else l, if (swap) l else s)
         if (sameLines(merged, l)) return MergeResult(body = local, clean = false)
         if (sameLines(merged, s)) return MergeResult(body = server, clean = false)
@@ -269,6 +271,9 @@ private fun alignAlike(a: List<DocLine>, b: List<DocLine>): List<Pair<Int, Int>>
     if (a.isEmpty() || b.isEmpty() || a.size.toLong() * b.size.toLong() > MAX_ALIKE_PAIRS) {
         return emptyList()
     }
+    if (a.size == 1 && b.size == 1 && a[0].units.any { link(it) != null } && b[0].units.any { link(it) != null }) {
+        return listOf(0 to 0)
+    }
     val ba = a.map(::bag)
     val bb = b.map(::bag)
     val score = Array(a.size) { i ->
@@ -345,15 +350,108 @@ private fun mergeLine(b: DocLine, x: DocLine, y: DocLine): List<DocLine> {
     val checked = either(b.checked, x.checked, y.checked)
     val align = either(b.align, x.align, y.align)
 
-    val mergedUnits = mergeUnits(b.units, x.units, y.units)
+    val cx = changes(b.units, x.units)
+    val cy = changes(b.units, y.units)
+    val base = runs(b.units)
+    val left = x.units.toMutableList()
+    val right = y.units.toMutableList()
+    if (base.isNotEmpty()) mergeLinks(base, left, right, cx, cy)
+    val mergedUnits = mergeUnits(b.units, left, right, cx, cy)
     return if (mergedUnits != null) {
         listOf(DocLine(kind = kind, box = box, level = level, checked = checked, align = align, units = mergedUnits))
     } else {
         listOf(
-            DocLine(kind = kind, box = box, level = level, checked = checked, align = align, units = x.units),
-            DocLine(kind = kind, box = box, level = level, checked = checked, align = align, units = y.units),
+            DocLine(kind = kind, box = box, level = level, checked = checked, align = align, units = left),
+            DocLine(kind = kind, box = box, level = level, checked = checked, align = align, units = right),
         )
     }
+}
+
+private fun link(unit: DocUnit) = unit.marks.find { it.tag == "a" }
+
+private class Run(val from: Int, val to: Int, val mark: Mark? = null)
+
+private fun runs(units: List<DocUnit>): List<Run> {
+    val all = mutableListOf<Run>()
+    var from = 0
+    while (from < units.size) {
+        val mark = link(units[from])
+        var to = from + 1
+        while (to < units.size && link(units[to]) === mark) to++
+        if (mark != null) all.add(Run(from, to, mark))
+        from = to
+    }
+    return all
+}
+
+// Project each label through the word diff, including complete replacements.
+// Expand to the whole new anchor, but skip ambiguous splits and joins.
+private fun counterparts(base: List<Run>, side: List<DocUnit>, diff: UnitChanges): List<Run?> {
+    val links = runs(side)
+    val used = mutableSetOf<Run>()
+    val shared = mutableSetOf<Run>()
+    val matches = base.map { r ->
+        var start = side.size
+        var end = 0
+        for (i in r.from until r.to) {
+            val j = diff.at[i]
+            if (j >= 0) {
+                start = minOf(start, j)
+                end = maxOf(end, j + 1)
+            }
+        }
+        for (h in diff.hunks) {
+            if (h.from >= r.to || h.to <= r.from || h.mine == h.mineTo) continue
+            start = minOf(start, h.mine)
+            end = maxOf(end, h.mineTo)
+        }
+        val hits = links.filter { it.from < end && it.to > start }
+        for (hit in hits) if (!used.add(hit)) shared.add(hit)
+        if (hits.size > 1) null else hits.firstOrNull() ?: Run(start, end)
+    }
+    return matches.map { if (it in shared) null else it }
+}
+
+private fun mergeLinks(base: List<Run>, x: MutableList<DocUnit>, y: MutableList<DocUnit>, cx: UnitChanges, cy: UnitChanges) {
+    val left = counterparts(base, x, cx)
+    val right = counterparts(base, y, cy)
+    fun apply(units: MutableList<DocUnit>, run: Run, mark: Mark?) {
+        for (i in run.from until run.to) {
+            val marks = units[i].marks.filterNot { it.tag == "a" }
+            units[i] = units[i].copy(marks = if (mark == null) marks else marks + mark)
+        }
+    }
+    for ((i, r) in base.withIndex()) {
+        val a = left[i] ?: continue
+        val b = right[i] ?: continue
+        val old = r.mark!!
+        val merged = if (a.mark != null && b.mark != null) mergeLink(old, a.mark, b.mark)
+            else (a.mark ?: b.mark)?.takeUnless { sameMark(old, it) }
+        apply(x, a, merged)
+        apply(y, b, merged)
+    }
+}
+
+private fun mergeLink(base: Mark, x: Mark, y: Mark): Mark {
+    val (b, a, c) = listOf(base, x, y).map { readHtmlTagAttrs(it.open.substring(2, it.open.length - 1))!! }
+    val changedX = a["href"] != b["href"]
+    val changedY = c["href"] != b["href"]
+    val page = if (changedX == changedY) null else if (changedX) a else c
+    val attrs = sortedMapOf<String, String>()
+    for (name in a.keys + c.keys) {
+        val source = if (page != null && name.startsWith("data-notes-") && name != "data-notes-layout") page
+            else if (a[name] == b[name]) c else a
+        source[name]?.let { attrs[name] = it }
+    }
+    val key = attrs.map { (name, value) -> "$name=$value" }.sorted().joinToString(" ")
+    val open = buildString {
+        append("<a")
+        for (name in setOf("href") + attrs.keys) {
+            attrs[name]?.let { append(" $name=\"${escapeAttr(it)}\"") }
+        }
+        append(">")
+    }
+    return Mark("a", key, open)
 }
 
 private class Token(
@@ -493,9 +591,7 @@ private class HunkPlacement(
     val isX: Boolean,
 )
 
-private fun mergeUnits(b: List<DocUnit>, x: List<DocUnit>, y: List<DocUnit>): List<DocUnit>? {
-    val cx = changes(b, x)
-    val cy = changes(b, y)
+private fun mergeUnits(b: List<DocUnit>, x: List<DocUnit>, y: List<DocUnit>, cx: UnitChanges, cy: UnitChanges): List<DocUnit>? {
     val out = ArrayList<Piece>(maxOf(x.size, y.size) + 4)
     val skipY = HashSet<Hunk>()
     val joined = HashMap<Hunk, List<Piece>>()

@@ -13,7 +13,7 @@
  * (vendor/react-native-enriched-html/src/web/formats/listLines.ts).
  * `data-indent` on a list is the number of levels it skips.
  */
-import { decodeEntities, escapeHtml } from '../dataio/htmlTree';
+import { decodeEntities, escapeAttr, escapeHtml } from '../dataio/htmlTree';
 import { toEnrichedHtml } from '../notes/htmlMigrate';
 
 /** One character (or picture) and the styles on it. */
@@ -67,6 +67,17 @@ function readAttrs(source: string): Attrs | null {
     return '';
   });
   return /^[\s/]*$/.test(rest) ? attrs : null;
+}
+
+export const linkAttrs = (mark: Mark) => readAttrs(mark.open.slice(2, -1))!;
+
+export function linkMark(attrs: Attrs): Mark {
+  const names = [...attrs.keys()].sort();
+  const key = names.map((name) => `${name}=${attrs.get(name)}`).sort().join(' ');
+  const open = ['href', ...names.filter((name) => name !== 'href')]
+    .filter((name) => attrs.has(name))
+    .map((name) => ` ${name}="${escapeAttr(attrs.get(name)!)}"`).join('');
+  return { tag: 'a', key, open: `<a${open}>` };
 }
 
 /** Only `names` may be there: anything else would be lost in writing. */
