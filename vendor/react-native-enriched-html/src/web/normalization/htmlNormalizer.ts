@@ -425,7 +425,7 @@ function hasStyledSpanDescendant(node: Element): boolean {
   return false;
 }
 
-function escapeText(s: string): string {
+export function escapeText(s: string): string {
   return s.replace(/[&<>"']/g, (match) => {
     switch (match) {
       case '&':

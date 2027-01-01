@@ -12,7 +12,12 @@ export function prepareHtmlForTiptap(
   useHtmlNormalizer: boolean | undefined,
   sanitizationConfig?: SanitizationConfig
 ): string {
-  html = sanitizeHtml(protectDividers(html), sanitizationConfig);
+  return sanitizeHtml(protectDividers(html), sanitizationConfig, (clean) =>
+    prepareCleanHtml(clean, useHtmlNormalizer)
+  );
+}
+
+function prepareCleanHtml(html: string, useHtmlNormalizer?: boolean) {
   if (useHtmlNormalizer) {
     html = normalizeHtml(html);
   }
@@ -28,7 +33,10 @@ export function normalizeHtmlFromTiptap(
   getSanitizationConfig: () => SanitizationConfig | undefined
 ): string {
   const sanitizationConfig = getSanitizationConfig();
-  html = sanitizeHtml(protectDividers(html), sanitizationConfig);
+  return sanitizeHtml(protectDividers(html), sanitizationConfig, normalizeCleanHtml);
+}
+
+function normalizeCleanHtml(html: string) {
   html = checkboxHtmlFromTiptap(html);
 
   // Strip <p> wrappers inside <li> elements.
