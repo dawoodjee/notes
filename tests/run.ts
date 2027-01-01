@@ -18,6 +18,7 @@ import './formatPanel.test';
 import './sheetShape.test';
 import './swipeIndent.test';
 import './writing.test';
+import './addresses.test';
 import './about.test';
 import './undoHistory.test';
 import './undoPersist.test';
