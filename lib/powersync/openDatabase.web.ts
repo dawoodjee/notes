@@ -103,6 +103,18 @@ if (typeof window !== 'undefined') {
   });
 }
 
+/**
+ * How long each try at opening may take before it is dropped for a fresh one.
+ * The last try after these has no limit of its own; the start as a whole does.
+ *
+ * Right after a reload in Safari, the SDK's first try can fail and keep the
+ * file, and its own second try then waits for that file for ever (seen on
+ * GitHub's Mac, 2027-01-01). Only a new worker gets out of that, which is what
+ * "Try again" gives. An ordinary open takes well under a second; the second
+ * limit is longer, for a slow computer that only needed more time.
+ */
+export const OPEN_TRIES_MS: number[] = [4000, 7000];
+
 export function openDatabase({
   schema,
   dbFilename,
