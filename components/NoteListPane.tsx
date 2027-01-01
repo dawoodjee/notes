@@ -1,4 +1,3 @@
-import { Moon } from 'lucide-react-native';
 import { editorCopy } from '@/lib/settings/editorCopy';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IconButton } from './IconButton';
@@ -28,6 +27,7 @@ import {
   SquarePen,
   X,
   PanelLeft,
+  Moon,
   ChevronLeft,
   Check,
 } from 'lucide-react-native';
