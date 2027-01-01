@@ -63,3 +63,30 @@ test('refused for good: Notes says so, deletes nothing, and Try again works', as
   await expect(editor(page)).toBeVisible({ timeout: 30_000 });
   await expect(row(page, 'Kept')).toBeVisible();
 });
+
+test('the database gets stuck while opening: Notes starts over by itself', async ({ page, browserName }) => {
+  test.skip(browserName !== 'webkit', 'Chrome takes its worker from the offline copy, so it never gets the stuck one.');
+  // Seen on GitHub's Mac after a reload: the library's first try failed and kept
+  // the file, so its next one waited for ever. Here the first worker never gets it.
+  await openNotes(page);
+  await write(page, 'Kept');
+  await page.route('**/@powersync/worker.js?stuck', async (route) => {
+    const real = await route.fetch({ url: route.request().url().replace('?stuck', '') });
+    const stuck = 'FileSystemFileHandle.prototype.createSyncAccessHandle = () => new Promise(() => {});\n';
+    await route.fulfill({ response: real, body: stuck + (await real.text()) });
+  });
+  await page.addInitScript(() => {
+    const Real = window.Worker;
+    let first = true;
+    window.Worker = class extends Real {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        const stuck = first && String(url).includes('/@powersync/worker.js');
+        if (stuck) first = false;
+        super(stuck ? `${url}?stuck` : url, options);
+      }
+    };
+  });
+  await page.reload();
+  await expect(row(page, 'Kept')).toBeVisible({ timeout: 12_000 });
+  await expect(editor(page)).toContainText('Kept');
+});

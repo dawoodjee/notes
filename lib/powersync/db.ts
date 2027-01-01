@@ -13,7 +13,7 @@ import { envelopeNonce } from '@/lib/crypto/envelope';
 import { encryptBodyWrittenHere } from '@/lib/notes/writtenHere';
 import { changesText } from '@/lib/sync/changedColumns';
 import { ENCRYPTED_DB_FILENAME, migrateToEncrypted } from './migrateToEncrypted';
-import { isSessionOnlyDatabase, openDatabase, releaseDatabase } from './openDatabase';
+import { isSessionOnlyDatabase, OPEN_TRIES_MS, openDatabase, releaseDatabase } from './openDatabase';
 import { isSkillsFolder } from './folders';
 import {
   PENDING_KEY,
@@ -85,18 +85,15 @@ export async function initPowerSync(): Promise<void> {
     // Everything platform-specific about the database is in openDatabase.ts /
     // openDatabase.web.ts, and nothing else in this file needs to know which
     // one it got. See there for why web is memory-only.
-    const db = openDatabase({
-      schema: AppSchema,
-      dbFilename: DB_FILENAME,
-      encryptionKey: getDatabaseKey(),
-    });
+    const open = () =>
+      openDatabase({ schema: AppSchema, dbFilename: DB_FILENAME, encryptionKey: getDatabaseKey() });
 
     // Assigned only after init() resolves. Assigning first -- as this used to
     // -- meant a failed init left a half-open database in the singleton, and
     // every later getPowerSync() handed that broken object out as if it were
     // fine. Worse, the `if (instance) return` above would then report success
     // forever, so nothing could ever retry.
-    await db.init();
+    const db = await openUnstuck(open);
     instance = db;
     setIssueDatabase(db);
     // The connection works again: the `app:sync` row (written by syncLogger)
@@ -118,6 +115,24 @@ export async function initPowerSync(): Promise<void> {
   } finally {
     initInFlight = null;
   }
+}
+
+/** Open it, dropping a try that hangs (OPEN_TRIES_MS). One that fails is an error at once. */
+async function openUnstuck(open: () => CommonPowerSyncDatabase): Promise<CommonPowerSyncDatabase> {
+  for (const limit of OPEN_TRIES_MS) {
+    const db = open();
+    const ready = db.init().then(() => true);
+    // Dropped below, it may still fail later, with nobody left to hear it.
+    ready.catch(() => {});
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<false>((done) => (timer = setTimeout(() => done(false), limit)));
+    const inTime = await Promise.race([ready, late]).finally(() => clearTimeout(timer));
+    if (inTime) return db;
+    releaseDatabase();
+  }
+  const db = open();
+  await db.init();
+  return db;
 }
 
 /**
