@@ -70,33 +70,38 @@ test('double click and modifier clicks open a protected tab', async ({ page }) =
   ]);
 });
 
-test('a narrow window keeps cards and controls inside, with only a private picture request', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  let referringPage: string | undefined;
-  await page.route('https://images.test/**', route => {
-    referringPage = route.request().headers().referer;
-    return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="42" height="32"/>' });
+test.describe('local picture stub', () => {
+  // WebKit passes service worker requests straight to the network, past page.route.
+  test.use({ serviceWorkers: 'block', allowConsole: /blocked by Playwright/ });
+
+  test('a narrow window keeps cards and controls inside, with only a private picture request', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    let referringPage: string | undefined;
+    await page.route('https://images.test/**', route => {
+      referringPage = route.request().headers().referer;
+      return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="42" height="32"/>' });
+    });
+    await openNotes(page);
+    await editor(page).click();
+    await page.keyboard.type('Trip');
+    await page.keyboard.press('Enter');
+    await editor(page).evaluate(root => {
+      const data = new DataTransfer();
+      data.setData('text/html', '<p><a href="https://alps.test" data-notes-layout="square" data-notes-image="https://images.test/peak.svg">Peak</a></p>');
+      root.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+    });
+    const link = editor(page).getByRole('link');
+    await expect.poll(() => link.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(42);
+    expect(referringPage).toBeUndefined();
+    await link.click();
+    const popup = page.getByRole('dialog', { name: 'Link' });
+    await expect(popup).toBeVisible();
+    for (const el of [link, popup]) {
+      const rect = (await el.boundingBox())!;
+      expect(rect.x).toBeGreaterThanOrEqual(0);
+      expect(rect.x + rect.width).toBeLessThanOrEqual(390);
+    }
   });
-  await openNotes(page);
-  await editor(page).click();
-  await page.keyboard.type('Trip');
-  await page.keyboard.press('Enter');
-  await editor(page).evaluate(root => {
-    const data = new DataTransfer();
-    data.setData('text/html', '<p><a href="https://alps.test" data-notes-layout="square" data-notes-image="https://images.test/peak.svg">Peak</a></p>');
-    root.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
-  });
-  const link = editor(page).getByRole('link');
-  await expect.poll(() => link.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(42);
-  expect(referringPage).toBeUndefined();
-  await link.click();
-  const popup = page.getByRole('dialog', { name: 'Link' });
-  await expect(popup).toBeVisible();
-  for (const el of [link, popup]) {
-    const rect = (await el.boundingBox())!;
-    expect(rect.x).toBeGreaterThanOrEqual(0);
-    expect(rect.x + rect.width).toBeLessThanOrEqual(390);
-  }
 });
 
 test('removing an address stays removed when typing elsewhere', async ({ page }) => {
