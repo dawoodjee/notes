@@ -59,7 +59,7 @@ export function normalizeHtmlFromTiptap(
   });
 
   // Find all style="..." attributes in the HTML
-  html = html.replace(/\b(?<!-)style="([^"]*)"/gi, (_, styleString: string) => {
+  html = html.replace(/ style="([^"]*)"/gi, (_, styleString: string) => {
     let updatedStyle = styleString;
 
     // Convert color: <value> to hex
@@ -80,7 +80,7 @@ export function normalizeHtmlFromTiptap(
       }
     );
 
-    return `style="${updatedStyle}"`;
+    return ` style="${updatedStyle}"`;
   });
 
   html = html.replace(/<notes-divider><\/notes-divider>/g, '<hr>');

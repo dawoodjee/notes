@@ -1,7 +1,8 @@
 import { Node } from '@tiptap/core';
 import type { Node as PMNode, Slice } from '@tiptap/pm/model';
-import { Plugin, TextSelection } from '@tiptap/pm/state';
+import { Plugin, Selection, TextSelection } from '@tiptap/pm/state';
 import { closeHistory } from '@tiptap/pm/history';
+import { removeListLine } from './listLines';
 import type { EditorView } from '@tiptap/pm/view';
 
 function onlyDivider(node: PMNode | null) {
@@ -29,17 +30,13 @@ function removeAdjacent(view: EditorView, backward: boolean) {
   const { selection, tr } = view.state;
   const { $from } = selection;
   if (!selection.empty || $from.parentOffset !== (backward ? 0 : $from.parent.content.size)) return false;
-  for (let depth = $from.depth; depth > 0; depth--) {
-    const edge = backward ? $from.before(depth) : $from.after(depth);
-    const boundary = tr.doc.resolve(edge);
-    const next = backward ? boundary.nodeBefore : boundary.nodeAfter;
-    if (!next) continue;
-    if (!onlyDivider(next)) return false;
-    const start = backward ? edge - next.nodeSize : edge;
-    view.dispatch(closeHistory(tr).delete(start, start + next.nodeSize).scrollIntoView());
-    return true;
-  }
-  return false;
+  const edge = tr.doc.resolve(backward ? $from.before() : $from.after());
+  const next = Selection.findFrom(edge, backward ? -1 : 1, true)?.$from;
+  if (!next || !onlyDivider(next.parent)) return false;
+  const change = removeListLine(view.state, next) ??
+    tr.deleteRange(next.before(), next.after());
+  view.dispatch(closeHistory(change).scrollIntoView());
+  return true;
 }
 
 export const EnrichedDivider = Node.create({

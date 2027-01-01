@@ -10,6 +10,10 @@ import {
 import { isLinkBlocked } from './formatRules';
 import { findAutolinkRangesInWord } from '../pmPlugins/AutolinkPlugin/autolinkRegex';
 
+function unsafeLink(href: string) {
+  return /^javascript:/i.test(href.replace(/[\x00-\x20]/g, ''));
+}
+
 function isFullLinkMatch(text: string, linkRegex: RegExp | undefined): boolean {
   const ranges = findAutolinkRangesInWord(text, linkRegex);
   return ranges.some((r) => r.start === 0 && r.endExclusive === text.length);
@@ -27,7 +31,7 @@ export const EnrichedLink = Link.extend<
         getAttrs: (node: string | HTMLElement) => {
           if (typeof node === 'string') return null;
           const href = node.getAttribute('href');
-          if (!href || /^javascript:/i.test(href.replace(/[\x00-\x20]/g, ''))) return false;
+          if (!href || unsafeLink(href)) return false;
           return null;
         },
       },
@@ -165,7 +169,7 @@ export function setLink(
   }
 
   const linkType = state.schema.marks.link;
-  if (!linkType || /^javascript:/i.test(url.replace(/[\x00-\x20]/g, ''))) return;
+  if (!linkType || unsafeLink(url)) return;
   const existing = linkType.isInSet(doc.resolve(from).nodeAfter?.marks ?? []);
   const linkMark = linkType.create({ href: url, notes: existing?.attrs.notes ?? {} });
   editor
