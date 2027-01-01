@@ -138,8 +138,16 @@
   background-color: var(--et-codeblock-bg-color);
   color: var(--et-codeblock-color);
   border-radius: var(--et-codeblock-border-radius);
-  /* The text's distance from the block's edge, as on iOS and Android. */
-  padding: 0 10px;
+  /* Trim to ink where supported. Android measures from cap to baseline. */
+  font-size: 13px;
+  line-height: 1.42;
+  padding: 8px 12px;
+}
+@supports (text-box: trim-both cap alphabetic) {
+  .eti-editor codeblock, .et-view codeblock { padding-block: 13px; }
+  codeblock p:first-child { text-box: trim-start cap alphabetic; }
+  codeblock p:last-child { text-box: trim-end cap alphabetic; }
+  codeblock p:only-child { text-box: trim-both cap alphabetic; }
 }
 
 .eti-editor codeblock p,
