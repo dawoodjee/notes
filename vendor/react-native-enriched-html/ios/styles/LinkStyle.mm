@@ -162,6 +162,16 @@ static NSString *const AutomaticLinkAttributeName = @"EnrichedAutomaticLink";
 - (void)addLink:(LinkData *)linkData
             range:(NSRange)range
     withSelection:(BOOL)withSelection {
+  if (![LinkData allowsURL:linkData.url]) return;
+  if (!linkData.notes && range.length) {
+    for (StylePair *pair in [self all:range]) {
+      LinkData *old = pair.styleValue;
+      if (old.notes.count) {
+        linkData.notes = old.notes;
+        break;
+      }
+    }
+  }
   NSString *currentText =
       [self.host.textView.textStorage.string substringWithRange:range];
   NSString *currentVisibleText =
@@ -438,6 +448,10 @@ static NSString *const AutomaticLinkAttributeName = @"EnrichedAutomaticLink";
 }
 
 - (void)removeConnectedLinksIfNeeded:(NSString *)word range:(NSRange)wordRange {
+  // Adjacent styled links are intentional, even without a space.
+  for (StylePair *pair in [self all:wordRange]) {
+    if (((LinkData *)pair.styleValue).notes.count) return;
+  }
   BOOL anyAutomatic =
       [OccurenceUtils any:AutomaticLinkAttributeName
                  withHost:self.host

@@ -906,27 +906,28 @@
     } else if ([tagName isEqualToString:@"code"]) {
       [styleArr addObject:@([InlineCodeStyle getType])];
     } else if ([tagName isEqualToString:@"a"]) {
-      NSRegularExpression *hrefRegex =
-          [NSRegularExpression regularExpressionWithPattern:@"href=\".+\""
-                                                    options:0
-                                                      error:nullptr];
-      NSTextCheckingResult *match =
-          [hrefRegex firstMatchInString:params
-                                options:0
-                                  range:NSMakeRange(0, params.length)];
-
-      if (match == nullptr) {
-        // same as on Android, no href (or empty href) equals no link style
-        continue;
+      // Consume whole attributes, including unknown ones. A title can
+      // itself contain text that looks like an href.
+      NSRegularExpression *attrs = [NSRegularExpression
+          regularExpressionWithPattern:@"(?:^|\\s)([^\\s=]+)\\s*=\\s*(['\"])(.*?)\\2"
+                               options:NSRegularExpressionDotMatchesLineSeparators
+                                 error:nil];
+      NSMutableDictionary *notes = [NSMutableDictionary dictionary];
+      NSString *url = nil;
+      for (NSTextCheckingResult *match in
+           [attrs matchesInString:params options:0 range:NSMakeRange(0, params.length)]) {
+        NSString *key = [params substringWithRange:[match rangeAtIndex:1]].lowercaseString;
+        NSString *value = [NSString stringByUnescapingHtmlAttribute:
+            [params substringWithRange:[match rangeAtIndex:3]]];
+        if ([key isEqualToString:@"href"]) {
+          url = value;
+        } else if ([key rangeOfString:@"^data-notes-[a-z0-9-]+$"
+                              options:NSRegularExpressionSearch].location != NSNotFound) {
+          notes[key] = value;
+        }
       }
-
-      NSRange hrefRange = match.range;
+      if (![LinkData allowsURL:url]) continue;
       [styleArr addObject:@([LinkStyle getType])];
-      // cut only the url from the href="..." string
-      NSString *rawUrl =
-          [params substringWithRange:NSMakeRange(hrefRange.location + 6,
-                                                 hrefRange.length - 7)];
-      NSString *url = [NSString stringByUnescapingHtmlAttribute:rawUrl];
 
       // tagRange location includes one extra offset per preceding image
       // placeholder, which don't exist in plainText. Subtract them to map
@@ -937,6 +938,7 @@
       NSString *text = [plainText substringWithRange:plainTextRange];
 
       LinkData *linkData = [[LinkData alloc] init];
+      linkData.notes = notes;
       linkData.url = url;
       linkData.text = text;
       linkData.isManual = ![text isEqualToString:url] ||
@@ -1395,6 +1397,21 @@
         }
       }
 
+      // Adjacent links can share a URL but differ in their note fields.
+      NSNumber *linkType = @([LinkStyle getType]);
+      if ([stillActiveStyles containsObject:linkType]) {
+        LinkStyle *links = host.stylesDict[linkType];
+        LinkData *data = [links getLinkDataAt:currentRange.location];
+        if (![data isEqual:[links getLinkDataAt:currentRange.location - 1]]) {
+          for (NSNumber *active in stillActiveStyles) {
+            if (active.integerValue >= linkType.integerValue) {
+              [fixedEndedStyles addObject:active];
+              [stylesToBeReAdded addObject:active];
+            }
+          }
+        }
+      }
+
       // Force close+reopen if CustomStyle is continuously active but its data
       // changed, so adjacent runs with different styles produce separate <span>
       // tags instead of being merged into one.
@@ -1616,7 +1633,13 @@
         if (data != nullptr && data.url != nullptr) {
           NSString *escapedUrl =
               [NSString stringByEscapingHtmlAttribute:data.url];
-          return [NSString stringWithFormat:@"a href=\"%@\"", escapedUrl];
+          NSMutableString *tag =
+              [NSMutableString stringWithFormat:@"a href=\"%@\"", escapedUrl];
+          for (NSString *key in [data.notes.allKeys sortedArrayUsingSelector:@selector(compare:)]) {
+            [tag appendFormat:@" %@=\"%@\"", key,
+                              [NSString stringByEscapingHtmlAttribute:data.notes[key]]];
+          }
+          return tag;
         }
       }
       return @"a";
