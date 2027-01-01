@@ -158,6 +158,7 @@ export function BootFailureScreen({
             there for a browser that refused by accident. */}
         {noStorage ? null : (
           <Pressable
+            accessibilityRole="button"
             onPress={handleRetry}
             disabled={retrying}
             className="py-3.5 rounded-full bg-tint-fill/20 items-center active:opacity-80 disabled:opacity-50 mb-3"
@@ -172,6 +173,7 @@ export function BootFailureScreen({
 
         {canReload ? (
           <Pressable
+            accessibilityRole="button"
             onPress={() => window.location.reload()}
             className="py-3.5 rounded-full bg-foreground/10 items-center active:opacity-60 mb-3"
           >
@@ -211,6 +213,7 @@ export function BootFailureScreen({
                   come back when you sign in. Notes written before you signed in will not.
                 </RNText>
                 <Pressable
+                  accessibilityRole="button"
                   onPress={handleReset}
                   disabled={resetting}
                   className="py-3 rounded-full bg-destructive items-center active:opacity-80 disabled:opacity-50"
@@ -229,6 +232,7 @@ export function BootFailureScreen({
               </View>
             ) : (
               <Pressable
+                accessibilityRole="button"
                 onPress={() => setConfirming(true)}
                 className="py-3.5 rounded-full bg-foreground/10 items-center active:opacity-60"
               >
