@@ -168,6 +168,8 @@ Ours, in order:
 - `0030` to `0032` are reserved for `i5-voice`.
 - **`0033-link-styles-and-dividers`** (ours). Editing on web or iOS keeps the link styles and dividers another device saved.
   - Links keep every `data-notes-*` field through cleanup, paste and link edits. The fields belong to the link, so neighbours with the same address can look different.
+  - Links read from a note or a paste count as manual, even when their label is their address. Automatic linking only looks after addresses typed since the note opened, so it can't swallow a comma after a saved link or join two neighbours.
+  - Web hides `data-notes-*` values from DOMPurify while it cleans, because it drops a value containing `-->` or `]>`. iOS keeps attachment attributes off text pasted over a divider or image, and places links that wrap one correctly.
   - A divider takes one character, like an image. Web protects inline rules before the browser can close their paragraph. Gumbo does the same on paste. iOS draws an attachment sized to the line. A paragraph holding just the rule outside a quote or code block saves as `<hr>`.
   - Typing beside a standalone divider gets a new line. Backspace from below or Delete from above removes the divider line. Web Find counts both images and rules.
 

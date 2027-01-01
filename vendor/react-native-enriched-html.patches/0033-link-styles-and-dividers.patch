@@ -125,7 +125,7 @@ index 962c1a9..49db185 100644
 +            "data-notes-x-2=\"\">x</a>");
 +}
 diff --git a/ios/EnrichedTextInputView.mm b/ios/EnrichedTextInputView.mm
-index bba6565..23fa70c 100644
+index bba6565..019095d 100644
 --- a/ios/EnrichedTextInputView.mm
 +++ b/ios/EnrichedTextInputView.mm
 @@ -2355,10 +2355,15 @@ - (void)addLinkAt:(NSInteger)start
@@ -156,8 +156,8 @@ index bba6565..23fa70c 100644
      if (range.length > 0 && textView.selectedRange.length > 0) {
        [attributesManager extendTypingAttributesFromReplacedRange:range];
      }
-+    // A replacement inside one link keeps its metadata, even when no
-+    // original letters remain for the word refresh to inspect.
++    // Keep metadata for partial edits. Replacing the whole label starts
++    // plain text, just as it does for an unstyled link.
 +    if (range.length && ![text containsString:@"\n"]) {
 +      LinkStyle *links = stylesDict[@(Link)];
 +      [links preserveLinkForReplacement:range];
@@ -234,7 +234,7 @@ index 87e5154..71ecb61 100644
                                                    at:range
                                  additionalAttributes:nullptr
 diff --git a/ios/htmlParser/HtmlParser.mm b/ios/htmlParser/HtmlParser.mm
-index 98e1ec7..90d41ac 100644
+index 98e1ec7..33ecb32 100644
 --- a/ios/htmlParser/HtmlParser.mm
 +++ b/ios/htmlParser/HtmlParser.mm
 @@ -86,6 +86,11 @@ + (NSString *)stripExtraWhiteSpacesAndNewlines:(NSString *)html
@@ -249,7 +249,16 @@ index 98e1ec7..90d41ac 100644
        if (![textTags containsObject:tagName]) {
          continue;
        }
-@@ -179,7 +184,7 @@ + (void)finalizeTagEntry:(NSMutableString *)tagName
+@@ -175,11 +180,15 @@ + (void)finalizeTagEntry:(NSMutableString *)tagName
+   if (tagData == nil) {
+     return;
+   }
+-  NSInteger tagLocation = [((NSNumber *)tagData[0]) intValue];
++  NSUInteger tagLocation = [tagData[0] unsignedIntegerValue];
++  if (tagLocation > plainText.length) {
++    [ongoingTags removeObjectForKey:tagName];
++    return;
++  }
    NSInteger openImageCount = [((NSNumber *)tagData[1]) intValue];
    NSInteger currentImageCount = *precedingImageCount;
  
@@ -258,7 +267,17 @@ index 98e1ec7..90d41ac 100644
    // NSTextStorage will, so each image adds one character that ranges here
    // must account for. 'openImageCount' (captured when the tag opened) shifts
    // the start past images finalized BEFORE this tag, while the diff against
-@@ -198,7 +203,7 @@ + (void)finalizeTagEntry:(NSMutableString *)tagName
+@@ -193,12 +202,17 @@ + (void)finalizeTagEntry:(NSMutableString *)tagName
+   [tagEntry addObject:[NSValue valueWithRange:tagRange]];
+   if (tagData.count > 2) {
+     [tagEntry addObject:[(NSString *)tagData[2] copy]];
++    if ([tagName isEqualToString:@"a"]) {
++      // Capture the label in plain-text coordinates before losing the
++      // opening offset. Neither earlier nor enclosed attachments occur here.
++      [tagEntry addObject:[plainText substringFromIndex:tagLocation]];
++    }
+   }
+ 
    [processedTags addObject:tagEntry];
    [ongoingTags removeObjectForKey:tagName];
  
@@ -267,7 +286,7 @@ index 98e1ec7..90d41ac 100644
      (*precedingImageCount)++;
    }
  }
-@@ -423,6 +428,8 @@ + (NSString *_Nullable)initiallyProcessHtml:(NSString *_Nonnull)html
+@@ -423,6 +437,8 @@ + (NSString *_Nullable)initiallyProcessHtml:(NSString *_Nonnull)html
      fixedHtml = [fixedHtml stringByReplacingOccurrencesOfString:@"</p></li>"
                                                       withString:@"</li>"];
  
@@ -276,7 +295,7 @@ index 98e1ec7..90d41ac 100644
      // change <br/> to <br>
      fixedHtml = [fixedHtml stringByReplacingOccurrencesOfString:@"<br/>"
                                                       withString:@"<br>"];
-@@ -611,7 +618,7 @@ + (NSArray *_Nonnull)getTextAndStylesFromHtml:(NSString *_Nonnull)fixedHtml
+@@ -611,7 +627,7 @@ + (NSArray *_Nonnull)getTextAndStylesFromHtml:(NSString *_Nonnull)fixedHtml
        gettingTagName = NO;
        gettingTagParams = NO;
  
@@ -285,7 +304,7 @@ index 98e1ec7..90d41ac 100644
  
        // Check if params ended with '/' (e.g. <img src="" />)
        if ([currentTagParams hasSuffix:@"/"]) {
-@@ -642,7 +649,7 @@ + (NSArray *_Nonnull)getTextAndStylesFromHtml:(NSString *_Nonnull)fixedHtml
+@@ -642,7 +658,7 @@ + (NSArray *_Nonnull)getTextAndStylesFromHtml:(NSString *_Nonnull)fixedHtml
            }
            // Record the start location so we can check if it's empty when
            // closing
@@ -294,7 +313,7 @@ index 98e1ec7..90d41ac 100644
          } else {
            // Closing tag </li>
            NSArray *tagData = ongoingTags[@"li"];
-@@ -652,10 +659,9 @@ + (NSArray *_Nonnull)getTextAndStylesFromHtml:(NSString *_Nonnull)fixedHtml
+@@ -652,10 +668,9 @@ + (NSArray *_Nonnull)getTextAndStylesFromHtml:(NSString *_Nonnull)fixedHtml
  
              // If the li is completely empty (or just contains layout newlines),
              // inject ZWS
@@ -308,7 +327,7 @@ index 98e1ec7..90d41ac 100644
                [plainText appendString:@"\u200B"];
              }
              [ongoingTags removeObjectForKey:@"li"];
-@@ -699,7 +705,7 @@ + (NSArray *_Nonnull)getTextAndStylesFromHtml:(NSString *_Nonnull)fixedHtml
+@@ -699,7 +714,7 @@ + (NSArray *_Nonnull)getTextAndStylesFromHtml:(NSString *_Nonnull)fixedHtml
              i += 1;
            }
  
@@ -317,7 +336,7 @@ index 98e1ec7..90d41ac 100644
              // Images have no inner text, so we manually break the <br> streak
              // here.
              lastTagWasBr = NO;
-@@ -727,9 +733,9 @@ + (NSArray *_Nonnull)getTextAndStylesFromHtml:(NSString *_Nonnull)fixedHtml
+@@ -727,9 +742,9 @@ + (NSArray *_Nonnull)getTextAndStylesFromHtml:(NSString *_Nonnull)fixedHtml
            if (tagData != nil) {
              NSInteger tagLoc = [tagData[0] intValue];
              NSString *inner = [plainText substringFromIndex:tagLoc];
@@ -330,17 +349,35 @@ index 98e1ec7..90d41ac 100644
                isEmptyBlock = YES;
              }
            }
-@@ -844,6 +850,9 @@ + (NSArray *_Nonnull)getTextAndStylesFromHtml:(NSString *_Nonnull)fixedHtml
+@@ -824,10 +839,6 @@ + (NSArray *_Nonnull)getTextAndStylesFromHtml:(NSString *_Nonnull)fixedHtml
+ 
+   // process tags into proper StyleType + StylePair values
+   NSMutableArray *processedStyles = [[NSMutableArray alloc] init];
+-  // Tracks the number of processed images to remove their pre-generated
+-  // placeholder offsets from tag ranges when reading from plainText
+-  // (which does not contain those placeholders).
+-  NSInteger secondPassImageCount = 0;
+ 
+   for (NSArray *arr in initiallyProcessedTags) {
+     NSString *tagName = (NSString *)arr[0];
+@@ -844,6 +855,8 @@ + (NSArray *_Nonnull)getTextAndStylesFromHtml:(NSString *_Nonnull)fixedHtml
        [styleArr addObject:@([BoldStyle getType])];
      } else if ([tagName isEqualToString:@"i"]) {
        [styleArr addObject:@([ItalicStyle getType])];
 +    } else if ([tagName isEqualToString:@"hr"]) {
 +      [styleArr addObject:@([DividerStyle getType])];
-+      secondPassImageCount++;
      } else if ([tagName isEqualToString:@"img"]) {
        NSRegularExpression *srcRegex =
            [NSRegularExpression regularExpressionWithPattern:@"src=\"([^\"]*)\""
-@@ -906,27 +915,28 @@ + (NSArray *_Nonnull)getTextAndStylesFromHtml:(NSString *_Nonnull)fixedHtml
+@@ -898,7 +911,6 @@ + (NSArray *_Nonnull)getTextAndStylesFromHtml:(NSString *_Nonnull)fixedHtml
+       }
+ 
+       stylePair.styleValue = imageData;
+-      secondPassImageCount++;
+     } else if ([tagName isEqualToString:@"u"]) {
+       [styleArr addObject:@([UnderlineStyle getType])];
+     } else if ([tagName isEqualToString:@"s"]) {
+@@ -906,42 +918,35 @@ + (NSArray *_Nonnull)getTextAndStylesFromHtml:(NSString *_Nonnull)fixedHtml
      } else if ([tagName isEqualToString:@"code"]) {
        [styleArr addObject:@([InlineCodeStyle getType])];
      } else if ([tagName isEqualToString:@"a"]) {
@@ -385,18 +422,29 @@ index 98e1ec7..90d41ac 100644
 -          [params substringWithRange:NSMakeRange(hrefRange.location + 6,
 -                                                 hrefRange.length - 7)];
 -      NSString *url = [NSString stringByUnescapingHtmlAttribute:rawUrl];
- 
-       // tagRange location includes one extra offset per preceding image
-       // placeholder, which don't exist in plainText. Subtract them to map
-@@ -937,6 +947,7 @@ + (NSArray *_Nonnull)getTextAndStylesFromHtml:(NSString *_Nonnull)fixedHtml
-       NSString *text = [plainText substringWithRange:plainTextRange];
+-
+-      // tagRange location includes one extra offset per preceding image
+-      // placeholder, which don't exist in plainText. Subtract them to map
+-      // back to the correct plainText index.
+-      NSRange adjustedRange = tagRangeValue.rangeValue;
+-      NSRange plainTextRange = NSMakeRange(
+-          adjustedRange.location - secondPassImageCount, adjustedRange.length);
+-      NSString *text = [plainText substringWithRange:plainTextRange];
  
        LinkData *linkData = [[LinkData alloc] init];
 +      linkData.notes = notes;
        linkData.url = url;
-       linkData.text = text;
-       linkData.isManual = ![text isEqualToString:url] ||
-@@ -1105,6 +1116,7 @@ + (NSString *)parseToHtmlFromRange:(NSRange)range
+-      linkData.text = text;
+-      linkData.isManual = ![text isEqualToString:url] ||
+-                          ![LinkStyle matchesLinkRegexWithConfig:url
+-                                                          config:config];
++      linkData.text = arr[3];
++      // Imported anchors have explicit destinations, even for URL labels.
++      linkData.isManual = YES;
+ 
+       stylePair.styleValue = linkData;
+     } else if ([tagName isEqualToString:@"mention"]) {
+@@ -1105,6 +1110,7 @@ + (NSString *)parseToHtmlFromRange:(NSRange)range
    NSMutableArray<NSNumber *> *openListStack = [[NSMutableArray alloc] init];
    unichar lastCharacter = 0;
    CustomStyleData *lastCustomStyleData = nil;
@@ -404,7 +452,7 @@ index 98e1ec7..90d41ac 100644
  
    for (int i = 0; i < text.length; i++) {
      NSRange currentRange = NSMakeRange(offset + i, 1);
-@@ -1131,6 +1143,14 @@ + (NSString *)parseToHtmlFromRange:(NSRange)range
+@@ -1131,6 +1137,14 @@ + (NSString *)parseToHtmlFromRange:(NSRange)range
        }
      }
  
@@ -419,7 +467,7 @@ index 98e1ec7..90d41ac 100644
      NSString *currentCharacterStr =
          [host.textView.textStorage.string substringWithRange:currentRange];
      unichar currentCharacterChar = [host.textView.textStorage.string
-@@ -1262,9 +1282,10 @@ + (NSString *)parseToHtmlFromRange:(NSRange)range
+@@ -1262,9 +1276,10 @@ + (NSString *)parseToHtmlFromRange:(NSRange)range
            // do nothing, proper closing paragraph tags have been already
            // appended
          } else {
@@ -431,7 +479,7 @@ index 98e1ec7..90d41ac 100644
  
        // clear the previous styles
        previousActiveStyles = [[NSSet<NSNumber *> alloc] init];
-@@ -1336,8 +1357,10 @@ + (NSString *)parseToHtmlFromRange:(NSRange)range
+@@ -1336,8 +1351,10 @@ + (NSString *)parseToHtmlFromRange:(NSRange)range
                [self prepareCssStyleString:currentRange.location
                               isOpeningTag:YES
                                       host:host];
@@ -444,7 +492,7 @@ index 98e1ec7..90d41ac 100644
          }
        }
  
-@@ -1395,6 +1418,21 @@ + (NSString *)parseToHtmlFromRange:(NSRange)range
+@@ -1395,6 +1412,21 @@ + (NSString *)parseToHtmlFromRange:(NSRange)range
          }
        }
  
@@ -466,7 +514,7 @@ index 98e1ec7..90d41ac 100644
        // Force close+reopen if CustomStyle is continuously active but its data
        // changed, so adjacent runs with different styles produce separate <span>
        // tags instead of being merged into one.
-@@ -1454,6 +1492,11 @@ + (NSString *)parseToHtmlFromRange:(NSRange)range
+@@ -1454,6 +1486,11 @@ + (NSString *)parseToHtmlFromRange:(NSRange)range
  
        // append opening tags
        for (NSNumber *style in sortedNewStyles) {
@@ -478,7 +526,7 @@ index 98e1ec7..90d41ac 100644
          NSString *tagContent = [self tagContentForStyle:style
                                               openingTag:YES
                                                 location:currentRange.location
-@@ -1526,7 +1569,7 @@ + (NSString *)parseToHtmlFromRange:(NSRange)range
+@@ -1526,7 +1563,7 @@ + (NSString *)parseToHtmlFromRange:(NSRange)range
                 [previousActiveStyles containsObject:@([H6Style getType])]) {
        // do nothing, heading closing tag has already been appended
      } else {
@@ -487,7 +535,7 @@ index 98e1ec7..90d41ac 100644
      }
    } else {
      // newline character was last - some paragraph styles need to be closed
-@@ -1616,7 +1659,13 @@ + (NSString *)tagContentForStyle:(NSNumber *)style
+@@ -1616,7 +1653,13 @@ + (NSString *)tagContentForStyle:(NSNumber *)style
          if (data != nullptr && data.url != nullptr) {
            NSString *escapedUrl =
                [NSString stringByEscapingHtmlAttribute:data.url];
@@ -502,7 +550,7 @@ index 98e1ec7..90d41ac 100644
          }
        }
        return @"a";
-@@ -1917,9 +1966,9 @@ + (void)checkForAlignments:(NSArray *)tagData
+@@ -1917,9 +1960,9 @@ + (void)checkForAlignments:(NSArray *)tagData
  
    if (align != NSTextAlignmentNatural) {
      NSInteger startLoc = [tagData[0] integerValue];
@@ -662,10 +710,10 @@ index f5f1473..b33b5d3 100644
  };
 diff --git a/ios/styles/DividerStyle.mm b/ios/styles/DividerStyle.mm
 new file mode 100644
-index 0000000..a82b802
+index 0000000..d47d72f
 --- /dev/null
 +++ b/ios/styles/DividerStyle.mm
-@@ -0,0 +1,96 @@
+@@ -0,0 +1,102 @@
 +#import "interfaces/StyleHeaders.h"
 +
 +static NSString *const DividerKey = @"EnrichedDivider";
@@ -705,6 +753,12 @@ index 0000000..a82b802
 +- (NSString *)getKey { return DividerKey; }
 +- (AttributeEntry *)getEntryIfPresent:(NSRange)range { return nil; }
 +
++- (BOOL)styleCondition:(id)value range:(NSRange)range {
++  NSString *text = self.host.textView.textStorage.string;
++  return [super styleCondition:value range:range] &&
++         range.location < text.length && [text characterAtIndex:range.location] == 0xFFFC;
++}
++
 +- (void)applyStyling:(NSRange)range {
 +  DividerAttachment *rule = [DividerAttachment new];
 +  rule.host = self.host;
@@ -725,7 +779,7 @@ index 0000000..a82b802
 +
 ++ (BOOL)onlyDivider:(UITextView *)view at:(NSInteger)index {
 +  NSString *s = view.textStorage.string;
-+  return index >= 0 && index < s.length &&
++  return index >= 0 && index < s.length && [s characterAtIndex:index] == 0xFFFC &&
 +         (index == 0 || [s characterAtIndex:index - 1] == '\n') &&
 +         (index + 1 == s.length || [s characterAtIndex:index + 1] == '\n') &&
 +         [view.textStorage attribute:DividerKey atIndex:index effectiveRange:nil] != nil;
@@ -762,17 +816,33 @@ index 0000000..a82b802
 +  return YES;
 +}
 +@end
+diff --git a/ios/styles/ImageStyle.mm b/ios/styles/ImageStyle.mm
+index 7771a80..0fd2c34 100644
+--- a/ios/styles/ImageStyle.mm
++++ b/ios/styles/ImageStyle.mm
+@@ -75,7 +75,9 @@ - (void)removeTyping {
+ }
+ 
+ - (BOOL)styleCondition:(id _Nullable)value range:(NSRange)range {
+-  return [value isKindOfClass:[ImageData class]];
++  NSString *text = self.host.textView.textStorage.string;
++  return [value isKindOfClass:[ImageData class]] &&
++         range.location < text.length && [text characterAtIndex:range.location] == 0xFFFC;
+ }
+ 
+ - (ImageData *)getImageDataAt:(NSUInteger)location {
 diff --git a/ios/styles/LinkStyle.mm b/ios/styles/LinkStyle.mm
-index 4f9fbd4..df0113c 100644
+index 4f9fbd4..ca66070 100644
 --- a/ios/styles/LinkStyle.mm
 +++ b/ios/styles/LinkStyle.mm
-@@ -146,6 +146,15 @@ - (void)applyLinkMetaWithData:(LinkData *)linkData range:(NSRange)range {
+@@ -146,6 +146,16 @@ - (void)applyLinkMetaWithData:(LinkData *)linkData range:(NSRange)range {
                                           range:range];
  }
  
 +- (void)preserveLinkForReplacement:(NSRange)range {
 +  LinkData *link = [self getLinkDataAt:range.location];
-+  if (!link.notes.count || ![self detect:range]) return;
++  if (!link.notes.count || ![self detect:range] ||
++      NSEqualRanges(range, [self getFullLinkRangeAt:range.location])) return;
 +  NSMutableDictionary *attrs = [self.host.textView.typingAttributes mutableCopy];
 +  NSString *key = link.isManual ? ManualLinkAttributeName : AutomaticLinkAttributeName;
 +  attrs[key] = [link copy];
@@ -782,7 +852,7 @@ index 4f9fbd4..df0113c 100644
  - (void)removeLinkMetaFromTypingAttributes {
    NSMutableDictionary *newTypingAttrs =
        [self.host.textView.typingAttributes mutableCopy];
-@@ -162,6 +171,16 @@ - (void)removeLinkMetaFromTypingAttributes {
+@@ -162,6 +172,16 @@ - (void)removeLinkMetaFromTypingAttributes {
  - (void)addLink:(LinkData *)linkData
              range:(NSRange)range
      withSelection:(BOOL)withSelection {
@@ -799,17 +869,37 @@ index 4f9fbd4..df0113c 100644
    NSString *currentText =
        [self.host.textView.textStorage.string substringWithRange:range];
    NSString *currentVisibleText =
-@@ -438,6 +457,10 @@ - (BOOL)isSingleLinkIn:(NSRange)range {
+@@ -438,13 +458,8 @@ - (BOOL)isSingleLinkIn:(NSRange)range {
  }
  
  - (void)removeConnectedLinksIfNeeded:(NSString *)word range:(NSRange)wordRange {
-+  // Adjacent styled links are intentional, even without a space.
-+  for (StylePair *pair in [self all:wordRange]) {
-+    if (((LinkData *)pair.styleValue).notes.count) return;
-+  }
-   BOOL anyAutomatic =
-       [OccurenceUtils any:AutomaticLinkAttributeName
+-  BOOL anyAutomatic =
+-      [OccurenceUtils any:AutomaticLinkAttributeName
+-                 withHost:self.host
+-                  inRange:wordRange
+-            withCondition:^BOOL(id _Nullable value, NSRange subrange) {
+-              return [self styleCondition:value range:subrange];
+-            }];
++  // Imported and manually created links can intentionally touch. Never
++  // tear them down when refreshing a neighbouring automatic address.
+   BOOL anyManual =
+       [OccurenceUtils any:ManualLinkAttributeName
                   withHost:self.host
+@@ -453,13 +468,8 @@ - (void)removeConnectedLinksIfNeeded:(NSString *)word range:(NSRange)wordRange {
+               return [self styleCondition:value range:subrange];
+             }];
+ 
+-  // both manual and automatic links are somewhere - delete!
+-  if (anyAutomatic && anyManual) {
+-    [self remove:wordRange withDirtyRange:YES];
+-  }
++  if (anyManual) return;
+ 
+-  // we are now sure there is only one type of link there - and make sure it
+-  // covers the whole word
+   BOOL onlyLinks = [OccurenceUtils
+       detectMultiple:@[ ManualLinkAttributeName, AutomaticLinkAttributeName ]
+             withHost:self.host
 diff --git a/ios/textHtmlParser/TextHtmlParser.mm b/ios/textHtmlParser/TextHtmlParser.mm
 index 8ff6fd0..bc7aab4 100644
 --- a/ios/textHtmlParser/TextHtmlParser.mm
@@ -890,6 +980,35 @@ index 6d43e91..f1425dd 100644
    ];
  
    NSMutableDictionary *dict = [NSMutableDictionary new];
+diff --git a/ios/utils/TextInsertionUtils.mm b/ios/utils/TextInsertionUtils.mm
+index 5419261..64cf277 100644
+--- a/ios/utils/TextInsertionUtils.mm
++++ b/ios/utils/TextInsertionUtils.mm
+@@ -43,12 +43,19 @@ + (void)replaceText:(NSString *)text
+   }
+ 
+   UITextView *textView = host.textView;
+-  [textView.textStorage replaceCharactersInRange:range withString:text];
+-  if (additionalAttrs != nullptr) {
+-    [textView.textStorage
+-        addAttributes:additionalAttrs
+-                range:NSMakeRange(range.location, [text length])];
++  // Plain replacement inherits the first selected character's attributes,
++  // including its attachment. Only an explicit insertion may add one back.
++  NSMutableDictionary *attrs = [textView.typingAttributes mutableCopy];
++  [attrs removeObjectForKey:@"EnrichedDivider"];
++  [attrs removeObjectForKey:@"EnrichedImage"];
++  [attrs removeObjectForKey:NSAttachmentAttributeName];
++  if (additionalAttrs) {
++    [attrs addEntriesFromDictionary:additionalAttrs];
+   }
++  NSAttributedString *replacement =
++      [[NSAttributedString alloc] initWithString:text attributes:attrs];
++  [textView.textStorage replaceCharactersInRange:range
++                           withAttributedString:replacement];
+ 
+   if (withSelection) {
+     if (![textView isFirstResponder]) {
 diff --git a/ios/utils/WordsUtils.mm b/ios/utils/WordsUtils.mm
 index b08c6c8..7a0f37f 100644
 --- a/ios/utils/WordsUtils.mm
@@ -976,7 +1095,7 @@ index cb864a5..feefa88 100644
      );
  
 diff --git a/src/web/EnrichedTextInput.tsx b/src/web/EnrichedTextInput.tsx
-index 849502b..6516d07 100644
+index 849502b..7a5f388 100644
 --- a/src/web/EnrichedTextInput.tsx
 +++ b/src/web/EnrichedTextInput.tsx
 @@ -52,6 +52,8 @@ import { EnrichedCode } from './formats/EnrichedCode';
@@ -988,15 +1107,20 @@ index 849502b..6516d07 100644
  import { EnrichedImage } from './formats/EnrichedImage';
  import { EnrichedLink, setLink, removeLink } from './formats/EnrichedLink';
  import { EnrichedMention } from './formats/EnrichedMention';
-@@ -267,6 +269,7 @@ export const EnrichedTextInput = ({
-         getLinkRegex: () => linkEmitterRef.current.linkRegex,
-       }),
+@@ -263,10 +265,9 @@ export const EnrichedTextInput = ({
+       EnrichedUnderline,
+       EnrichedStrike,
+       EnrichedCode,
+-      EnrichedLink.configure({
+-        getLinkRegex: () => linkEmitterRef.current.linkRegex,
+-      }),
++      EnrichedLink,
        EnrichedImage,
 +      EnrichedDivider,
        EnrichedMention,
        EnrichedHeading,
        EnrichedBlockquote,
-@@ -363,7 +366,7 @@ export const EnrichedTextInput = ({
+@@ -363,7 +364,7 @@ export const EnrichedTextInput = ({
          transformPastedHTML: (html) => {
            return keepOnlyHighlights(
              prepareHtmlForTiptap(
@@ -1087,7 +1211,7 @@ index 0000000..6d59ce4
 +  },
 +});
 diff --git a/src/web/formats/EnrichedLink.ts b/src/web/formats/EnrichedLink.ts
-index e4b9920..b587630 100644
+index e4b9920..800d6a1 100644
 --- a/src/web/formats/EnrichedLink.ts
 +++ b/src/web/formats/EnrichedLink.ts
 @@ -1,3 +1,4 @@
@@ -1095,18 +1219,27 @@ index e4b9920..b587630 100644
  import Link, { type LinkOptions } from '@tiptap/extension-link';
  import { mergeAttributes, type CommandProps } from '@tiptap/core';
  import type { Editor } from '@tiptap/react';
-@@ -9,6 +10,10 @@ import {
+@@ -7,16 +8,12 @@ import {
+   nativePosToTiptapPos,
+ } from '../nativeMappers/positionMapping';
  import { isLinkBlocked } from './formatRules';
- import { findAutolinkRangesInWord } from '../pmPlugins/AutolinkPlugin/autolinkRegex';
+-import { findAutolinkRangesInWord } from '../pmPlugins/AutolinkPlugin/autolinkRegex';
  
+-function isFullLinkMatch(text: string, linkRegex: RegExp | undefined): boolean {
+-  const ranges = findAutolinkRangesInWord(text, linkRegex);
+-  return ranges.some((r) => r.start === 0 && r.endExclusive === text.length);
 +function unsafeLink(href: string) {
 +  return /^javascript:/i.test(href.replace(/[\x00-\x20]/g, ''));
-+}
-+
- function isFullLinkMatch(text: string, linkRegex: RegExp | undefined): boolean {
-   const ranges = findAutolinkRangesInWord(text, linkRegex);
-   return ranges.some((r) => r.start === 0 && r.endExclusive === text.length);
-@@ -26,7 +31,7 @@ export const EnrichedLink = Link.extend<
+ }
+ 
+-export const EnrichedLink = Link.extend<
+-  LinkOptions & { getLinkRegex: () => RegExp | null | undefined }
+->({
++export const EnrichedLink = Link.extend<LinkOptions>({
+   excludes: 'link code',
+ 
+   parseHTML() {
+@@ -26,7 +23,7 @@ export const EnrichedLink = Link.extend<
          getAttrs: (node: string | HTMLElement) => {
            if (typeof node === 'string') return null;
            const href = node.getAttribute('href');
@@ -1115,7 +1248,7 @@ index e4b9920..b587630 100644
            return null;
          },
        },
-@@ -36,6 +41,11 @@ export const EnrichedLink = Link.extend<
+@@ -36,18 +33,16 @@ export const EnrichedLink = Link.extend<
    addAttributes() {
      return {
        ...this.parent?.(),
@@ -1126,8 +1259,33 @@ index e4b9920..b587630 100644
 +      },
        auto: {
          default: false,
-         parseHTML: (el) => {
-@@ -159,8 +169,9 @@ export function setLink(
+-        parseHTML: (el) => {
+-          const href = el.getAttribute('href');
+-          const textContent = el.textContent;
+-          if (!href || href !== textContent) return false;
+-
+-          const linkRegex = this.options.getLinkRegex();
+-          if (linkRegex === null) return false;
+-
+-          return isFullLinkMatch(href, linkRegex);
+-        },
++        // Only the autolink plugin sets this flag. Imported anchors have
++        // explicit destinations even if their labels look like addresses.
++        parseHTML: () => false,
+         renderHTML: () => {
+           return {};
+         },
+@@ -75,9 +70,6 @@ export const EnrichedLink = Link.extend<
+         target: null,
+         rel: null,
+       },
+-      getLinkRegex: () => {
+-        throw new Error('EnrichedLink.configure({ getLinkRegex }) is required');
+-      },
+     };
+   },
+ 
+@@ -159,8 +151,9 @@ export function setLink(
    }
  
    const linkType = state.schema.marks.link;
@@ -1139,7 +1297,7 @@ index e4b9920..b587630 100644
    editor
      .chain()
      .focus()
-@@ -198,7 +209,7 @@ function isRangeLinkBlocked(editor: Editor, from: number, to: number): boolean {
+@@ -198,7 +191,7 @@ function isRangeLinkBlocked(editor: Editor, from: number, to: number): boolean {
    }
  
    let hasBlockedNode = false;
@@ -1219,7 +1377,7 @@ index 781c7d3..5fa8fa4 100644
 +  return doc.body.innerHTML.replace(/ checked=""/g, ' checked');
  }
 diff --git a/src/web/normalization/htmlNormalizer.ts b/src/web/normalization/htmlNormalizer.ts
-index 3fad374..2f6902d 100644
+index 3fad374..995fe52 100644
 --- a/src/web/normalization/htmlNormalizer.ts
 +++ b/src/web/normalization/htmlNormalizer.ts
 @@ -13,6 +13,7 @@ type CssStyles = {
@@ -1280,6 +1438,15 @@ index 3fad374..2f6902d 100644
      case 'img':
        return (
          (el.getAttribute('src') ? emitOneAttr(el, 'src') : ' src=""') +
+@@ -404,7 +425,7 @@ function hasStyledSpanDescendant(node: Element): boolean {
+   return false;
+ }
+ 
+-function escapeText(s: string): string {
++export function escapeText(s: string): string {
+   return s.replace(/[&<>"']/g, (match) => {
+     switch (match) {
+       case '&':
 diff --git a/src/web/normalization/prepareHtmlForWeb.ts b/src/web/normalization/prepareHtmlForWeb.ts
 index 25f071b..d9eb64a 100644
 --- a/src/web/normalization/prepareHtmlForWeb.ts
@@ -1297,10 +1464,10 @@ index 25f071b..d9eb64a 100644
    checkboxHtmlToWeb(doc);
    addFontFamilyFallback(doc);
 diff --git a/src/web/normalization/tiptapHtmlNormalizer.ts b/src/web/normalization/tiptapHtmlNormalizer.ts
-index 5a59494..a63c661 100644
+index 5a59494..5c4db61 100644
 --- a/src/web/normalization/tiptapHtmlNormalizer.ts
 +++ b/src/web/normalization/tiptapHtmlNormalizer.ts
-@@ -5,18 +5,19 @@ import {
+@@ -5,18 +5,24 @@ import {
    checkboxHtmlFromTiptap,
  } from './checkboxHtmlNormalizer';
  import { normalizeColorToHex } from './colorNormalizer';
@@ -1313,7 +1480,12 @@ index 5a59494..a63c661 100644
    sanitizationConfig?: SanitizationConfig
  ): string {
 -  html = sanitizeHtml(html, sanitizationConfig);
-+  html = sanitizeHtml(protectDividers(html), sanitizationConfig);
++  return sanitizeHtml(protectDividers(html), sanitizationConfig, (clean) =>
++    prepareCleanHtml(clean, useHtmlNormalizer)
++  );
++}
++
++function prepareCleanHtml(html: string, useHtmlNormalizer?: boolean) {
    if (useHtmlNormalizer) {
      html = normalizeHtml(html);
    }
@@ -1322,16 +1494,19 @@ index 5a59494..a63c661 100644
    html = checkboxHtmlForTiptap(html);
    html = html.replace(/<br\s*\/?>/gi, '<p></p>');
    return html;
-@@ -27,7 +28,7 @@ export function normalizeHtmlFromTiptap(
+@@ -27,7 +33,10 @@ export function normalizeHtmlFromTiptap(
    getSanitizationConfig: () => SanitizationConfig | undefined
  ): string {
    const sanitizationConfig = getSanitizationConfig();
 -  html = sanitizeHtml(html, sanitizationConfig);
-+  html = sanitizeHtml(protectDividers(html), sanitizationConfig);
++  return sanitizeHtml(protectDividers(html), sanitizationConfig, normalizeCleanHtml);
++}
++
++function normalizeCleanHtml(html: string) {
    html = checkboxHtmlFromTiptap(html);
  
    // Strip <p> wrappers inside <li> elements.
-@@ -58,7 +59,7 @@ export function normalizeHtmlFromTiptap(
+@@ -58,7 +67,7 @@ export function normalizeHtmlFromTiptap(
    });
  
    // Find all style="..." attributes in the HTML
@@ -1340,7 +1515,7 @@ index 5a59494..a63c661 100644
      let updatedStyle = styleString;
  
      // Convert color: <value> to hex
-@@ -79,8 +80,9 @@ export function normalizeHtmlFromTiptap(
+@@ -79,8 +88,9 @@ export function normalizeHtmlFromTiptap(
        }
      );
  
@@ -1351,26 +1526,6 @@ index 5a59494..a63c661 100644
 +  html = html.replace(/<notes-divider><\/notes-divider>/g, '<hr>');
    return `<html>${html}</html>`;
  }
-diff --git a/src/web/pmPlugins/AutolinkPlugin/index.ts b/src/web/pmPlugins/AutolinkPlugin/index.ts
-index 32d7220..edb9e90 100644
---- a/src/web/pmPlugins/AutolinkPlugin/index.ts
-+++ b/src/web/pmPlugins/AutolinkPlugin/index.ts
-@@ -232,10 +232,14 @@ export const AutolinkPlugin = Extension.create<AutolinkPluginOptions>({
-               // strip auto links in the "gap" before this desired link
-               removeAutoLinksInRange(doc, tr, linkType, lastPos, link.start);
- 
-+              let notes;
-+              doc.nodesBetween(link.start, link.end, (child) => {
-+                notes ??= linkType.isInSet(child.marks)?.attrs.notes;
-+              });
-               tr.addMark(
-                 link.start,
-                 link.end,
--                linkType.create({ href: link.href, auto: true })
-+                linkType.create({ href: link.href, auto: true, notes: notes ?? {} })
-               );
- 
-               const alreadyExisted = rangeHasExactAutoLink(
 diff --git a/src/web/pmPlugins/StrictMarksPlugin.ts b/src/web/pmPlugins/StrictMarksPlugin.ts
 index 5d52203..a3a5827 100644
 --- a/src/web/pmPlugins/StrictMarksPlugin.ts
@@ -1417,15 +1572,54 @@ index 42bdf98..9e7c27d 100644
                  tr.removeMark(pos, pos + node.nodeSize, mark);
                });
 diff --git a/src/web/sanitization/htmlSanitizer.ts b/src/web/sanitization/htmlSanitizer.ts
-index cc866f0..0476f70 100644
+index cc866f0..c1adff6 100644
 --- a/src/web/sanitization/htmlSanitizer.ts
 +++ b/src/web/sanitization/htmlSanitizer.ts
-@@ -13,7 +13,7 @@ const COMMONLY_ALLOWED_ATTRS = ['id', 'class', 'style'];
+@@ -1,4 +1,5 @@
+ import DOMPurify from 'dompurify';
++import { escapeText } from '../normalization/htmlNormalizer';
+ import type { SanitizationConfig } from '../../types';
  
- export function sanitizeHtml(html: string, config?: SanitizationConfig) {
-   return DOMPurify.sanitize(html, {
+ const MENTION_ATTRS = ['text', 'indicator'];
+@@ -11,14 +12,38 @@ const IMG_DIMENSION_ATTRS = ['width', 'height'];
+ // Attributes DOMPurify keeps by default and are commonly used, so we don't emit an unnecessary warning
+ const COMMONLY_ALLOWED_ATTRS = ['id', 'class', 'style'];
+ 
+-export function sanitizeHtml(html: string, config?: SanitizationConfig) {
+-  return DOMPurify.sanitize(html, {
 -    ADD_TAGS: ['mention', 'codeblock'],
++export function sanitizeHtml(
++  html: string,
++  config?: SanitizationConfig,
++  normalize?: (clean: string) => string
++) {
++  // DOMPurify trims values and drops XML delimiters. Protect only inert
++  // link metadata, leaving attribute names and URLs subject to every check.
++  // Keep tokens through DOM serialization (older engines emit raw < and >).
++  const values: string[] = [];
++  const prefix = /data-notes-/i.test(html) ? crypto.randomUUID() : '';
++  const purifier = prefix ? DOMPurify(window) : DOMPurify;
++  if (prefix) {
++    purifier.addHook('uponSanitizeAttribute', (node, attr) => {
++      if (node.nodeName !== 'A' || !/^data-notes-[a-z0-9-]+$/.test(attr.attrName)) return;
++      const raw = node.getAttribute(attr.attrName);
++      if (raw !== null) {
++        attr.attrValue = prefix + values.length;
++        values.push(escapeText(raw));
++      }
++    });
++  }
++  const clean = purifier.sanitize(html, {
 +    ADD_TAGS: ['mention', 'codeblock', 'notes-divider'],
      ADD_ATTR: MENTION_ATTRS,
      ADD_URI_SAFE_ATTR: [...MENTION_ATTRS, ...IMG_DIMENSION_ATTRS],
      // if not supplied, fall back to DOMPurify's built-in default.
+     ...(config?.linkRegex ? { ALLOWED_URI_REGEXP: config.linkRegex } : {}),
+   });
++  const result = normalize ? normalize(clean) : clean;
++  return values.length
++    ? result.replace(new RegExp(prefix + '(\\d+)', 'g'), (_, i) => values[Number(i)]!)
++    : result;
+ }
+ 
+ export function sanitizeMentionAttributes(
