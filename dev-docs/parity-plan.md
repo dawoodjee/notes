@@ -104,7 +104,7 @@ Branch `parity-1b-dashes-and-link-merge`. Adam, 2027-01-01, on the iPad: "there'
 
 ## Stage 2 plan: web links
 
-Branch `parity-2-web-links`. Waiting for Adam's OK. The behaviour is the table in "Links on a computer".
+Branch `parity-2-web-links`, built together with stage 3. Approved by Adam, 2027-01-01. The behaviour is the table in "Links on a computer".
 
 **The idea.** The link in the note stays an ordinary link: words, an address and a style. The editor only draws it differently. Undo, copy, sync and export keep working because nothing in the text changes.
 
@@ -128,6 +128,23 @@ Branch `parity-2-web-links`. Waiting for Adam's OK. The behaviour is the table i
 - Double-click no longer selects a word inside a link.
 
 **Needs Adam:** a go before release, and a look at the cards. Everything else can run without a stop.
+
+## Stage 3 plan: web catch-up
+
+Same branch and same test pass as stage 2 (Adam: "add more tasks to each batch so that we dont lose time in the tests"). Android is the reference for looks and behaviour.
+
+| Part | Change |
+|---|---|
+| Dictation | `ipad-0.5.4` is merged, so one line of code serves web, iPad and phone apps again. On the web it works in Chrome only, and its button is hidden elsewhere |
+| Code blocks | Android's panel: flush with the text around it, code 12 in from its edge, equal room above the first line's capitals and below the last baseline, same type size and line height |
+| Edit date | Optional line above the note, off by default, scrolls with it. Same wording as Android |
+| Settings | "Writing" becomes "Editor": space after headings and lists, last edited date, style for new links |
+| Midnight | True black, chosen by hand or from 9 PM to 6 AM, then back to the theme before it. Moon button in the list header late at night. Same rules as `MidnightSchedule.kt` |
+| Finds from stage 1 | Pictures keep their description (`alt`) through an edit, on web and iOS. Android imports `---` from Markdown as a divider |
+
+**Kept on the device, not synced, as on Android:** Midnight and its schedule, the edit date, the last link style. No change to stored notes or the server.
+
+Shared screens (settings, Midnight, edit date) reach the iPad for free. Code blocks and link cards on iPad stay in stage 4.
 
 ## Questions for Adam
 
@@ -185,3 +202,10 @@ Adam: "2 proceed", to merging a link's fields one by one and applying a style ch
 - **A new address brings its own page fields.** A title found for the old address isn't carried over. The style is: it's a choice, not a fact about the page.
 - **Removed on one device, restyled on the other: the link stays.** *Cost:* now and then a link has to be removed twice.
 - *Cost:* until every device is updated, an older one still merges the old way, so Android needs a build with this too.
+
+### 2027-01-01: Stages 2 and 3 together, and bigger batches
+Adam, on the stage 2 plan: "yes, but add more tasks to each batch so that we dont lose time in the tests, whatever is most optimal for token efficiency."
+- **One build run, one review, one full test pass, one push** for both stages. While building, only the tests of the part being changed run.
+- **Android writes a link's page title and picture address into the note** (`data-notes-title`, `data-notes-image`), when a link is added or its style changed. *Cost:* links from before show the site's name on web until then.
+- **Dictation reaches the web with this,** in Chrome. It was held back from 0.5.4 and 0.5.5.
+- *Cost:* a bigger change to review at once, and nothing of either stage ships until both are ready.
