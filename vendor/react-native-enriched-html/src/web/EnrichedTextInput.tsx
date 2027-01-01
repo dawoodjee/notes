@@ -265,9 +265,7 @@ export const EnrichedTextInput = ({
       EnrichedUnderline,
       EnrichedStrike,
       EnrichedCode,
-      EnrichedLink.configure({
-        getLinkRegex: () => linkEmitterRef.current.linkRegex,
-      }),
+      EnrichedLink,
       EnrichedImage,
       EnrichedDivider,
       EnrichedMention,

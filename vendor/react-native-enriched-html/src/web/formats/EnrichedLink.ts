@@ -8,20 +8,12 @@ import {
   nativePosToTiptapPos,
 } from '../nativeMappers/positionMapping';
 import { isLinkBlocked } from './formatRules';
-import { findAutolinkRangesInWord } from '../pmPlugins/AutolinkPlugin/autolinkRegex';
 
 function unsafeLink(href: string) {
   return /^javascript:/i.test(href.replace(/[\x00-\x20]/g, ''));
 }
 
-function isFullLinkMatch(text: string, linkRegex: RegExp | undefined): boolean {
-  const ranges = findAutolinkRangesInWord(text, linkRegex);
-  return ranges.some((r) => r.start === 0 && r.endExclusive === text.length);
-}
-
-export const EnrichedLink = Link.extend<
-  LinkOptions & { getLinkRegex: () => RegExp | null | undefined }
->({
+export const EnrichedLink = Link.extend<LinkOptions>({
   excludes: 'link code',
 
   parseHTML() {
@@ -48,16 +40,9 @@ export const EnrichedLink = Link.extend<
       },
       auto: {
         default: false,
-        parseHTML: (el) => {
-          const href = el.getAttribute('href');
-          const textContent = el.textContent;
-          if (!href || href !== textContent) return false;
-
-          const linkRegex = this.options.getLinkRegex();
-          if (linkRegex === null) return false;
-
-          return isFullLinkMatch(href, linkRegex);
-        },
+        // Only the autolink plugin sets this flag. Imported anchors have
+        // explicit destinations even if their labels look like addresses.
+        parseHTML: () => false,
         renderHTML: () => {
           return {};
         },
@@ -84,9 +69,6 @@ export const EnrichedLink = Link.extend<
         ...parent.HTMLAttributes,
         target: null,
         rel: null,
-      },
-      getLinkRegex: () => {
-        throw new Error('EnrichedLink.configure({ getLinkRegex }) is required');
       },
     };
   },

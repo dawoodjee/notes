@@ -232,14 +232,10 @@ export const AutolinkPlugin = Extension.create<AutolinkPluginOptions>({
               // strip auto links in the "gap" before this desired link
               removeAutoLinksInRange(doc, tr, linkType, lastPos, link.start);
 
-              let notes;
-              doc.nodesBetween(link.start, link.end, (child) => {
-                notes ??= linkType.isInSet(child.marks)?.attrs.notes;
-              });
               tr.addMark(
                 link.start,
                 link.end,
-                linkType.create({ href: link.href, auto: true, notes: notes ?? {} })
+                linkType.create({ href: link.href, auto: true })
               );
 
               const alreadyExisted = rangeHasExactAutoLink(
