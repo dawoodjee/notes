@@ -98,6 +98,7 @@ class LinkPreviewQualityTest {
         assertEquals(132, LinkPreviews.cached(url)?.thumbnail?.width)
         assertEquals(listOf(width), load())
         assertEquals(132, LinkPreviews.cached(url)?.thumbnail?.height)
+        assertEquals("$url/image", LinkPreviews.cached(url)?.imageUrl)
         assertEquals(2, requests)
     }
 

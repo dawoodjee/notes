@@ -179,7 +179,7 @@ export const AutolinkPlugin = Extension.create<AutolinkPluginOptions>({
       new Plugin({
         key: new PluginKey('autolinkDetector'),
         appendTransaction: (transactions, _oldState, newState) => {
-          if (!transactions.some((tr) => tr.docChanged)) return null;
+          if (!transactions.some((tr) => tr.docChanged && tr.getMeta('addToHistory') !== false)) return null;
 
           const state = this.options.getLinkEmitter();
           if (!state || state.linkRegex === null) return null;
@@ -217,6 +217,12 @@ export const AutolinkPlugin = Extension.create<AutolinkPluginOptions>({
                 if (!fullMatch) continue;
                 if (rangeHasManualLink(doc, linkType, wordStart, wordEnd))
                   continue;
+
+                // A later edit in this paragraph must not recreate a removed
+                // link or turn an imported plain-text URL into a mark.
+                if (!doc.rangeHasMark(wordStart, wordEnd, linkType) &&
+                    !(newState.selection.empty && newState.selection.from > wordStart &&
+                      newState.selection.from <= wordEnd)) continue;
 
                 desiredLinks.push({
                   start: wordStart,

@@ -611,6 +611,6 @@
   color: white; background: #0009; opacity: 1;
 }
 .eti-editor .link-card[data-notes-layout=square]::after { grid-area: 3/1; }
-.eti-editor .link-card:has(.link-words)::selection { background: Highlight; }
+.eti-editor .link-selected { outline: 2px solid var(--et-link-color); }
 .eti-editor .link-card .link-words { z-index: 2; pointer-events: none; }
 .eti-editor .link-card.link-found { outline: 3px solid #ffd60a; }

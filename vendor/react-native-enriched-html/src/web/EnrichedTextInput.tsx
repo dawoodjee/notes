@@ -365,6 +365,13 @@ export const EnrichedTextInput = ({
       onSelectionUpdate: ({ editor: _editor }) => {
         const { state } = _editor;
         const { from, to } = state.selection;
+        const view = _editor.view;
+        view.dom.querySelectorAll('.link-selected').forEach(el => el.classList.remove('link-selected'));
+        if (from !== to) state.doc.nodesBetween(from, to, (node, pos) => {
+          if (node.isText && state.schema.marks.link?.isInSet(node.marks)) {
+            view.nodeDOM(pos)?.parentElement?.closest('.link-card')?.classList.add('link-selected');
+          }
+        });
 
         const start = tiptapPosToNativePos(state.doc, from);
         const end = tiptapPosToNativePos(state.doc, to);
@@ -381,6 +388,11 @@ export const EnrichedTextInput = ({
           return handleKeyDown(view.state.doc, event);
         },
         handleDOMEvents: {
+          dblclick: (_, event) => {
+            if (!links.current || !(event.target as HTMLElement).closest('a')) return false;
+            event.preventDefault();
+            return true;
+          },
           contextmenu: (_, event) => linkAction(editorInstanceRef.current, links.current, event),
           click: (view, event) => {
             if (handleCheckboxPress(event, editor, view)) {

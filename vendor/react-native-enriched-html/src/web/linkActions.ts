@@ -17,6 +17,10 @@ export function linkAction(editor: Editor | null, options: Options, event: Mouse
   if (!key && !anchor) return false;
   const pos = anchor ? view.posAtDOM(anchor, 0) : selection.from;
   const range = getMarkRange(doc.resolve(pos), type);
+  if (anchor && !range) {
+    event.preventDefault();
+    return true;
+  }
   const { from, to } = range ?? selection;
   const start = doc.resolve(from);
   if (!range && (!editor.isEditable || !start.sameParent(doc.resolve(to)) ||
@@ -27,6 +31,9 @@ export function linkAction(editor: Editor | null, options: Options, event: Mouse
   const words = doc.textBetween(from, to);
   const url = mark?.attrs.href ?? '';
   const notes = mark?.attrs.notes ?? {};
+  if (anchor?.classList.contains('link-card') && event.type === 'click' && editor.isEditable && selection.empty) {
+    view.dispatch(state.tr.setSelection(TextSelection.create(doc, to)));
+  }
   const rect = anchor?.getBoundingClientRect() ?? DOMRect.fromRect({
     x: view.coordsAtPos(from).left, y: view.coordsAtPos(from).top,
     height: view.coordsAtPos(from).bottom - view.coordsAtPos(from).top,
@@ -80,9 +87,10 @@ export function linkSpace(editor: Editor | null, options: Options) {
   const raw = token.replace(/[.,;:!?'"]+$/, '');
   const href = options.address(raw);
   if (!href) return false;
-  tr.addMark(from - token.length, from - token.length + raw.length,
+  closeHistory(tr).addMark(from - token.length, from - token.length + raw.length,
     link.create({ href, notes: { [layout]: options.style } }));
   editor.view.dispatch(tr.removeStoredMark(link).insertText(' '));
+  editor.view.dispatch(closeHistory(editor.state.tr));
   return true;
 }
 

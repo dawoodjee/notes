@@ -6,7 +6,8 @@ import type { EnrichedTextInputProps } from '../types';
 export function linkView(mark: Mark, options: EnrichedTextInputProps['webLinks']) {
   const dom = document.createElement('a');
   const { href, notes } = mark.attrs;
-  dom.setAttribute('href', href);
+  if (!options || options.address(href)) dom.setAttribute('href', href);
+  else dom.setAttribute('role', 'link');
   dom.title = href;
   for (const [name, value] of Object.entries(notes)) dom.setAttribute(name, String(value));
   const style = notes['data-notes-layout'];
@@ -19,6 +20,7 @@ export function linkView(mark: Mark, options: EnrichedTextInputProps['webLinks']
   const card = style === 'pill' || style === 'square';
   if (card) {
     dom.className = 'link-card';
+    dom.draggable = true;
     const art = document.createElement('span');
     art.className = 'link-picture';
     art.contentEditable = 'false';
