@@ -107,10 +107,10 @@ export function recordEdit(h: UndoHistory, html: string, now: number): UndoHisto
   if (html === h.current.html) return h;
 
   // lastEditAt is 0 after a reset or an undo, so the first edit always starts a step.
-  // Deleting a divider is one step, even in the middle of typing.
-  const removedRule = h.current.html.includes('<hr>') &&
-    h.current.html.split('<hr>').length > html.split('<hr>').length;
-  const startsStep = removedRule || h.boundaryPending || now - h.lastEditAt > UNDO_IDLE_MS;
+  // Adding or deleting a divider is one step, even in the middle of typing.
+  const changedRule = (h.current.html.includes('<hr>') || html.includes('<hr>')) &&
+    h.current.html.split('<hr>').length !== html.split('<hr>').length;
+  const startsStep = changedRule || h.boundaryPending || now - h.lastEditAt > UNDO_IDLE_MS;
   // iPhone and iPad report the caret first and the text second, so by now the
   // caret already sits after the first letter typed. The step being left keeps
   // the caret from before that key.
@@ -125,7 +125,7 @@ export function recordEdit(h: UndoHistory, html: string, now: number): UndoHisto
     // Any new edit forks history: what was undone can no longer be redone.
     future: [],
     current: { html, start: h.current.start, end: h.current.end },
-    lastEditAt: removedRule ? 0 : now,
+    lastEditAt: changedRule ? 0 : now,
     // A toolbar action is one step on its own, so the edit AFTER it starts
     // another -- clear the flag, and make the next edit see a fresh step.
     boundaryPending: false,
