@@ -167,6 +167,7 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
   _recentInputString = @"";
   _recentlyEmittedHtml = @"<html>\n<p></p>\n</html>";
   _freshRule = nil;
+  _ruleStart = NSNotFound;
   _literalRuleStart = NSNotFound;
   _emitHtml = NO;
   blockEmitting = NO;
@@ -1727,14 +1728,15 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
   CGFloat gap = 0;
   [self findTopLine:&topLine gap:&gap];
 
-  NSAttributedString *rule = _freshRule;
+  BOOL hadRule = _ruleStart != NSNotFound && [DividerStyle onlyDivider:textView at:_ruleStart];
   [self replaceContent:value];
-  // Undo restores a snapshot with setValue. Leave those dashes literal.
-  _literalRuleStart = NSNotFound;
+  // Undo restores a snapshot with setValue. Leave those dashes literal, also
+  // when it took several steps to get back to them.
   _freshRule = nil;
-  if (rule && _ruleStart + rule.length <= textView.textStorage.length &&
-      [[textView.textStorage.string substringWithRange:NSMakeRange(_ruleStart, rule.length)]
-          isEqualToString:rule.string]) _literalRuleStart = _ruleStart;
+  _literalRuleStart =
+      hadRule && [ShortcutsUtils isTypedDividerIn:textView.textStorage.string at:_ruleStart]
+          ? _ruleStart
+          : NSNotFound;
 
   if (before.length == 0) {
     textView.selectedRange = NSMakeRange(textView.textStorage.length, 0);

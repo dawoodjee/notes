@@ -11,6 +11,7 @@ NS_ASSUME_NONNULL_BEGIN
 + (NSRange)dividerLineIn:(NSString *)string
                    range:(NSRange)range
                     text:(NSString *)text;
++ (BOOL)isTypedDividerIn:(NSString *)string at:(NSUInteger)start;
 
 + (BOOL)tryHandlingParagraphShortcutsInRange:(NSRange)range
                              replacementText:(NSString *)text

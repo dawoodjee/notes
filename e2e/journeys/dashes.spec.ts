@@ -61,6 +61,18 @@ for (const way of ['Backspace', 'ControlOrMeta+z']) {
   });
 }
 
+test('undone after typing on below it, the dashes stay dashes too', async ({ page }) => {
+  await start(page);
+  await page.keyboard.type('----');
+  await page.keyboard.type('x');
+  await expectSaved(page, '<h1>Title</h1><hr><p>x</p>');
+  await page.keyboard.press('ControlOrMeta+z');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(rules(page)).toHaveCount(0);
+  await page.keyboard.type(' y');
+  await expectSaved(page, '<h1>Title</h1><p>---- y</p>');
+});
+
 test('dashes in the middle of a note leave the lines around them alone', async ({ page }) => {
   await start(page);
   await page.keyboard.type('above');

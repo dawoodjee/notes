@@ -92,8 +92,11 @@ export const EnrichedDivider = Node.create({
     }
     return [new Plugin({
       appendTransaction(transactions, old, state) {
-        if (old.doc === fresh && transactions.some(isHistoryTransaction)) {
-          literal = state.selection.$from.before();
+        const { $from } = state.selection;
+        if (transactions.some(isHistoryTransaction) && $from.depth === 1 &&
+            /^(?:-{3,}|_{3,})$/.test($from.parent.textContent)) {
+          // Undo gave the typed line back, now or after typing below the rule.
+          literal = $from.before();
         } else if (literal >= 0) {
           for (const tr of transactions) {
             const mapped = tr.mapping.mapResult(literal);
