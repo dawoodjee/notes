@@ -46,11 +46,7 @@ There is no swipe with a mouse: the popup and right-click menu change the style.
 
 ## Questions for Adam
 
-1. **Pictures on web.** Browsers aren't allowed to read other sites.
-   - **A (recommended):** web shows the site's name now. Later, previews made on a phone, tablet or desktop sync to web, encrypted. *Cost:* a new kind of synced record, and someone who only uses web never sees pictures.
-   - **B:** our server fetches them. *Cost:* the server sees which links are in people's notes.
-   - **C:** site names only, for good.
-2. **Desktop needs new tools:** Rust and Tauri, and an Apple Developer account for a Mac app that opens without warnings. Confirm before stage 5.
+1. **Desktop needs new tools:** Rust and Tauri, and an Apple Developer account for a Mac app that opens without warnings. Confirm before stage 5.
 
 ## Who does what
 
@@ -67,4 +63,11 @@ There is no swipe with a mouse: the popup and right-click menu change the style.
 
 ## Decisions Log
 
-Nothing decided yet.
+### 2027-01-01: Link previews: each device makes its own, and what can sync safely does
+Adam: "each should create an independent/dynamic preview, unless we can sync it w/o a privacy breach, or sync what we can, like the title."
+
+- **The link itself carries its title and its picture's address,** inside the note, which is already encrypted before it syncs. No new table, and no server of ours sees a link.
+- **Each device loads the picture from the site itself.** Browsers can't read another site's page, but they can show its picture. Checked in Chrome's and Safari's engines with GitHub, NASA, Apple, the BBC and Wikipedia: every page was blocked, every picture loaded.
+- **The title and address are written only when a link is added or its style is changed,** never by opening a note.
+- *Cost:* the picture's site sees a visit from each device that shows it. The app sends no note text and asks the browser not to say which page it came from.
+- *Cost:* a link added on web shows only the site's name until a phone, tablet or desktop fills it in.
