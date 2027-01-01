@@ -15,7 +15,7 @@ internal class LinkInk(
     private val picture: Bitmap?,
     private val colors: EditorStyleColors,
     private val available: Int,
-    private val subtitle: String = "",
+    internal val subtitle: String = "",
     private val warn: Boolean = false,
 ) : ReplacementSpan(), android.text.style.LineHeightSpan {
     private val d = colors.density

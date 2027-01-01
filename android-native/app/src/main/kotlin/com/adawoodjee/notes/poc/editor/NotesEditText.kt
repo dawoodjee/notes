@@ -415,6 +415,7 @@ class NotesEditText @JvmOverloads constructor(
                 recordedTop = 0
                 recordedBottom = height
             }
+            repositionCachedText()
             drawCodePanels(canvas)
             drawCenteredHighlights(canvas)
             drawFindMatchHighlights(canvas)
@@ -422,6 +423,20 @@ class NotesEditText @JvmOverloads constructor(
         } finally {
             canvas.restoreToCount(saved)
         }
+    }
+
+    private var drawnLayoutHeight = -1
+
+    /**
+     * Android draws text from cached blocks and moves the later ones only when the number of
+     * lines changes. A card or heading that only changes height would leave the text below it
+     * in its old place, drawn over the card. Setting a shadow, even none, clears that cache.
+     */
+    private fun repositionCachedText() {
+        val height = layout?.height ?: return
+        if (height == drawnLayoutHeight) return
+        drawnLayoutHeight = height
+        setShadowLayer(0f, 0f, 0f, 0)
     }
 
     private fun drawEditorText(canvas: Canvas) {
@@ -1855,7 +1870,7 @@ class NotesEditText @JvmOverloads constructor(
         val subtitle = when {
             effective != LinkStyle.PILL -> ""
             broken -> context.getString(R.string.link_preview_unavailable)
-            !useLabel && preview?.title == null -> context.getString(R.string.link_no_title)
+            !useLabel && preview != null && preview.title == null -> context.getString(R.string.link_no_title)
             else -> EditorLinkUtils.host(span.url)
         }
         ed.setSpan(LinkInk(effective, display, EditorLinkUtils.host(span.url), preview?.image,

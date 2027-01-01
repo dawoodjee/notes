@@ -61,6 +61,13 @@ class CardAndCodeLayoutTest {
         it.getSize(e.paint, e.editableText, e.editableText.getSpanStart(it), e.editableText.getSpanEnd(it), null)
     }
 
+    @Test fun pillSaysNoTitleOnlyOnceThePageHasAnswered() {
+        val note = "<html>\n<p><a href=\"$url\" data-notes-layout=\"pill\">$url</a></p>\n</html>"
+        assertEquals("dolomites.org", ink(mount(note).second).subtitle)
+        LinkPreviews.seed(url, LinkPreview(null, Bitmap.createBitmap(16, 9, Bitmap.Config.ARGB_8888)))
+        assertEquals("No title", ink(mount(note).second).subtitle)
+    }
+
     @Test fun everyStyleChangeLaysOutLikeAFreshNote() {
         val long = "$url/a/very/long/path/that/certainly/wraps/onto/another/visual/line/index.html"
         val failures = mutableListOf<String>()
