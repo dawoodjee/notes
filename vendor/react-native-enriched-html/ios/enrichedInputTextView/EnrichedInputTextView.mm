@@ -141,6 +141,12 @@
   [pasteboard setItems:@[ item ]];
 }
 
+- (void)insertDictationResult:(NSArray<UIDictationPhrase *> *)result {
+  _insertingDictation = YES;
+  [super insertDictationResult:result];
+  _insertingDictation = NO;
+}
+
 - (void)paste:(id)sender {
   EnrichedTextInputView *typedInput = (EnrichedTextInputView *)_input;
   if (typedInput == nullptr) {
