@@ -1,6 +1,7 @@
 import { useEditorLocal } from '@/lib/settings/editorLocal';
 import { editorCopy } from '@/lib/settings/editorCopy';
 import { useLinkPopup } from './LinkPopup';
+import { clock } from '@/types/note';
 import React, {
   forwardRef,
   useCallback,
@@ -1504,7 +1505,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     const when = new Date(updatedAt);
     if (!Number.isFinite(when.getTime())) return '';
     const day = when.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
-    return day + ' · ' + when.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    return day + ' · ' + clock(when);
   }, [date, updatedAt]);
   const dateScroll = useSharedValue(0);
   const datePosition = useAnimatedStyle(() => ({ transform: [{ translateY: -dateScroll.value }] }));

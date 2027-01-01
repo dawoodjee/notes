@@ -1,13 +1,22 @@
-/** URL canonicalises decimal/hex IPv4 and IPv6 before checking the host. */
+/**
+ * The address to use for a link, or null for one that must not be used.
+ *
+ * A link opens because somebody chose it, so their own router or home server is
+ * fine. A `picture` loads by itself, so it has to be https on a public host: a
+ * note must never make a browser call something on the reader's own network.
+ * URL spells decimal and hex IPv4 and IPv6 one way before the host is checked.
+ */
 export function address(raw: string, picture = false): string | null {
   let value = raw.trim();
   if (/[\s<>"\\]/.test(value)) return null;
   if (!picture && /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}(?:[/?#]|$)/i.test(value))
     value = 'https://' + value;
+  if (!picture && /^(mailto:[^@]+@[^@]+|tel:\+?[\d().-]+)$/i.test(value)) return value;
   if (!/^https?:\/\/[^/]/i.test(value) || (picture && !/^https:/i.test(value))) return null;
   try {
     const url = new URL(value);
     if (url.username || url.password || value.split('/')[2]?.includes('@')) return null;
+    if (!picture) return value;
     const host = url.hostname.replace(/\.$/, '');
     if (host.startsWith('[')) {
       // Global unicast only. Excludes mapped, local, multicast and loopback.

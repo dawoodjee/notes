@@ -46,8 +46,11 @@ export function linkAction(editor: Editor | null, options: Options, event: Mouse
     style: notes[layout] ?? (url === words ? 'url' : options.style),
     focus: () => { if (!editor.isDestroyed) view.focus(); },
     apply(change) {
-      // A remote update may have replaced the note while the form was open.
-      if (editor.isDestroyed || !editor.isEditable || editor.state.doc !== doc) return;
+      // The note may have changed while the form was open. Go on as long as this
+      // link still stands where it was.
+      const now = editor.isDestroyed ? null : editor.state.doc;
+      if (!now || !editor.isEditable || (now !== doc && (to > now.content.size ||
+          now.textBetween(from, to) !== words || !now.slice(from, to).eq(doc.slice(from, to))))) return;
       const tr = closeHistory(editor.state.tr);
       if (!change) tr.removeMark(from, to, type);
       else {
@@ -106,7 +109,10 @@ export function cardKey(editor: Editor | null, e: KeyboardEvent) {
   const $pos = doc.resolve(pos);
   const type = schema.marks.link!;
   const mark = type.isInSet($pos.nodeAfter?.marks ?? []);
-  if (!['pill','square'].includes(mark?.attrs.notes?.[layout])) return false;
+  // A link showing other words than its own (its page's title, its address) is
+  // one unit too: its letters can't be seen, so the caret mustn't stop in them.
+  const replaced = mark && editor.view.domAtPos(pos, 1).node.parentElement?.closest('a')?.classList.contains('link-replaced');
+  if (!['pill','square'].includes(mark?.attrs.notes?.[layout]) && !replaced) return false;
   const range = getMarkRange($pos, type, mark!.attrs);
   if (!range) return false;
   const end = backward ? range.from : range.to;

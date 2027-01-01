@@ -97,8 +97,8 @@ function Popup({ link, dismiss }: { link: Link; dismiss: () => void }) {
     </form> : mode === 'style' ? Object.entries(styles).map(([style, label]) =>
       button(label, () => { link.apply({ style }); saveEditor({ style }); close(); })) : <>
       {mode !== 'more' && <>
-        {button(menu || !safe ? copy.open : new URL(safe).hostname.replace(/^www\./, ''), () => { open(link.url); close(); }, !safe)}
-        {button(copy.copy, () => { void navigator.clipboard.writeText(link.url); close(); })}
+        {button(menu || !safe ? copy.open : new URL(safe).hostname.replace(/^www\./, '') || safe.replace(/^(mailto|tel):/i, ''), () => { open(link.url); close(); }, !safe)}
+        {button(copy.copy, () => { navigator.clipboard.writeText(link.url).catch(() => {}); close(); })}
       </>}
       {link.editable && <>
         {mode !== 'popup' && button(copy.edit, () => setMode('edit'))}

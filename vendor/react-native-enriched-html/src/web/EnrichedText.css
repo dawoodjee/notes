@@ -607,8 +607,13 @@
 .eti-editor [data-notes-layout=square] .link-picture::before { font-size: 46px; }
 .eti-editor .link-card[data-notes-layout=square]::before,
 .eti-editor .link-card[data-notes-layout=square]::after {
-  grid-area: 2/1; z-index: 1; padding-inline: 12px; align-self: stretch;
-  color: white; background: #0009; opacity: 1;
+  grid-area: 2/1; z-index: 2; padding-inline: 12px; align-self: stretch;
+  color: white; opacity: 1;
+}
+/* The same fade as Android's: clear at 48% of the height, dark at the bottom. */
+.eti-editor [data-notes-layout=square] .link-picture::after {
+  content: ''; grid-area: 1/1; align-self: stretch; justify-self: stretch; z-index: 1;
+  background: linear-gradient(transparent 48%, #000000b0);
 }
 .eti-editor .link-card[data-notes-layout=square]::after { grid-area: 3/1; }
 .eti-editor .link-selected { outline: 2px solid var(--et-link-color); }

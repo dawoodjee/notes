@@ -10,6 +10,7 @@ import {
   SettingsSubHeader,
 } from '@/components/ui/settings-group';
 import { Icon } from '@/components/ui/icon';
+import { clock } from '@/types/note';
 import { APP_THEMES, useTheme } from '@/contexts/ThemeContext';
 import type { ThemePreference } from '@/contexts/ThemeContext';
 import {
@@ -61,7 +62,7 @@ export function AppearanceView({
   setThemeChoice: (next: ThemeChoice) => Promise<void>;
 }) {
   const { midnight } = useTheme();
-  const hour = (h: number) => new Date(2000, 0, 1, h).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  const hour = (h: number) => clock(new Date(2000, 0, 1, h));
   return (
     <>
       <SettingsSubHeader title="Appearance" onBack={onBack} />

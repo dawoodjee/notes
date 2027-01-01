@@ -1905,8 +1905,11 @@ class NotesEditText @JvmOverloads constructor(
         val occurrence = ed.getSpans(0, start, LinkMarkSpan::class.java)
             .count { ed.getSpanStart(it) < start && it.toMark().open == before }
         val owner = java.lang.ref.WeakReference(this)
-        LinkPreviews.request(context, span.url, isAttachedToWindow, owner) {
+        val wasOpen = isAttachedToWindow
+        LinkPreviews.request(context, span.url, wasOpen, owner) {
             val view = owner.get() ?: return@request
+            // Left before the page answered: a closed note isn't written to.
+            if (wasOpen && !view.isAttachedToWindow) return@request
             val text = view.editableText
             val from = text.getSpanStart(span)
             val to = text.getSpanEnd(span)

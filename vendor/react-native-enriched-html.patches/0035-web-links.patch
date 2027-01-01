@@ -68,7 +68,7 @@ index bb3a27d..32dcd55 100644
     * Ref to the imperative handle that exposes editor commands.
     * Create with `useRef<EnrichedTextInputInstance>(null)`.
 diff --git a/src/web/EnrichedText.css b/src/web/EnrichedText.css
-index a16a458..fe763a4 100644
+index a16a458..d156024 100644
 --- a/src/web/EnrichedText.css
 +++ b/src/web/EnrichedText.css
 @@ -138,8 +138,16 @@
@@ -90,7 +90,7 @@ index a16a458..fe763a4 100644
  }
  
  .eti-editor codeblock p,
-@@ -562,3 +570,47 @@
+@@ -562,3 +570,52 @@
    background: linear-gradient(currentColor, currentColor) center / calc(100% - 28px) 1px no-repeat;
    opacity: 0.373;
  }
@@ -131,8 +131,13 @@ index a16a458..fe763a4 100644
 +.eti-editor [data-notes-layout=square] .link-picture::before { font-size: 46px; }
 +.eti-editor .link-card[data-notes-layout=square]::before,
 +.eti-editor .link-card[data-notes-layout=square]::after {
-+  grid-area: 2/1; z-index: 1; padding-inline: 12px; align-self: stretch;
-+  color: white; background: #0009; opacity: 1;
++  grid-area: 2/1; z-index: 2; padding-inline: 12px; align-self: stretch;
++  color: white; opacity: 1;
++}
++/* The same fade as Android's: clear at 48% of the height, dark at the bottom. */
++.eti-editor [data-notes-layout=square] .link-picture::after {
++  content: ''; grid-area: 1/1; align-self: stretch; justify-self: stretch; z-index: 1;
++  background: linear-gradient(transparent 48%, #000000b0);
 +}
 +.eti-editor .link-card[data-notes-layout=square]::after { grid-area: 3/1; }
 +.eti-editor .link-selected { outline: 2px solid var(--et-link-color); }
@@ -277,10 +282,10 @@ index 02d19db..932696b 100644
          contentEditable={false}
 diff --git a/src/web/linkActions.ts b/src/web/linkActions.ts
 new file mode 100644
-index 0000000..963b7b5
+index 0000000..a4039c2
 --- /dev/null
 +++ b/src/web/linkActions.ts
-@@ -0,0 +1,117 @@
+@@ -0,0 +1,123 @@
 +import { getMarkRange } from '@tiptap/core';
 +import { closeHistory } from '@tiptap/pm/history';
 +import { TextSelection } from '@tiptap/pm/state';
@@ -329,8 +334,11 @@ index 0000000..963b7b5
 +    style: notes[layout] ?? (url === words ? 'url' : options.style),
 +    focus: () => { if (!editor.isDestroyed) view.focus(); },
 +    apply(change) {
-+      // A remote update may have replaced the note while the form was open.
-+      if (editor.isDestroyed || !editor.isEditable || editor.state.doc !== doc) return;
++      // The note may have changed while the form was open. Go on as long as this
++      // link still stands where it was.
++      const now = editor.isDestroyed ? null : editor.state.doc;
++      if (!now || !editor.isEditable || (now !== doc && (to > now.content.size ||
++          now.textBetween(from, to) !== words || !now.slice(from, to).eq(doc.slice(from, to))))) return;
 +      const tr = closeHistory(editor.state.tr);
 +      if (!change) tr.removeMark(from, to, type);
 +      else {
@@ -389,7 +397,10 @@ index 0000000..963b7b5
 +  const $pos = doc.resolve(pos);
 +  const type = schema.marks.link!;
 +  const mark = type.isInSet($pos.nodeAfter?.marks ?? []);
-+  if (!['pill','square'].includes(mark?.attrs.notes?.[layout])) return false;
++  // A link showing other words than its own (its page's title, its address) is
++  // one unit too: its letters can't be seen, so the caret mustn't stop in them.
++  const replaced = mark && editor.view.domAtPos(pos, 1).node.parentElement?.closest('a')?.classList.contains('link-replaced');
++  if (!['pill','square'].includes(mark?.attrs.notes?.[layout]) && !replaced) return false;
 +  const range = getMarkRange($pos, type, mark!.attrs);
 +  if (!range) return false;
 +  const end = backward ? range.from : range.to;
@@ -400,10 +411,10 @@ index 0000000..963b7b5
 +}
 diff --git a/src/web/linkView.ts b/src/web/linkView.ts
 new file mode 100644
-index 0000000..3e9bdb6
+index 0000000..85b908e
 --- /dev/null
 +++ b/src/web/linkView.ts
-@@ -0,0 +1,53 @@
+@@ -0,0 +1,54 @@
 +import type { Mark } from '@tiptap/pm/model';
 +import type { EnrichedTextInputProps } from '../types';
 +
@@ -422,7 +433,8 @@ index 0000000..3e9bdb6
 +  contentDOM.className = 'link-words';
 +  dom.append(contentDOM);
 +  const safe = options.address(href);
-+  const host = safe ? new URL(safe).hostname.replace(/^www\./, '') : href;
++  // An email address or phone number has no host: show it without its scheme.
++  const host = (safe && new URL(safe).hostname.replace(/^www\./, '')) || href.replace(/^(mailto|tel):/i, '');
 +  const card = style === 'pill' || style === 'square';
 +  if (card) {
 +    dom.className = 'link-card';

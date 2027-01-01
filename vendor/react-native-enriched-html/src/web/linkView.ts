@@ -16,7 +16,8 @@ export function linkView(mark: Mark, options: EnrichedTextInputProps['webLinks']
   contentDOM.className = 'link-words';
   dom.append(contentDOM);
   const safe = options.address(href);
-  const host = safe ? new URL(safe).hostname.replace(/^www\./, '') : href;
+  // An email address or phone number has no host: show it without its scheme.
+  const host = (safe && new URL(safe).hostname.replace(/^www\./, '')) || href.replace(/^(mailto|tel):/i, '');
   const card = style === 'pill' || style === 'square';
   if (card) {
     dom.className = 'link-card';

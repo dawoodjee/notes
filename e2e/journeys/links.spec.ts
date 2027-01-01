@@ -143,3 +143,42 @@ test('a link in Recently Deleted offers only Open and Copy', async ({ page }) =>
   const menu = page.getByRole('dialog', { name: 'Link' });
   await expect(menu.getByRole('button')).toHaveText(['Open', 'Copy']);
 });
+
+test('a shortened link is one step for the arrow keys, and its hidden letters stay whole', async ({ page }) => {
+  await openNotes(page);
+  await write(page, 'Trip');
+  await page.keyboard.press('Enter');
+  await editor(page).evaluate((root) => {
+    const data = new DataTransfer();
+    data.setData('text/html', '<p>go <a href="https://alps.test/a/long/path" data-notes-layout="title" data-notes-title="The Alps">https://alps.test/a/long/path</a> now</p>');
+    root.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  const link = editor(page).getByRole('link');
+  await expect(link).toHaveAttribute('data-caption', 'The Alps');
+  for (let i = 0; i < ' now'.length; i++) await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.type('up ');
+  await expect(link).toHaveText('https://alps.test/a/long/path');
+  await expect(editor(page)).toContainText('go up ');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.type('!');
+  await expect(link).toHaveText('https://alps.test/a/long/path');
+  await expect(editor(page)).toContainText('! now');
+});
+
+test('email and home addresses open too', async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as any).opened = [];
+    window.open = (...args) => { (window as any).opened.push(args[0]); return null; };
+  });
+  await openNotes(page);
+  await write(page, 'Trip');
+  await page.keyboard.press('Enter');
+  await editor(page).evaluate((root) => {
+    const data = new DataTransfer();
+    data.setData('text/html', '<p><a href="mailto:sam@alps.test">Sam</a> and <a href="http://192.168.0.1/">router</a></p>');
+    root.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  for (const name of ['Sam', 'router']) await editor(page).getByText(name, { exact: true }).click({ modifiers: ['ControlOrMeta'] });
+  expect(await page.evaluate(() => (window as any).opened)).toEqual(['mailto:sam@alps.test', 'http://192.168.0.1/']);
+});

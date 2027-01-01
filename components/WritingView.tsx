@@ -32,6 +32,9 @@ export function WritingView({ onBack }: { onBack: () => void }) {
               />
             }
           />
+        </SettingsGroup>
+
+        <SettingsGroup>
           <SettingsRow label={editorCopy.date} right={
             <SettingsToggle label={editorCopy.date} value={date} onChange={next => saveEditor({ date: next })} />
           } />
