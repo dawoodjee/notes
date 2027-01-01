@@ -13,6 +13,7 @@ type CssStyles = {
 };
 
 const INLINE_TAGS = new Set([
+  'notes-divider',
   'b',
   'i',
   'u',
@@ -43,7 +44,7 @@ const BLOCK_TAGS = new Set([
   'pre',
 ]);
 
-const SELF_CLOSING_TAGS = new Set(['br', 'img']);
+const SELF_CLOSING_TAGS = new Set(['br', 'img', 'hr']);
 
 const PASS_TAGS = new Set(['html', 'head', 'body']);
 
@@ -123,7 +124,7 @@ function isBlockProducing(node: Node | null): boolean {
   const n = tagName(node);
   if (!n) return false;
   if (classifyTag(n) === 'block') return true;
-  return n === 'div' || n === 'table' || n === 'tr';
+  return n === 'hr' || n === 'div' || n === 'table' || n === 'tr';
 }
 
 function isPurelyInline(node: Element): boolean {
@@ -311,10 +312,30 @@ function emitListIndent(el: Element): string {
   return indent > 0 ? ` data-indent="${indent}"` : '';
 }
 
+export function notesAttributes(el: Element): Record<string, string> {
+  return Object.fromEntries(Array.from(el.attributes)
+    .filter(({ name }) => /^data-notes-[a-z0-9-]+$/.test(name))
+    .map(({ name, value }) => [name, value]));
+}
+
+// An HTML parser implicitly closes a paragraph at <hr>. Shield inline
+// rules before the first DOM parse, leaving external block rules alone.
+export function protectDividers(html: string): string {
+  if (!/<hr\b/i.test(html)) return html;
+  let inline = false;
+  return html.replace(/<\/?(?:p|li|h[1-6]|hr)\b(?:"[^"]*"|'[^']*'|[^'">])*>/gi, (tag) => {
+    if (/^<hr\b/i.test(tag)) return inline ? '<notes-divider></notes-divider>' : tag;
+    inline = !tag.startsWith('</');
+    return tag;
+  });
+}
+
 function emitAttributes(el: Element, name: string): string {
   switch (name) {
     case 'a':
-      return emitOneAttr(el, 'href');
+      return emitOneAttr(el, 'href') + Object.entries(notesAttributes(el))
+        .map(([key, value]) => ` ${key}="${escapeText(value)}"`)
+        .join('');
     case 'img':
       return (
         (el.getAttribute('src') ? emitOneAttr(el, 'src') : ' src=""') +

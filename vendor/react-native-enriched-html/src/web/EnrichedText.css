@@ -552,3 +552,13 @@
 [data-indent='8'] {
   --et-list-indent: 8;
 }
+
+.eti-editor .tiptap [role="separator"],
+.et-view [role="separator"] {
+  display: inline-block;
+  vertical-align: middle;
+  width: 100%;
+  height: calc(1lh + 12px);
+  background: linear-gradient(currentColor, currentColor) center / calc(100% - 28px) 1px no-repeat;
+  opacity: 0.373;
+}

@@ -13,7 +13,7 @@ const COMMONLY_ALLOWED_ATTRS = ['id', 'class', 'style'];
 
 export function sanitizeHtml(html: string, config?: SanitizationConfig) {
   return DOMPurify.sanitize(html, {
-    ADD_TAGS: ['mention', 'codeblock'],
+    ADD_TAGS: ['mention', 'codeblock', 'notes-divider'],
     ADD_ATTR: MENTION_ATTRS,
     ADD_URI_SAFE_ATTR: [...MENTION_ATTRS, ...IMG_DIMENSION_ATTRS],
     // if not supplied, fall back to DOMPurify's built-in default.

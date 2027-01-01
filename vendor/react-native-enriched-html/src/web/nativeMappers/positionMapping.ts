@@ -18,12 +18,12 @@ import type { Node } from '@tiptap/pm/model';
  *
  * PM 5 and PM 6 both map to native 4, PM 11 and PM 12 both map to native 9.
  *
- * Inline images occupy one index in the native plain string as a '\ufffc' character,
+ * Inline atoms occupy one index in the native plain string as a '\ufffc' character,
  * we do the same for the web implementation.
  */
 
 /**
- * Plain text in the native coordinate model for [from, to), including '\ufffc' per inline image.
+ * Plain text in the native coordinate model for [from, to), including '\ufffc' per inline atom.
  */
 export function nativeLeafText(doc: Node, from: number, to: number): string {
   return doc.textBetween(from, to, '\n', () => '\ufffc');
@@ -59,7 +59,7 @@ export function nativePosToTiptapPos(doc: Node, nativePos: number): number {
     // Only consider text-bearing leaf blocks (paragraphs, headings, code blocks).
     // Wrapper nodes (lists, list items, block quotes) are skipped
     if (node.isTextblock) {
-      const textLen = node.textContent.length;
+      const textLen = node.content.size;
 
       if (currentNativePos + textLen >= nativePos) {
         // pos is before the opening tag; pos+1 is the first position inside.

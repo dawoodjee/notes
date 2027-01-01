@@ -17,7 +17,7 @@ export const StripMarksOnImagePlugin = Extension.create({
           let modified = false;
 
           newState.doc.descendants((node, pos) => {
-            if (node.type.name === 'image' && node.marks.length > 0) {
+            if (['image', 'divider'].includes(node.type.name) && node.marks.length > 0) {
               node.marks.forEach((mark) => {
                 tr.removeMark(pos, pos + node.nodeSize, mark);
               });

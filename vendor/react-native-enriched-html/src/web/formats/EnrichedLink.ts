@@ -1,3 +1,4 @@
+import { notesAttributes } from '../normalization/htmlNormalizer';
 import Link, { type LinkOptions } from '@tiptap/extension-link';
 import { mergeAttributes, type CommandProps } from '@tiptap/core';
 import type { Editor } from '@tiptap/react';
@@ -26,7 +27,7 @@ export const EnrichedLink = Link.extend<
         getAttrs: (node: string | HTMLElement) => {
           if (typeof node === 'string') return null;
           const href = node.getAttribute('href');
-          if (!href || /^javascript:/i.test(href)) return false;
+          if (!href || /^javascript:/i.test(href.replace(/[\x00-\x20]/g, ''))) return false;
           return null;
         },
       },
@@ -36,6 +37,11 @@ export const EnrichedLink = Link.extend<
   addAttributes() {
     return {
       ...this.parent?.(),
+      notes: {
+        default: {},
+        parseHTML: notesAttributes,
+        renderHTML: (attrs) => attrs.notes,
+      },
       auto: {
         default: false,
         parseHTML: (el) => {
@@ -159,8 +165,9 @@ export function setLink(
   }
 
   const linkType = state.schema.marks.link;
-  if (!linkType) return;
-  const linkMark = linkType.create({ href: url });
+  if (!linkType || /^javascript:/i.test(url.replace(/[\x00-\x20]/g, ''))) return;
+  const existing = linkType.isInSet(doc.resolve(from).nodeAfter?.marks ?? []);
+  const linkMark = linkType.create({ href: url, notes: existing?.attrs.notes ?? {} });
   editor
     .chain()
     .focus()
@@ -198,7 +205,7 @@ function isRangeLinkBlocked(editor: Editor, from: number, to: number): boolean {
   }
 
   let hasBlockedNode = false;
-  const blockedNodes = ['codeBlock', 'image'];
+  const blockedNodes = ['codeBlock', 'image', 'divider'];
   doc.nodesBetween(from, to, (node) => {
     if (hasBlockedNode) return false;
     if (blockedNodes.includes(node.type.name)) {
