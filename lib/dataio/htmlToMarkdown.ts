@@ -106,16 +106,16 @@ function renderBlock(node: HtmlElement, ctx: Ctx): string[] {
 
   const heading = /^h([1-6])$/.exec(tag);
   if (heading) {
-    const text = renderInline(node.children, ctx).trim();
-    // An empty heading is what every new note is seeded with -- nothing to say.
-    return text ? ['#'.repeat(Number(heading[1])) + ' ' + text] : [];
+    return aroundDividers(node.children, (part) => {
+      const text = renderInline(part, ctx).trim();
+      // An empty heading is what every new note is seeded with -- nothing to say.
+      return text && '#'.repeat(Number(heading[1])) + ' ' + text;
+    });
   }
 
   switch (tag) {
-    case 'p': {
-      const line = paragraph(node.children, ctx);
-      return line ? [line] : [];
-    }
+    case 'p':
+      return aroundDividers(node.children, (part) => paragraph(part, ctx));
     case 'br':
     case 'hr':
       // A top-level <br> is the editor's empty line; blank lines are already
@@ -131,6 +131,7 @@ function renderBlock(node: HtmlElement, ctx: Ctx): string[] {
     }
     case 'codeblock':
     case 'pre':
+      if (hasDivider(node)) ctx.unmapped.add('hr');
       return [codeFence(codeLines(node))];
     case 'li':
       // A list item outside any list: keep it as a paragraph.
@@ -139,6 +140,33 @@ function renderBlock(node: HtmlElement, ctx: Ctx): string[] {
       if (!TRANSPARENT.has(tag)) ctx.unmapped.add(tag);
       return renderBlocks(node.children, ctx);
   }
+}
+
+/**
+ * A divider can share a line with text here; in Markdown it is always a block
+ * of its own, so the line is split around it. Deeper than this (in a list item,
+ * in bold) there is nowhere to put one, and it is reported as unmapped.
+ */
+function aroundDividers(children: HtmlNode[], render: (part: HtmlNode[]) => string): string[] {
+  const out: string[] = [];
+  let part: HtmlNode[] = [];
+  const flush = () => {
+    const line = render(part);
+    if (line) out.push(line);
+    part = [];
+  };
+  for (const child of children) {
+    if (child.type === 'element' && child.tag === 'hr') {
+      flush();
+      out.push('---');
+    } else part.push(child);
+  }
+  flush();
+  return out;
+}
+
+function hasDivider(node: HtmlNode): boolean {
+  return node.type === 'element' && (node.tag === 'hr' || node.children.some(hasDivider));
 }
 
 function paragraph(children: HtmlNode[], ctx: Ctx): string {

@@ -64,6 +64,20 @@ describe('a divider counts', () => {
     expect(back.degraded.length).toBe(0);
   });
 
+  it('beside text it goes out to Markdown on its own line', () => {
+    const out = (body: string) => htmlToMarkdown(wrap(body));
+    expect(out('<p>A<hr>B</p>').markdown).toBe('A\n\n---\n\nB\n');
+    expect(out('<h2>A<hr>B</h2>').markdown).toBe('## A\n\n---\n\n## B\n');
+    expect(out('<blockquote><p>A<hr>B</p></blockquote>').markdown).toBe('> A\n>\n> ---\n>\n> B\n');
+    expect(out('<p>A<hr>B</p>').unmappedTags).toEqual([]);
+  });
+
+  it('where Markdown has no divider, the export and import say so', () => {
+    for (const body of ['<ul><li>A<hr>B</li></ul>', '<codeblock><p>a<hr>b</p></codeblock>', '<p><b>A<hr>B</b></p>'])
+      expect(htmlToMarkdown(wrap(body)).unmappedTags).toEqual(['hr']);
+    expect(markdownToHtml('* a\n\n  ---\n').degraded).toEqual(['divider in a list']);
+  });
+
   it('inside a quote it stays text: a quote holds only paragraphs', () => {
     expect(markdownToHtml('> a\n>\n> ---\n').html).toBe(wrap('<blockquote><p>a</p><p>---</p></blockquote>'));
   });

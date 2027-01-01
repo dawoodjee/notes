@@ -164,6 +164,8 @@ android {
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        // SharedNotesTest reads it; without this a changed sample reuses the old pass.
+        unitTests.all { it.inputs.file(rootProject.file("../tests/fixtures/editorNotes.json")) }
     }
 
     packaging {

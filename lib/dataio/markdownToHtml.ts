@@ -196,7 +196,10 @@ function list(node: HtmlElement, ctx: Ctx): string {
       if (child.type === 'element' && (child.tag === 'ul' || child.tag === 'ol')) nested += list(child, ctx);
       else if (child.type === 'element' && child.tag === 'p') inlineParts.push(...child.children, { type: 'text', text: ' ' });
       else if (child.type === 'element' && child.tag === 'input') continue;
-      else inlineParts.push(child);
+      else {
+        if (child.type === 'element' && child.tag === 'hr') ctx.degraded.add('divider in a list');
+        inlineParts.push(child);
+      }
     }
     const html = inline(inlineParts, ctx).replace(/<br>/g, ' ').trim();
     items.push({ html, checked: checkbox?.checked ?? false, isTask: !!checkbox, nested });
