@@ -53,7 +53,14 @@ object NoteMerger {
         val l = readLines(local) ?: return null
         val s = readLines(server) ?: return null
 
-        if (sameLines(l, s) || sameLines(b, s)) return MergeResult(body = local, clean = true)
+        if (sameLines(l, s)) {
+            if (local != server && l.any { line -> line.units.any { link(it) != null } }) {
+                val first = if (local < server) l else s
+                return MergeResult(body = writeLines(first.map(::canonicalLinks)), clean = true)
+            }
+            return MergeResult(body = local, clean = true)
+        }
+        if (sameLines(b, s)) return MergeResult(body = local, clean = true)
         if (sameLines(b, l)) return MergeResult(body = server, clean = true)
 
         // Deterministic side ordering by UTF-16 code unit comparison, never locale-dependent.
@@ -63,6 +70,7 @@ object NoteMerger {
 
         val swap = written(l) > written(s)
         val merged = mergeLines(b, if (swap) s else l, if (swap) l else s)
+        if (merged.any { line -> line.units.any { link(it) != null } }) return MergeResult(writeLines(merged), false)
         if (sameLines(merged, l)) return MergeResult(body = local, clean = false)
         if (sameLines(merged, s)) return MergeResult(body = server, clean = false)
         return MergeResult(body = writeLines(merged), clean = false)
@@ -288,6 +296,7 @@ private fun alignAlike(a: List<DocLine>, b: List<DocLine>): List<Pair<Int, Int>>
 }
 
 private class Bag(
+    val href: String?,
     val text: String,
     val list: List<String>,
     val words: Map<String, Int>,
@@ -304,7 +313,8 @@ private fun bag(line: DocLine): Bag {
         bump(words, t.text, 1)
         size += t.text.length
     }
-    return Bag(text = textOf(line), list = list, words = words, size = size)
+    val href = runs(line.units).singleOrNull()?.mark?.let { linkAttrs(it)["href"] }
+    return Bag(text = textOf(line), href = href, list = list, words = words, size = size)
 }
 
 private fun likeness(a: Bag, b: Bag): Double {
@@ -318,7 +328,7 @@ private fun likeness(a: Bag, b: Bag): Double {
     val whole = start + end == minOf(a.text.length, b.text.length) ||
         grewInto(a.list, b.list) ||
         grewInto(b.list, a.list)
-    val within = if (whole) 0.6 else 0.0
+    val within = if (whole) 0.6 else if (!a.href.isNullOrEmpty() && a.href == b.href) 0.5 else 0.0
     val byEnds = (2.0 * (start + end)) / (a.text.length + b.text.length)
     return maxOf(within, maxOf(byWords, byEnds))
 }
@@ -386,13 +396,23 @@ private fun runs(units: List<DocUnit>): List<Run> {
     return all
 }
 
+private fun canonicalLinks(line: DocLine): DocLine {
+    val units = line.units.toMutableList()
+    for (r in runs(units)) applyLink(units, r, linkMark(linkAttrs(r.mark!!)))
+    return line.copy(units = units)
+}
+
 // Project each label through the word diff, including complete replacements.
 // Expand to the whole new anchor, but skip ambiguous splits and joins.
 private fun counterparts(base: List<Run>, side: List<DocUnit>, diff: UnitChanges): List<Run?> {
     val links = runs(side)
+    // Touching links can share a word replacement. Match unchanged addresses in order.
+    val sameOrder = base.size == links.size && base.indices.all {
+        linkAttrs(base[it].mark!!)["href"] == linkAttrs(links[it].mark!!)["href"]
+    }
     val used = mutableSetOf<Run>()
     val shared = mutableSetOf<Run>()
-    val matches = base.map { r ->
+    val matches = base.mapIndexed { index, r ->
         var start = side.size
         var end = 0
         for (i in r.from until r.to) {
@@ -408,34 +428,38 @@ private fun counterparts(base: List<Run>, side: List<DocUnit>, diff: UnitChanges
             end = maxOf(end, h.mineTo)
         }
         val hits = links.filter { it.from < end && it.to > start }
+        if (hits.size > 1 && sameOrder && links[index] in hits) return@mapIndexed links[index]
         for (hit in hits) if (!used.add(hit)) shared.add(hit)
         if (hits.size > 1) null else hits.firstOrNull() ?: Run(start, end)
     }
     return matches.map { if (it in shared) null else it }
 }
 
+private fun applyLink(units: MutableList<DocUnit>, run: Run, mark: Mark?) {
+    for (i in run.from until run.to) {
+        val marks = units[i].marks.filterNot { it.tag == "a" }
+        units[i] = units[i].copy(marks = if (mark == null) marks else marks + mark)
+    }
+}
+
 private fun mergeLinks(base: List<Run>, x: MutableList<DocUnit>, y: MutableList<DocUnit>, cx: UnitChanges, cy: UnitChanges) {
     val left = counterparts(base, x, cx)
     val right = counterparts(base, y, cy)
-    fun apply(units: MutableList<DocUnit>, run: Run, mark: Mark?) {
-        for (i in run.from until run.to) {
-            val marks = units[i].marks.filterNot { it.tag == "a" }
-            units[i] = units[i].copy(marks = if (mark == null) marks else marks + mark)
-        }
-    }
     for ((i, r) in base.withIndex()) {
         val a = left[i] ?: continue
         val b = right[i] ?: continue
         val old = r.mark!!
         val merged = if (a.mark != null && b.mark != null) mergeLink(old, a.mark, b.mark)
-            else (a.mark ?: b.mark)?.takeUnless { sameMark(old, it) }
-        apply(x, a, merged)
-        apply(y, b, merged)
+            else (a.mark ?: b.mark)?.takeUnless { sameMark(old, it) }?.let { linkMark(linkAttrs(it)) }
+        applyLink(x, a, merged)
+        applyLink(y, b, merged)
     }
 }
 
+private fun linkAttrs(mark: Mark) = readHtmlTagAttrs(mark.open.substring(2, mark.open.length - 1))!!
+
 private fun mergeLink(base: Mark, x: Mark, y: Mark): Mark {
-    val (b, a, c) = listOf(base, x, y).map { readHtmlTagAttrs(it.open.substring(2, it.open.length - 1))!! }
+    val (b, a, c) = listOf(base, x, y).map(::linkAttrs)
     val changedX = a["href"] != b["href"]
     val changedY = c["href"] != b["href"]
     val page = if (changedX == changedY) null else if (changedX) a else c
@@ -445,10 +469,14 @@ private fun mergeLink(base: Mark, x: Mark, y: Mark): Mark {
             else if (a[name] == b[name]) c else a
         source[name]?.let { attrs[name] = it }
     }
+    return linkMark(attrs)
+}
+
+private fun linkMark(attrs: Map<String, String>): Mark {
     val key = attrs.map { (name, value) -> "$name=$value" }.sorted().joinToString(" ")
     val open = buildString {
         append("<a")
-        for (name in setOf("href") + attrs.keys) {
+        for (name in setOf("href") + attrs.keys.sorted()) {
             attrs[name]?.let { append(" $name=\"${escapeAttr(it)}\"") }
         }
         append(">")

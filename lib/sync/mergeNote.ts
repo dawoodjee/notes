@@ -24,7 +24,16 @@ export function mergeNote(base: string, local: string, server: string): { body: 
   const l = readLines(local);
   const s = readLines(server);
   if (!b || !l || !s) return null;
-  if (sameLines(l, s) || sameLines(b, s)) return { body: local, clean: true };
+  if (sameLines(l, s)) {
+    // The same fields can arrive in different orders. Normalize the anchors
+    // on the same rendition whichever device uploaded first.
+    if (local !== server && l.some(hasLink)) {
+      const first = local < server ? l : s;
+      return { body: writeLines(first.map(canonicalLinks)), clean: true };
+    }
+    return { body: local, clean: true };
+  }
+  if (sameLines(b, s)) return { body: local, clean: true };
   if (sameLines(b, l)) return { body: server, clean: true };
 
   // By code unit, not localeCompare: two phones may be set to two languages.
@@ -34,6 +43,7 @@ export function mergeNote(base: string, local: string, server: string): { body: 
   const written = (lines: Line[]) => (lines[at] ? writeLines([lines[at]]) : '');
   const swap = written(l) > written(s);
   const merged = mergeLines(b, swap ? s : l, swap ? l : s);
+  if (merged.some(hasLink)) return { body: writeLines(merged), clean: false };
   if (sameLines(merged, l)) return { body: local, clean: false };
   if (sameLines(merged, s)) return { body: server, clean: false };
   return { body: writeLines(merged), clean: false };
@@ -180,6 +190,7 @@ function alignAlike(a: Line[], b: Line[]): [number, number][] {
 }
 
 interface Bag {
+  href?: string;
   text: string;
   list: string[];
   words: Map<string, number>;
@@ -196,7 +207,9 @@ function bag(line: Line): Bag {
     bump(words, t.text, 1);
     size += t.text.length;
   }
-  return { text: textOf(line), list, words, size };
+  const links = runs(line.units);
+  const href = links.length === 1 ? linkAttrs(links[0].mark!).get('href') : undefined;
+  return { text: textOf(line), href, list, words, size };
 }
 
 /** 0 for nothing in common, 1 for the same: by words, or by a shared start and end. */
@@ -209,7 +222,7 @@ function likeness(a: Bag, b: Bag): number {
   // All of it is still there, however much was added; or it was cut short.
   // Without this, "milk" that became a whole sentence looks like a new line.
   const whole = start + end === Math.min(a.text.length, b.text.length) || grewInto(a.list, b.list) || grewInto(b.list, a.list);
-  const within = whole ? 0.6 : 0;
+  const within = whole ? 0.6 : a.href && a.href === b.href ? 0.5 : 0;
   return Math.max(within, byWords, (2 * (start + end)) / (a.text.length + b.text.length));
 }
 
@@ -276,14 +289,24 @@ function runs(units: Unit[]): Run[] {
   return all;
 }
 
+function canonicalLinks(line: Line): Line {
+  const units = line.units.slice();
+  for (const r of runs(units)) applyLink(units, r, linkMark(linkAttrs(r.mark!)));
+  return { ...line, units };
+}
+
 // Project each label through the word diff. A replacement still occupies its
 // old slot even if not one letter survived. Expand to the whole new anchor,
 // but skip splits and joins: neither has a unique counterpart.
 function counterparts(base: Run[], side: Unit[], diff: ReturnType<typeof changes>) {
   const links = runs(side);
+  // Touching links can share one word replacement. Unchanged addresses in
+  // the same order disambiguate them even when both labels were retyped.
+  const sameOrder = base.length === links.length && base.every((r, i) =>
+    linkAttrs(r.mark!).get('href') === linkAttrs(links[i].mark!).get('href'));
   const used = new Set<Run>();
   const shared = new Set<Run>();
-  const matches = base.map(({ from, to }) => {
+  const matches = base.map(({ from, to }, index) => {
     let start = side.length;
     let end = 0;
     for (let i = from; i < to; i++) {
@@ -299,6 +322,7 @@ function counterparts(base: Run[], side: Unit[], diff: ReturnType<typeof changes
       end = Math.max(end, h.mineTo);
     }
     const hits = links.filter((r) => r.from < end && r.to > start);
+    if (hits.length > 1 && sameOrder && hits.includes(links[index])) return links[index];
     for (const r of hits) {
       if (used.has(r)) shared.add(r);
       used.add(r);
@@ -309,16 +333,17 @@ function counterparts(base: Run[], side: Unit[], diff: ReturnType<typeof changes
   return matches.map((r) => r && !shared.has(r) ? r : null);
 }
 
+function applyLink(units: Unit[], run: Run, mark?: Mark) {
+  for (let i = run.from; i < run.to; i++) {
+    const marks = units[i].marks.filter((m) => m.tag !== 'a');
+    if (mark) marks.push(mark);
+    units[i] = { ...units[i], marks };
+  }
+}
+
 function mergeLinks(base: Run[], x: Unit[], y: Unit[], X: ReturnType<typeof changes>, Y: ReturnType<typeof changes>) {
   const left = counterparts(base, x, X);
   const right = counterparts(base, y, Y);
-  function apply(units: Unit[], run: Run, mark?: Mark) {
-    for (let i = run.from; i < run.to; i++) {
-      const marks = units[i].marks.filter((m) => m.tag !== 'a');
-      if (mark) marks.push(mark);
-      units[i] = { ...units[i], marks };
-    }
-  }
   base.forEach((r, i) => {
     const a = left[i];
     const b = right[i];
@@ -326,9 +351,9 @@ function mergeLinks(base: Run[], x: Unit[], y: Unit[], X: ReturnType<typeof chan
     const old = r.mark!;
     const kept = a.mark ?? b.mark;
     const merged = a.mark && b.mark ? mergeLink(old, a.mark, b.mark)
-      : kept && !sameMark(old, kept) ? kept : undefined;
-    apply(x, a, merged);
-    apply(y, b, merged);
+      : kept && !sameMark(old, kept) ? linkMark(linkAttrs(kept)) : undefined;
+    applyLink(x, a, merged);
+    applyLink(y, b, merged);
   });
 }
 
