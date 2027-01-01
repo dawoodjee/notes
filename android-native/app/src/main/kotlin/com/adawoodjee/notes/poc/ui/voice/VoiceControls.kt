@@ -6,9 +6,9 @@ import android.icu.util.MeasureUnit
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -34,7 +34,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -60,11 +59,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
@@ -74,7 +74,6 @@ import androidx.compose.ui.unit.dp
 import com.adawoodjee.notes.poc.R
 import com.adawoodjee.notes.poc.ui.components.NotesIcons
 import com.adawoodjee.notes.poc.ui.theme.NotesThemeTokens
-import com.adawoodjee.notes.poc.ui.theme.UiPreferences
 import kotlinx.coroutines.launch
 
 private const val QuickInsertSeconds = 30L
@@ -153,6 +152,7 @@ fun VoiceControls(
     val toggleLabel = stringResource(if (recording) R.string.voice_pause else R.string.voice_resume)
     val insertLabel = stringResource(R.string.voice_insert)
     val reviewLabel = stringResource(R.string.voice_review)
+    val discardLabel = stringResource(R.string.voice_discard)
     val toggleRecording: () -> Unit = {
         if (!recording) reviewing = false
         onToggle()
@@ -167,36 +167,38 @@ fun VoiceControls(
     val expandedReview = reviewing && !collapsed
     val lineHeight = 19.sp
     val textHeight = with(LocalDensity.current) { lineHeight.toDp() * 2 }
-    val context = LocalContext.current
-    val prefs = remember(context) { UiPreferences(context) }
+    val reduceMotion = NotesThemeTokens.reduceMotion
     val scope = rememberCoroutineScope()
     val dragOffset = remember { Animatable(0f) }
     val dismissThreshold = with(LocalDensity.current) { 56.dp.toPx() }
-    var showSwipeHint by rememberSaveable { mutableStateOf(!prefs.voiceSwipeHintSeen) }
-    val markHintSeen = {
-        prefs.voiceSwipeHintSeen = true
-        showSwipeHint = false
+    val requestDismiss = { if (liveDraft.isBlank()) onDiscard() else confirmingDiscard = true }
+    // If a discard could not be saved, the draft still exists: bring its pill back.
+    LaunchedEffect(shownError) { if (shownError != null) dragOffset.snapTo(0f) }
+    BackHandler(enabled = !busy) {
+        if (confirmingDiscard) confirmingDiscard = false else requestDismiss()
     }
-    val requestDismiss = {
-        markHintSeen()
-        if (liveDraft.isBlank()) onDiscard() else confirmingDiscard = true
-    }
-    BackHandler(enabled = !busy) { requestDismiss() }
     // Review mode keeps its text field scroll; the draft row and pill drag away.
-    val dragModifier = if (expandedReview) Modifier else Modifier
-        .graphicsLayer { translationY = dragOffset.value }
+    val dragModifier = if (expandedReview || confirmingDiscard) Modifier else Modifier
+        .graphicsLayer {
+            translationY = dragOffset.value
+            alpha = 1f - (dragOffset.value / (dismissThreshold * 2)).coerceIn(0f, 1f)
+        }
         .draggable(
             state = rememberDraggableState { delta ->
                 scope.launch { dragOffset.snapTo((dragOffset.value + delta).coerceAtLeast(0f)) }
             },
             orientation = Orientation.Vertical,
+            enabled = !busy,
             onDragStopped = {
-                if (dragOffset.value > dismissThreshold) {
-                    dragOffset.snapTo(0f)
-                    requestDismiss()
-                } else {
-                    dragOffset.animateTo(0f, spring())
+                val dismiss = dragOffset.value > dismissThreshold
+                when {
+                    reduceMotion -> dragOffset.snapTo(0f)
+                    // Nothing to lose: let it continue off the way it was pushed.
+                    dismiss && liveDraft.isBlank() -> dragOffset.animateTo(dismissThreshold * 2, tween(120))
+                    dismiss -> dragOffset.snapTo(0f)
+                    else -> dragOffset.animateTo(0f, spring())
                 }
+                if (dismiss) requestDismiss()
             },
         )
     Box(
@@ -205,9 +207,8 @@ fun VoiceControls(
         ),
         contentAlignment = Alignment.BottomCenter,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Surface(
-            modifier = dragModifier.then(if (collapsed) Modifier.widthIn(max = 340.dp) else Modifier.fillMaxWidth()),
+            modifier = dragModifier.then(if (collapsed && !confirmingDiscard) Modifier.widthIn(max = 340.dp) else Modifier.fillMaxWidth()),
             shape = RoundedCornerShape(FormatMetrics.PillHeight / 2),
             color = colors.background,
             contentColor = colors.foreground,
@@ -217,12 +218,6 @@ fun VoiceControls(
                 if (expandedReview) Modifier.verticalScroll(rememberScrollState()).padding(10.dp)
                 else Modifier.padding(horizontal = 4.dp),
             ) {
-                if (!expandedReview) {
-                    Box(Modifier.fillMaxWidth().padding(top = 3.dp, bottom = 1.dp),
-                        contentAlignment = Alignment.Center) {
-                        Box(Modifier.width(26.dp).height(3.dp).background(colors.border, CircleShape))
-                    }
-                }
                 if (expandedReview) {
                     OutlinedTextField(
                         value = reviewValue,
@@ -238,7 +233,9 @@ fun VoiceControls(
                         shape = RoundedCornerShape(16.dp),
                         textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.foreground),
                     )
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    if (confirmingDiscard) {
+                        DiscardRow(busy, { confirmingDiscard = false }, onDiscard)
+                    } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         VoiceIconButton(NotesIcons.Trash, stringResource(R.string.voice_discard),
                             enabled = !busy) { confirmingDiscard = true }
                         VoiceIconButton(if (recording) VoicePause else VoicePlay, toggleLabel,
@@ -251,9 +248,16 @@ fun VoiceControls(
                             collapsed = true
                         }
                     }
+                } else if (confirmingDiscard) {
+                    DiscardRow(busy, { confirmingDiscard = false }, onDiscard)
                 } else {
                     Row(
-                        modifier = Modifier.heightIn(min = FormatMetrics.PillHeight),
+                        modifier = Modifier.semantics {
+                            customActions = listOf(CustomAccessibilityAction(discardLabel) {
+                                if (!busy) requestDismiss()
+                                !busy
+                            })
+                        }.heightIn(min = FormatMetrics.PillHeight),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         SoundWave(level, recording, status)
@@ -266,7 +270,7 @@ fun VoiceControls(
                                 .padding(horizontal = 6.dp, vertical = 4.dp),
                                 contentAlignment = Alignment.CenterStart) {
                                 Text(
-                                    liveDraft.ifBlank { stringResource(R.string.voice_empty_draft) },
+                                    liveDraft.ifBlank { stringResource(R.string.voice_swipe_hint) },
                                     modifier = Modifier.heightIn(max = textHeight)
                                         .verticalScroll(rememberScrollState(), reverseScrolling = true, enabled = false),
                                     color = colors.mutedForeground,
@@ -297,46 +301,25 @@ fun VoiceControls(
                 }
             }
         }
-        if (showSwipeHint && !expandedReview) {
-            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(NotesIcons.ChevronDown, null, Modifier.size(12.dp), tint = colors.mutedForeground)
-                androidx.compose.foundation.layout.Spacer(Modifier.width(3.dp))
-                Text(stringResource(R.string.voice_swipe_hint),
-                    color = colors.mutedForeground, fontSize = 10.sp)
-            }
-        }
-        }
     }
+}
 
-    if (confirmingDiscard) {
-        AlertDialog(
-            onDismissRequest = { confirmingDiscard = false },
-            title = { Text(stringResource(R.string.voice_discard_title)) },
-            text = { Text(stringResource(R.string.voice_discard_message)) },
-            containerColor = colors.popover,
-            titleContentColor = colors.popoverForeground,
-            textContentColor = colors.popoverForeground,
-            dismissButton = {
-                TextButton(onClick = { confirmingDiscard = false }) {
-                    Text(stringResource(android.R.string.cancel))
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = !busy,
-                    onClick = {
-                        confirmingDiscard = false
-                        markHintSeen()
-                        onDiscard()
-                    },
-                ) {
-                    Text(
-                        stringResource(R.string.voice_discard),
-                        color = if (busy) colors.mutedForeground else colors.destructive,
-                    )
-                }
-            },
-        )
+/** Asks in the pill itself, at the same height, so nothing jumps or covers the note. */
+@Composable
+private fun DiscardRow(busy: Boolean, onKeep: () -> Unit, onDiscard: () -> Unit) {
+    val colors = NotesThemeTokens.colors
+    Row(Modifier.fillMaxWidth().heightIn(min = FormatMetrics.PillHeight),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.voice_discard_title),
+            Modifier.weight(1f).padding(start = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            color = colors.foreground, style = MaterialTheme.typography.bodyMedium)
+        TextButton(onKeep) {
+            Text(stringResource(R.string.voice_keep_dictation), color = colors.mutedForeground)
+        }
+        TextButton(onDiscard, enabled = !busy) {
+            Text(stringResource(R.string.voice_discard),
+                color = if (busy) colors.mutedForeground else colors.destructive)
+        }
     }
 }
 

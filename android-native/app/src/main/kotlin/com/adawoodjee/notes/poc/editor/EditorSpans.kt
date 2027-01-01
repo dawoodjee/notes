@@ -14,11 +14,9 @@ import android.text.TextPaint
 import android.text.style.AlignmentSpan
 import android.text.style.CharacterStyle
 import android.text.style.LeadingMarginSpan
-import android.text.style.LineBackgroundSpan
 import android.text.style.LineHeightSpan
 import android.text.style.MetricAffectingSpan
 import android.text.style.StyleSpan
-import android.text.style.TypefaceSpan
 import android.text.style.UnderlineSpan
 import android.text.style.UpdateAppearance
 import com.adawoodjee.notes.core.document.HtmlCodec
@@ -483,7 +481,7 @@ class QuoteSpan(
  * [type] spans containing [span]. Consecutive paragraphs keep their own spans, so a
  * neighbouring span across the newline continues the block.
  */
-private fun Spanned.blockEdges(span: Any, start: Int, end: Int, type: Class<*>): Pair<Boolean, Boolean> {
+internal fun Spanned.blockEdges(span: Any, start: Int, end: Int, type: Class<*>): Pair<Boolean, Boolean> {
     val s = getSpanStart(span)
     val e = getSpanEnd(span)
     if (s < 0 || e < 0) return true to true
@@ -495,41 +493,15 @@ private fun Spanned.blockEdges(span: Any, start: Int, end: Int, type: Class<*>):
 }
 
 /**
- * Code block paragraph background & margin span (`<codeblock><p>`), paired with [CodeBlockMonoSpan].
+ * Code block paragraph rhythm (`<codeblock><p>`), paired with [CodeBlockMonoSpan]. The panel
+ * behind it is drawn by [NotesEditText]: Android skips span backgrounds on blank paragraphs,
+ * which would cut a block in two at every empty line.
  */
 class CodeBlockSpan(
     val bgColor: Int,
     val density: Float,
-) : LeadingMarginSpan, LineBackgroundSpan, LineHeightSpan, DocumentStyle {
-
-    /** Content-box width of the host editor; refreshed on size changes. */
-    var contentWidth: Int = 0
-
-    private val bgRect = RectF()
-    private val bgPath = Path()
-    private val bgRadii = FloatArray(8)
-    private val padH = 12f * density
-    private val padV = (10f * density).roundToInt()
-
-    // TextView clips drawing to its padding box, so the panel stays inside the
-    // content box. A 24dp leading margin insets the text 12dp from the panel's
-    // left edge and wraps it 12dp short of the panel's right edge.
-    override fun getLeadingMargin(first: Boolean): Int = (24f * density).roundToInt()
-
-    override fun drawLeadingMargin(
-        c: Canvas,
-        p: Paint,
-        x: Int,
-        dir: Int,
-        top: Int,
-        baseline: Int,
-        bottom: Int,
-        text: CharSequence,
-        start: Int,
-        end: Int,
-        first: Boolean,
-        layout: Layout?,
-    ) = Unit
+) : LineHeightSpan, DocumentStyle {
+    private val padV = (13f * density).roundToInt()
 
     override fun chooseHeight(
         text: CharSequence,
@@ -541,47 +513,20 @@ class CodeBlockSpan(
     ) {
         val spanned = text as? Spanned ?: return
         val (blockFirst, blockLast) = spanned.blockEdges(this, start, end, CodeBlockSpan::class.java)
-        if (blockFirst) {
-            fm.ascent -= padV
-            fm.top -= padV
-        }
-        if (blockLast) {
-            fm.descent += padV
-            fm.bottom += padV
-        }
+        val size = EditorType.codeTextPx(density)
+        val line = EditorType.codeLinePx(density)
+        var above = (size * 0.84f).roundToInt()
+        var below = line - above
+        // Measured to the capitals above and the baseline below, so both gaps look equal.
+        if (blockFirst) above = (size * CAP_HEIGHT).roundToInt() + padV
+        if (blockLast) below = padV
+        // A link card inside code keeps the room it reserved.
+        if (spanned.getSpans(start, end, LinkInk::class.java).isNotEmpty()) above = maxOf(above, -fm.ascent)
+        EditorType.fitLine(fm, above, below, density, EditorType.isLastLine(text, start, end))
     }
 
-    override fun drawBackground(
-        canvas: Canvas,
-        paint: Paint,
-        left: Int,
-        right: Int,
-        top: Int,
-        baseline: Int,
-        bottom: Int,
-        text: CharSequence,
-        start: Int,
-        end: Int,
-        lineNumber: Int,
-    ) {
-        val oldColor = paint.color
-        val oldStyle = paint.style
-        paint.color = bgColor
-        paint.style = Paint.Style.FILL
-        // One continuous panel per block: rounded only at the block's outer ends.
-        val (blockFirst, blockLast) = (text as? Spanned)?.blockEdges(this, start, end, CodeBlockSpan::class.java)
-            ?: (true to true)
-        val rightEdge = (if (contentWidth > 0) contentWidth else right) - padH
-        bgRect.set(padH, top.toFloat(), rightEdge, bottom.toFloat())
-        val radius = 10f * density
-        bgRadii.fill(0f)
-        if (blockFirst) { bgRadii[0] = radius; bgRadii[1] = radius; bgRadii[2] = radius; bgRadii[3] = radius }
-        if (blockLast) { bgRadii[4] = radius; bgRadii[5] = radius; bgRadii[6] = radius; bgRadii[7] = radius }
-        bgPath.reset()
-        bgPath.addRoundRect(bgRect, bgRadii, Path.Direction.CW)
-        canvas.drawPath(bgPath, paint)
-        paint.color = oldColor
-        paint.style = oldStyle
+    private companion object {
+        const val CAP_HEIGHT = 0.7f
     }
 }
 
@@ -589,7 +534,10 @@ class CodeBlockSpan(
  * Monospace typeface companion span applied exclusively to `<codeblock>` paragraphs so
  * [SpannableHtmlBridge.toDocLines] distinguishes block code from inline [InlineCodeSpan].
  */
-class CodeBlockMonoSpan : TypefaceSpan("monospace")
+class CodeBlockMonoSpan : MetricAffectingSpan() {
+    override fun updateDrawState(tp: TextPaint) = EditorType.applyCode(tp, inline = false)
+    override fun updateMeasureState(textPaint: TextPaint) = EditorType.applyCode(textPaint, inline = false)
+}
 
 /**
  * Roundtrippable inline mark contract mapping Android spans back to `:core` [Mark] values.
@@ -656,10 +604,7 @@ class InlineCodeSpan(
         applyCodePaint(textPaint)
     }
 
-    private fun applyCodePaint(tp: TextPaint) {
-        tp.typeface = Typeface.MONOSPACE
-        tp.textSize *= 0.92f
-    }
+    private fun applyCodePaint(tp: TextPaint) = EditorType.applyCode(tp, inline = true)
 
     override fun toMark(): Mark = sourceMark ?: Mark(tag = "code", key = "", open = "<code>")
 }

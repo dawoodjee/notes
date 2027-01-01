@@ -62,6 +62,12 @@ internal object LinkPreviews {
         failed.remove(url)
     }
 
+    /** Test hook: present a fetch which was allowed and failed. */
+    internal fun fail(url: String) {
+        cached.remove(url)
+        failed.put(url, true)
+    }
+
     fun retry(context: android.content.Context, url: String, result: () -> Unit) {
         failed.remove(url)
         request(context, url, allowFetch = true, result)
@@ -88,15 +94,17 @@ internal object LinkPreviews {
                         runCatching { LinkPreviewCache.write(LinkPreviewCache.file(app.cacheDir, url), it) }
                     }
                 } else null
+                // Callbacks may ask for this URL again, so it must not look pending.
+                pending.remove(url)
                 if (preview != null) {
                     failed.remove(url)
                     cached.put(url, preview)
-                    work.callbacks.forEach { it() }
                 } else if (work.fetchAllowed) {
                     failed.put(url, true)
                 }
+                if (preview != null || work.fetchAllowed) work.callbacks.forEach { it() }
             } finally {
-                pending.remove(url)
+                if (pending[url] === work) pending.remove(url)
             }
         }
     }

@@ -108,10 +108,6 @@ class UiPreferences(context: Context) {
             prefs.edit().putBoolean(KEY_BLOCK_SPACING_ENABLED, value).apply()
         }
 
-    var voiceSwipeHintSeen: Boolean
-        get() = prefs.getBoolean("voice_swipe_hint_seen", false)
-        set(value) { prefs.edit().putBoolean("voice_swipe_hint_seen", value).apply() }
-
     companion object {
         private const val PREFS_NAME = "notes_poc_ui_prefs"
         private const val KEY_THEME_PRESET = "theme_preset"

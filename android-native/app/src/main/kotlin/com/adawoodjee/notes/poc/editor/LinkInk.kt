@@ -28,17 +28,21 @@ internal class LinkInk(
     private val gap = (5*d).roundToInt()
 
     private val cardAscent = -kotlin.math.ceil(height).toInt() - gap
-    private var textAscent = 0
-    private var textTop = 0
+    private var cardDescent = 0
+    private val textMetrics = Paint.FontMetricsInt()
 
-    private fun reserveHeight(fm: Paint.FontMetricsInt) {
+    private fun reserveHeight(fm: Paint.FontMetricsInt, last: Boolean) {
         if (fm.ascent <= cardAscent) return
-        textAscent = fm.ascent
-        textTop = fm.top
-        fm.ascent = cardAscent
-        fm.top = minOf(fm.top, fm.ascent)
-        fm.descent = maxOf(fm.descent, gap)
-        fm.bottom = maxOf(fm.bottom, fm.descent)
+        textMetrics.ascent = fm.ascent
+        textMetrics.top = fm.top
+        textMetrics.descent = fm.descent
+        textMetrics.bottom = fm.bottom
+        // Below the card, leave the gap an ordinary line of text would leave.
+        val textHeight = fm.descent - fm.ascent
+        val below = fm.descent + if (last) 0f else
+            textHeight * (EditorType.LINE_MULTIPLIER - 1) + EditorType.LINE_ADD_DP * d
+        EditorType.fitLine(fm, -cardAscent, maxOf(below.roundToInt(), gap), d, last)
+        cardDescent = fm.descent
     }
 
     // DynamicLayout can use the surrounding font metrics after a reflow. Reserve
@@ -49,15 +53,17 @@ internal class LinkInk(
         if (!wide && !pill) return
         val anchor = spanned.getSpanStart(this)
         if (anchor in start until end) {
-            reserveHeight(fm)
-        } else if (anchor < start && fm.ascent == cardAscent && textAscent < 0) {
+            reserveHeight(fm, EditorType.isLastLine(text, start, end))
+        } else if (anchor < start && fm.ascent == cardAscent && textMetrics.ascent < 0) {
             // StaticLayout carries the last metrics across a wrap inside a run
-            // (e.g. a space after a card). Undo only this card's extra ascent.
+            // (e.g. a space after a card). Undo only this card's metrics.
             if (spanned.getSpans(start, end, LinkInk::class.java).any {
                 (it.wide || it.pill) && it.cardAscent == cardAscent
             }) return
-            fm.ascent = textAscent
-            if (fm.top == cardAscent) fm.top = textTop
+            fm.ascent = textMetrics.ascent
+            if (fm.top == cardAscent) fm.top = textMetrics.top
+            if (fm.descent == cardDescent) fm.descent = textMetrics.descent
+            if (fm.bottom == cardDescent) fm.bottom = textMetrics.bottom
         }
     }
 
@@ -69,8 +75,17 @@ internal class LinkInk(
     }
     private fun width(p: Paint) = when {
         wide -> cardWidth
-        pill -> (72*d + maxOf(caption(p).measureText(label), caption(p).measureText(host))).coerceAtMost(available - 2*gutter)
+        pill -> pillWidth(caption(p))
         else -> p.measureText(label).coerceAtMost(available.toFloat())
+    }
+
+    /** Fits whichever line is longer; the floor keeps very short links a readable card. */
+    private fun pillWidth(p: TextPaint): Float {
+        val title = p.measureText(label)
+        p.typeface = Typeface.DEFAULT
+        p.textSize = 12*d
+        val detail = p.measureText(subtitle.ifEmpty { host }) + if (warn) 9*d else 0f
+        return (72*d + maxOf(title, detail)).coerceAtLeast(MIN_PILL_DP*d).coerceAtMost(available - 2*gutter)
     }
 
     override fun getSize(paint: Paint, text: CharSequence, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int {
@@ -152,5 +167,9 @@ internal class LinkInk(
         p.alpha = 48
         canvas.drawRoundRect(box,radius,radius,p)
         canvas.restoreToCount(save)
+    }
+
+    private companion object {
+        const val MIN_PILL_DP = 200f
     }
 }

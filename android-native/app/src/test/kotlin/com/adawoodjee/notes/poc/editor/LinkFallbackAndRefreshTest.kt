@@ -5,14 +5,12 @@ import android.graphics.Bitmap
 import android.view.View.MeasureSpec
 import com.adawoodjee.notes.poc.ui.theme.LinkStyle
 import com.adawoodjee.notes.poc.ui.theme.UiPreferences
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -127,34 +125,5 @@ class LinkFallbackAndRefreshTest {
         check(ed2.getSpans(0, ed2.length, LinkInk::class.java).isNotEmpty()) {
             "no ink after remote update; layout=${mark.layout} open=${mark.sourceMark?.open}"
         }
-    }
-
-    @Test
-    fun codePanelPadsFirstAndLastLineOnly() {
-        val e = editor("<html>\n<p>one</p>\n<p>two</p>\n<p>three</p>\n</html>")
-        e.setSelection(0, e.editableText.length)
-        e.setBlockStyle("codeblock")
-        val ed = e.editableText
-        val spans = ed.getSpans(0, ed.length, CodeBlockSpan::class.java)
-            .sortedBy { ed.getSpanStart(it) }
-        assertEquals(3, spans.size)
-        val d = e.resources.displayMetrics.density
-        assertEquals((24f * d).roundToInt(), spans[0].getLeadingMargin(true))
-        val padV = (10f * d).roundToInt()
-        fun metrics(span: CodeBlockSpan): android.graphics.Paint.FontMetricsInt {
-            val fm = android.graphics.Paint.FontMetricsInt()
-            e.paint.getFontMetricsInt(fm)
-            span.chooseHeight(ed, ed.getSpanStart(span), ed.getSpanEnd(span), 0, 0, fm)
-            return fm
-        }
-        val base = android.graphics.Paint.FontMetricsInt()
-        e.paint.getFontMetricsInt(base)
-        val first = metrics(spans[0])
-        val mid = metrics(spans[1])
-        val last = metrics(spans[2])
-        assertEquals(base.ascent - padV, first.ascent)
-        assertEquals(base.ascent, mid.ascent)
-        assertEquals(base.descent, mid.descent)
-        assertEquals(base.descent + padV, last.descent)
     }
 }

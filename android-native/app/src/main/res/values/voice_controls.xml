@@ -9,14 +9,13 @@
     <string name="voice_review">Review</string>
     <string name="voice_review_title">Review dictation</string>
     <string name="voice_draft">Dictated text</string>
-    <string name="voice_empty_draft">...</string>
     <string name="voice_expand">Expand dictation controls</string>
     <string name="voice_compact">Collapse dictation controls</string>
     <string name="voice_insert">Insert</string>
     <string name="voice_discard">Discard</string>
+    <string name="voice_keep_dictation">Keep</string>
     <string name="voice_discard_title">Discard dictation?</string>
-    <string name="voice_discard_message">Your dictated text will be deleted.</string>
     <string name="voice_timer">%1$02d:%2$02d</string>
     <string name="voice_status_time">%1$s, %2$s</string>
-    <string name="voice_swipe_hint">Swipe down to dismiss</string>
+    <string name="voice_swipe_hint">Swipe down to close</string>
 </resources>

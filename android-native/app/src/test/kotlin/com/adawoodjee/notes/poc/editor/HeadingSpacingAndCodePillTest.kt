@@ -2,7 +2,6 @@ package com.adawoodjee.notes.poc.editor
 
 import android.app.Application
 import android.content.Context
-import android.graphics.Typeface
 import android.text.TextPaint
 import com.adawoodjee.notes.core.document.NoteDocument
 import com.adawoodjee.notes.core.document.TextBlockSegment
@@ -69,7 +68,7 @@ class HeadingSpacingAndCodePillTest {
         val tp = TextPaint()
         tp.bgColor = 0
         span.updateDrawState(tp)
-        assertEquals(Typeface.MONOSPACE, tp.typeface)
+        assertEquals(EditorType.mono, tp.typeface)
         assertEquals(0, tp.bgColor)
     }
 

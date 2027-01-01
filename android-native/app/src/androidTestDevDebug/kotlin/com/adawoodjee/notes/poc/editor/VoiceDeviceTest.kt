@@ -77,12 +77,20 @@ class VoiceDeviceTest {
         try {
             prefs.rememberOpenNote(id)
             compose.activityRule.scenario.recreate()
-            waitFor("...")
+            waitFor("Swipe down to close")
+            val centres = listOf("Paused", "Resume", "Collapse dictation controls").map {
+                compose.onNodeWithContentDescription(it).fetchSemanticsNode().boundsInRoot.center.y
+            } + compose.onNodeWithText("Swipe down to close").fetchSemanticsNode().boundsInRoot.center.y
+            check(centres.max() - centres.min() <= 2f) { "controls are not on one line: $centres" }
             swipeAway()
             compose.waitUntil(8000) { runBlocking { dao.voiceDraft(id) == null } }
             compose.onNodeWithContentDescription("Start dictation").assertExists()
             runBlocking { dao.beginVoice(VoiceDraft(id, "fixture2", "Words here", 4, "old", 0, 0, "stale")) }
             compose.activityRule.scenario.recreate()
+            waitFor("Words here")
+            swipeAway()
+            waitFor("Discard dictation?")
+            compose.onNodeWithText("Keep").performClick()
             waitFor("Words here")
             swipeAway()
             waitFor("Discard dictation?")

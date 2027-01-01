@@ -177,8 +177,9 @@ class NotesEditText @JvmOverloads constructor(
             InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
         setHorizontallyScrolling(false)
         isVerticalScrollBarEnabled = true
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
-        setLineSpacing(5f * d, 1.15f)
+        EditorType.load(context)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, EditorType.BODY_SP)
+        setLineSpacing(EditorType.LINE_ADD_DP * d, EditorType.LINE_MULTIPLIER)
         setPadding(
             horizontalPaddingPx,
             (12f * d).roundToInt(),
@@ -404,6 +405,7 @@ class NotesEditText @JvmOverloads constructor(
                 recordedTop = 0
                 recordedBottom = height
             }
+            drawCodePanels(canvas)
             drawCenteredHighlights(canvas)
             drawFindMatchHighlights(canvas)
             drawEditorText(canvas)
@@ -439,6 +441,42 @@ class NotesEditText @JvmOverloads constructor(
             ed, end, end, true, l)
         canvas.translate(margin.getLeadingMargin(true).toFloat(), 0f)
         super.onDraw(canvas)
+    }
+
+    /** One rounded panel per code block. It hangs into the side padding so code lines up with prose. */
+    private fun drawCodePanels(canvas: Canvas) {
+        val l = layout ?: return
+        val ed = text as? Spanned ?: return
+        if (l.lineCount == 0 || !canvas.getClipBounds(visibleClipRect)) return
+        val firstLine = l.getLineForVertical((visibleClipRect.top - totalPaddingTop).coerceIn(0, l.height))
+        val lastLine = l.getLineForVertical((visibleClipRect.bottom - totalPaddingTop).coerceIn(0, l.height))
+        val spans = ed.getSpans(l.getLineStart(firstLine), l.getLineEnd(lastLine), CodeBlockSpan::class.java)
+        if (spans.isEmpty()) return
+        spans.sortBy { ed.getSpanStart(it) }
+
+        val d = styleColors.density
+        val radius = 10f * d
+        val hang = 12f * d
+        fun draw() = canvas.drawRoundRect(highlightRect, radius, radius, highlightPaint)
+        var open = false
+        for (span in spans) {
+            val start = ed.getSpanStart(span)
+            val end = ed.getSpanEnd(span)
+            val (blockFirst, blockLast) = ed.blockEdges(span, start, end, CodeBlockSpan::class.java)
+            val top = totalPaddingTop + l.getLineTop(l.getLineForOffset(start)).toFloat()
+            val bottom = totalPaddingTop + l.getLineBottom(l.getLineForOffset(end)).toFloat()
+            if (!open || blockFirst) {
+                if (open) draw()
+                highlightPaint.color = span.bgColor
+                // A block that began above the window keeps its rounded end out of sight.
+                highlightRect.set(totalPaddingLeft - hang, if (blockFirst) top else top - 2 * radius,
+                    width - totalPaddingRight + hang, bottom)
+                open = true
+            }
+            highlightRect.bottom = bottom
+            if (!blockLast) highlightRect.bottom += if (span === spans.last()) 2 * radius else 0f
+        }
+        draw()
     }
 
     private fun drawFindMatchHighlights(canvas: Canvas) {
@@ -1719,21 +1757,42 @@ class NotesEditText @JvmOverloads constructor(
         )
     }
 
+    /** The width cards, rules and code panels were last fitted to. */
+    private var presentationWidth = 0
+
+    // Fit cards before measuring. Doing it once the size is known adds their height too
+    // late: Android drops a layout request made during layout, leaving the editor short.
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) {
+            fitPresentation(MeasureSpec.getSize(widthMeasureSpec))
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        if (initialized && w != oldw) refreshPresentationSpans()
+        fitPresentation(w)
+    }
+
+    private fun fitPresentation(w: Int) {
+        if (!initialized || w <= 0 || w == presentationWidth) return
+        presentationWidth = w
+        refreshPresentationSpans()
     }
 
     private fun refreshPresentationSpans() {
         val ed = editableText
-        val contentWidth = width - totalPaddingLeft - totalPaddingRight
+        val contentWidth = presentationWidth - totalPaddingLeft - totalPaddingRight
         for (rule in ed.getSpans(0, ed.length, RuleInk::class.java)) {
             rule.textWidth = contentWidth
         }
-        for (span in ed.getSpans(0, ed.length, CodeBlockSpan::class.java)) {
-            span.contentWidth = contentWidth
-        }
         for (span in ed.getSpans(0, ed.length, LinkMarkSpan::class.java)) renderLink(span)
+    }
+
+    /** Redraw every card for [url] after its preview or status changed. */
+    internal fun refreshLinks(url: String) {
+        val ed = editableText
+        ed.getSpans(0, ed.length, LinkMarkSpan::class.java).filter { it.url == url }.forEach { renderLink(it) }
     }
 
     private fun renderLink(span: LinkMarkSpan, request: Boolean = false) {
@@ -1750,7 +1809,7 @@ class NotesEditText @JvmOverloads constructor(
             label != span.url.removePrefix("http://")
         val title = if (useLabel) label else preview?.title ?: span.url
         val style = span.layout
-        if ((request || width > 0) && preview == null && style != LinkStyle.URL &&
+        if ((request || presentationWidth > 0) && (request || !LinkPreviews.broken(span.url)) && preview == null && style != LinkStyle.URL &&
             (!useLabel || style != LinkStyle.TITLE)) {
             val ref = java.lang.ref.WeakReference(this)
             LinkPreviews.request(context, span.url, request && isAttachedToWindow) { ref.get()?.renderLink(span) }
@@ -1760,7 +1819,7 @@ class NotesEditText @JvmOverloads constructor(
             ed.pulseForceRedraw(paraStart, paraEnd)
             return
         }
-        val available = width - totalPaddingLeft - totalPaddingRight -
+        val available = presentationWidth - totalPaddingLeft - totalPaddingRight -
             (ed.getSpans(start, end, LeadingMarginSpan::class.java).sumOf { it.getLeadingMargin(true) })
         if (available < 96 * styleColors.density) return
         // A wide card without a thumbnail would be an empty box; show the pill until
@@ -1770,7 +1829,6 @@ class NotesEditText @JvmOverloads constructor(
         val subtitle = when {
             effective != LinkStyle.PILL -> ""
             broken -> context.getString(R.string.link_preview_unavailable)
-            preview == null && !LinkPreviews.pending(span.url) -> context.getString(R.string.link_preview_offline)
             !useLabel && preview?.title == null -> context.getString(R.string.link_no_title)
             else -> EditorLinkUtils.host(span.url)
         }

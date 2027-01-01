@@ -44,13 +44,15 @@ class WideVisualCheck {
         LinkPreviews.seed("https://example.org",
             LinkPreview("Dolomites", android.graphics.Bitmap.createBitmap(64, 36, android.graphics.Bitmap.Config.ARGB_8888)))
 
+        LinkPreviews.fail("https://i.o")
         val noteId = runBlocking {
             val id = app.repository.createBlankNote()
             app.repository.saveNoteBody(
                 id,
                 "<h1>Link Note</h1><p>Before the preview <a href=\"https://example.org\" data-notes-layout=\"square\">Dolomites</a> After the preview</p><p>Next paragraph</p>" +
-                    "<blockquote><p>The mountains are calling and I must go. Every walk begins with a single step.</p></blockquote>" +
-                    "<codeblock><p>fun trail(): List&lt;Point&gt; {</p><p>    return map { it.elevate() }</p><p>}</p></codeblock>",
+                    "<p>Short <a href=\"https://i.o\" data-notes-layout=\"pill\">https://i.o</a> link</p><p>Inline <code>git push origin</code> here</p>" +
+                    "<blockquote><p>The mountains are calling and I must go. Every walk begins with a single step.</p><p></p><p>John Muir</p></blockquote>" +
+                    "<codeblock><p>fun trail(): List&lt;Point&gt; {</p><p>    return map { it.elevate() }.filter { it.height &gt; 2000 }</p><p></p><p>    // ALPHA omega 0O 1lI</p><p>}</p></codeblock>",
             )
             id
         }
@@ -101,5 +103,41 @@ class WideVisualCheck {
         SystemClock.sleep(400)
         shot("blocks.png")
         runBlocking { app.repository.deleteNotePermanently(noteId) }
+    }
+
+    @Test fun dictation() {
+        val app = compose.activity.application as NotesApplication
+        check(app.packageName.endsWith(".dev") && app.vault.getSession() == null)
+        val dao = app.database.noteDao()
+        fun shot(name: String) {
+            compose.waitForIdle()
+            SystemClock.sleep(320)
+            val screen = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+            app.openFileOutput(name, 0).use { screen.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        fun draft(words: String): String = runBlocking {
+            val id = app.repository.createBlankNote()
+            app.repository.saveNoteBody(id, "<html>\n<h1>Dictation</h1>\n</html>")
+            dao.beginVoice(com.adawoodjee.notes.data.db.VoiceDraft(id, "shot", words, 6, "old", 0, 0, "stale"))
+            id
+        }
+        val ids = mutableListOf<String>()
+        try {
+            for ((name, words) in listOf("empty" to "", "words" to "Meet at the trailhead by seven and bring the spare rope, the map and two bottles of water")) {
+                val id = draft(words).also(ids::add)
+                UiPreferences(app).rememberOpenNote(id)
+                compose.activityRule.scenario.recreate()
+                compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Paused").fetchSemanticsNodes().isNotEmpty() }
+                shot("voice-$name.png")
+            }
+            compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            shot("voice-confirm.png")
+            compose.onNodeWithText("Keep").performClick()
+            compose.onNodeWithContentDescription("Collapse dictation controls").performClick()
+            shot("voice-small.png")
+        } finally {
+            runBlocking { ids.forEach { app.repository.deleteNotePermanently(it) } }
+            UiPreferences(app).rememberOpenNote(null)
+        }
     }
 }
