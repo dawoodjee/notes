@@ -1,6 +1,6 @@
 # Parity plan: web, then iPad, then desktop
 
-**Status: stage 1 is out, 2027-01-01.** 0.5.4 is live on web.notes.casa, and a build of it with dictation is on Adam's iPad. Stage 1b (typed dashes, link merging) went out as 0.5.5 on the iPad and 0.6.2-dev12 on the phone. Next: stage 2, planned below. Android 0.6.2-dev11 is the reference. Each stage gets its own branch, and a short plan before any code. Technical notes on the Android features are in `mobile-to-desktop.md`.
+**Status, 2027-01-01:** 0.5.5 is live on web.notes.casa and on Adam's iPad, 0.6.2-dev12 on the phone. Stages 2 and 3 are on `main` as 0.5.6 and 0.6.2-dev13, waiting for Adam's go. Next: stage 4. Android 0.6.2-dev11 is the reference. Each stage gets its own branch, and a short plan before any code. Technical notes on the Android features are in `mobile-to-desktop.md`.
 
 ## Where things stand (checked in the code)
 
@@ -8,10 +8,10 @@
 |---|---|---|---|
 | Link style survives an edit | yes | yes, stage 1 | yes, stage 1 |
 | Dividers survive an edit | yes | yes, stage 1 | yes, stage 1 |
-| Link popup, open, edit, styles | yes | no | no |
-| Picture previews | yes | no | no |
-| Dictation | yes | built on `i5-voice`, never merged | built on `i5-voice`, never merged |
-| Code block look, edit date, Midnight | yes | no | no |
+| Link popup, open, edit, styles | yes | yes, stage 2 | no |
+| Picture previews | yes | yes, stage 2 | no |
+| Dictation | yes | Chrome only, stage 3 | yes, stage 3 |
+| Code block look, edit date, Midnight | yes | yes, stage 3 | edit date and Midnight, stage 3 |
 
 **Proof of the two losses, before stage 1:** the clean-up step each editor uses was run on Android's HTML. Web (`htmlNormalizer.ts`) and iPad (`GumboNormalizer.c`) both returned the link without `data-notes-layout`, and `<p>a</p><hr><p>b</p>` without the `<hr>`. Opening a note is harmless. Editing it there saves the loss, and sync carries it back to Android.
 
@@ -145,6 +145,20 @@ Same branch and same test pass as stage 2 (Adam: "add more tasks to each batch s
 **Kept on the device, not synced, as on Android:** Midnight and its schedule, the edit date, the last link style. No change to stored notes or the server.
 
 Shared screens (settings, Midnight, edit date) reach the iPad for free. Code blocks and link cards on iPad stay in stage 4.
+
+### Stages 2 and 3 outcome, 2027-01-01
+
+| Check | Result |
+|---|---|
+| Logic, Android | 968 of 968; all Android unit tests |
+| Web, both engines; two devices syncing | 249 of 249, one skipped on purpose; 6 of 6 |
+| 42 sample notes, a letter typed in each | All kept, on web, Android and the iPad simulator (real keys) |
+| iPad simulator by hand | Midnight on and off, both settings pages, the edit date |
+
+- **Changed in review:** home, email and phone addresses open (only a picture that loads by itself has to be on a public address); a shortened link is one step for the arrow keys; times are 24-hour, as in the list; Android doesn't write a page's title into a note that was closed meanwhile.
+- **"Style for new links" shows on the web only** until the iPad draws cards.
+- **Not checked:** dictation in Chrome on the live site, a real page's title and picture going from the phone to the web, and the look on real devices.
+- **The iPad comes from `main` again.** `ipad-0.5.4` and `i5-voice` are merged and no longer needed.
 
 ## Questions for Adam
 

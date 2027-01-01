@@ -1,5 +1,5 @@
 import React from 'react';
-import { ScrollView, View } from 'react-native';
+import { Platform, ScrollView, View } from 'react-native';
 import { saveEditor, styles, useEditorLocal } from '@/lib/settings/editorLocal';
 import { editorCopy } from '@/lib/settings/editorCopy';
 
@@ -10,6 +10,8 @@ import {
   SettingsToggle,
 } from '@/components/ui/settings-group';
 import { saveWriting, useWriting } from '@/lib/settings/useWriting';
+
+const IS_WEB = Platform.OS === 'web';
 
 /** Only paragraph spacing is synced. */
 export function WritingView({ onBack }: { onBack: () => void }) {
@@ -38,8 +40,11 @@ export function WritingView({ onBack }: { onBack: () => void }) {
           <SettingsRow label={editorCopy.date} right={
             <SettingsToggle label={editorCopy.date} value={date} onChange={next => saveEditor({ date: next })} />
           } />
-          <SettingsRow label={editorCopy.style} value={styles[style as keyof typeof styles]}
-            onPress={() => choose(!choosing)} />
+          {/* Only the web draws link styles so far. The iPad's turn is stage 4. */}
+          {IS_WEB ? (
+            <SettingsRow label={editorCopy.style} value={styles[style as keyof typeof styles]}
+              onPress={() => choose(!choosing)} />
+          ) : null}
           {choosing && Object.entries(styles).map(([key, label]) => (
             <SettingsRow key={key} label={label} value={key === style ? '✓' : undefined}
               onPress={() => { saveEditor({ style: key }); choose(false); }} />

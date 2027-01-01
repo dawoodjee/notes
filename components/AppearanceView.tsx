@@ -41,12 +41,10 @@ function themeSummary(choice: ThemeChoice): string {
 /**
  * Settings -> Appearance.
  *
- * TAKES THE PREFERENCE AS PROPS RATHER THAN CALLING useTheme(), for the same
- * reason SecurityView takes its lock settings as props: gluestack's <Modal>
- * hoists its children to an overlay root mounted above every provider in
- * app/_layout.tsx, so a context hook called in here finds nothing and throws.
- * Props survive the hoist because they're bound when the element is created,
- * in the normal tree.
+ * The preference comes in as props, as SecurityView's lock settings do: this
+ * is drawn in an overlay above most providers, where their hooks find nothing.
+ * ThemeContext is the exception, because it wraps the overlay (app/_layout.tsx),
+ * so Midnight is read straight from it.
  */
 export function AppearanceView({
   onBack,
