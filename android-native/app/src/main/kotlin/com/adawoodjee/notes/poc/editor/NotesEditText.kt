@@ -448,6 +448,7 @@ class NotesEditText @JvmOverloads constructor(
         // newline. Render that marker and move only the empty line's caret.
         val margin = if (end > 0 && ed[end - 1] == '\n') {
             findListSpanForLine(ed, end, end) as? LeadingMarginSpan
+                ?: ed.getSpans(end, end, CodeBlockSpan::class.java).firstOrNull { ed.getSpanStart(it) == end }
         } else null
         if (margin == null || l == null || l.lineCount == 0 ||
             l.getLineStart(l.lineCount - 1) != end || l.getParagraphLeft(l.lineCount - 1) != 0
@@ -469,7 +470,7 @@ class NotesEditText @JvmOverloads constructor(
         super.onDraw(canvas)
     }
 
-    /** One rounded panel per code block. It hangs into the side padding so code lines up with prose. */
+    /** One rounded panel per code block, as wide as the text around it. */
     private fun drawCodePanels(canvas: Canvas) {
         val l = layout ?: return
         val ed = text as? Spanned ?: return
@@ -482,7 +483,6 @@ class NotesEditText @JvmOverloads constructor(
 
         val d = styleColors.density
         val radius = 10f * d
-        val hang = 12f * d
         fun draw() = canvas.drawRoundRect(highlightRect, radius, radius, highlightPaint)
         var open = false
         for (span in spans) {
@@ -495,8 +495,8 @@ class NotesEditText @JvmOverloads constructor(
                 if (open) draw()
                 highlightPaint.color = span.bgColor
                 // A block that began above the window keeps its rounded end out of sight.
-                highlightRect.set(totalPaddingLeft - hang, if (blockFirst) top else top - 2 * radius,
-                    width - totalPaddingRight + hang, bottom)
+                highlightRect.set(totalPaddingLeft.toFloat(), if (blockFirst) top else top - 2 * radius,
+                    (width - totalPaddingRight).toFloat(), bottom)
                 open = true
             }
             highlightRect.bottom = bottom

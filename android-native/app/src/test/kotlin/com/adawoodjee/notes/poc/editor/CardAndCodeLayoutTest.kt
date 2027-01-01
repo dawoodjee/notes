@@ -167,12 +167,34 @@ class CardAndCodeLayoutTest {
         }
     }
 
+    @Test fun codePanelLinesUpWithTheTextAroundIt() {
+        val (host, e) = mount("<html>\n<p>before</p><codeblock><p>alpha</p><p>omega</p></codeblock><p>after</p>\n</html>")
+        val picture = Bitmap.createBitmap(e.width, e.height, Bitmap.Config.ARGB_8888)
+        host.draw(android.graphics.Canvas(picture))
+        val l = e.layout
+        val seam = e.totalPaddingTop + l.getLineBottom(1)
+        val inked = (0 until e.width).filter { picture.getPixel(it, seam) != 0 }
+        assertEquals(e.totalPaddingLeft, inked.first())
+        assertEquals(e.width - e.totalPaddingRight - 1, inked.last())
+        assertEquals(0f, l.getPrimaryHorizontal(0), 0f)
+        assertEquals("code keeps its room inside the panel", 12f, l.getPrimaryHorizontal(l.getLineStart(1)) / d, 1f)
+    }
+
+    @Test fun anEmptySecondCodeLineLeavesTheFirstOneAlone() {
+        fun first(body: String) = mount("<html>\n<codeblock>$body</codeblock>\n</html>").second.let {
+            (it.layout.getLineBaseline(0) / d) to (it.layout.getPrimaryHorizontal(0) / d)
+        }
+        val usual = first("<p>alpha</p><p>omega</p>")
+        assertEquals(usual, first("<p>alpha</p><p></p>"))
+        assertEquals(usual, first("<p>alpha</p><p></p><p>omega</p>"))
+    }
+
     @Test fun codePanelStaysWholeAcrossBlankLines() {
         val (host, e) = mount("<html>\n<p>before</p><codeblock><p>alpha</p><p></p><p>omega</p></codeblock><p>after</p>\n</html>")
         val picture = Bitmap.createBitmap(e.width, e.height, Bitmap.Config.ARGB_8888)
         host.draw(android.graphics.Canvas(picture))
         val l = e.layout
-        val x = e.totalPaddingLeft - (6 * d).toInt()
+        val x = e.width - e.totalPaddingRight - (4 * d).toInt()
         fun inked(line: Int) = picture.getPixel(x, e.totalPaddingTop + (l.getLineTop(line) + l.getLineBottom(line)) / 2) != 0
         assertEquals(listOf(false, true, true, true, false), (0..4).map(::inked))
     }

@@ -500,8 +500,15 @@ internal fun Spanned.blockEdges(span: Any, start: Int, end: Int, type: Class<*>)
 class CodeBlockSpan(
     val bgColor: Int,
     val density: Float,
-) : LineHeightSpan, DocumentStyle {
+) : LineHeightSpan, LeadingMarginSpan, DocumentStyle {
     private val padV = (13f * density).roundToInt()
+
+    /** The panel ends where the text around it does, so the code sits in from its edge. */
+    override fun getLeadingMargin(first: Boolean): Int = (12f * density).roundToInt()
+
+    // The editor draws the whole panel at once.
+    override fun drawLeadingMargin(c: Canvas, p: Paint, x: Int, dir: Int, top: Int, baseline: Int, bottom: Int,
+                                   text: CharSequence, start: Int, end: Int, first: Boolean, layout: Layout?) = Unit
 
     override fun chooseHeight(
         text: CharSequence,
@@ -512,6 +519,8 @@ class CodeBlockSpan(
         fm: Paint.FontMetricsInt,
     ) {
         val spanned = text as? Spanned ?: return
+        // An empty paragraph's span also touches the end of the line before it.
+        if (start < end && spanned.getSpanStart(this) >= end) return
         val (blockFirst, blockLast) = spanned.blockEdges(this, start, end, CodeBlockSpan::class.java)
         val size = EditorType.codeTextPx(density)
         val line = EditorType.codeLinePx(density)
