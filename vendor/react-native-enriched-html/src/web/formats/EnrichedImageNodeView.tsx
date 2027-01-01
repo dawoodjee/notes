@@ -75,7 +75,7 @@ export function EnrichedImageNodeView({ node }: ReactNodeViewProps) {
       <img
         {...imgDims}
         src={src}
-        alt=""
+        alt={node.attrs.alt ?? ''}
         className="eti-inline-image-img"
         style={imgStyle}
         contentEditable={false}

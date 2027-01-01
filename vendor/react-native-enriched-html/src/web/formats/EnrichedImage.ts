@@ -22,6 +22,7 @@ export const EnrichedImage = Image.extend({
       'img',
       {
         src: node.attrs.src,
+        alt: node.attrs.alt,
         width: node.attrs.width,
         height: node.attrs.height,
       },

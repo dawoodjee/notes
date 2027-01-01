@@ -879,6 +879,16 @@
                                                  srcRange.length - 6)];
       ImageData *imageData = [[ImageData alloc] init];
       imageData.uri = [NSString stringByUnescapingHtmlAttribute:uri];
+      NSRegularExpression *altRegex = [NSRegularExpression
+          regularExpressionWithPattern:@"(?:^|\\s)alt=\"([^\"]*)\""
+                               options:NSRegularExpressionCaseInsensitive
+                                 error:nil];
+      NSTextCheckingResult *alt = [altRegex firstMatchInString:params
+          options:0 range:NSMakeRange(0, params.length)];
+      if (alt) {
+        imageData.alt = [NSString stringByUnescapingHtmlAttribute:
+            [params substringWithRange:[alt rangeAtIndex:1]]];
+      }
 
       NSRegularExpression *widthRegex = [NSRegularExpression
           regularExpressionWithPattern:@"width=\"([0-9.]+)\""
@@ -1628,9 +1638,11 @@
         if (data != nullptr && data.uri != nullptr) {
           NSString *escapedUri =
               [NSString stringByEscapingHtmlAttribute:data.uri];
+          NSString *alt = data.alt == nil ? @"" : [NSString
+              stringWithFormat:@" alt=\"%@\"", [NSString stringByEscapingHtmlAttribute:data.alt]];
           return [NSString
-              stringWithFormat:@"img src=\"%@\" width=\"%d\" height=\"%d\"",
-                               escapedUri, (int)floor(data.width),
+              stringWithFormat:@"img src=\"%@\"%@ width=\"%d\" height=\"%d\"",
+                               escapedUri, alt, (int)floor(data.width),
                                (int)floor(data.height)];
         }
       }
