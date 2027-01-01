@@ -296,6 +296,10 @@ export function parseNoteContent(body: string, titleLimit: number = 120) {
   };
 }
 
+/** "16:32", whatever clock the device's region prefers. Why by hand: see formatNoteDate. */
+export const clock = (date: Date) =>
+  `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+
 export function formatNoteDate(date: Date, now: Date = new Date()): string {
   // `now` is injectable for the same reason lib/notes/grouping.ts injects it:
   // every branch below is a CALENDAR BOUNDARY, and a function that reads the
@@ -319,9 +323,7 @@ export function formatNoteDate(date: Date, now: Date = new Date()): string {
   // h24 cycle some locales render midnight as "24:05" rather than "00:05".
   // padStart has neither problem and produces exactly two digits, always.
   if (diffDays === 0) {
-    const hours = String(date.getHours()).padStart(2, '0');
-    const minutes = String(date.getMinutes()).padStart(2, '0');
-    return `${hours}:${minutes}`;
+    return clock(date);
   }
 
   // 2. If it's yesterday -> Show "Yesterday"

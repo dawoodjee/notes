@@ -1,14 +1,17 @@
+import { editorCopy as copy } from '@/lib/settings/editorCopy';
 import React from 'react';
 import { ScrollView, View } from 'react-native';
-import { Check } from 'lucide-react-native';
+import { Check, Moon } from 'lucide-react-native';
 import {
   SettingsGroup,
+  SettingsToggle,
   SettingsRow,
   SettingsSegmented,
   SettingsSubHeader,
 } from '@/components/ui/settings-group';
 import { Icon } from '@/components/ui/icon';
-import { APP_THEMES } from '@/contexts/ThemeContext';
+import { clock } from '@/types/note';
+import { APP_THEMES, useTheme } from '@/contexts/ThemeContext';
 import type { ThemePreference } from '@/contexts/ThemeContext';
 import {
   themeFor,
@@ -38,12 +41,10 @@ function themeSummary(choice: ThemeChoice): string {
 /**
  * Settings -> Appearance.
  *
- * TAKES THE PREFERENCE AS PROPS RATHER THAN CALLING useTheme(), for the same
- * reason SecurityView takes its lock settings as props: gluestack's <Modal>
- * hoists its children to an overlay root mounted above every provider in
- * app/_layout.tsx, so a context hook called in here finds nothing and throws.
- * Props survive the hoist because they're bound when the element is created,
- * in the normal tree.
+ * The preference comes in as props, as SecurityView's lock settings do: this
+ * is drawn in an overlay above most providers, where their hooks find nothing.
+ * ThemeContext is the exception, because it wraps the overlay (app/_layout.tsx),
+ * so Midnight is read straight from it.
  */
 export function AppearanceView({
   onBack,
@@ -58,6 +59,8 @@ export function AppearanceView({
   themeChoice: ThemeChoice;
   setThemeChoice: (next: ThemeChoice) => Promise<void>;
 }) {
+  const { midnight } = useTheme();
+  const hour = (h: number) => clock(new Date(2000, 0, 1, h));
   return (
     <>
       <SettingsSubHeader title="Appearance" onBack={onBack} />
@@ -80,6 +83,12 @@ export function AppearanceView({
           />
         </SettingsGroup>
 
+        <SettingsGroup>
+          <SettingsRow label={copy.automatic} sublabel={hour(21) + ' – ' + hour(6)}
+            right={<SettingsToggle label={copy.automatic} value={midnight.auto} onChange={auto => midnight.update({ auto })} />} />
+          <SettingsRow label={copy.moon}
+            right={<SettingsToggle label={copy.moon} value={midnight.icon} onChange={icon => midnight.update({ icon })} />} />
+        </SettingsGroup>
         <SettingsGroup caption="Theme">
           {APP_THEMES.filter((t) => t.available).map((t) => (
             <SettingsRow
@@ -87,11 +96,12 @@ export function AppearanceView({
               icon={t.icon}
               label={t.label}
               sublabel={t.blurb}
-              onPress={() =>
-                void setThemeChoice({ ...themeChoice, theme: t.value as AvailableTheme })
-              }
+              onPress={() => {
+                if (midnight.active) midnight.toggle();
+                void setThemeChoice({ ...themeChoice, theme: t.value as AvailableTheme });
+              }}
               right={
-                themeChoice.theme === t.value ? (
+                !midnight.active && themeChoice.theme === t.value ? (
                   <Icon as={Check} className="w-5 h-5 text-tint" />
                 ) : (
                   // Something, or the row draws its own ">" and looks like it
@@ -101,6 +111,8 @@ export function AppearanceView({
               }
             />
           ))}
+          <SettingsRow label={copy.midnight} icon={Moon} onPress={midnight.toggle}
+            right={midnight.active ? <Icon as={Check} className="w-5 h-5 text-tint" /> : <View />} />
           <SettingsRow
             label="Apply"
             sublabel={themeSummary(themeChoice)}

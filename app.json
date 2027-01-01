@@ -2,7 +2,7 @@
   "expo": {
     "name": "Notes",
     "slug": "notes",
-    "version": "0.5.5",
+    "version": "0.5.6",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "notes",
@@ -51,8 +51,8 @@
         "expo-camera",
         {
           "cameraPermission": "Notes uses the camera only to scan the code another of your devices shows, to unlock your notes there.",
-          "microphonePermission": false,
-          "recordAudioAndroid": false
+          "microphonePermission": "Notes listens only while you dictate, and turns your words into text on this device. The sound never leaves it and isn’t kept.",
+          "recordAudioAndroid": true
         }
       ],
       [

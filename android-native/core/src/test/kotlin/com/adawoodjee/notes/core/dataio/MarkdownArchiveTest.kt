@@ -9,6 +9,11 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class MarkdownArchiveTest {
+    @Test fun standaloneDivider() {
+        assertEquals("<html><p>Above</p><hr><p>Below</p></html>",
+            flat(MarkdownCodec.markdownToHtml("Above\n\n---\n\nBelow")))
+    }
+
     private fun flat(html: String): String = html.replace("\n", "")
 
     @Test

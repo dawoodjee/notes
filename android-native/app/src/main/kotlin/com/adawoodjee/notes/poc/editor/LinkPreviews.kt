@@ -20,6 +20,7 @@ internal data class LinkPreview(
     val image: Bitmap?,
     val upgrade: Boolean = false,
     val thumbnail: Bitmap? = null,
+    val imageUrl: String? = null,
 ) {
     // Reduce in stages so bilinear filtering sees more than a few isolated source pixels.
     fun forDisplay(side: Int): LinkPreview {
@@ -149,10 +150,12 @@ internal object LinkPreviews {
         val doc = Jsoup.parse(html.inputStream(), null, base.toString())
         val title = (doc.selectFirst("meta[property=og:title]")?.attr("content")?.takeIf { it.isNotBlank() }
             ?: doc.title()).replace(Regex("\\s+"), " ").trim().take(220).ifEmpty { null }
+        var imageUrl: String? = null
         val image = runCatching {
             val address = doc.selectFirst("meta[property=og:image],meta[name=twitter:image]")
                 ?.absUrl("content")?.toHttpUrlOrNull() ?: return@runCatching null
-            val bytes = read(address, true)?.second ?: return@runCatching null
+            val (checked, bytes) = read(address, true) ?: return@runCatching null
+            imageUrl = checked.toString()
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
             if (bounds.outWidth !in 1..16384 || bounds.outHeight !in 1..16384) return@runCatching null
@@ -166,7 +169,7 @@ internal object LinkPreviews {
             Bitmap.createScaledBitmap(sampled, (bounds.outWidth * scale).roundToInt().coerceIn(1, sampled.width),
                 (bounds.outHeight * scale).roundToInt().coerceIn(1, sampled.height), true)
         }.getOrNull()
-        return if (title == null && image == null) null else LinkPreview(title, image)
+        return if (title == null && image == null) null else LinkPreview(title, image, imageUrl = imageUrl.takeIf { image != null })
     }
 
     private fun read(initial: HttpUrl, image: Boolean): Pair<HttpUrl, ByteArray>? {

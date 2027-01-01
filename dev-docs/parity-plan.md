@@ -1,6 +1,6 @@
 # Parity plan: web, then iPad, then desktop
 
-**Status: stage 1 is out, 2027-01-01.** 0.5.4 is live on web.notes.casa, and a build of it with dictation is on Adam's iPad. Stage 1b (typed dashes, link merging) is on `main` and not yet released. Next: stage 2. Android 0.6.2-dev11 is the reference. Each stage gets its own branch, and a short plan before any code. Technical notes on the Android features are in `mobile-to-desktop.md`.
+**Status, 2027-01-01:** 0.5.5 is live on web.notes.casa and on Adam's iPad, 0.6.2-dev12 on the phone. Stages 2 and 3 are on `main` as 0.5.6 and 0.6.2-dev13, waiting for Adam's go. Next: stage 4. Android 0.6.2-dev11 is the reference. Each stage gets its own branch, and a short plan before any code. Technical notes on the Android features are in `mobile-to-desktop.md`.
 
 ## Where things stand (checked in the code)
 
@@ -8,10 +8,10 @@
 |---|---|---|---|
 | Link style survives an edit | yes | yes, stage 1 | yes, stage 1 |
 | Dividers survive an edit | yes | yes, stage 1 | yes, stage 1 |
-| Link popup, open, edit, styles | yes | no | no |
-| Picture previews | yes | no | no |
-| Dictation | yes | built on `i5-voice`, never merged | built on `i5-voice`, never merged |
-| Code block look, edit date, Midnight | yes | no | no |
+| Link popup, open, edit, styles | yes | yes, stage 2 | no |
+| Picture previews | yes | yes, stage 2 | no |
+| Dictation | yes | Chrome only, stage 3 | yes, stage 3 |
+| Code block look, edit date, Midnight | yes | yes, stage 3 | edit date and Midnight, stage 3 |
 
 **Proof of the two losses, before stage 1:** the clean-up step each editor uses was run on Android's HTML. Web (`htmlNormalizer.ts`) and iPad (`GumboNormalizer.c`) both returned the link without `data-notes-layout`, and `<p>a</p><hr><p>b</p>` without the `<hr>`. Opening a note is harmless. Editing it there saves the loss, and sync carries it back to Android.
 
@@ -102,6 +102,64 @@ Branch `parity-1b-dashes-and-link-merge`. Adam, 2027-01-01, on the iPad: "there'
 - **Found in review and fixed:** two unrelated link lines could be paired, and one took the other's address. Android's merge could also give different answers depending on which device uploaded first.
 - **On iOS, undone dashes can come back as `—--`:** Smart Punctuation had already changed them.
 
+## Stage 2 plan: web links
+
+Branch `parity-2-web-links`, built together with stage 3. Approved by Adam, 2027-01-01. The behaviour is the table in "Links on a computer".
+
+**The idea.** The link in the note stays an ordinary link: words, an address and a style. The editor only draws it differently. Undo, copy, sync and export keep working because nothing in the text changes.
+
+| Part | Change |
+|---|---|
+| Drawing | Four styles, sized as on Android (`LinkInk.kt`): **Title** and **URL** are underlined text, **Pill** is a 54-point card with a small picture, **Wide** is 16:9 and up to 480 points. With no picture, the card shows the site's first letter. Saved names stay `title`, `url`, `pill`, `square` |
+| Popup | Beside the link, out of the way of the words: the site's name (opens it), the style, Copy, and More for Edit and Remove. Closes on Escape, a click elsewhere or typing. Works from the keyboard |
+| Clicks | One click shows the popup, two open the link, Cmd or Ctrl and click opens at once, right-click gives the menu, hover shows the full address |
+| Adding | Cmd+K or Ctrl+K adds or edits a link. Space after an address makes a link, as on Android, in the last style used on this device |
+| Cards in the text | The cursor treats a card as one thing. Backspace after one removes it, and Undo brings it back |
+| Title and picture | The link carries `data-notes-title` and `data-notes-image`. Web shows them and never looks a page up itself. Only `https` pictures on public addresses are loaded, without saying which page asked |
+| **Android, small** | Writes those two fields when a link is added or its style is changed. **Today it keeps them on the phone only, so web would have nothing to show** |
+
+**In order:** tests, then Title, URL, popup and clicks, then cards, then Android's two fields. Each part is committed by itself.
+
+**Proof.** Browser tests in both engines for every row of the table, on a phone-sized window too. The 34 sample notes stay unchanged after a letter is typed. Opening a note writes nothing and contacts no site except for pictures already in it. The address check has its own list of bad addresses (`javascript:`, this computer, home networks).
+
+**What Adam will notice:**
+- Links added before this show the site's name on web, until their style is changed on the phone. Nothing is filled in by opening a note.
+- A link added on web has no title or picture until its style is changed on a phone, and later on iPad or desktop.
+- Double-click no longer selects a word inside a link.
+
+**Needs Adam:** a go before release, and a look at the cards. Everything else can run without a stop.
+
+## Stage 3 plan: web catch-up
+
+Same branch and same test pass as stage 2 (Adam: "add more tasks to each batch so that we dont lose time in the tests"). Android is the reference for looks and behaviour.
+
+| Part | Change |
+|---|---|
+| Dictation | `ipad-0.5.4` is merged, so one line of code serves web, iPad and phone apps again. On the web it works in Chrome only, and its button is hidden elsewhere |
+| Code blocks | Android's panel: flush with the text around it, code 12 in from its edge, equal room above the first line's capitals and below the last baseline, same type size and line height |
+| Edit date | Optional line above the note, off by default, scrolls with it. Same wording as Android |
+| Settings | "Writing" becomes "Editor": space after headings and lists, last edited date, style for new links |
+| Midnight | True black, chosen by hand or from 9 PM to 6 AM, then back to the theme before it. Moon button in the list header late at night. Same rules as `MidnightSchedule.kt` |
+| Finds from stage 1 | Pictures keep their description (`alt`) through an edit, on web and iOS. Android imports `---` from Markdown as a divider |
+
+**Kept on the device, not synced, as on Android:** Midnight and its schedule, the edit date, the last link style. No change to stored notes or the server.
+
+Shared screens (settings, Midnight, edit date) reach the iPad for free. Code blocks and link cards on iPad stay in stage 4.
+
+### Stages 2 and 3 outcome, 2027-01-01
+
+| Check | Result |
+|---|---|
+| Logic, Android | 968 of 968; all Android unit tests |
+| Web, both engines; two devices syncing | 249 of 249, one skipped on purpose; 6 of 6 |
+| 42 sample notes, a letter typed in each | All kept, on web, Android and the iPad simulator (real keys) |
+| iPad simulator by hand | Midnight on and off, both settings pages, the edit date |
+
+- **Changed in review:** home, email and phone addresses open (only a picture that loads by itself has to be on a public address); a shortened link is one step for the arrow keys; times are 24-hour, as in the list; Android doesn't write a page's title into a note that was closed meanwhile.
+- **"Style for new links" shows on the web only** until the iPad draws cards.
+- **Not checked:** dictation in Chrome on the live site, a real page's title and picture going from the phone to the web, and the look on real devices.
+- **The iPad comes from `main` again.** `ipad-0.5.4` and `i5-voice` are merged and no longer needed.
+
 ## Questions for Adam
 
 1. **Desktop needs new tools:** Rust and Tauri, and an Apple Developer account for a Mac app that opens without warnings. Confirm before stage 5.
@@ -158,3 +216,10 @@ Adam: "2 proceed", to merging a link's fields one by one and applying a style ch
 - **A new address brings its own page fields.** A title found for the old address isn't carried over. The style is: it's a choice, not a fact about the page.
 - **Removed on one device, restyled on the other: the link stays.** *Cost:* now and then a link has to be removed twice.
 - *Cost:* until every device is updated, an older one still merges the old way, so Android needs a build with this too.
+
+### 2027-01-01: Stages 2 and 3 together, and bigger batches
+Adam, on the stage 2 plan: "yes, but add more tasks to each batch so that we dont lose time in the tests, whatever is most optimal for token efficiency."
+- **One build run, one review, one full test pass, one push** for both stages. While building, only the tests of the part being changed run.
+- **Android writes a link's page title and picture address into the note** (`data-notes-title`, `data-notes-image`), when a link is added or its style changed. *Cost:* links from before show the site's name on web until then.
+- **Dictation reaches the web with this,** in Chrome. It was held back from 0.5.4 and 0.5.5.
+- *Cost:* a bigger change to review at once, and nothing of either stage ships until both are ready.

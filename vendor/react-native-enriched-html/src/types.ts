@@ -503,6 +503,12 @@ export interface EnrichedTextInputInstance {
   setSelection: (start: number, end: number) => void;
   /** Web (patch 0024), iOS (0025) and Android (0026): select and paint a Find match without focusing. */
   showFindMatch?: (start: number, end: number) => void;
+  /**
+   * Vendored (patch 0030). Shows `value` as ONE step from `before`: a single
+   * Undo goes back to it. For text that was drawn in many small versions first.
+   * @platform web
+   */
+  replaceAsStep?: (before: string, value: string) => void;
   /** Web (0024), iOS (0025) and Android (0026): remove the painted Find match. */
   clearFindMatch?: () => void;
 
@@ -743,6 +749,17 @@ export interface SanitizationConfig {
  * Props for the `<EnrichedTextInput />` rich-text editor component.
  */
 export interface EnrichedTextInputProps extends Omit<ViewProps, 'children'> {
+  webLinks?: {
+    style: string;
+    address: (raw: string, picture?: boolean) => string | null;
+    show: (link: {
+      action: 'popup' | 'menu' | 'edit' | 'open';
+      from: number; to: number; rect: DOMRect;
+      url: string; words: string; style: string; editable: boolean;
+      apply: (change: { style?: string; words?: string; url?: string } | null) => void;
+      focus: () => void;
+    }) => void;
+  };
   /**
    * Ref to the imperative handle that exposes editor commands.
    * Create with `useRef<EnrichedTextInputInstance>(null)`.

@@ -164,8 +164,10 @@ Ours, in order:
   - **Checkboxes:** a solid grey ring (`#888B7F`, 10% of the size), and a larger, heavier tick (13%). The same numbers in `EnrichedText.css`, `EnrichedConfig.mm` and `CheckboxDrawable.kt`.
   - `0021`'s Enter shortcut in `EnrichedHeading.ts` is gone.
 - **`0029-ios-keep-place`** (ours): on iOS, new content no longer moves the view or the caret. Used for another device's edit, undo, redo and Replace. The place is found by comparing the visible text before and after. `setSelection` then scrolls only as far as needed to show the caret. UIKit scrolls to the caret again in a later layout pass, so for half a second any scroll that isn't the person's is put back.
+- `0030`: **Web: one Undo step for text drawn in many versions** (app branch `i5-voice`, 2026-12-27). `replaceAsStep(before, value)` puts `before` back outside the history, then sets `value` as one step. Dictation ends with it.
+- **`0031-android-keep-place`** (ours, app branch `i5-voice`, 2026-12-27): the same as `0029`, on Android. Upstream puts the caret at the end of new content and `TextView` scrolls to it before drawing. Now the caret and the top line are carried into the new text, and a one-time `OnPreDrawListener` puts the view back before anything is on screen. `setSelection` then scrolls only as far as needed. Pasting works as before.
+- **`0032-web-scroll-inset`** (ours, app branch `i5-voice`, 2026-12-27): `scrollInsetBottom` on the web. It only worked on iOS and Android; now the caret stays above what floats over the note's end there too. Only `src/web` changes, so nothing is regenerated.
 
-- `0030` to `0032` are reserved for `i5-voice`.
 - **`0033-link-styles-and-dividers`** (ours). Editing on web or iOS keeps the link styles and dividers another device saved.
   - Links keep every `data-notes-*` field through cleanup, paste and link edits. The fields belong to the link, so neighbours with the same address can look different.
   - Links read from a note or a paste count as manual, even when their label is their address. Automatic linking only looks after addresses typed since the note opened, so it can't swallow a comma after a saved link or join two neighbours.
@@ -174,6 +176,7 @@ Ours, in order:
   - Typing beside a standalone divider gets a new line. Backspace from below or Delete from above removes the divider line. Web Find counts both images and rules.
 
 - **`0034-typed-dividers`** (ours). On web and iOS, typing four hyphens or underscores alone, or three followed by Space or Enter, makes a divider with a plain line below it. Backspace or Undo restores the literal line. iOS counts smart dashes without changing punctuation elsewhere. WebKit gets the empty heading before focus so the title stays a heading.
+- **`0035-web-links`** (ours). Web link gestures and undoable commands, presentation-only mark views for Title, URL, Pill and Wide, card navigation, scoped automatic linking and code panel spacing. Web and iOS keep image descriptions. Public web link options also appear in the checked-in TypeScript declarations.
 
 - **Code:** `package.json` points `main` and `exports` at `src/`, so Metro compiles the TypeScript like the app's own code, with no JS build step.
 - **Types:** they come from `lib/typescript/`, declaration files generated in the clone with `npx tsc -p tsconfig.build.json --noEmit false --declaration --emitDeclarationOnly --outDir <dir>`.
@@ -195,7 +198,7 @@ Ours, in order:
 
 1. Clone upstream and check out the new tag.
 2. `git fetch origin pull/836/head:pr836 && git merge pr836`. Resolve conflicts with `0000` as the guide.
-3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply` the plain diffs `0007` to `0034` in order. Skip the reserved numbers when those patches are absent.
+3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply` the plain diffs `0007` to `0035` in order.
 4. Run the tests above, then copy `src android ios cpp Package.swift *.podspec react-native.config.js package.json LICENSE README.md` over this folder. Regenerate `lib/typescript` and the codegen output, and re-apply the `package.json` edits described above.
 
 ## Going back to npm

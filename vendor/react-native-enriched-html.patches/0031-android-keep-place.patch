@@ -1,0 +1,162 @@
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
+index 246594a..21b7a41 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
+@@ -34,6 +34,7 @@ import android.view.MenuItem
+ import android.view.MotionEvent
+ import android.view.VelocityTracker
+ import android.view.ViewConfiguration
++import android.view.ViewTreeObserver
+ import android.view.inputmethod.BaseInputConnection
+ import android.view.inputmethod.EditorInfo
+ import android.view.inputmethod.InputConnection
+@@ -805,7 +806,7 @@ class EnrichedTextInputView :
+       }
+ 
+     val finalText = currentText.mergeSpannables(start, end, pastedSpannable, htmlStyle)
+-    setValue(finalText, false)
++    setValue(finalText, false, keepPlace = false)
+ 
+     // replacement-safe: oldLength - removed + inserted
+     val insertedLength = finalText.length - (lengthBefore - (end - start))
+@@ -936,8 +937,10 @@ class EnrichedTextInputView :
+   fun setValue(
+     value: CharSequence?,
+     shouldParseHtml: Boolean = true,
++    keepPlace: Boolean = true,
+   ) {
+     if (value == null) return
++    val place = if (keepPlace) currentPlace() else null
+ 
+     runAsATransaction {
+       val newText = if (shouldParseHtml) parseText(value) else value
+@@ -948,9 +951,119 @@ class EnrichedTextInputView :
+       observeAsyncImages()
+ 
+       // Scroll to the last line of text
+-      setSelection(text?.length ?: 0)
++      if (place == null) setSelection(text?.length ?: 0)
+     }
+     layoutManager.invalidateLayout()
++    if (place != null) {
++      restorePlace(place)
++    } else {
++      keepingPlace?.let { viewTreeObserver.removeOnPreDrawListener(it) }
++      keepingPlace = null
++    }
++  }
++
++  // Vendored (patch 0031): new content keeps the caret and the view where they
++  // were, as on iOS (0029): another device's edit, undo, redo, dictation.
++  // Upstream puts the caret at the end and TextView then scrolls to it.
++  // Places are counted in the visible text, without the zero-width spaces.
++  private class Place(
++    val text: String,
++    val start: Int,
++    val end: Int,
++    val topLine: Int,
++    val gap: Int,
++  )
++
++  private var keepingPlace: ViewTreeObserver.OnPreDrawListener? = null
++  private var heldTopLine = 0
++  private var heldGap = 0
++  private var revealCaretAfter = false
++
++  private fun currentPlace(): Place? {
++    val current = text ?: return null
++    val visible = visibleText(current)
++    if (visible.isEmpty()) return null
++    // Not drawn since the last replace: the view is still going to that place.
++    if (keepingPlace != null) {
++      return Place(visible, visibleIndex(current, selectionStart), visibleIndex(current, selectionEnd), heldTopLine, heldGap)
++    }
++    val textLayout = layout ?: return null
++    val line = textLayout.getLineForVertical(scrollY)
++    return Place(
++      visible,
++      visibleIndex(current, selectionStart),
++      visibleIndex(current, selectionEnd),
++      visibleIndex(current, textLayout.getLineStart(line)),
++      textLayout.getLineTop(line) - scrollY,
++    )
++  }
++
++  private fun restorePlace(place: Place) {
++    val now = visibleText(text ?: return)
++    val start = placeIn(now, place.text, place.start)
++    val end = placeIn(now, place.text, place.end)
++    setSelection(getActualIndex(start), getActualIndex(maxOf(start, end)))
++
++    heldTopLine = placeIn(now, place.text, place.topLine)
++    heldGap = place.gap
++    revealCaretAfter = false
++    if (keepingPlace != null) return
++    // TextView scrolls to its caret just before it draws. This listener was
++    // added later, so it runs after that and before anything is on screen.
++    val listener =
++      object : ViewTreeObserver.OnPreDrawListener {
++        override fun onPreDraw(): Boolean {
++          viewTreeObserver.removeOnPreDrawListener(this)
++          keepingPlace = null
++          val textLayout = layout ?: return true
++          val line = textLayout.getLineForOffset(getActualIndex(heldTopLine))
++          val lowest = (textLayout.height - (height - paddingTop - paddingBottom)).coerceAtLeast(0)
++          scrollTo(0, (textLayout.getLineTop(line) - heldGap).coerceIn(0, lowest))
++          if (revealCaretAfter) forceScrollToSelection()
++          return true
++        }
++      }
++    keepingPlace = listener
++    viewTreeObserver.addOnPreDrawListener(listener)
++    invalidate()
++  }
++
++  private fun visibleText(from: CharSequence): String = from.toString().replace(EnrichedConstants.ZWS_STRING, "")
++
++  private fun visibleIndex(
++    from: CharSequence,
++    index: Int,
++  ): Int = (0 until index.coerceIn(0, from.length)).count { from[it] != EnrichedConstants.ZWS }
++
++  /**
++   * Where a place in the old text is in the new one. Text before the first
++   * change keeps its place, text after the last one moves with the length. In
++   * between, the nearest line with the same words is taken.
++   */
++  private fun placeIn(
++    after: String,
++    before: String,
++    index: Int,
++  ): Int {
++    val prefix = before.commonPrefixWith(after).length
++    if (index <= prefix) return index
++    val shorter = minOf(before.length, after.length)
++    var suffix = 0
++    while (suffix < shorter - prefix && before[before.length - 1 - suffix] == after[after.length - 1 - suffix]) suffix++
++    if (index >= before.length - suffix) return after.length - (before.length - index)
++
++    val lineStart = if (index == 0) 0 else before.lastIndexOf('\n', index - 1) + 1
++    val lineEnd = before.indexOf('\n', index).let { if (it == -1) before.length else it + 1 }
++    val words = before.substring(lineStart, lineEnd)
++    var nearest = -1
++    if (words.length > 1) {
++      var found = after.indexOf(words)
++      while (found != -1) {
++        if (nearest == -1 || abs(found - lineStart) < abs(nearest - lineStart)) nearest = found
++        found = after.indexOf(words, found + words.length)
++      }
++    }
++    return if (nearest != -1) nearest + (index - lineStart) else minOf(index, after.length)
+   }
+ 
+   fun setCustomSelection(
+@@ -961,6 +1074,8 @@ class EnrichedTextInputView :
+     val actualEnd = getActualIndex(visibleEnd)
+ 
+     setSelection(actualStart, actualEnd)
++    // Vendored (patch 0031): shown once the view is back in its place.
++    if (keepingPlace != null) revealCaretAfter = true
+   }
+ 
+   // Helper: Walks through the string skipping ZWSPs to find the Nth visible character

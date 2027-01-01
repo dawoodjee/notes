@@ -674,6 +674,21 @@ class LinkMarkSpan(
     val layout: LinkStyle = sourceMark?.open?.let { layoutAttr.find(it)?.groupValues?.get(1) }
         ?.let { value -> LinkStyle.entries.firstOrNull { it.name.equals(value, true) } } ?: LinkStyle.TITLE
 
+    internal fun edited(address: String = url, preview: LinkPreview? = null): LinkMarkSpan {
+        var open = toMark().open
+        if (address != url) {
+            open = Regex("""\shref="[^"]*"""").replace(open) { " href=\"" + HtmlCodec.escapeAttr(address) + "\"" }
+        }
+        for ((name, value) in listOf("title" to preview?.title, "image" to preview?.imageUrl)) {
+            if (address == url && value.isNullOrBlank()) continue
+            open = Regex("""\sdata-notes-$name="[^"]*"""").replace(open, "")
+            if (!value.isNullOrBlank()) open = open.dropLast(1) + " data-notes-$name=\"" + HtmlCodec.escapeAttr(value) + "\">"
+        }
+        val mark = HtmlCodec.readLines(HtmlCodec.wrapBody("<p>"+open+"x</a></p>\n"))
+            ?.firstOrNull()?.units?.firstOrNull()?.marks?.firstOrNull()
+        return LinkMarkSpan(address, linkColor, mark)
+    }
+
     fun styled(style: LinkStyle): LinkMarkSpan {
         val open = layoutAttr.replace(toMark().open, "").dropLast(1) +
             " data-notes-layout=\""+style.name.lowercase()+"\">"

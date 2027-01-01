@@ -15,8 +15,8 @@ const NOTES: { name: string; html: string }[] = JSON.parse(
   readFileSync(join(process.cwd(), 'tests/fixtures/editorNotes.json'), 'utf8')
 );
 
-// The sample picture's address is made up.
-test.use({ allowConsole: /Failed to load resource/ });
+// Keep WebKit's service worker from bypassing the local picture stub.
+test.use({ serviceWorkers: 'block', allowConsole: /blocked by Playwright/ });
 
 async function listen(page: Page) {
   await page.addInitScript(() => {
@@ -96,6 +96,9 @@ for (let from = 0; from < NOTES.length; from += SIZE) {
   const some = NOTES.slice(from, from + SIZE);
   test(`a typed letter changes nothing else: ${some.map((n) => n.name).join(', ')}`, async ({ page }) => {
     test.setTimeout(120_000);
+    await page.route(/^https:\/\/(images|example)\.test\//, route => route.fulfill({
+      contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="42" height="32"/>',
+    }));
     await seed(page, some);
     for (const note of some) await open(page, note.name);
     await open(page, some[0].name);

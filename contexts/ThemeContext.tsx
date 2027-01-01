@@ -1,3 +1,4 @@
+import { useMidnight } from '@/lib/theme/useMidnight';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Appearance, ColorSchemeName, Platform, useColorScheme } from 'react-native';
 import {
@@ -25,7 +26,7 @@ import {
   type AvailableTheme,
   type ThemeChoice,
 } from '@/lib/theme/themeChoice';
-import { colorsFor, type ThemeColors } from '@/lib/theme/themes';
+import { colorsFor, midnightColors, type ThemeColors } from '@/lib/theme/themes';
 
 /**
  * Which appearance the user picked, and what that resolves to right now.
@@ -157,6 +158,7 @@ export const APP_THEMES: ThemeDescriptor[] = [
  */
 
 interface ThemeContextValue {
+  midnight: ReturnType<typeof useMidnight>;
   preference: ThemePreference;
   /** What the preference actually resolves to right now. 'system' follows the
    *  device, so this is the value to branch on when a literal colour is
@@ -199,6 +201,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [choice, setChoice] = useState<ThemeChoice | null>(null);
   const theme = themeFor(choice, PLACE);
   const [isReady, setIsReady] = useState(false);
+  const midnight = useMidnight();
   const deviceScheme = useColorScheme();
 
   useEffect(() => {
@@ -226,7 +229,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    const next = toColorScheme(preference);
+    const next = midnight.active ? 'dark' : toColorScheme(preference);
 
     /**
      * WEB HAS NO `setColorScheme`. `react-native-web`'s Appearance module
@@ -262,15 +265,15 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       root.classList.remove('light', 'dark');
       if (next) root.classList.add(next);
     }
-  }, [preference]);
+  }, [preference, midnight.active]);
 
   const scheme: 'light' | 'dark' =
-    preference === 'system' ? (deviceScheme === 'dark' ? 'dark' : 'light') : preference;
+    midnight.active ? 'dark' : preference === 'system' ? (deviceScheme === 'dark' ? 'dark' : 'light') : preference;
 
   // The theme's colours, handed to every colour class. Web sets it on the page itself,
   // because some sheets are drawn outside React's root. Native has no page, so
   // it goes down the tree from here, above the overlay that hosts the modals.
-  const colors = useMemo(() => colorsFor(theme, scheme), [theme, scheme]);
+  const colors = useMemo(() => midnight.active ? midnightColors : colorsFor(theme, scheme), [theme, scheme, midnight.active]);
   const themeVariables = useMemo(
     () =>
       Object.fromEntries(
@@ -364,7 +367,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         themeChoice: shownChoice(choice, PLACE),
         setThemeChoice,
         colors,
-        isReady,
+        midnight,
+        isReady: isReady && midnight.ready,
       }}
     >
       {Platform.OS === 'web' ? (

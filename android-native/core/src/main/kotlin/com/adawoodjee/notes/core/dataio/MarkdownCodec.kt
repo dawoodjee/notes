@@ -1355,10 +1355,7 @@ object MarkdownCodec {
                 if (inner.isNotEmpty()) listOf("<blockquote>${inner.joinToString("")}</blockquote>") else emptyList()
             }
             "pre", "codeblock" -> listOf(normaliseCodeBlock(node))
-            "hr" -> {
-                degraded.add("horizontal rule")
-                listOf("<p>---</p>")
-            }
+            "hr" -> listOf("<hr>")
             "table" -> {
                 degraded.add("table")
                 normaliseTableRows(node, degraded)

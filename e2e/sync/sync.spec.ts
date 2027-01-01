@@ -249,6 +249,15 @@ test.describe('one device is offline while the other changes the same note', () 
       await page.getByRole('button', { name: 'Recently Deleted, 1 note' }).click();
       await expect(page.getByText('first offline later').first()).toBeVisible({ timeout: 30_000 });
     });
+
+    await test.step('deleted for good: a phone with it open goes back to the list', async () => {
+      await otherDevice.setViewportSize({ width: 390, height: 844 });
+      await expect(otherDevice.getByRole('button', { name: 'Back to list' })).toBeVisible();
+      await page.getByRole('button', { name: 'Empty trash' }).click();
+      await page.getByRole('button', { name: 'Delete All', exact: true }).click();
+      await expect(otherDevice.getByRole('button', { name: 'New note', exact: true })).toBeVisible({ timeout: 45_000 });
+      await expect(otherDevice.getByText('Select a note or create a new one.')).toBeHidden();
+    });
   });
 
   test('renaming a folder offline keeps the setting the other device changed', async ({ page, otherDevice }) => {

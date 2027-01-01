@@ -727,6 +727,8 @@ export default function NoteEditorPane({
             <RichEditor
               ref={editorRef}
               key={selectedNote.id}
+              readOnly={!canEdit}
+              updatedAt={selectedNote.decryptFailed ? undefined : selectedNote.updatedAt}
               initialContent={selectedNote.body}
               contentRev={selectedNote.bodyRev}
               onChange={onNoteChange}
@@ -764,6 +766,7 @@ export default function NoteEditorPane({
               formatHuesFirst={huesFirst}
               onCloseFormat={closeFormat}
               onToolsChange={setTools}
+              canWrite={canEdit}
               onPanelChange={setPanelOpen}
             />
           </Box>

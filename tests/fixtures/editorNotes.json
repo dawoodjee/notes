@@ -29,7 +29,7 @@
   },
   {
     "name": "Link future fields",
-    "html": "<html>\n<h1>Link future fields</h1>\n<p><a href=\"https://example.org\" data-notes-image=\"https://example.org/a.png?x=1&amp;y=2\" data-notes-layout=\"square\" data-notes-title=\"Salt &amp; &quot;pepper&quot; &lt;3\">Example</a></p>\n<p>Type here</p>\n</html>"
+    "html": "<html>\n<h1>Link future fields</h1>\n<p><a href=\"https://example.org\" data-notes-image=\"https://images.test/a.png?x=1&amp;y=2\" data-notes-layout=\"square\" data-notes-title=\"Salt &amp; &quot;pepper&quot; &lt;3\">Example</a></p>\n<p>Type here</p>\n</html>"
   },
   {
     "name": "Links side by side",
@@ -134,5 +134,37 @@
   {
     "name": "Older note",
     "html": "<html>\n<h1>Older note</h1>\n<p>No dividers and no styles</p>\n<ul>\n<li>Type here</li>\n</ul>\n</html>"
+  },
+  {
+    "name": "Picture description",
+    "html": "<html>\n<h1>Picture description</h1>\n<p><img src=\"https://images.test/peak.png\" alt=\"High &amp; low\" width=\"42\" height=\"32\"/></p>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "Preview title",
+    "html": "<html>\n<h1>Preview title</h1>\n<p><a href=\"https://alps.test/title\" data-notes-layout=\"title\" data-notes-title=\"High &amp; low\" data-notes-image=\"https://images.test/peak.png\">Peak</a></p>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "Preview url",
+    "html": "<html>\n<h1>Preview url</h1>\n<p><a href=\"https://alps.test/url\" data-notes-layout=\"url\" data-notes-title=\"High &amp; low\" data-notes-image=\"https://images.test/peak.png\">Peak</a></p>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "Preview pill",
+    "html": "<html>\n<h1>Preview pill</h1>\n<p><a href=\"https://alps.test/pill\" data-notes-layout=\"pill\" data-notes-title=\"High &amp; low\" data-notes-image=\"https://images.test/peak.png\">Peak</a></p>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "Preview square",
+    "html": "<html>\n<h1>Preview square</h1>\n<p><a href=\"https://alps.test/square\" data-notes-layout=\"square\" data-notes-title=\"High &amp; low\" data-notes-image=\"https://images.test/peak.png\">Peak</a></p>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "Two cards",
+    "html": "<html>\n<h1>Two cards</h1>\n<p><a href=\"https://alps.test/pill\" data-notes-layout=\"pill\" data-notes-title=\"High &amp; low\" data-notes-image=\"https://images.test/peak.png\">Peak</a> <a href=\"https://alps.test/square\" data-notes-layout=\"square\" data-notes-title=\"High &amp; low\" data-notes-image=\"https://images.test/peak.png\">Peak</a></p>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "List card",
+    "html": "<html>\n<h1>List card</h1>\n<ul>\n<li><a href=\"https://alps.test/pill\" data-notes-layout=\"pill\" data-notes-title=\"High &amp; low\" data-notes-image=\"https://images.test/peak.png\">Peak</a></li>\n</ul>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "Quoted card",
+    "html": "<html>\n<h1>Quoted card</h1>\n<blockquote>\n<p><a href=\"https://alps.test/square\" data-notes-layout=\"square\" data-notes-title=\"High &amp; low\" data-notes-image=\"https://images.test/peak.png\">Peak</a></p>\n</blockquote>\n<p>Type here</p>\n</html>"
   }
 ]

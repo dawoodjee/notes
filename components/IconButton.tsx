@@ -1,12 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef } from 'react';
-import {
-  Text as RNText,
-  View,
-  type PressableProps,
-  type StyleProp,
-  type TextStyle,
-  type ViewStyle,
-} from 'react-native';
+import { Platform, Text as RNText, View, type PressableProps, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 
 import { Icon } from '@/components/ui/icon';
@@ -270,7 +263,9 @@ export const IconButton = React.forwardRef<View, IconButtonProps>(function IconB
         ) : (
           <Icon
             as={icon}
-            style={{ width: GLYPH, height: GLYPH }}
+            // Lucide copies `style` onto every shape inside the icon, and in a
+            // browser a rectangle obeys it: the microphone came out square.
+            {...(Platform.OS === 'web' ? { size: GLYPH } : { style: { width: GLYPH, height: GLYPH } })}
             className={glyphColour}
             {...(strokeWidth ? { strokeWidth } : null)}
           />

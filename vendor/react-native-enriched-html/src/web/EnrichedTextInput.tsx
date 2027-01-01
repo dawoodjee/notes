@@ -1,3 +1,5 @@
+import { linkView } from './linkView';
+import { linkAction, linkSpace, cardKey } from './linkActions';
 import { clearFindPaint, paintFindMatch } from './findPaint';
 import {
   useCallback,
@@ -5,10 +7,12 @@ import {
   useImperativeHandle,
   useMemo,
   useRef,
+  useState,
   type CSSProperties,
 } from 'react';
 import './EnrichedText.css';
 import type { Node } from '@tiptap/pm/model';
+import { closeHistory } from '@tiptap/pm/history';
 import type {
   EnrichedTextInputInstance,
   EnrichedTextInputProps,
@@ -156,6 +160,7 @@ export const EnrichedTextInput = ({
   onChangeText,
   onChangeHtml,
   onChangeState,
+  webLinks,
   onLinkDetected,
   onLinkPress,
   onSubmitEditing,
@@ -172,8 +177,27 @@ export const EnrichedTextInput = ({
   useHtmlNormalizer = ENRICHED_TEXT_INPUT_DEFAULT_PROPS.useHtmlNormalizer,
   sanitizationConfig,
   textShortcuts = ENRICHED_TEXT_INPUT_DEFAULT_PROPS.textShortcuts,
+  scrollInsetBottom = 0,
 }: EnrichedTextInputProps) => {
   assertBrowserEnvironment('EnrichedTextInput');
+
+  // Vendored (patch 0032): keep the caret above what floats over the bottom.
+  // Getters, because the editor reads these at every scroll but is given its
+  // options only once.
+  const insetRef = useRef(scrollInsetBottom);
+  insetRef.current = scrollInsetBottom;
+  const [clearOfBottom] = useState(() => {
+    const sides = (least: number) => ({
+      top: least,
+      left: least,
+      right: least,
+      get bottom() {
+        return Math.max(least, insetRef.current);
+      },
+    });
+    // ProseMirror's own defaults are 0 and 5.
+    return { scrollThreshold: sides(0), scrollMargin: sides(5) };
+  });
 
   const tiptapContent =
     defaultValue != null
@@ -204,6 +228,7 @@ export const EnrichedTextInput = ({
   const submitBehaviorRef = useStableRef(submitBehavior);
   const onSubmitEditingRef = useStableRef(onSubmitEditing);
   const onKeyPressRef = useStableRef(onKeyPress);
+  const links = useStableRef(webLinks);
   const onLinkPressRef = useStableRef(onLinkPress);
   const useHtmlNormalizerRef = useStableRef(useHtmlNormalizer);
   const sanitizationConfigRef = useStableRef(sanitizationConfig);
@@ -265,7 +290,11 @@ export const EnrichedTextInput = ({
       EnrichedUnderline,
       EnrichedStrike,
       EnrichedCode,
-      EnrichedLink,
+      EnrichedLink.extend({
+        addMarkView() {
+          return ({ mark }) => linkView(mark, links.current);
+        },
+      }),
       EnrichedImage,
       EnrichedDivider,
       EnrichedMention,
@@ -336,6 +365,13 @@ export const EnrichedTextInput = ({
       onSelectionUpdate: ({ editor: _editor }) => {
         const { state } = _editor;
         const { from, to } = state.selection;
+        const view = _editor.view;
+        view.dom.querySelectorAll('.link-selected').forEach(el => el.classList.remove('link-selected'));
+        if (from !== to) state.doc.nodesBetween(from, to, (node, pos) => {
+          if (node.isText && state.schema.marks.link?.isInSet(node.marks)) {
+            view.nodeDOM(pos)?.parentElement?.closest('.link-card')?.classList.add('link-selected');
+          }
+        });
 
         const start = tiptapPosToNativePos(state.doc, from);
         const end = tiptapPosToNativePos(state.doc, to);
@@ -343,13 +379,26 @@ export const EnrichedTextInput = ({
         onChangeSelection?.(adaptWebToNativeEvent(null, { start, end, text }));
       },
       editorProps: {
-        handleKeyDown: (view, event) => handleKeyDown(view.state.doc, event),
+        ...clearOfBottom,
+        handleKeyDown: (view, event) => {
+          if (cardKey(editorInstanceRef.current, event)) return true;
+          if (!event.isComposing && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k')
+            return linkAction(editorInstanceRef.current, links.current, event);
+          if (!event.isComposing && event.key === ' ' && linkSpace(editorInstanceRef.current, links.current)) return true;
+          return handleKeyDown(view.state.doc, event);
+        },
         handleDOMEvents: {
+          dblclick: (_, event) => {
+            if (!links.current || !(event.target as HTMLElement).closest('a')) return false;
+            event.preventDefault();
+            return true;
+          },
+          contextmenu: (_, event) => linkAction(editorInstanceRef.current, links.current, event),
           click: (view, event) => {
             if (handleCheckboxPress(event, editor, view)) {
               return true;
             }
-            return handleLinkPress(event);
+            return linkAction(editorInstanceRef.current, links.current, event) || handleLinkPress(event);
           },
           mousedown: (view, event) =>
             handleLinkMouseDown(event) || handleClickBelowText(view, event),
@@ -379,6 +428,10 @@ export const EnrichedTextInput = ({
     },
     [tiptapContent, extensions]
   );
+
+  useEffect(() => {
+    editor?.setEditable(editable, false);
+  }, [editor, editable]);
 
   useEffect(() => {
     editorInstanceRef.current = editor ?? null;
@@ -451,6 +504,19 @@ export const EnrichedTextInput = ({
           )
         );
       },
+      replaceAsStep: (before: string, value: string) =>
+        runSafelyInEditor(editor, (e) => {
+          const ready = (html: string) =>
+            prepareHtmlForTiptap(
+              html,
+              useHtmlNormalizerRef.current,
+              sanitizationConfigRef.current
+            );
+          setContentOutsideHistory(e, ready(before));
+          e.view.dispatch(closeHistory(e.state.tr));
+          e.commands.setContent(ready(value), SET_CONTENT_OPTIONS);
+          e.view.dispatch(closeHistory(e.state.tr));
+        }),
       // Tiptap's own history: ProseMirror steps, so it is exact and keeps the
       // selection. Grouping is the History extension's (typing within its
       // newGroupDelay is one step).

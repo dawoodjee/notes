@@ -1,3 +1,7 @@
+import { useEditorLocal } from '@/lib/settings/editorLocal';
+import { editorCopy } from '@/lib/settings/editorCopy';
+import { useLinkPopup } from './LinkPopup';
+import { clock } from '@/types/note';
 import React, {
   forwardRef,
   useCallback,
@@ -33,6 +37,12 @@ import {
 } from '@/lib/notes/editGate';
 import { wasWrittenHere } from '@/lib/notes/writtenHere';
 import { FormatBar } from './FormatBar';
+import type { VoiceControls } from './ListeningBar';
+import { VoiceDock, VOICE_DOCK_ROOM } from './VoiceDock';
+import { Dictation } from '@/lib/voice/dictation';
+import { unmute } from '@/lib/voice/unmute';
+import { voiceDock } from '@/lib/voice/dock';
+import { useCanDictate, useVoicePhase } from '@/lib/voice/useVoice';
 import { FormatPopover } from './FormatPanel';
 import type { Rect } from '@/lib/layout/formatPanel';
 import { useOverlay } from '@/lib/layout/useOverlay';
@@ -55,8 +65,7 @@ import {
 } from '@/lib/notes/undoHistory';
 import { getStoredHistory, loadSavedHistory, storeHistory } from '@/lib/notes/undoStore';
 import { installUndoTable } from '@/lib/notes/undoTable';
-import { mapCaretThroughEdit } from '@/lib/notes/caretMap';
-import Animated, { useAnimatedStyle } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { Directions, Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { EDGE_RESERVED, hasCoarsePointer, swipeIndentEnabled } from '@/lib/notes/swipeIndent';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -111,6 +120,8 @@ import { NOTE_MARGIN } from '@/lib/layout/noteMargin';
 const TITLE_DELETE_MS = 400;
 
 export interface RichEditorProps {
+  updatedAt?: string;
+  readOnly?: boolean;
   initialContent?: string;
   /**
    * Which write produced `initialContent` (Note.bodyRev): lets the echo check
@@ -158,6 +169,8 @@ export interface RichEditorProps {
   onToolsChange?: (tools: ToolStates) => void;
   /** Phone: the format panel took the keyboard's place, or gave it back. */
   onPanelChange?: (open: boolean) => void;
+  /** Not a deleted note: words may be added, so there is a voice button. */
+  canWrite?: boolean;
   /** Draw the keyboard-docked format bar. Phones only. */
   formatBar?: boolean;
   /** Whether Undo and Redo have anything to do, whenever that changes. */
@@ -373,6 +386,8 @@ function timed<A extends unknown[]>(name: string, fn: (...args: A) => void) {
 
 const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEditor(
   {
+    updatedAt,
+    readOnly,
     initialContent = '',
     contentRev = null,
     onChange,
@@ -384,6 +399,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     onCloseFormat,
     onToolsChange,
     onPanelChange,
+    canWrite = true,
     formatBar = true,
     onPlainTextChange,
     suppressFormatBar = false,
@@ -394,6 +410,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
   handle
 ) {
   logRender('RichEditor');
+  const { webLinks, popup } = useLinkPopup();
   const ref = useRef<EnrichedTextInputInstance>(null);
 
   /**
@@ -690,23 +707,13 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
   const lastTypedAtRef = useRef<number>(0);
 
   /**
-   * Where the person's caret is, and the text it is counted in -- kept so a
-   * remote edit can put the caret back. The library's `setValue` moves it to
-   * the end of the note (and the view scrolls there), so without these an
-   * edit from another device would throw the person's next keystroke to the
-   * bottom of the note. See lib/notes/caretMap.ts.
+   * Where the person's caret is, and the text it is counted in: where
+   * dictated words go, and what Undo returns to.
    */
   const selectionRef = useRef({ start: 0, end: 0 });
+  /** False until the person has put the cursor somewhere. */
+  const placedRef = useRef(false);
   const plainTextRef = useRef<string | null>(null);
-  /** Set by `applyRemote` until the editor reports the new text, when the
-   *  caret is placed precisely. While set, selection reports are the
-   *  library's, not the person's. */
-  const caretPendingRef = useRef<{
-    oldText: string;
-    start: number;
-    end: number;
-    until: number;
-  } | null>(null);
 
   const pendingRemoteRef = useRef<string | null>(null);
   const pendingRevRef = useRef<string | null | undefined>(null);
@@ -798,27 +805,8 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     // typedBeforeRendition in tests/syncSim.test.ts). The rendition, if it
     // is caught, refines `rendition` to the editor's exact serialisation.
     onVersionAdoptedRef.current?.({ raw: rawHtml, rendition: next });
-    // Both phones (Decisions Log, 2026-12-04: merge ancestor fix, and the
-    // caret on Android). It was briefly iOS-only on a wrong diagnosis -- the
-    // duplicated words blamed on it came from the merge ancestor.
-    if (Platform.OS === 'android') {
-      // (iPhone and iPad: the editor keeps the caret and the scroll position
-      // itself, patch 0029. Setting the caret from here made it scroll there.)
-      // Put the caret straight back -- same call order as undo's
-      // applySnapshot, which lands before the view scrolls to the end. The
-      // offsets are the old ones (the native side clamps them to the new
-      // length); handleChangeText refines them once the new text is known.
-      const { start, end } = selectionRef.current;
-      ref.current?.setSelection(start, end);
-      if (plainTextRef.current !== null) {
-        caretPendingRef.current = {
-          oldText: plainTextRef.current,
-          start,
-          end,
-          until: Date.now() + RESTORE_ADOPT_MS,
-        };
-      }
-    }
+    // The editor itself keeps the caret and the scroll position (patches 0029
+    // and 0031). Setting the caret from here would scroll to it.
   }
   adoptAppliedRef.current = adoptApplied;
 
@@ -833,6 +821,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     const pending = pendingRemoteRef.current;
     if (pending === null) return;
 
+    if (dictationRef.current?.active) lastTypedAtRef.current = Date.now();
     const sinceTyping = Date.now() - lastTypedAtRef.current;
     if (sinceTyping >= REMOTE_APPLY_IDLE_MS) {
       if (IS_WEB) {
@@ -870,6 +859,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     const rev = latestRevRef.current;
     if (isEcho(initialContent, rev)) return;
 
+    if (dictationRef.current?.active) lastTypedAtRef.current = Date.now();
     const sinceTyping = Date.now() - lastTypedAtRef.current;
     if (sinceTyping > REMOTE_APPLY_IDLE_MS) {
       applyRemote(initialContent, rev);
@@ -889,7 +879,9 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
   /** Typing still inside the save debounce, saved at once if the editor goes. */
   const unsavedHtmlRef = useRef<string | null>(null);
   /** Give the layout whatever is still waiting, now. Nothing waiting: nothing happens. */
-  const handOver = useCallback(() => {
+  const handOver = useCallback((leaving = true) => {
+    // Leaving the note ends a dictation, with what was said so far.
+    if (leaving) dictationRef.current?.finish();
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = null;
     const unsaved = unsavedHtmlRef.current;
@@ -898,17 +890,21 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
   }, []);
   useEffect(() => {
     if (!handOverRef) return;
-    handOverRef.current = handOver;
+    const now = () => handOver();
+    handOverRef.current = now;
     return () => {
-      if (handOverRef.current === handOver) handOverRef.current = null;
+      if (handOverRef.current === now) handOverRef.current = null;
     };
   }, [handOverRef, handOver]);
   // Switching apps saves straight away: timers may not run in the background,
   // and the system can end the app there without warning.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (next) => {
+      if (next === 'active') dictationRef.current?.back();
       if (next !== 'background' && next !== 'inactive') return;
-      handOver();
+      // 'inactive' alone is also iOS's own microphone question: keep listening.
+      if (next === 'background') dictationRef.current?.away();
+      handOver(false);
     });
     return () => sub.remove();
   }, [handOver]);
@@ -921,11 +917,137 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     };
   }, [handOver]);
 
+  const saveSoon = useCallback((html: string) => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    unsavedHtmlRef.current = html;
+    timerRef.current = setTimeout(() => {
+      timerRef.current = null;
+      unsavedHtmlRef.current = null;
+      onChangeRef.current?.(html);
+    }, CHANGE_DEBOUNCE_MS);
+  }, []);
+
+  /**
+   * DICTATION (lib/voice/dictation.ts). It draws the note many times while
+   * someone speaks. Those drawings are not edits: the end is one edit, one
+   * Undo step, like putting back a version from the history.
+   */
+  const dictationRef = useRef<Dictation | null>(null);
+  /** Someone typed over a guess: its colour is still in the editor. */
+  const mutedRef = useRef<string | null>(null);
+  const settleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const settleSoon = useCallback(() => {
+    if (settleTimerRef.current) clearTimeout(settleTimerRef.current);
+    settleTimerRef.current = setTimeout(async () => {
+      const colour = mutedRef.current;
+      const text = plainTextRef.current;
+      const html = await ref.current?.getHTML();
+      if (!colour || !html || text === null) return;
+      ref.current?.setValueIfText(unmute(html, colour), text, (done) => {
+        if (!done) return settleSoon();
+        mutedRef.current = null;
+        restoringUntilRef.current = Date.now() + RESTORE_ADOPT_MS;
+      });
+    }, CHANGE_DEBOUNCE_MS);
+  }, []);
+  useEffect(() => () => {
+    if (settleTimerRef.current) clearTimeout(settleTimerRef.current);
+  }, []);
+  const mutedColour = colors.mutedForeground;
+  const mutedColourRef = useRef(mutedColour);
+  mutedColourRef.current = mutedColour;
+  const setHistoryRef = useRef(setHistory);
+  setHistoryRef.current = setHistory;
+  /** The end of a dictation is the person's own edit. */
+  const asEdit = (html: string) => {
+    userActedRef.current = true;
+    personActedRef.current = true;
+    renditionUntilRef.current = 0;
+    restoringUntilRef.current = Date.now() + RESTORE_ADOPT_MS;
+    lastTypedAtRef.current = Date.now();
+    rememberEcho(html);
+    saveSoon(html);
+  };
+  if (!dictationRef.current) {
+    dictationRef.current = new Dictation({
+      place: async () => {
+        const html = await ref.current?.getHTML();
+        if (html === undefined) return null;
+        // Web: the click on Dictate took the focus, and typing must still land here.
+        if (IS_WEB && placedRef.current) ref.current?.focus();
+        // No cursor yet: after everything, on a line of its own.
+        const { start, end } = placedRef.current ? selectionRef.current : { start: Infinity, end: Infinity };
+        return { html, text: plainTextRef.current ?? '', start, end };
+      },
+      show: (spoken) => {
+        userActedRef.current = true;
+        personActedRef.current = true;
+        rememberEcho(spoken.html);
+        saveSoon(spoken.html);
+        ref.current?.setValue(spoken.shown);
+        ref.current?.setSelection(spoken.caret, spoken.caret);
+      },
+      keep: (before, spoken) => {
+        asEdit(spoken.html);
+        recordSpoken(before.html, spoken.html, spoken.caret);
+        if (ref.current?.replaceAsStep) ref.current.replaceAsStep(before.html, spoken.html);
+        else ref.current?.setValue(spoken.html);
+        ref.current?.setSelection(spoken.caret, spoken.caret);
+        selectionRef.current = { start: spoken.caret, end: spoken.caret };
+      },
+      putBack: (before) => {
+        asEdit(before.html);
+        ref.current?.setValue(before.html);
+        if (Number.isFinite(before.start)) ref.current?.setSelection(before.start, before.end);
+      },
+      typedOver: (before, spoken) => {
+        asEdit(spoken.html);
+        restoringUntilRef.current = 0;
+        recordSpoken(before.html, spoken.html, spoken.caret);
+        selectionRef.current = { start: spoken.caret, end: spoken.caret };
+        // Web: nothing can come between this and the key, so it is settled now.
+        if (ref.current?.replaceAsStep) {
+          ref.current.replaceAsStep(before.html, spoken.html);
+          ref.current.setSelection(spoken.caret, spoken.caret);
+        } else mutedRef.current = mutedColourRef.current;
+      },
+      mutedColour: () => mutedColourRef.current,
+    });
+  }
+  /** Phones: the whole dictation as one step of our own history. */
+  function recordSpoken(before: string, html: string, caret: number) {
+    if (html === before) return;
+    const h = recordEdit(markBoundary(historyRef.current), html, Date.now());
+    setHistoryRef.current(markBoundary(h.current ? { ...h, current: { ...h.current, start: caret, end: caret } } : h));
+  }
+
+  const canDictate = useCanDictate();
+  const voicePhase = useVoicePhase();
+  const voice = useMemo<VoiceControls | null>(
+    () =>
+      canDictate
+        ? {
+            onStart: () => void dictationRef.current?.start(),
+            onKeep: () => dictationRef.current?.keep(),
+            onCancel: () => dictationRef.current?.cancel(),
+          }
+        : null,
+    [canDictate]
+  );
+
   const handleChangeHtml = useCallback(
     (event: { nativeEvent: { value: string } }) => {
-      const html = event.nativeEvent.value;
+      let html = event.nativeEvent.value;
       const eventsSoFar = changeEventsRef.current++;
       reportWebFlags();
+      // Drawn for the dictation, muted words and all. It saves for itself.
+      if (dictationRef.current?.active) {
+        rememberEcho(html);
+        lastHandledRef.current = html;
+        dictationRef.current.drawn();
+        return;
+      }
+      if (mutedRef.current) html = unmute(html, mutedRef.current);
       // Remembered either way: a rendition is still a version this editor
       // produced, and must not later be mistaken for a remote edit.
       rememberEcho(html);
@@ -1001,15 +1123,10 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       lastTypedAtRef.current = Date.now();
       lastHandledRef.current = html;
 
-      if (timerRef.current) clearTimeout(timerRef.current);
-      unsavedHtmlRef.current = html;
-      timerRef.current = setTimeout(() => {
-        timerRef.current = null;
-        unsavedHtmlRef.current = null;
-        onChangeRef.current?.(html);
-      }, CHANGE_DEBOUNCE_MS);
+      saveSoon(html);
+      if (mutedRef.current) settleSoon();
     },
-    [rememberEcho, setHistory, reportWebFlags]
+    [rememberEcho, setHistory, reportWebFlags, saveSoon, settleSoon]
   );
 
   /**
@@ -1046,6 +1163,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
   /** When Backspace was last pressed with the caret at the very start of the note. */
   const deleteAtStartRef = useRef(0);
   const handleKeyPress = useCallback((event: { nativeEvent: { key: string } }) => {
+    dictationRef.current?.typed();
     renditionUntilRef.current = 0;
     personActedRef.current = true;
     const { start, end } = selectionRef.current;
@@ -1138,10 +1256,8 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     (event: { nativeEvent: { start: number; end: number } }) => {
       const { start, end } = event.nativeEvent;
       setHasSelection(end > start);
-      // After a remote apply the library reports the caret at the end of the
-      // new text before ours lands; that is not where the person is.
-      const pending = caretPendingRef.current;
-      if (pending && Date.now() < pending.until) return;
+      // While listening, the caret follows the words, not the person.
+      if (dictationRef.current?.active) return;
       selectionRef.current = { start, end };
       // During a restore the editor reports the caret at the end of the new
       // text before our setSelection lands; that is not where the person is.
@@ -1265,9 +1381,16 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
   const titleCheckedRef = useRef(false);
   const handleFocus = useCallback(() => {
     focusedRef.current = true;
+    // Now there is a cursor. The editor also reports one while it loads, which
+    // nobody put there.
+    placedRef.current = true;
     if (titleCheckedRef.current) return;
     titleCheckedRef.current = true;
-    void ensureTitle();
+    // Safari focuses the web editor in the same breath as it is made, just
+    // BEFORE its content goes in. Asked right then, the note looks untitled,
+    // and the toggle lands on the real title and turns it off. So ask a moment
+    // later, once that step has finished.
+    void Promise.resolve().then(ensureTitle);
   }, [ensureTitle]);
 
   /**
@@ -1282,15 +1405,6 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       onPlainTextChange?.(value);
       plainTextRef.current = value;
 
-      const pending = caretPendingRef.current;
-      if (pending) {
-        caretPendingRef.current = null;
-        if (Date.now() < pending.until) {
-          const mapped = mapCaretThroughEdit(pending.oldText, value, pending.start, pending.end);
-          selectionRef.current = mapped;
-          ref.current?.setSelection(mapped.start, mapped.end);
-        }
-      }
       const hasText = value.replace(/[\u200B\s]/g, '').length > 0;
       if (hadTextRef.current && !hasText) void ensureTitle();
       hadTextRef.current = hasText;
@@ -1327,7 +1441,14 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
   );
   useOverlay(panelOpen, () => showPanel(false));
   const barVisible =
-    formatBar && !suppressFormatBar && styleState !== null && (keyboardShown || hasSelection);
+    formatBar && !suppressFormatBar && styleState !== null && (keyboardShown || hasSelection) && voicePhase === 'off';
+  const dock = voiceDock({
+    can: canDictate,
+    canWrite,
+    listening: voicePhase !== 'off',
+    keyboardShown,
+    barShown: barVisible || panelOpen || suppressFormatBar,
+  });
   const [barHeight, setBarHeight] = useState(0);
   const [panelHeight, setPanelHeight] = useState(0);
   const keyboardHeight = useKeyboardHeight();
@@ -1346,10 +1467,16 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     if (!IS_WEB) return { height: keyboardShown ? kb : 0 };
     return { height: Math.max(0, kb + barHeight - (keyboardShown ? 0 : insets.bottom)) };
   });
-  const floatingBarInset =
-    !IS_WEB && formatBar && barVisible && !panelOpen
-      ? Math.max(0, barHeight - (keyboardShown ? 0 : insets.bottom))
-      : 0;
+  // Room at the note's end for whichever is floating there.
+  const floatingBarInset = panelOpen
+    ? 0
+    : formatBar && barVisible
+      ? IS_WEB
+        ? 0
+        : Math.max(0, barHeight - (keyboardShown ? 0 : insets.bottom))
+      : dock
+        ? VOICE_DOCK_ROOM
+        : 0;
 
   // Swipe to indent (lib/notes/swipeIndent.ts). On iOS and Android the
   // editor recognises it itself (`listSwipeNesting` below): a gesture handler
@@ -1372,6 +1499,16 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
 
   const type = useTypeScale();
   const { blockSpacing } = useWriting();
+  const { date } = useEditorLocal();
+  const edited = useMemo(() => {
+    if (!date || !updatedAt) return '';
+    const when = new Date(updatedAt);
+    if (!Number.isFinite(when.getTime())) return '';
+    const day = when.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+    return day + ' · ' + clock(when);
+  }, [date, updatedAt]);
+  const dateScroll = useSharedValue(0);
+  const datePosition = useAnimatedStyle(() => ({ transform: [{ translateY: -dateScroll.value }] }));
   const chrome = useEditorChrome();
   const lists = listMetrics(type.bodyLineHeight, Platform.OS);
   // Not quite opaque, on purpose: the native editor thins any fully opaque
@@ -1382,6 +1519,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
 
   return (
     <Box className="flex-1 bg-background flex flex-col">
+      {popup}
       {/* touchAction / userSelect are web-only. RNGH's defaults ('none' for
           both) would stop a finger scrolling the note and stop text selection
           in a phone browser; vertical panning stays the browser's, and a
@@ -1393,6 +1531,9 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       >
         <EnrichedTextInput
           ref={ref}
+          onScroll={event => { dateScroll.value = event.nativeEvent.contentOffset.y; }}
+          editable={!readOnly}
+          {...(webLinks && { webLinks, linkRegex: /^https?:\/\/[a-z0-9.-]+\.[a-z]{2,63}(?:[/?#]\S*)?$/i })}
           defaultValue={seedRef.current}
           autoFocus={autoFocus}
           onFocus={handleFocus}
@@ -1404,7 +1545,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
           textShortcuts={LIST_SHORTCUTS}
           listSwipeNesting={Platform.OS !== 'web'}
           softKeyboardHidden={panelOpen}
-          {...(IS_WEB ? {} : { scrollInsetBottom: floatingBarInset })}
+          scrollInsetBottom={floatingBarInset}
           blockSpacing={blockSpace(blockSpacing, chrome)}
           onChangeHtml={KEY_TIMING ? timed('onChangeHtml', handleChangeHtml) : handleChangeHtml}
           // A key press is a person: it ends the remote-rendition window at
@@ -1420,7 +1561,8 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
           style={{
             flex: 1,
             paddingHorizontal: NOTE_MARGIN,
-            paddingTop: 12 + contentInsetTop,
+            paddingTop: 12 + contentInsetTop + (edited ? 20 : 0),
+            ...(IS_WEB ? { paddingBottom: floatingBarInset } : null),
             color: text,
             fontSize: type.body,
             lineHeight: type.bodyLineHeight,
@@ -1451,6 +1593,13 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
             ulCheckbox: { boxColor: colors.tint, ...lists.ulCheckbox },
           }}
         />
+        {edited ? (
+          <Animated.Text pointerEvents="none" accessibilityLabel={editorCopy.date} numberOfLines={1}
+            style={[{ position: 'absolute', top: contentInsetTop + 12, start: 0, end: 0,
+              color: muted, fontSize: 12, lineHeight: 20, textAlign: 'center' }, datePosition]}>
+            {edited}
+          </Animated.Text>
+        ) : null}
       </View>
       </GestureDetector>
       <Animated.View style={barSpacer} pointerEvents="none" />
@@ -1499,6 +1648,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
           onPanelHeight={setPanelHeight}
         />
       ) : null}
+      {voice ? <VoiceDock show={dock} {...voice} /> : null}
     </Box>
   );
 });
