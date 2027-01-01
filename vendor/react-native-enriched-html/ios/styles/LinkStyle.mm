@@ -146,6 +146,15 @@ static NSString *const AutomaticLinkAttributeName = @"EnrichedAutomaticLink";
                                          range:range];
 }
 
+- (void)preserveLinkForReplacement:(NSRange)range {
+  LinkData *link = [self getLinkDataAt:range.location];
+  if (!link.notes.count || ![self detect:range]) return;
+  NSMutableDictionary *attrs = [self.host.textView.typingAttributes mutableCopy];
+  NSString *key = link.isManual ? ManualLinkAttributeName : AutomaticLinkAttributeName;
+  attrs[key] = [link copy];
+  self.host.textView.typingAttributes = attrs;
+}
+
 - (void)removeLinkMetaFromTypingAttributes {
   NSMutableDictionary *newTypingAttrs =
       [self.host.textView.typingAttributes mutableCopy];

@@ -2913,16 +2913,7 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
     // original letters remain for the word refresh to inspect.
     if (range.length && ![text containsString:@"\n"]) {
       LinkStyle *links = stylesDict[@(Link)];
-      if ([links detect:range]) {
-        LinkData *data = [links getLinkDataAt:range.location];
-        if (data.notes.count) {
-          NSMutableDictionary *attrs = [textView.typingAttributes mutableCopy];
-          LinkData *manual = [data copy];
-          manual.isManual = YES;
-          attrs[links.getKey] = manual;
-          textView.typingAttributes = attrs;
-        }
-      }
+      [links preserveLinkForReplacement:range];
     }
   }
 

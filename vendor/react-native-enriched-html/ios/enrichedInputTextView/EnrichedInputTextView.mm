@@ -240,10 +240,14 @@
 
     if (initiallyProcessedHtml != nullptr) {
       // Rich paste bypasses shouldChangeTextInRange.
+      NSUInteger oldLength = self.textStorage.length;
+      BOOL beforeRule = NO;
       if (!currentRange.length) {
         NSInteger at = currentRange.location;
         if ([DividerStyle onlyDivider:self at:at]) {
-          initiallyProcessedHtml = [initiallyProcessedHtml stringByAppendingString:@"\n"];
+          beforeRule = YES;
+          initiallyProcessedHtml =
+              [initiallyProcessedHtml stringByAppendingString:@"\n"];
         } else if ([DividerStyle onlyDivider:self at:at - 1]) {
           initiallyProcessedHtml = [@"\n" stringByAppendingString:initiallyProcessedHtml];
         }
@@ -253,6 +257,10 @@
                                           range:currentRange]
           : [typedInput->parser insertFromHtml:initiallyProcessedHtml
                                       location:currentRange.location];
+      if (beforeRule && self.textStorage.length > oldLength) {
+        NSUInteger inserted = self.textStorage.length - oldLength;
+        self.selectedRange = NSMakeRange(currentRange.location + inserted - 1, 0);
+      }
     } else {
       // fall back to plain text, otherwise do nothing
       [self tryHandlingPlainTextItemsIn:pasteboard

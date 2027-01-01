@@ -38,6 +38,7 @@
     withSelection:(BOOL)withSelection;
 - (LinkData *)getLinkDataAt:(NSUInteger)location;
 - (NSRange)getFullLinkRangeAt:(NSUInteger)location;
+- (void)preserveLinkForReplacement:(NSRange)range;
 - (void)handleAutomaticLinks:(NSString *)word inRange:(NSRange)wordRange;
 - (void)handleManualLinks:(NSString *)word inRange:(NSRange)wordRange;
 - (void)applyLinkMetaWithData:(LinkData *)linkData range:(NSRange)range;
