@@ -114,6 +114,8 @@
     } else if ([styleType isEqualToNumber:@([MentionStyle getType])]) {
       MentionParams *params = (MentionParams *)stylePair.styleValue;
       [((MentionStyle *)style) applyMentionMeta:params range:styleRange];
+    } else if ([styleType isEqualToNumber:@([DividerStyle getType])]) {
+      [((DividerStyle *)style) insertAt:styleRange.location];
     } else if ([styleType isEqualToNumber:@([ImageStyle getType])]) {
       ImageData *imgData = (ImageData *)stylePair.styleValue;
       [((ImageStyle *)style) addImageAtRange:styleRange
@@ -178,7 +180,8 @@
 
     // Image shifts are already handled by _precedingImageCount during tag
     // finalization.
-    if (delta != 0 && ![styleType isEqualToNumber:@([ImageStyle getType])]) {
+    if (delta != 0 && ![styleType isEqualToNumber:@([ImageStyle getType])] &&
+        ![styleType isEqualToNumber:@([DividerStyle getType])]) {
       zeroWidthSpaceOffset += delta;
     }
   }

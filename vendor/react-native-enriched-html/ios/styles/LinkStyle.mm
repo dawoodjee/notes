@@ -146,6 +146,16 @@ static NSString *const AutomaticLinkAttributeName = @"EnrichedAutomaticLink";
                                          range:range];
 }
 
+- (void)preserveLinkForReplacement:(NSRange)range {
+  LinkData *link = [self getLinkDataAt:range.location];
+  if (!link.notes.count || ![self detect:range] ||
+      NSEqualRanges(range, [self getFullLinkRangeAt:range.location])) return;
+  NSMutableDictionary *attrs = [self.host.textView.typingAttributes mutableCopy];
+  NSString *key = link.isManual ? ManualLinkAttributeName : AutomaticLinkAttributeName;
+  attrs[key] = [link copy];
+  self.host.textView.typingAttributes = attrs;
+}
+
 - (void)removeLinkMetaFromTypingAttributes {
   NSMutableDictionary *newTypingAttrs =
       [self.host.textView.typingAttributes mutableCopy];
@@ -162,6 +172,16 @@ static NSString *const AutomaticLinkAttributeName = @"EnrichedAutomaticLink";
 - (void)addLink:(LinkData *)linkData
             range:(NSRange)range
     withSelection:(BOOL)withSelection {
+  if (![LinkData allowsURL:linkData.url]) return;
+  if (!linkData.notes && range.length) {
+    for (StylePair *pair in [self all:range]) {
+      LinkData *old = pair.styleValue;
+      if (old.notes.count) {
+        linkData.notes = old.notes;
+        break;
+      }
+    }
+  }
   NSString *currentText =
       [self.host.textView.textStorage.string substringWithRange:range];
   NSString *currentVisibleText =
@@ -438,13 +458,8 @@ static NSString *const AutomaticLinkAttributeName = @"EnrichedAutomaticLink";
 }
 
 - (void)removeConnectedLinksIfNeeded:(NSString *)word range:(NSRange)wordRange {
-  BOOL anyAutomatic =
-      [OccurenceUtils any:AutomaticLinkAttributeName
-                 withHost:self.host
-                  inRange:wordRange
-            withCondition:^BOOL(id _Nullable value, NSRange subrange) {
-              return [self styleCondition:value range:subrange];
-            }];
+  // Imported and manually created links can intentionally touch. Never
+  // tear them down when refreshing a neighbouring automatic address.
   BOOL anyManual =
       [OccurenceUtils any:ManualLinkAttributeName
                  withHost:self.host
@@ -453,13 +468,8 @@ static NSString *const AutomaticLinkAttributeName = @"EnrichedAutomaticLink";
               return [self styleCondition:value range:subrange];
             }];
 
-  // both manual and automatic links are somewhere - delete!
-  if (anyAutomatic && anyManual) {
-    [self remove:wordRange withDirtyRange:YES];
-  }
+  if (anyManual) return;
 
-  // we are now sure there is only one type of link there - and make sure it
-  // covers the whole word
   BOOL onlyLinks = [OccurenceUtils
       detectMultiple:@[ ManualLinkAttributeName, AutomaticLinkAttributeName ]
             withHost:self.host

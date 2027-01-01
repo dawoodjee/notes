@@ -78,6 +78,7 @@ import './windowStrip.test';
 import './listLines.test';
 import './pastedStyles.test';
 import './failures.test';
+import './keepsNotes.test';
 import './engineDownload.test';
 import { report } from './harness';
 

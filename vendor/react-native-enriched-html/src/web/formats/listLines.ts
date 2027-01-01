@@ -220,6 +220,22 @@ function lineStart(doc: PMNode, from: number, index: number): number {
   return runAround(doc, from)!.lines[index]!.textStart;
 }
 
+/** Delete just one item, keeping any sub-items at their original levels. */
+export function removeListLine(state: EditorState, where: ResolvedPos) {
+  const at = runAtCaret(where);
+  if (!at) return null;
+  const { run, index } = at;
+  const rest = run.lines.filter((_, i) => i !== index);
+  const tr = state.tr.replaceWith(run.from, run.to, writeLines(rest));
+  const here = runAtCaret(state.selection.$from);
+  if (here?.run.from === run.from) {
+    const line = here.index > index ? here.index - 1 : here.index;
+    const pos = lineStart(tr.doc, run.from, line) + state.selection.$from.parentOffset;
+    tr.setSelection(TextSelection.create(tr.doc, pos));
+  }
+  return tr;
+}
+
 /** Text of line `index` joins the end of the line above. */
 function joinIntoPrevious(
   state: EditorState,

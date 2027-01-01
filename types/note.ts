@@ -82,9 +82,8 @@ export type NotesAction =
 /**
  * Strip a note's HTML down to the non-empty lines a reader would actually see.
  *
- * Shared by parseNoteContent and isBlankNote so the two can never disagree
- * about what "empty" means -- which matters a lot more than it sounds, since
- * one of them is used to decide whether a note may be deleted.
+ * A divider adds no preview text. isBlankNote checks for it separately
+ * before deciding a note may be deleted.
  */
 function toVisibleLines(body: string): string[] {
   return body
@@ -123,7 +122,7 @@ function toVisibleLines(body: string): string[] {
  * separately -- an unreadable note reads as empty here, and it is not.
  */
 export function isBlankNote(body: string): boolean {
-  return toVisibleLines(body).length === 0;
+  return !/<hr\s*\/?>/i.test(body) && toVisibleLines(body).length === 0;
 }
 
 /**

@@ -889,3 +889,17 @@ TEST(GumboParserTest, DashedListsKeepTheirKind) {
   EXPECT_EQ(GumboParser::normalizeHtml("<ul data-type=\"other\"><li>a</li></ul>"),
             "<ul><li>a</li></ul>");
 }
+
+TEST(GumboParserTest, NotesLinksAndDividers) {
+  EXPECT_EQ(GumboParser::normalizePastedHtml(
+                "<p><hr>After</p><h2>X<hr>Y</h2><ul><li>A<hr>B</li></ul>"),
+            "<p><hr>After</p><h2>X<hr>Y</h2><ul><li>A<hr>B</li></ul>");
+  EXPECT_EQ(GumboParser::normalizeHtml("<p>a</p>\n<hr>\n<hr/>\n<p>b</p>"),
+            "<p>a</p><hr><hr><p>b</p>");
+  EXPECT_EQ(GumboParser::normalizeHtml(
+                "<a data-notes-z='&quot;&amp;&lt;&gt;' href='https://a' "
+                "data-notes-x-2='' data-notes-='' data-notes-bad_name='1' "
+                "onclick='x()'>x</a>"),
+            "<a href=\"https://a\" data-notes-z=\"&quot;&amp;&lt;&gt;\" "
+            "data-notes-x-2=\"\">x</a>");
+}

@@ -2,6 +2,7 @@
 #import "EnrichedTextInputView.h"
 #import "extensions/StringExtension.h"
 #import "htmlParser/HtmlParser.h"
+#import "interfaces/StyleHeaders.h"
 #import "utils/AlignmentUtils.h"
 #import "utils/TextInsertionUtils.h"
 #import "utils/TextListsUtils.h"
@@ -132,11 +133,12 @@
                        error:nullptr];
 
   UIPasteboard *pasteboard = [UIPasteboard generalPasteboard];
-  [pasteboard setItems:@[ @{
-                UTTypeUTF8PlainText.identifier : fixedPlainText,
-                UTTypeHTML.identifier : parsedHtml,
-                UTTypeRTF.identifier : rtfData
-              } ]];
+  NSMutableDictionary *item = [@{
+    UTTypeUTF8PlainText.identifier : fixedPlainText,
+    UTTypeHTML.identifier : parsedHtml
+  } mutableCopy];
+  if (rtfData) item[UTTypeRTF.identifier] = rtfData;
+  [pasteboard setItems:@[ item ]];
 }
 
 - (void)paste:(id)sender {
@@ -237,12 +239,28 @@
             : [typedInput->parser initiallyProcessPastedHtml:htmlString];
 
     if (initiallyProcessedHtml != nullptr) {
-      // valid html, let's apply it
+      // Rich paste bypasses shouldChangeTextInRange.
+      NSUInteger oldLength = self.textStorage.length;
+      BOOL beforeRule = NO;
+      if (!currentRange.length) {
+        NSInteger at = currentRange.location;
+        if ([DividerStyle onlyDivider:self at:at]) {
+          beforeRule = YES;
+          initiallyProcessedHtml =
+              [initiallyProcessedHtml stringByAppendingString:@"\n"];
+        } else if ([DividerStyle onlyDivider:self at:at - 1]) {
+          initiallyProcessedHtml = [@"\n" stringByAppendingString:initiallyProcessedHtml];
+        }
+      }
       currentRange.length > 0
           ? [typedInput->parser replaceFromHtml:initiallyProcessedHtml
                                           range:currentRange]
           : [typedInput->parser insertFromHtml:initiallyProcessedHtml
                                       location:currentRange.location];
+      if (beforeRule && self.textStorage.length > oldLength) {
+        NSUInteger inserted = self.textStorage.length - oldLength;
+        self.selectedRange = NSMakeRange(currentRange.location + inserted - 1, 0);
+      }
     } else {
       // fall back to plain text, otherwise do nothing
       [self tryHandlingPlainTextItemsIn:pasteboard
@@ -333,6 +351,7 @@
     return;
   }
 
+  if ([DividerStyle editInView:self range:range text:plainText]) return;
   range.length > 0 ? [TextInsertionUtils replaceText:plainText
                                                   at:range
                                 additionalAttributes:nullptr

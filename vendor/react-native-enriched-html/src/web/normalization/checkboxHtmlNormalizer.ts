@@ -87,5 +87,9 @@ export function checkboxHtmlFromTiptap(html: string): string {
       li.replaceChildren(...parts);
     });
 
-  return doc.body.innerHTML.replace(/checked=""/g, 'checked');
+  for (const rule of Array.from(doc.querySelectorAll('body > p > notes-divider'))) {
+    const p = rule.parentElement!;
+    if (p.childNodes.length === 1) p.replaceWith('\n', rule, '\n');
+  }
+  return doc.body.innerHTML.replace(/ checked=""/g, ' checked');
 }

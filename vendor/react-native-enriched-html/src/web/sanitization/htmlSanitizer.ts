@@ -1,4 +1,5 @@
 import DOMPurify from 'dompurify';
+import { escapeText } from '../normalization/htmlNormalizer';
 import type { SanitizationConfig } from '../../types';
 
 const MENTION_ATTRS = ['text', 'indicator'];
@@ -11,14 +12,38 @@ const IMG_DIMENSION_ATTRS = ['width', 'height'];
 // Attributes DOMPurify keeps by default and are commonly used, so we don't emit an unnecessary warning
 const COMMONLY_ALLOWED_ATTRS = ['id', 'class', 'style'];
 
-export function sanitizeHtml(html: string, config?: SanitizationConfig) {
-  return DOMPurify.sanitize(html, {
-    ADD_TAGS: ['mention', 'codeblock'],
+export function sanitizeHtml(
+  html: string,
+  config?: SanitizationConfig,
+  normalize?: (clean: string) => string
+) {
+  // DOMPurify trims values and drops XML delimiters. Protect only inert
+  // link metadata, leaving attribute names and URLs subject to every check.
+  // Keep tokens through DOM serialization (older engines emit raw < and >).
+  const values: string[] = [];
+  const prefix = /data-notes-/i.test(html) ? crypto.randomUUID() : '';
+  const purifier = prefix ? DOMPurify(window) : DOMPurify;
+  if (prefix) {
+    purifier.addHook('uponSanitizeAttribute', (node, attr) => {
+      if (node.nodeName !== 'A' || !/^data-notes-[a-z0-9-]+$/.test(attr.attrName)) return;
+      const raw = node.getAttribute(attr.attrName);
+      if (raw !== null) {
+        attr.attrValue = prefix + values.length;
+        values.push(escapeText(raw));
+      }
+    });
+  }
+  const clean = purifier.sanitize(html, {
+    ADD_TAGS: ['mention', 'codeblock', 'notes-divider'],
     ADD_ATTR: MENTION_ATTRS,
     ADD_URI_SAFE_ATTR: [...MENTION_ATTRS, ...IMG_DIMENSION_ATTRS],
     // if not supplied, fall back to DOMPurify's built-in default.
     ...(config?.linkRegex ? { ALLOWED_URI_REGEXP: config.linkRegex } : {}),
   });
+  const result = normalize ? normalize(clean) : clean;
+  return values.length
+    ? result.replace(new RegExp(prefix + '(\\d+)', 'g'), (_, i) => values[Number(i)]!)
+    : result;
 }
 
 export function sanitizeMentionAttributes(

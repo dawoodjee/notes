@@ -38,6 +38,7 @@
     withSelection:(BOOL)withSelection;
 - (LinkData *)getLinkDataAt:(NSUInteger)location;
 - (NSRange)getFullLinkRangeAt:(NSUInteger)location;
+- (void)preserveLinkForReplacement:(NSRange)range;
 - (void)handleAutomaticLinks:(NSString *)word inRange:(NSRange)wordRange;
 - (void)handleManualLinks:(NSString *)word inRange:(NSRange)wordRange;
 - (void)applyLinkMetaWithData:(LinkData *)linkData range:(NSRange)range;
@@ -132,6 +133,12 @@
 @end
 
 @interface CodeBlockStyle : StyleBase
+@end
+
+@interface DividerStyle : StyleBase
+- (void)insertAt:(NSUInteger)location;
++ (BOOL)onlyDivider:(UITextView *)view at:(NSInteger)index;
++ (BOOL)editInView:(UITextView *)view range:(NSRange)range text:(NSString *)text;
 @end
 
 @interface ImageStyle : StyleBase

@@ -15,6 +15,11 @@
  * and diff the two logs: an identical log means opening a note cannot rewrite
  * it.
  *
+ * The shared sample notes (tests/fixtures/editorNotes.json) run first. At
+ * /dev-roundtrip?typing=1 only they run, and each waits for a real key: the
+ * caret is put after "Type here", the letter x is typed from outside, and
+ * everything else must come back the same.
+ *
  * Nothing is saved: the editor here has no onChange wired to the database.
  *
  * Output goes to the console, one `[roundtrip]` line per note and a summary
@@ -27,6 +32,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Platform, ScrollView, Text as RNText, View } from 'react-native';
 import { EnrichedTextInput, type EnrichedTextInputInstance } from 'react-native-enriched-html';
 
+import { useLocalSearchParams } from 'expo-router';
+
+import { readLines, sameLines } from '@/lib/sync/noteLines';
 import { isPowerSyncReady, listAllNotes } from '@/lib/powersync/db';
 import { toEnrichedHtml } from '@/lib/notes/htmlMigrate';
 import type { Note } from '@/types/note';
@@ -112,7 +120,36 @@ const FIXTURES: { id: string; body: string }[] = [
   },
 ];
 
+/** Shared with the other editors' tests. Left out of release builds. */
+const SHARED: { id: string; body: string }[] = __DEV__
+  ? (require('@/tests/fixtures/editorNotes.json') as { name: string; html: string }[]).map((n) => ({
+      id: n.name,
+      body: n.html,
+    }))
+  : [];
+
+const MARK = 'Type here';
+const typed = (body: string) => body.replace(MARK, `${MARK}x`);
+
+/** The caret just after MARK. The editor leaves out its own invisible characters. */
+function caretIn(body: string): number {
+  let at = 0;
+  for (const line of readLines(body) ?? []) {
+    const text = line.units.map((u) => (u.atom ? '\uFFFC' : u.ch)).join('');
+    const found = text.indexOf(MARK);
+    if (found >= 0) return at + found + MARK.length;
+    at += text.length + 1;
+  }
+  return 0;
+}
+
+function keeps(rendered: string, wanted: string): boolean {
+  const [a, b] = [readLines(rendered), readLines(wanted)];
+  return !!a && !!b && sameLines(a, b);
+}
+
 export default function DevRoundtrip() {
+  const typing = useLocalSearchParams<{ typing?: string }>().typing === '1';
   const [notes, setNotes] = useState<Pick<Note, 'id' | 'body'>[] | null>(null);
   const [index, setIndex] = useState(0);
   const [results, setResults] = useState<Result[]>([]);
@@ -122,6 +159,10 @@ export default function DevRoundtrip() {
   // The database opens after unlock; wait for it rather than assume it.
   useEffect(() => {
     if (!__DEV__) return;
+    if (typing) {
+      setNotes(SHARED);
+      return;
+    }
     let cancelled = false;
     const load = async () => {
       while (!isPowerSyncReady()) {
@@ -132,7 +173,7 @@ export default function DevRoundtrip() {
         const all = (await listAllNotes()).filter((n) => !n.decryptFailed);
         // A stable order, so two runs produce logs that diff line by line.
         all.sort((a, b) => a.id.localeCompare(b.id));
-        if (!cancelled) setNotes([...FIXTURES, ...all]);
+        if (!cancelled) setNotes([...SHARED, ...FIXTURES, ...all]);
       } catch (e) {
         if (!cancelled) setError(String(e));
       }
@@ -141,7 +182,7 @@ export default function DevRoundtrip() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [typing]);
 
   const current = notes?.[index];
 
@@ -155,10 +196,22 @@ export default function DevRoundtrip() {
       }
       return;
     }
-    const seed = toEnrichedHtml(current.body);
+    const seed = typing ? typed(current.body) : toEnrichedHtml(current.body);
+    let over = false;
     const timer = setTimeout(async () => {
-      const rendered = (await ref.current?.getHTML()) ?? '';
-      const same = rendered === seed;
+      let rendered = '';
+      if (typing) {
+        ref.current?.focus();
+        ref.current?.setSelection(caretIn(current.body), caretIn(current.body));
+        // As long as the key takes: it comes from outside the app.
+        while (!over && !rendered.includes(`${MARK}x`)) {
+          await new Promise((r) => setTimeout(r, 200));
+          rendered = (await ref.current?.getHTML()) ?? '';
+        }
+        if (over) return;
+      } else rendered = (await ref.current?.getHTML()) ?? '';
+      const shared = typing || SHARED.some((n) => n.id === current.id);
+      const same = shared ? keeps(rendered, seed) : rendered === seed;
       const entry = { platform: Platform.OS, id: current.id, same, seed, rendered };
       console.log(`[roundtrip] ${JSON.stringify(entry)}`);
       // Also kept on the global object, so a browser can be asked for the whole
@@ -169,11 +222,14 @@ export default function DevRoundtrip() {
       setResults((prev) => [...prev, { id: current.id, same }]);
       setIndex((i) => i + 1);
     }, SETTLE_MS);
-    return () => clearTimeout(timer);
+    return () => {
+      over = true;
+      clearTimeout(timer);
+    };
     // `results` is read only once every note is done; re-running on it would
     // schedule a second timer per note.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [current, notes, index]);
+  }, [current, notes, index, typing]);
 
   if (!__DEV__) return null;
 

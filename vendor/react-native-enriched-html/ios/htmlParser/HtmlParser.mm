@@ -86,6 +86,11 @@
                          [NSCharacterSet whitespaceAndNewlineCharacterSet]];
       NSString *tagName = parts.firstObject;
 
+      // A bare rule gets paragraph boundaries just like a line of text.
+      if (textDepth == 0 && [tagName isEqualToString:@"hr"]) {
+        [output insertString:@"<p>" atIndex:output.length - fullTag.length - 2];
+        [output appendString:@"</p>"];
+      }
       if (![textTags containsObject:tagName]) {
         continue;
       }
@@ -175,11 +180,15 @@
   if (tagData == nil) {
     return;
   }
-  NSInteger tagLocation = [((NSNumber *)tagData[0]) intValue];
+  NSUInteger tagLocation = [tagData[0] unsignedIntegerValue];
+  if (tagLocation > plainText.length) {
+    [ongoingTags removeObjectForKey:tagName];
+    return;
+  }
   NSInteger openImageCount = [((NSNumber *)tagData[1]) intValue];
   NSInteger currentImageCount = *precedingImageCount;
 
-  // 'plainText' doesn't contain image placeholders yet, but the final
+  // Images and rules share one counter. 'plainText' has neither, but the final
   // NSTextStorage will, so each image adds one character that ranges here
   // must account for. 'openImageCount' (captured when the tag opened) shifts
   // the start past images finalized BEFORE this tag, while the diff against
@@ -193,12 +202,17 @@
   [tagEntry addObject:[NSValue valueWithRange:tagRange]];
   if (tagData.count > 2) {
     [tagEntry addObject:[(NSString *)tagData[2] copy]];
+    if ([tagName isEqualToString:@"a"]) {
+      // Capture the label in plain-text coordinates before losing the
+      // opening offset. Neither earlier nor enclosed attachments occur here.
+      [tagEntry addObject:[plainText substringFromIndex:tagLocation]];
+    }
   }
 
   [processedTags addObject:tagEntry];
   [ongoingTags removeObjectForKey:tagName];
 
-  if ([tagName isEqualToString:@"img"]) {
+  if ([tagName isEqualToString:@"img"] || [tagName isEqualToString:@"hr"]) {
     (*precedingImageCount)++;
   }
 }
@@ -423,6 +437,8 @@
     fixedHtml = [fixedHtml stringByReplacingOccurrencesOfString:@"</p></li>"
                                                      withString:@"</li>"];
 
+    fixedHtml = [fixedHtml stringByReplacingOccurrencesOfString:@"<hr/>"
+                                                     withString:@"<hr>"];
     // change <br/> to <br>
     fixedHtml = [fixedHtml stringByReplacingOccurrencesOfString:@"<br/>"
                                                      withString:@"<br>"];
@@ -611,7 +627,7 @@
       gettingTagName = NO;
       gettingTagParams = NO;
 
-      BOOL isSelfClosing = NO;
+      BOOL isSelfClosing = [currentTagName isEqualToString:@"hr"];
 
       // Check if params ended with '/' (e.g. <img src="" />)
       if ([currentTagParams hasSuffix:@"/"]) {
@@ -642,7 +658,7 @@
           }
           // Record the start location so we can check if it's empty when
           // closing
-          ongoingTags[@"li"] = @[ @(plainText.length) ];
+          ongoingTags[@"li"] = @[ @(plainText.length), @(precedingImageCount) ];
         } else {
           // Closing tag </li>
           NSArray *tagData = ongoingTags[@"li"];
@@ -652,10 +668,9 @@
 
             // If the li is completely empty (or just contains layout newlines),
             // inject ZWS
-            if ([innerContent
-                    stringByTrimmingCharactersInSet:[NSCharacterSet
-                                                        newlineCharacterSet]]
-                    .length == 0) {
+            if ([tagData[1] integerValue] == precedingImageCount &&
+                ![innerContent stringByTrimmingCharactersInSet:
+                    NSCharacterSet.newlineCharacterSet].length) {
               [plainText appendString:@"\u200B"];
             }
             [ongoingTags removeObjectForKey:@"li"];
@@ -699,7 +714,7 @@
             i += 1;
           }
 
-          if ([currentTagName isEqualToString:@"img"]) {
+          if ([currentTagName isEqualToString:@"img"] || isSelfClosing) {
             // Images have no inner text, so we manually break the <br> streak
             // here.
             lastTagWasBr = NO;
@@ -727,9 +742,9 @@
           if (tagData != nil) {
             NSInteger tagLoc = [tagData[0] intValue];
             NSString *inner = [plainText substringFromIndex:tagLoc];
-            if ([inner stringByTrimmingCharactersInSet:[NSCharacterSet
-                                                           newlineCharacterSet]]
-                    .length == 0) {
+            if ([tagData[1] integerValue] == precedingImageCount &&
+                ![inner stringByTrimmingCharactersInSet:
+                    NSCharacterSet.newlineCharacterSet].length) {
               isEmptyBlock = YES;
             }
           }
@@ -824,10 +839,6 @@
 
   // process tags into proper StyleType + StylePair values
   NSMutableArray *processedStyles = [[NSMutableArray alloc] init];
-  // Tracks the number of processed images to remove their pre-generated
-  // placeholder offsets from tag ranges when reading from plainText
-  // (which does not contain those placeholders).
-  NSInteger secondPassImageCount = 0;
 
   for (NSArray *arr in initiallyProcessedTags) {
     NSString *tagName = (NSString *)arr[0];
@@ -844,6 +855,8 @@
       [styleArr addObject:@([BoldStyle getType])];
     } else if ([tagName isEqualToString:@"i"]) {
       [styleArr addObject:@([ItalicStyle getType])];
+    } else if ([tagName isEqualToString:@"hr"]) {
+      [styleArr addObject:@([DividerStyle getType])];
     } else if ([tagName isEqualToString:@"img"]) {
       NSRegularExpression *srcRegex =
           [NSRegularExpression regularExpressionWithPattern:@"src=\"([^\"]*)\""
@@ -898,7 +911,6 @@
       }
 
       stylePair.styleValue = imageData;
-      secondPassImageCount++;
     } else if ([tagName isEqualToString:@"u"]) {
       [styleArr addObject:@([UnderlineStyle getType])];
     } else if ([tagName isEqualToString:@"s"]) {
@@ -906,42 +918,35 @@
     } else if ([tagName isEqualToString:@"code"]) {
       [styleArr addObject:@([InlineCodeStyle getType])];
     } else if ([tagName isEqualToString:@"a"]) {
-      NSRegularExpression *hrefRegex =
-          [NSRegularExpression regularExpressionWithPattern:@"href=\".+\""
-                                                    options:0
-                                                      error:nullptr];
-      NSTextCheckingResult *match =
-          [hrefRegex firstMatchInString:params
-                                options:0
-                                  range:NSMakeRange(0, params.length)];
-
-      if (match == nullptr) {
-        // same as on Android, no href (or empty href) equals no link style
-        continue;
+      // Consume whole attributes, including unknown ones. A title can
+      // itself contain text that looks like an href.
+      NSRegularExpression *attrs = [NSRegularExpression
+          regularExpressionWithPattern:@"(?:^|\\s)([^\\s=]+)\\s*=\\s*(['\"])(.*?)\\2"
+                               options:NSRegularExpressionDotMatchesLineSeparators
+                                 error:nil];
+      NSMutableDictionary *notes = [NSMutableDictionary dictionary];
+      NSString *url = nil;
+      for (NSTextCheckingResult *match in
+           [attrs matchesInString:params options:0 range:NSMakeRange(0, params.length)]) {
+        NSString *key = [params substringWithRange:[match rangeAtIndex:1]].lowercaseString;
+        NSString *value = [NSString stringByUnescapingHtmlAttribute:
+            [params substringWithRange:[match rangeAtIndex:3]]];
+        if ([key isEqualToString:@"href"]) {
+          url = value;
+        } else if ([key rangeOfString:@"^data-notes-[a-z0-9-]+$"
+                              options:NSRegularExpressionSearch].location != NSNotFound) {
+          notes[key] = value;
+        }
       }
-
-      NSRange hrefRange = match.range;
+      if (![LinkData allowsURL:url]) continue;
       [styleArr addObject:@([LinkStyle getType])];
-      // cut only the url from the href="..." string
-      NSString *rawUrl =
-          [params substringWithRange:NSMakeRange(hrefRange.location + 6,
-                                                 hrefRange.length - 7)];
-      NSString *url = [NSString stringByUnescapingHtmlAttribute:rawUrl];
-
-      // tagRange location includes one extra offset per preceding image
-      // placeholder, which don't exist in plainText. Subtract them to map
-      // back to the correct plainText index.
-      NSRange adjustedRange = tagRangeValue.rangeValue;
-      NSRange plainTextRange = NSMakeRange(
-          adjustedRange.location - secondPassImageCount, adjustedRange.length);
-      NSString *text = [plainText substringWithRange:plainTextRange];
 
       LinkData *linkData = [[LinkData alloc] init];
+      linkData.notes = notes;
       linkData.url = url;
-      linkData.text = text;
-      linkData.isManual = ![text isEqualToString:url] ||
-                          ![LinkStyle matchesLinkRegexWithConfig:url
-                                                          config:config];
+      linkData.text = arr[3];
+      // Imported anchors have explicit destinations, even for URL labels.
+      linkData.isManual = YES;
 
       stylePair.styleValue = linkData;
     } else if ([tagName isEqualToString:@"mention"]) {
@@ -1105,6 +1110,7 @@
   NSMutableArray<NSNumber *> *openListStack = [[NSMutableArray alloc] init];
   unichar lastCharacter = 0;
   CustomStyleData *lastCustomStyleData = nil;
+  BOOL bareRule = NO;
 
   for (int i = 0; i < text.length; i++) {
     NSRange currentRange = NSMakeRange(offset + i, 1);
@@ -1128,6 +1134,14 @@
         }
       } else if ([previousActiveStyles member:type]) {
         [currentActiveStylesBeginning removeObjectForKey:type];
+      }
+    }
+
+    // Inline formatting across a selection never wraps the rule itself.
+    if ([currentActiveStyles containsObject:@(Divider)]) {
+      for (NSNumber *type in currentActiveStyles.allObjects) {
+        if (type.integerValue > H6 && type.integerValue != Divider)
+          [currentActiveStyles removeObject:type];
       }
     }
 
@@ -1262,9 +1276,10 @@
           // do nothing, proper closing paragraph tags have been already
           // appended
         } else {
-          [result appendString:@"</p>"];
+          if (!bareRule) [result appendString:@"</p>"];
         }
       }
+      bareRule = NO;
 
       // clear the previous styles
       previousActiveStyles = [[NSSet<NSNumber *> alloc] init];
@@ -1336,8 +1351,10 @@
               [self prepareCssStyleString:currentRange.location
                              isOpeningTag:YES
                                      host:host];
-          [result appendString:[NSString stringWithFormat:@"\n<p%@>",
-                                                          cssStyleString]];
+          bareRule = [currentActiveStyles containsObject:@(Divider)] &&
+                     (i + 1 == text.length || [text characterAtIndex:i + 1] == '\n');
+          [result appendString:bareRule ? @"\n" :
+              [NSString stringWithFormat:@"\n<p%@>", cssStyleString]];
         }
       }
 
@@ -1391,6 +1408,21 @@
             // the prev style is inner; needs to be closed and re-added later
             [fixedEndedStyles addObject:ongoingStyle];
             [stylesToBeReAdded addObject:ongoingStyle];
+          }
+        }
+      }
+
+      // Adjacent links can share a URL but differ in their note fields.
+      NSNumber *linkType = @([LinkStyle getType]);
+      if ([stillActiveStyles containsObject:linkType]) {
+        LinkStyle *links = host.stylesDict[linkType];
+        LinkData *data = [links getLinkDataAt:currentRange.location];
+        if (![data isEqual:[links getLinkDataAt:currentRange.location - 1]]) {
+          for (NSNumber *active in stillActiveStyles) {
+            if (active.integerValue >= linkType.integerValue) {
+              [fixedEndedStyles addObject:active];
+              [stylesToBeReAdded addObject:active];
+            }
           }
         }
       }
@@ -1454,6 +1486,11 @@
 
       // append opening tags
       for (NSNumber *style in sortedNewStyles) {
+        if ([style isEqualToNumber:@(Divider)]) {
+          [result appendString:@"<hr>"];
+          [currentActiveStyles removeObject:style];
+          continue;
+        }
         NSString *tagContent = [self tagContentForStyle:style
                                              openingTag:YES
                                                location:currentRange.location
@@ -1526,7 +1563,7 @@
                [previousActiveStyles containsObject:@([H6Style getType])]) {
       // do nothing, heading closing tag has already been appended
     } else {
-      [result appendString:@"</p>"];
+      if (!bareRule) [result appendString:@"</p>"];
     }
   } else {
     // newline character was last - some paragraph styles need to be closed
@@ -1616,7 +1653,13 @@
         if (data != nullptr && data.url != nullptr) {
           NSString *escapedUrl =
               [NSString stringByEscapingHtmlAttribute:data.url];
-          return [NSString stringWithFormat:@"a href=\"%@\"", escapedUrl];
+          NSMutableString *tag =
+              [NSMutableString stringWithFormat:@"a href=\"%@\"", escapedUrl];
+          for (NSString *key in [data.notes.allKeys sortedArrayUsingSelector:@selector(compare:)]) {
+            [tag appendFormat:@" %@=\"%@\"", key,
+                              [NSString stringByEscapingHtmlAttribute:data.notes[key]]];
+          }
+          return tag;
         }
       }
       return @"a";
@@ -1917,9 +1960,9 @@
 
   if (align != NSTextAlignmentNatural) {
     NSInteger startLoc = [tagData[0] integerValue];
-    // Calculate range relative to plainText
-    NSInteger actualStart = startLoc + precedingImageCount;
-    NSInteger length = plainText.length - startLoc;
+    NSInteger before = [tagData[1] integerValue];
+    NSInteger actualStart = startLoc + before;
+    NSInteger length = plainText.length - startLoc + precedingImageCount - before;
 
     // Empty aligned paragraphs have no characters to attach alignment to.
     if (length == 0) {

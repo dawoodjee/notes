@@ -14,6 +14,11 @@ export function prepareHtmlForWeb(
   const parser = new DOMParser();
   const doc = parser.parseFromString(html, 'text/html');
 
+  doc.querySelectorAll('notes-divider, hr').forEach((rule) => {
+    const span = doc.createElement('span');
+    span.setAttribute('role', 'separator');
+    rule.replaceWith(span);
+  });
   wrapBareLiContentInParagraph(doc);
   checkboxHtmlToWeb(doc);
   addFontFamilyFallback(doc);

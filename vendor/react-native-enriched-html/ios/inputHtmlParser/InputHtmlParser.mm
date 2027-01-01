@@ -210,6 +210,8 @@
         MentionParams *params = (MentionParams *)stylePair.styleValue;
         [((MentionStyle *)baseStyle) addMentionAtRange:styleRange
                                                 params:params];
+      } else if ([styleType isEqualToNumber:@([DividerStyle getType])]) {
+        [((DividerStyle *)baseStyle) insertAt:styleRange.location];
       } else if ([styleType isEqualToNumber:@([ImageStyle getType])]) {
         ImageData *imgData = (ImageData *)stylePair.styleValue;
         [((ImageStyle *)baseStyle) addImageAtRange:styleRange
@@ -274,7 +276,8 @@
                       (NSInteger)textLengthBeforeStyleApplied;
     // Image shifts are already handled by _precedingImageCount during tag
     // finalization.
-    if (delta != 0 && ![styleType isEqualToNumber:@([ImageStyle getType])]) {
+    if (delta != 0 && ![styleType isEqualToNumber:@([ImageStyle getType])] &&
+        ![styleType isEqualToNumber:@([DividerStyle getType])]) {
       zeroWidthSpaceOffset += delta;
     }
   }
