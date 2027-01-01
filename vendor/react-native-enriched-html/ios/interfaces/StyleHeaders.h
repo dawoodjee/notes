@@ -134,6 +134,12 @@
 @interface CodeBlockStyle : StyleBase
 @end
 
+@interface DividerStyle : StyleBase
+- (void)insertAt:(NSUInteger)location;
++ (BOOL)onlyDivider:(UITextView *)view at:(NSInteger)index;
++ (BOOL)editInView:(UITextView *)view range:(NSRange)range text:(NSString *)text;
+@end
+
 @interface ImageStyle : StyleBase
 - (void)addImage:(NSString *)uri width:(CGFloat)width height:(CGFloat)height;
 - (void)addImageAtRange:(NSRange)range

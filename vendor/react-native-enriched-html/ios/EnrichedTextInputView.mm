@@ -2355,10 +2355,15 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
       actualRangeFromVisibleStart:start
                               end:end
                            inText:textView.textStorage.string];
+  // Conflict handling removes the previous link before addLink runs.
+  if (![LinkData allowsURL:url]) return;
+  LinkData *existing =
+      linkRange.length ? [linkStyleClass getLinkDataAt:linkRange.location] : nil;
   if ([StyleUtils handleStyleBlocksAndConflicts:[LinkStyle getType]
                                           range:linkRange
                                         forHost:self]) {
     LinkData *linkData = [[LinkData alloc] init];
+    linkData.notes = existing.notes;
     linkData.text = text;
     linkData.url = url;
     linkData.isManual = YES;
@@ -2842,6 +2847,7 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
   // expression. Either way it's not possible to have two of them come off at
   // the same time
   if (
+      [DividerStyle editInView:textView range:range text:text] ||
       // Vendored (patch 0023): Tab on list lines indents them.
       ([text isEqualToString:@"\t"] && [self shiftSelectedListLines:YES]) ||
       // Vendored (patch 0023): a quote or bracket over a selection wraps it.
@@ -2902,6 +2908,21 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
     // resets the typing attributes.
     if (range.length > 0 && textView.selectedRange.length > 0) {
       [attributesManager extendTypingAttributesFromReplacedRange:range];
+    }
+    // A replacement inside one link keeps its metadata, even when no
+    // original letters remain for the word refresh to inspect.
+    if (range.length && ![text containsString:@"\n"]) {
+      LinkStyle *links = stylesDict[@(Link)];
+      if ([links detect:range]) {
+        LinkData *data = [links getLinkDataAt:range.location];
+        if (data.notes.count) {
+          NSMutableDictionary *attrs = [textView.typingAttributes mutableCopy];
+          LinkData *manual = [data copy];
+          manual.isManual = YES;
+          attrs[links.getKey] = manual;
+          textView.typingAttributes = attrs;
+        }
+      }
     }
   }
 

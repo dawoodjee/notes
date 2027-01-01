@@ -86,6 +86,11 @@
                          [NSCharacterSet whitespaceAndNewlineCharacterSet]];
       NSString *tagName = parts.firstObject;
 
+      // A bare rule gets paragraph boundaries just like a line of text.
+      if (textDepth == 0 && [tagName isEqualToString:@"hr"]) {
+        [output insertString:@"<p>" atIndex:output.length - fullTag.length - 2];
+        [output appendString:@"</p>"];
+      }
       if (![textTags containsObject:tagName]) {
         continue;
       }
@@ -179,7 +184,7 @@
   NSInteger openImageCount = [((NSNumber *)tagData[1]) intValue];
   NSInteger currentImageCount = *precedingImageCount;
 
-  // 'plainText' doesn't contain image placeholders yet, but the final
+  // Images and rules share one counter. 'plainText' has neither, but the final
   // NSTextStorage will, so each image adds one character that ranges here
   // must account for. 'openImageCount' (captured when the tag opened) shifts
   // the start past images finalized BEFORE this tag, while the diff against
@@ -198,7 +203,7 @@
   [processedTags addObject:tagEntry];
   [ongoingTags removeObjectForKey:tagName];
 
-  if ([tagName isEqualToString:@"img"]) {
+  if ([tagName isEqualToString:@"img"] || [tagName isEqualToString:@"hr"]) {
     (*precedingImageCount)++;
   }
 }
@@ -423,6 +428,8 @@
     fixedHtml = [fixedHtml stringByReplacingOccurrencesOfString:@"</p></li>"
                                                      withString:@"</li>"];
 
+    fixedHtml = [fixedHtml stringByReplacingOccurrencesOfString:@"<hr/>"
+                                                     withString:@"<hr>"];
     // change <br/> to <br>
     fixedHtml = [fixedHtml stringByReplacingOccurrencesOfString:@"<br/>"
                                                      withString:@"<br>"];
@@ -611,7 +618,7 @@
       gettingTagName = NO;
       gettingTagParams = NO;
 
-      BOOL isSelfClosing = NO;
+      BOOL isSelfClosing = [currentTagName isEqualToString:@"hr"];
 
       // Check if params ended with '/' (e.g. <img src="" />)
       if ([currentTagParams hasSuffix:@"/"]) {
@@ -642,7 +649,7 @@
           }
           // Record the start location so we can check if it's empty when
           // closing
-          ongoingTags[@"li"] = @[ @(plainText.length) ];
+          ongoingTags[@"li"] = @[ @(plainText.length), @(precedingImageCount) ];
         } else {
           // Closing tag </li>
           NSArray *tagData = ongoingTags[@"li"];
@@ -652,10 +659,9 @@
 
             // If the li is completely empty (or just contains layout newlines),
             // inject ZWS
-            if ([innerContent
-                    stringByTrimmingCharactersInSet:[NSCharacterSet
-                                                        newlineCharacterSet]]
-                    .length == 0) {
+            if ([tagData[1] integerValue] == precedingImageCount &&
+                ![innerContent stringByTrimmingCharactersInSet:
+                    NSCharacterSet.newlineCharacterSet].length) {
               [plainText appendString:@"\u200B"];
             }
             [ongoingTags removeObjectForKey:@"li"];
@@ -699,7 +705,7 @@
             i += 1;
           }
 
-          if ([currentTagName isEqualToString:@"img"]) {
+          if ([currentTagName isEqualToString:@"img"] || isSelfClosing) {
             // Images have no inner text, so we manually break the <br> streak
             // here.
             lastTagWasBr = NO;
@@ -727,9 +733,9 @@
           if (tagData != nil) {
             NSInteger tagLoc = [tagData[0] intValue];
             NSString *inner = [plainText substringFromIndex:tagLoc];
-            if ([inner stringByTrimmingCharactersInSet:[NSCharacterSet
-                                                           newlineCharacterSet]]
-                    .length == 0) {
+            if ([tagData[1] integerValue] == precedingImageCount &&
+                ![inner stringByTrimmingCharactersInSet:
+                    NSCharacterSet.newlineCharacterSet].length) {
               isEmptyBlock = YES;
             }
           }
@@ -844,6 +850,9 @@
       [styleArr addObject:@([BoldStyle getType])];
     } else if ([tagName isEqualToString:@"i"]) {
       [styleArr addObject:@([ItalicStyle getType])];
+    } else if ([tagName isEqualToString:@"hr"]) {
+      [styleArr addObject:@([DividerStyle getType])];
+      secondPassImageCount++;
     } else if ([tagName isEqualToString:@"img"]) {
       NSRegularExpression *srcRegex =
           [NSRegularExpression regularExpressionWithPattern:@"src=\"([^\"]*)\""
@@ -1107,6 +1116,7 @@
   NSMutableArray<NSNumber *> *openListStack = [[NSMutableArray alloc] init];
   unichar lastCharacter = 0;
   CustomStyleData *lastCustomStyleData = nil;
+  BOOL bareRule = NO;
 
   for (int i = 0; i < text.length; i++) {
     NSRange currentRange = NSMakeRange(offset + i, 1);
@@ -1130,6 +1140,14 @@
         }
       } else if ([previousActiveStyles member:type]) {
         [currentActiveStylesBeginning removeObjectForKey:type];
+      }
+    }
+
+    // Inline formatting across a selection never wraps the rule itself.
+    if ([currentActiveStyles containsObject:@(Divider)]) {
+      for (NSNumber *type in currentActiveStyles.allObjects) {
+        if (type.integerValue > H6 && type.integerValue != Divider)
+          [currentActiveStyles removeObject:type];
       }
     }
 
@@ -1264,9 +1282,10 @@
           // do nothing, proper closing paragraph tags have been already
           // appended
         } else {
-          [result appendString:@"</p>"];
+          if (!bareRule) [result appendString:@"</p>"];
         }
       }
+      bareRule = NO;
 
       // clear the previous styles
       previousActiveStyles = [[NSSet<NSNumber *> alloc] init];
@@ -1338,8 +1357,10 @@
               [self prepareCssStyleString:currentRange.location
                              isOpeningTag:YES
                                      host:host];
-          [result appendString:[NSString stringWithFormat:@"\n<p%@>",
-                                                          cssStyleString]];
+          bareRule = [currentActiveStyles containsObject:@(Divider)] &&
+                     (i + 1 == text.length || [text characterAtIndex:i + 1] == '\n');
+          [result appendString:bareRule ? @"\n" :
+              [NSString stringWithFormat:@"\n<p%@>", cssStyleString]];
         }
       }
 
@@ -1471,6 +1492,11 @@
 
       // append opening tags
       for (NSNumber *style in sortedNewStyles) {
+        if ([style isEqualToNumber:@(Divider)]) {
+          [result appendString:@"<hr>"];
+          [currentActiveStyles removeObject:style];
+          continue;
+        }
         NSString *tagContent = [self tagContentForStyle:style
                                              openingTag:YES
                                                location:currentRange.location
@@ -1543,7 +1569,7 @@
                [previousActiveStyles containsObject:@([H6Style getType])]) {
       // do nothing, heading closing tag has already been appended
     } else {
-      [result appendString:@"</p>"];
+      if (!bareRule) [result appendString:@"</p>"];
     }
   } else {
     // newline character was last - some paragraph styles need to be closed
@@ -1940,9 +1966,9 @@
 
   if (align != NSTextAlignmentNatural) {
     NSInteger startLoc = [tagData[0] integerValue];
-    // Calculate range relative to plainText
-    NSInteger actualStart = startLoc + precedingImageCount;
-    NSInteger length = plainText.length - startLoc;
+    NSInteger before = [tagData[1] integerValue];
+    NSInteger actualStart = startLoc + before;
+    NSInteger length = plainText.length - startLoc + precedingImageCount - before;
 
     // Empty aligned paragraphs have no characters to attach alignment to.
     if (length == 0) {
