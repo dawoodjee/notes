@@ -28,6 +28,7 @@ import { parseHtml, textContent, type HtmlElement, type HtmlNode } from './htmlT
  *
  * ── WHAT DOES NOT SURVIVE, STATED ─────────────────────────────────────────
  *
+ * - Links keep their text and address. Markdown has no field for note link styles.
  * - Underline has no Markdown syntax; it is written as inline `<u>…</u>`
  *   (Adam, 2026-09-28 -- see the Decisions Log). Loses nothing.
  * - Empty lines between blocks (the editor's top-level `<br>`) collapse:
@@ -118,7 +119,7 @@ function renderBlock(node: HtmlElement, ctx: Ctx): string[] {
     case 'br':
     case 'hr':
       // A top-level <br> is the editor's empty line; blank lines are already
-      // how Markdown separates blocks. <hr> never comes from this editor.
+      // how Markdown separates blocks.
       return tag === 'hr' ? ['---'] : [];
     case 'ul':
     case 'ol':

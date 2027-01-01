@@ -123,7 +123,7 @@ function toVisibleLines(body: string): string[] {
  * separately -- an unreadable note reads as empty here, and it is not.
  */
 export function isBlankNote(body: string): boolean {
-  return toVisibleLines(body).length === 0;
+  return !/<hr\s*\/?>/i.test(body) && toVisibleLines(body).length === 0;
 }
 
 /**

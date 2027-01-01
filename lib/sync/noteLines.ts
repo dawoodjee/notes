@@ -135,7 +135,17 @@ export function readLines(body: string): Line[] | null {
     const attrs = readAttrs(m[3]);
     if (!attrs) return null;
 
-    if (tag === 'br' && !closing) {
+    if (tag === 'hr' && !closing) {
+      if (attrs.size) return null;
+      const rule = { ch: '<hr>', atom: true, marks };
+      if (line) (line as Line).units.push(rule);
+      else {
+        if (lists.length) return null;
+        start('p', 0, false, '');
+        lines[lines.length - 1].units.push(rule);
+        line = null;
+      }
+    } else if (tag === 'br' && !closing) {
       if (line) (line as Line).units.push({ ch: '<br>', atom: true, marks });
       else if (lists.length) return null;
       else {
@@ -259,6 +269,10 @@ export function writeLines(lines: Line[]): string {
     const text = writeUnits(line.units);
     if (!list) {
       const tag = box ? 'p' : line.kind;
+      if (!box && tag === 'p' && text === '<hr>') {
+        out += '<hr>\n';
+        continue;
+      }
       out += text || tag !== 'p' || style ? `<${tag}${style}>${text}</${tag}>\n` : '<br>\n';
       continue;
     }
