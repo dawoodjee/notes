@@ -1,6 +1,6 @@
 # Parity plan: web, then iPad, then desktop
 
-**Status: proposed 2027-01-01, waiting for Adam's review.** Android 0.6.2-dev11 is the reference. Each stage gets its own branch, and a short plan before any code. Technical notes on the Android features are in `mobile-to-desktop.md`.
+**Status: stage 1 approved by Adam, 2027-01-01.** Android 0.6.2-dev11 is the reference. Each stage gets its own branch, and a short plan before any code. Technical notes on the Android features are in `mobile-to-desktop.md`.
 
 ## Where things stand (checked in the code)
 
@@ -71,3 +71,8 @@ Adam: "each should create an independent/dynamic preview, unless we can sync it 
 - **The title and address are written only when a link is added or its style is changed,** never by opening a note.
 - *Cost:* the picture's site sees a visit from each device that shows it. The app sends no note text and asks the browser not to say which page it came from.
 - *Cost:* a link added on web shows only the site's name until a phone, tablet or desktop fills it in.
+
+### 2027-01-01: Links on a computer, and stage 1 starts
+Adam on the table above: "behaviour sounds good, but i havent tested it because we have only worked on android." Build it that way in stage 2, then Adam tries it on web before it's released.
+- *Cost:* double-click opens a link, so it no longer selects a word inside one.
+- **Stage 1 starts now,** on `parity-1-stop-losses`.
