@@ -13,12 +13,34 @@ import org.jsoup.Jsoup
 import java.net.InetAddress
 import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
+import kotlin.math.roundToInt
 
-internal data class LinkPreview(val title: String?, val image: Bitmap?)
+internal data class LinkPreview(
+    val title: String?,
+    val image: Bitmap?,
+    val upgrade: Boolean = false,
+    val thumbnail: Bitmap? = null,
+) {
+    // Reduce in stages so bilinear filtering sees more than a few isolated source pixels.
+    fun forDisplay(side: Int): LinkPreview {
+        val source = image ?: return this
+        val size = minOf(source.width, source.height)
+        if (size <= side) return this
+        var square = Bitmap.createBitmap(source, (source.width-size)/2, (source.height-size)/2, size, size)
+        while (square.width > side) {
+            val next = maxOf(side, square.width / 2)
+            square = Bitmap.createScaledBitmap(square, next, next, true)
+        }
+        return copy(thumbnail = square)
+    }
+}
 
-/** Only a local insertion or an explicit style change can contact a site. Never crawl a synced note. */
+/** Only explicit local actions or a verified legacy cache hit can contact a site. Never crawl a synced note. */
 internal object LinkPreviews {
-    private val cached = LruCache<String, LinkPreview>(36)
+    private val cached = object : LruCache<String, LinkPreview>(16 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: LinkPreview) = 4096 +
+            (value.image?.allocationByteCount ?: 0) + (value.thumbnail?.allocationByteCount ?: 0)
+    }
     private val failed = LruCache<String, Boolean>(64)
     // One callback per editor refreshes all current occurrences, even if their spans changed.
     private class Pending(var fetchAllowed: Boolean, var retry: Boolean, val callbacks: MutableMap<Any, () -> Unit>)
@@ -87,32 +109,42 @@ internal object LinkPreviews {
         val work = Pending(allowFetch, retry, mutableMapOf(owner to result))
         pending[url] = work
         val app = context.applicationContext
+        val metrics = context.resources.displayMetrics
+        val width = minOf(metrics.widthPixels, (480 * metrics.density).roundToInt(), 1280).coerceAtLeast(1)
+        val side = (44 * metrics.density).roundToInt().coerceIn(1, 256)
         scope.launch {
             try {
-                val disk = withContext(dispatcher) {
-                    runCatching { LinkPreviewCache.read(LinkPreviewCache.file(app.cacheDir, url)) }.getOrNull()
+                val (file, disk) = withContext(dispatcher) {
+                    val file = LinkPreviewCache.file(app.cacheDir, url)
+                    file to runCatching { LinkPreviewCache.read(file)?.forDisplay(side) }.getOrNull()
                 }
-                val preview = disk?.takeUnless { work.retry && it.image == null } ?: if (work.fetchAllowed) withContext(dispatcher) {
-                    runCatching { fetch(url) }.getOrNull()?.also {
-                        runCatching { LinkPreviewCache.write(LinkPreviewCache.file(app.cacheDir, url), it) }
-                    }
-                } else null
-                // Callbacks may ask for this URL again, so it must not look pending.
-                pending.remove(url)
-                if (preview != null) {
+                fun publish(preview: LinkPreview) {
                     failed.remove(url)
                     cached.put(url, preview)
-                } else if (work.fetchAllowed) {
-                    failed.put(url, true)
+                    work.callbacks.values.toList().forEach { it() }
                 }
-                if (preview != null || work.fetchAllowed) work.callbacks.values.forEach { it() }
+                val upgrade = disk?.upgrade == true
+                if (upgrade) publish(disk)
+                val fetchNeeded = upgrade || (work.fetchAllowed && (disk == null || work.retry && disk.image == null))
+                val preview = if (fetchNeeded) withContext(dispatcher) {
+                    runCatching { fetch(url, width)?.forDisplay(side) }.getOrNull()
+                        ?.takeIf { !upgrade || it.image != null }
+                        ?.also { runCatching { LinkPreviewCache.write(file, it) } }
+                } else disk
+                pending.remove(url)
+                if (preview != null) {
+                    publish(preview)
+                } else if (!upgrade && work.fetchAllowed) {
+                    failed.put(url, true)
+                    work.callbacks.values.forEach { it() }
+                }
             } finally {
                 if (pending[url] === work) pending.remove(url)
             }
         }
     }
 
-    private fun fetch(url: String): LinkPreview? {
+    private fun fetch(url: String, width: Int): LinkPreview? {
         val (base, html) = read(url.toHttpUrlOrNull() ?: return null, false) ?: return null
         val doc = Jsoup.parse(html.inputStream(), null, base.toString())
         val title = (doc.selectFirst("meta[property=og:title]")?.attr("content")?.takeIf { it.isNotBlank() }
@@ -124,16 +156,22 @@ internal object LinkPreviews {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
             if (bounds.outWidth !in 1..16384 || bounds.outHeight !in 1..16384) return@runCatching null
+            val longest = maxOf(bounds.outWidth, bounds.outHeight)
+            val scale = maxOf(width.toFloat() / bounds.outWidth, width * 9f / 16 / bounds.outHeight)
+                .coerceAtMost(minOf(1f, 1280f / longest))
+            val target = (longest * scale).roundToInt()
             val options = BitmapFactory.Options().apply { inSampleSize = 1 }
-            while (maxOf(bounds.outWidth, bounds.outHeight) / options.inSampleSize > 448) options.inSampleSize *= 2
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+            while (longest / (options.inSampleSize * 2) >= target) options.inSampleSize *= 2
+            val sampled = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return@runCatching null
+            Bitmap.createScaledBitmap(sampled, (bounds.outWidth * scale).roundToInt().coerceIn(1, sampled.width),
+                (bounds.outHeight * scale).roundToInt().coerceIn(1, sampled.height), true)
         }.getOrNull()
         return if (title == null && image == null) null else LinkPreview(title, image)
     }
 
     private fun read(initial: HttpUrl, image: Boolean): Pair<HttpUrl, ByteArray>? {
         var url = initial
-        val limit = if (image) 2_097_152L else 262_144L
+        val limit = if (image) 6L * 1024 * 1024 else 262_144L
         repeat(4) {
             if (!url.isHttps || url.port != 443 || url.username.isNotEmpty() || url.password.isNotEmpty() ||
                 '.' !in url.host || url.host.endsWith(".local")) return null
@@ -144,7 +182,9 @@ internal object LinkPreviews {
                 } else {
                     val type = response.body?.contentType() ?: return null
                     if (!response.isSuccessful || (if (image) type.type != "image" else type.subtype != "html")) return null
-                    return url to response.peekBody(limit).bytes()
+                    val body = response.peekBody(if (image) limit + 1 else limit).bytes()
+                    if (body.size > limit) return null
+                    return url to body
                 }
             }
         }

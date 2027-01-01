@@ -138,20 +138,28 @@ fun LinkOptionsSheet(
                     }
                 } else {
                     val safe = EditorLinkUtils.normalizeUrl(link.url)
-                    Box(Modifier.weight(1f).heightIn(min = 48.dp)
+                    var opened by remember(link) { mutableStateOf(false) }
+                    Row(Modifier.weight(1f).heightIn(min = 48.dp)
                         .clickable(enabled = safe != null, onClickLabel = stringResource(R.string.link_open)) {
-                            safe?.let(onOpen)
-                        }.padding(horizontal = 10.dp), contentAlignment = Alignment.CenterStart) {
-                        Text(EditorLinkUtils.host(link.url), maxLines = 1,
+                            if (safe != null && !opened) {
+                                opened = true
+                                onOpen(safe)
+                            }
+                        }.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(EditorLinkUtils.host(link.url), Modifier.weight(1f, fill = false), maxLines = 1,
                             overflow = TextOverflow.Ellipsis, color = colors.mutedForeground, fontSize = 14.sp)
+                        if (safe != null) {
+                            Icon(NotesIcons.ExternalLink, null, Modifier.size(16.dp), tint = colors.mutedForeground)
+                        }
                     }
                     VerticalDivider(Modifier.height(22.dp), color = colors.border)
                     if (canEdit && link.segmentId != null) {
                         val style = stringResource(link.layout.label)
                         val description = stringResource(R.string.link_cycle, style)
-                        TextButton(onClick = onCycle, modifier = Modifier.semantics {
+                        TextButton(onClick = onCycle, modifier = Modifier.widthIn(max = 104.dp).semantics {
                             contentDescription = description
-                        }) { Text(style, color = colors.foreground, maxLines = 1) }
+                        }) { Text(style, color = colors.foreground, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     }
                     IconButton(onClick = { onCopy(link.url) }) {
                         Icon(NotesIcons.Copy, stringResource(R.string.link_copy), Modifier.size(19.dp))

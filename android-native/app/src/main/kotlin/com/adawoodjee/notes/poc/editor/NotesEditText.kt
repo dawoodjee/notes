@@ -21,6 +21,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
+import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -1488,7 +1489,9 @@ class NotesEditText @JvmOverloads constructor(
                 downOnCheckboxSpan = null
                 downCheckboxLine = -1
 
-                val hitLink = if (!hasSelection() && onLinkTapped != null) {
+                val primary = !event.isFromSource(InputDevice.SOURCE_MOUSE) ||
+                    event.buttonState == MotionEvent.BUTTON_PRIMARY
+                val hitLink = if (primary && !hasSelection() && onLinkTapped != null) {
                     findLinkAtTouch(event.x, event.y)
                 } else {
                     null
@@ -1873,7 +1876,12 @@ class NotesEditText @JvmOverloads constructor(
             !useLabel && preview != null && preview.title == null -> context.getString(R.string.link_no_title)
             else -> EditorLinkUtils.host(span.url)
         }
-        ed.setSpan(LinkInk(effective, display, EditorLinkUtils.host(span.url), preview?.image,
+        val picture = when (effective) {
+            LinkStyle.SQUARE -> preview?.image
+            LinkStyle.PILL -> preview?.thumbnail ?: preview?.image
+            else -> null
+        }
+        ed.setSpan(LinkInk(effective, display, EditorLinkUtils.host(span.url), picture,
             styleColors, available, subtitle, warn = broken && effective == LinkStyle.PILL),
             start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         // LineHeightSpan swaps alone can leave stale line metrics in DynamicLayout.

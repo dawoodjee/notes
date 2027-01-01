@@ -25,6 +25,17 @@ internal class LinkInk(
     private val gutter = if (wide || pill) 4*d else 0f
     private val cardWidth = minOf(available - 2*gutter - 8*d, 480*d)
     private val height = if (wide) cardWidth * 9/16 else 54*d
+    private val picturePaint = picture?.let { Paint(Paint.FILTER_BITMAP_FLAG) }
+    private val pictureBounds = picture?.let {
+        val w = if (wide) cardWidth else 44*d
+        val h = if (wide) height else 44*d
+        val cx = if (wide) w/2 else 27*d
+        val cy = if (wide) h/2 else 27*d
+        val scale = maxOf(w/it.width, h/it.height)
+        val halfW = it.width * scale / 2
+        val halfH = it.height * scale / 2
+        RectF(cx - halfW, cy - halfH, cx + halfW, cy + halfH)
+    }
     private val gap = (5*d).roundToInt()
 
     private val cardAscent = -kotlin.math.ceil(height).toInt() - gap
@@ -114,13 +125,8 @@ internal class LinkInk(
         val image = if (wide) box else RectF(5*d,5*d,49*d,49*d)
         val picSave = canvas.save()
         canvas.clipPath(Path().apply { addRoundRect(image,12*d,12*d,Path.Direction.CW) })
-        if (picture != null) {
-            val scale = maxOf(image.width()/picture.width, image.height()/picture.height)
-            val halfW = picture.width * scale / 2
-            val halfH = picture.height * scale / 2
-            val crop = RectF(image.centerX() - halfW, image.centerY() - halfH,
-                image.centerX() + halfW, image.centerY() + halfH)
-            canvas.drawBitmap(picture, null, crop, Paint(Paint.FILTER_BITMAP_FLAG))
+        if (picture != null && pictureBounds != null) {
+            canvas.drawBitmap(picture, null, pictureBounds, picturePaint)
         } else {
             p.shader = LinearGradient(image.left, image.top, image.left, image.bottom,
                 colors.codeBackground,

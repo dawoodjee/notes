@@ -3,6 +3,8 @@ package com.adawoodjee.notes.poc.editor
 import android.app.Application
 import android.graphics.Bitmap
 import android.view.View.MeasureSpec
+import android.view.MotionEvent
+import android.view.InputDevice
 import android.widget.FrameLayout
 import com.adawoodjee.notes.poc.ui.theme.LinkStyle
 import com.adawoodjee.notes.poc.ui.theme.UiPreferences
@@ -264,5 +266,53 @@ class CardAndCodeLayoutTest {
         tap()
         org.robolectric.shadows.ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS)
         assertEquals(1, taps)
+    }
+    private fun click(e: NotesEditText, button: Int, shift: Float = 0f) {
+        val now = android.os.SystemClock.uptimeMillis()
+        val pointer = MotionEvent.PointerProperties().apply { id = 0; toolType = MotionEvent.TOOL_TYPE_MOUSE }
+        val coords = MotionEvent.PointerCoords().apply {
+            x = e.totalPaddingLeft + 20*d + shift
+            y = e.totalPaddingTop + e.layout.getLineBottom(0)/2f
+        }
+        for (action in 0..1) {
+            val event = MotionEvent.obtain(now, now + action*20, action, 1, arrayOf(pointer), arrayOf(coords),
+                0, if (action == 0) button else 0, 1f, 1f, 0, 0, InputDevice.SOURCE_MOUSE, 0)
+            e.dispatchTouchEvent(event)
+            event.recycle()
+        }
+    }
+
+    @Test fun secondaryDoubleClickDoesNotOpen() {
+        LinkPreviews.seed(url, LinkPreview("Mountains", null))
+        val e = attached("""<p><a href="$url" data-notes-layout="pill">$url</a></p>""")
+        e.clearFocus()
+        e.onLinkTapped = {}
+        repeat(2) { click(e, MotionEvent.BUTTON_SECONDARY) }
+        assertEquals(null, org.robolectric.Shadows.shadowOf(app).nextStartedActivity)
+    }
+
+    @Test fun primaryDoubleClickOpensOnceAndSingleClickShowsOptions() {
+        LinkPreviews.seed(url, LinkPreview("Mountains", Bitmap.createBitmap(16, 9, Bitmap.Config.ARGB_8888)))
+        val intents = org.robolectric.Shadows.shadowOf(app)
+        for (style in listOf("title", "url", "pill", "square")) for (focused in listOf(false, true)) {
+            val e = attached("""<p><a href="$url" data-notes-layout="$style">$url</a></p>""")
+            if (focused) e.requestFocus() else e.clearFocus()
+            e.setSelection(0)
+            assertEquals(focused, e.isFocused)
+            assertEquals(style, e.findLinkAtOffset(e.editableText, 0)?.layout?.name?.lowercase())
+            var taps = 0
+            e.onLinkTapped = { taps++ }
+            click(e, MotionEvent.BUTTON_PRIMARY)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS)
+            click(e, MotionEvent.BUTTON_PRIMARY, 3f)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+            assertEquals("$style focused=$focused", url, intents.nextStartedActivity?.dataString)
+            assertEquals(null, intents.nextStartedActivity)
+            assertEquals(0, taps)
+            assertTrue(!e.hasSelection())
+            click(e, MotionEvent.BUTTON_PRIMARY)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+            assertEquals(1, taps)
+        }
     }
 }
