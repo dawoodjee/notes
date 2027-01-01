@@ -764,6 +764,7 @@ export default function NoteEditorPane({
               formatHuesFirst={huesFirst}
               onCloseFormat={closeFormat}
               onToolsChange={setTools}
+              canWrite={canEdit}
               onPanelChange={setPanelOpen}
             />
           </Box>

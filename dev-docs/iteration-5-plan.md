@@ -143,6 +143,7 @@ Adam, from the "Notes" note in the app: "give me images and a light but accurate
 
 - **Speech becomes text only on the device.** The sound never leaves it and isn't kept. *Cost:* tidying follows rules, so it is less clever than Google's Rambler, and browsers that can't do it on the device (Safari, Firefox) show no microphone.
 - **The format bar becomes the listening bar,** and the words land in the note. *Cost:* words shift a little as they are tidied.
+  - **Replaced the same day:** see "The voice button stands on its own" below.
 - **An image is as wide as the text, at most 480, never wider than the screen,** with corners of 16. *Cost:* a photo takes much of a phone's screen.
 - **Encrypted images wait on Cloudflare R2 for at most 7 days,** then R2 deletes them itself. *Cost:* one more company, and an account only Adam can open.
 - **Not in the first version of images:** backup to Drive, blurred previews, clearing the server before 7 days. *Accepted:* until Drive backup exists, an image older than 7 days lives only on the person's devices.
@@ -151,6 +152,26 @@ Adam, from the "Notes" note in the app: "give me images and a light but accurate
 - **Midnight mode,** for notes in the middle of the night: dimmer than the phone's lowest brightness, dimmer icons, fonts and keyboard. On by itself at the first open between midnight and 5:59. Easy to switch off from the toolbar, and offered there between 21:00 and 7:00, otherwise in the note menu. Times adjustable in Settings > Appearance: two presets and a custom one.
 - **Journals** with smart dates on titles and bullets, written towards the top or the bottom.
 - **Growth:** automatic sharing prompts, and ready-made social posts from your own insights.
+
+### 2026-12-27: How voice behaves (my calls while building it)
+- **iPhone and iPad use Apple's newer recogniser** through a small module of our own (`modules/voice-listener`), not the library. The library falls back to Apple's servers without saying so when the language isn't on the device. The newer one has no online mode. *Cost:* no microphone below iOS 26.
+- **Android uses the library** (`expo-speech-recognition`) from Android 13, only when the recogniser on the device is there. Below 13 it would go online, so there is no microphone.
+- **On the web, only real Google Chrome on a computer is asked.** Other browsers built from the same source have the same function, and in one of them (the test browser) calling it crashed the whole page, on every open. If a page ever dies while asking, that Chrome version isn't asked again. *Cost:* no microphone in Brave, Edge and Opera, even where it might work.
+- **Accuracy:** 36 recordings made on the Mac (6 sentences, 6 accents) came out 6.5% different, mostly harmless ("two" as "2"). Real voices haven't been measured. The older engine couldn't be compared, because it isn't available in a simulator.
+- **In an empty new note,** the first sentence becomes the title and the rest goes under it.
+- **With no cursor in the note,** the words go on their own line at the end. With the cursor inside a word, they go after that word.
+- **Typing while it listens** keeps the words and stops listening. Another device's edit waits until it stops.
+- **The phone's own microphone question isn't "leaving".** The first try used to be dropped by it, and an empty new note was thrown away as well. Leaving for real still stops the microphone and keeps the words.
+- **Android shows it is listening only once the recogniser says it is ready.** One that hasn't said so after 8 seconds gives "Dictation stopped. Try again."
+- **Found on the way, already live since August:** on a phone, a new note left empty was deleted when you switched apps, and you came back to a blank screen with no way back (Android's back gesture got out, an iPhone couldn't). Now it stays open, as in Apple Notes, and is tidied away when you leave it for the list. *Cost:* if the app is closed while it's open, the empty note is still there next time. A note deleted for good on another device now takes a phone back to the list too.
+- **Found on the way, already live:** in Safari on a computer, the first line of a new note wasn't a title. Safari focuses the editor before its content is in, so the title check turned the real title off. Fixed; goes live with the next web release.
+
+### 2026-12-27: The voice button stands on its own
+Adam, after trying it on a phone: "i think we need a separate floating button". From three previews: "A but vanish when the keyboard comes on, it shouldnt move. ise the voice wave icon".
+
+- **A round button in the note's bottom right corner,** the same on phone, iPad and web, with the voice wave on it. It never moves. It stretches into the listening bar and shrinks back. No microphone in the format bar or beside Aa.
+- **It goes away while the keyboard is up.** *Cost:* to dictate while typing on a phone, close the keyboard first.
+- *My calls:* no tap into the note is needed first, and then the words go at the end. It also gives way to the format bar, its panel and Find. The listening bar does ride the keyboard if you tap into the note while it listens, or the keyboard would cover ✓ and ✕. The last line of a note can always scroll clear of the button. On the web that needed a small editor change (patch `0032`).
 
 ### 2026-12-26: Stage 5 split, and what sync does when two devices disagree
 **Split:** 5a sync; 5b notes written signed out, the install offer, sign-in upkeep, names for the 51 unnamed buttons; 5c the slow first visit.
@@ -414,4 +435,8 @@ From Adam's Mac, signed out, clean headless Chrome against web.notes.casa, three
 - **Stage 5a part 3, the view stays still on iPhone and iPad (2026-12-27).** Another device's edit used to throw the view to the end of the note when the cursor was in it. Editor patch `0029`.
   - **Measured on the iPad simulator with a 150-line note:** reading, cursor on screen, cursor off screen, a new line above, a long burst: 0 points moved, also in between (film, frame by frame).
   - **Two older Undo bugs found on the way, also in 0.5.2, both fixed.** Undo in a long note jumped to the top. And the cursor came back one letter too far, because iOS reports the cursor before the text, so the first typed letter was already counted (`lib/notes/undoHistory.ts`).
-  - **Android still to do.**
+  - **Android:** see below, 2026-12-27.
+- **Stage 5a part 3, Android (2026-12-27, pulled forward by voice).** Ending a dictation by typing slid a long note by two items. The editor (patch `0031`) now keeps the caret and the top line itself, as on iPhone, so the app's own caret repair (`caretMap.ts`) is gone.
+- **Voice to note (2026-12-27, for 0.5.3).** `lib/voice/`: `tidy.ts` holds the rules, `insertSpoken.ts` puts lines into a note, `dictation.ts` runs one dictation from start to end. Simulators can't recognise speech, so a build with `EXPO_PUBLIC_VOICE_STANDIN=1` speaks from a script. Never release one: check the bundle for "pack the chargers".
+  - **Checked on Android (emulator) with a browser as the second device:** a line added above by the other device moves neither view nor cursor. Edits made unaware of each other all survive, also on one line. An edit that arrives during dictation waits and is then merged.
+  - **Not checked by me:** a real voice, on any device. Simulators and the emulator only play a script.

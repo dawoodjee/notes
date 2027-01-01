@@ -503,6 +503,12 @@ export interface EnrichedTextInputInstance {
   setSelection: (start: number, end: number) => void;
   /** Web (patch 0024), iOS (0025) and Android (0026): select and paint a Find match without focusing. */
   showFindMatch?: (start: number, end: number) => void;
+  /**
+   * Vendored (patch 0030). Shows `value` as ONE step from `before`: a single
+   * Undo goes back to it. For text that was drawn in many small versions first.
+   * @platform web
+   */
+  replaceAsStep?: (before: string, value: string) => void;
   /** Web (0024), iOS (0025) and Android (0026): remove the painted Find match. */
   clearFindMatch?: () => void;
 

@@ -5,10 +5,12 @@ import {
   useImperativeHandle,
   useMemo,
   useRef,
+  useState,
   type CSSProperties,
 } from 'react';
 import './EnrichedText.css';
 import type { Node } from '@tiptap/pm/model';
+import { closeHistory } from '@tiptap/pm/history';
 import type {
   EnrichedTextInputInstance,
   EnrichedTextInputProps,
@@ -172,8 +174,27 @@ export const EnrichedTextInput = ({
   useHtmlNormalizer = ENRICHED_TEXT_INPUT_DEFAULT_PROPS.useHtmlNormalizer,
   sanitizationConfig,
   textShortcuts = ENRICHED_TEXT_INPUT_DEFAULT_PROPS.textShortcuts,
+  scrollInsetBottom = 0,
 }: EnrichedTextInputProps) => {
   assertBrowserEnvironment('EnrichedTextInput');
+
+  // Vendored (patch 0032): keep the caret above what floats over the bottom.
+  // Getters, because the editor reads these at every scroll but is given its
+  // options only once.
+  const insetRef = useRef(scrollInsetBottom);
+  insetRef.current = scrollInsetBottom;
+  const [clearOfBottom] = useState(() => {
+    const sides = (least: number) => ({
+      top: least,
+      left: least,
+      right: least,
+      get bottom() {
+        return Math.max(least, insetRef.current);
+      },
+    });
+    // ProseMirror's own defaults are 0 and 5.
+    return { scrollThreshold: sides(0), scrollMargin: sides(5) };
+  });
 
   const tiptapContent =
     defaultValue != null
@@ -343,6 +364,7 @@ export const EnrichedTextInput = ({
         onChangeSelection?.(adaptWebToNativeEvent(null, { start, end, text }));
       },
       editorProps: {
+        ...clearOfBottom,
         handleKeyDown: (view, event) => handleKeyDown(view.state.doc, event),
         handleDOMEvents: {
           click: (view, event) => {
@@ -451,6 +473,19 @@ export const EnrichedTextInput = ({
           )
         );
       },
+      replaceAsStep: (before: string, value: string) =>
+        runSafelyInEditor(editor, (e) => {
+          const ready = (html: string) =>
+            prepareHtmlForTiptap(
+              html,
+              useHtmlNormalizerRef.current,
+              sanitizationConfigRef.current
+            );
+          setContentOutsideHistory(e, ready(before));
+          e.view.dispatch(closeHistory(e.state.tr));
+          e.commands.setContent(ready(value), SET_CONTENT_OPTIONS);
+          e.view.dispatch(closeHistory(e.state.tr));
+        }),
       // Tiptap's own history: ProseMirror steps, so it is exact and keeps the
       // selection. Grouping is the History extension's (typing within its
       // newGroupDelay is one step).

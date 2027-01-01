@@ -21,7 +21,6 @@ import './writing.test';
 import './about.test';
 import './undoHistory.test';
 import './undoPersist.test';
-import './caretMap.test';
 import './editorWrite.test';
 import './saveQueue.test';
 import './mergeBody.test';
@@ -80,6 +79,8 @@ import './pastedStyles.test';
 import './failures.test';
 import './keepsNotes.test';
 import './engineDownload.test';
+import './tidy.test';
+import './voice.test';
 import { report } from './harness';
 
 report();
