@@ -77,6 +77,13 @@ export function insertSpoken(
 
   const from = find(lines, Math.min(place.start, place.end));
   const to = find(lines, Math.max(place.start, place.end));
+  // Beside a divider alone on its line: a line of its own, as when typing there.
+  if (place.start === place.end && lines[from.line].units.length === 1 && lines[from.line].units[0].ch === '<hr>') {
+    const line = from.line + from.unit;
+    lines.splice(line, 0, blank('p'));
+    from.line = to.line = line;
+    from.unit = to.unit = 0;
+  }
   const here = lines[from.line];
   if (place.start === place.end) {
     // Inside a word: after it, not through it.

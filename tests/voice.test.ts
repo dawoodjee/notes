@@ -48,6 +48,17 @@ describe('insertSpoken', () => {
   it('between words, with the spaces it needs', () => {
     expect(put('<p>Call Sam today</p>', 'Call Sam today', 8, [['p', 'And Kim']])).toEqual(['<p>Call Sam and Kim today</p>', 16]);
   });
+  it('beside a divider, the words get a line of their own', () => {
+    const note = '<p>a</p>\n<hr>\n<p>b</p>';
+    const text = 'a\n\uFFFC\nb';
+    expect(put(note, text, 3, [['p', 'Buy milk']])).toEqual(['<p>a</p>\n<hr>\n<p>Buy milk</p>\n<p>b</p>', 12]);
+    expect(put(note, text, 2, [['p', 'Buy milk']])).toEqual(['<p>a</p>\n<p>Buy milk</p>\n<hr>\n<p>b</p>', 10]);
+    expect(put(note, text, 1, [['p', 'Buy milk']])).toEqual(['<p>a buy milk</p>\n<hr>\n<p>b</p>', 10]);
+  });
+  it('a styled link elsewhere in the note is left alone', () => {
+    const link = '<p><a href="https://a.b/" data-notes-layout="pill" data-notes-title="A &gt; B">A</a>, c</p>';
+    expect(put(`<p>x</p>\n${link}`, 'x\nA, c', 1, [['p', 'Sam']])[0]).toBe(`<p>x Sam</p>\n${link}`);
+  });
   it('after a full stop it keeps its capital, and names always do', () => {
     expect(put('<p>Done.</p>', 'Done.', 5, [['p', 'Call Sam.']])[0]).toBe('<p>Done. Call Sam.</p>');
     expect(put('<p>Call</p>', 'Call', 4, [['p', 'Sam']])[0]).toBe('<p>Call Sam</p>');
