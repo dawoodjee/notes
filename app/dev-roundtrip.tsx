@@ -34,7 +34,7 @@ import { EnrichedTextInput, type EnrichedTextInputInstance } from 'react-native-
 
 import { useLocalSearchParams } from 'expo-router';
 
-import { isList, readLines, sameLines } from '@/lib/sync/noteLines';
+import { readLines, sameLines } from '@/lib/sync/noteLines';
 import { isPowerSyncReady, listAllNotes } from '@/lib/powersync/db';
 import { toEnrichedHtml } from '@/lib/notes/htmlMigrate';
 import type { Note } from '@/types/note';
@@ -131,15 +131,14 @@ const SHARED: { id: string; body: string }[] = __DEV__
 const MARK = 'Type here';
 const typed = (body: string) => body.replace(MARK, `${MARK}x`);
 
-/** Where the native text has the caret just after MARK. */
+/** The caret just after MARK. The editor leaves out its own invisible characters. */
 function caretIn(body: string): number {
   let at = 0;
   for (const line of readLines(body) ?? []) {
     const text = line.units.map((u) => (u.atom ? '\uFFFC' : u.ch)).join('');
     const found = text.indexOf(MARK);
     if (found >= 0) return at + found + MARK.length;
-    // iOS holds an empty list or box line open with one invisible character.
-    at += (text.length || (isList(line) || line.box ? 1 : 0)) + 1;
+    at += text.length + 1;
   }
   return 0;
 }

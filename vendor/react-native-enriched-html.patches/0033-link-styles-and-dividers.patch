@@ -981,34 +981,28 @@ index 6d43e91..f1425dd 100644
  
    NSMutableDictionary *dict = [NSMutableDictionary new];
 diff --git a/ios/utils/TextInsertionUtils.mm b/ios/utils/TextInsertionUtils.mm
-index 5419261..64cf277 100644
+index 5419261..3dd304d 100644
 --- a/ios/utils/TextInsertionUtils.mm
 +++ b/ios/utils/TextInsertionUtils.mm
-@@ -43,12 +43,19 @@ + (void)replaceText:(NSString *)text
-   }
+@@ -44,10 +44,15 @@ + (void)replaceText:(NSString *)text
  
    UITextView *textView = host.textView;
--  [textView.textStorage replaceCharactersInRange:range withString:text];
--  if (additionalAttrs != nullptr) {
+   [textView.textStorage replaceCharactersInRange:range withString:text];
++  // The new text takes on the first replaced character's attributes. Empty
++  // list, quote and code lines rely on that, but a divider or image must not
++  // spread to the letters that replace it.
++  NSRange newRange = NSMakeRange(range.location, text.length);
++  for (NSString *key in @[ @"EnrichedDivider", @"EnrichedImage", NSAttachmentAttributeName ]) {
++    [textView.textStorage removeAttribute:key range:newRange];
++  }
+   if (additionalAttrs != nullptr) {
 -    [textView.textStorage
 -        addAttributes:additionalAttrs
 -                range:NSMakeRange(range.location, [text length])];
-+  // Plain replacement inherits the first selected character's attributes,
-+  // including its attachment. Only an explicit insertion may add one back.
-+  NSMutableDictionary *attrs = [textView.typingAttributes mutableCopy];
-+  [attrs removeObjectForKey:@"EnrichedDivider"];
-+  [attrs removeObjectForKey:@"EnrichedImage"];
-+  [attrs removeObjectForKey:NSAttachmentAttributeName];
-+  if (additionalAttrs) {
-+    [attrs addEntriesFromDictionary:additionalAttrs];
++    [textView.textStorage addAttributes:additionalAttrs range:newRange];
    }
-+  NSAttributedString *replacement =
-+      [[NSAttributedString alloc] initWithString:text attributes:attrs];
-+  [textView.textStorage replaceCharactersInRange:range
-+                           withAttributedString:replacement];
  
    if (withSelection) {
-     if (![textView isFirstResponder]) {
 diff --git a/ios/utils/WordsUtils.mm b/ios/utils/WordsUtils.mm
 index b08c6c8..7a0f37f 100644
 --- a/ios/utils/WordsUtils.mm

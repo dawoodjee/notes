@@ -68,7 +68,8 @@ Branch `parity-1-stop-losses`. Editor patch `0033` (`i5-voice` holds `0030` to `
 
 ## Questions for Adam
 
-1. **Desktop needs new tools:** Rust and Tauri, and an Apple Developer account for a Mac app that opens without warnings. Confirm before stage 5.
+1. **Sync, before stage 2:** if one device restyles a link while another edits the same link's words, the style change can be lost, or the link can split in two. Bold does the same today. It matters more once stage 2 fills in titles by itself. Recommended: merge a link's fields one by one, and apply a style change to the whole link. *Cost:* a change to the merge, so it needs its own tests and two-device run.
+2. **Desktop needs new tools:** Rust and Tauri, and an Apple Developer account for a Mac app that opens without warnings. Confirm before stage 5.
 
 ## Who does what
 
@@ -102,3 +103,7 @@ Adam on the table above: "behaviour sounds good, but i havent tested it because 
 ### 2027-01-01: Stage 1 keeps every `data-notes-*` attribute on a link
 Delegated with the stage. Old apps drop link attributes they don't know, so stage 2's title and picture address would be lost by any app still on stage 1 if only the style were kept.
 - *Cost:* an unknown or nonsense value is kept and synced for good. Pasted links can carry them too, so stage 2 must check a picture's address before loading it.
+
+### 2027-01-01: A link loaded from a note is left alone
+Delegated with the stage, after the second review. The editors used to re-check saved addresses on every edit. That swallowed a following comma or bracket into the link, dropped the link, or joined two neighbours. Now only an address typed since the note was opened is linked, extended and unlinked automatically.
+- *Cost:* after reopening a note, typing more onto the end of a saved address no longer extends its link.

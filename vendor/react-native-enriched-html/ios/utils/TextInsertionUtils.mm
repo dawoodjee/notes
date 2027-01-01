@@ -43,19 +43,17 @@
   }
 
   UITextView *textView = host.textView;
-  // Plain replacement inherits the first selected character's attributes,
-  // including its attachment. Only an explicit insertion may add one back.
-  NSMutableDictionary *attrs = [textView.typingAttributes mutableCopy];
-  [attrs removeObjectForKey:@"EnrichedDivider"];
-  [attrs removeObjectForKey:@"EnrichedImage"];
-  [attrs removeObjectForKey:NSAttachmentAttributeName];
-  if (additionalAttrs) {
-    [attrs addEntriesFromDictionary:additionalAttrs];
+  [textView.textStorage replaceCharactersInRange:range withString:text];
+  // The new text takes on the first replaced character's attributes. Empty
+  // list, quote and code lines rely on that, but a divider or image must not
+  // spread to the letters that replace it.
+  NSRange newRange = NSMakeRange(range.location, text.length);
+  for (NSString *key in @[ @"EnrichedDivider", @"EnrichedImage", NSAttachmentAttributeName ]) {
+    [textView.textStorage removeAttribute:key range:newRange];
   }
-  NSAttributedString *replacement =
-      [[NSAttributedString alloc] initWithString:text attributes:attrs];
-  [textView.textStorage replaceCharactersInRange:range
-                           withAttributedString:replacement];
+  if (additionalAttrs != nullptr) {
+    [textView.textStorage addAttributes:additionalAttrs range:newRange];
+  }
 
   if (withSelection) {
     if (![textView isFirstResponder]) {
