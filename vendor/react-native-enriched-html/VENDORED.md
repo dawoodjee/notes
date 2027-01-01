@@ -165,6 +165,12 @@ Ours, in order:
   - `0021`'s Enter shortcut in `EnrichedHeading.ts` is gone.
 - **`0029-ios-keep-place`** (ours): on iOS, new content no longer moves the view or the caret. Used for another device's edit, undo, redo and Replace. The place is found by comparing the visible text before and after. `setSelection` then scrolls only as far as needed to show the caret. UIKit scrolls to the caret again in a later layout pass, so for half a second any scroll that isn't the person's is put back.
 
+- `0030` to `0032` are reserved for `i5-voice`.
+- **`0033-link-styles-and-dividers`** (ours). Editing on web or iOS keeps the link styles and dividers another device saved.
+  - Links keep every `data-notes-*` field through cleanup, paste and link edits. The fields belong to the link, so neighbours with the same address can look different.
+  - A divider takes one character, like an image. Web protects inline rules before the browser can close their paragraph. Gumbo does the same on paste. iOS draws an attachment sized to the line. A paragraph holding just the rule outside a quote or code block saves as `<hr>`.
+  - Typing beside a standalone divider gets a new line. Backspace from below or Delete from above removes the divider line. Web Find counts both images and rules.
+
 - **Code:** `package.json` points `main` and `exports` at `src/`, so Metro compiles the TypeScript like the app's own code, with no JS build step.
 - **Types:** they come from `lib/typescript/`, declaration files generated in the clone with `npx tsc -p tsconfig.build.json --noEmit false --declaration --emitDeclarationOnly --outDir <dir>`.
   - Why not from `src/`: the app's `tsc` would then typecheck the library's source against the app's React Native types. NativeWind widens `style.cursor` to `string` there, which fails three library files that are correct on their own terms.
@@ -185,7 +191,7 @@ Ours, in order:
 
 1. Clone upstream and check out the new tag.
 2. `git fetch origin pull/836/head:pr836 && git merge pr836`. Resolve conflicts with `0000` as the guide.
-3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply` the plain diffs `0007` to `0029` (not `git am` format).
+3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply` the plain diffs `0007` to `0033` in order. Skip the reserved numbers when those patches are absent.
 4. Run the tests above, then copy `src android ios cpp Package.swift *.podspec react-native.config.js package.json LICENSE README.md` over this folder. Regenerate `lib/typescript` and the codegen output, and re-apply the `package.json` edits described above.
 
 ## Going back to npm
