@@ -728,6 +728,7 @@ export default function NoteEditorPane({
               ref={editorRef}
               key={selectedNote.id}
               readOnly={!canEdit}
+              updatedAt={selectedNote.decryptFailed ? undefined : selectedNote.updatedAt}
               initialContent={selectedNote.body}
               contentRev={selectedNote.bodyRev}
               onChange={onNoteChange}

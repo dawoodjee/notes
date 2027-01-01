@@ -19,3 +19,15 @@ test('code panels match Android spacing', async ({ page }) => {
   await expect(code).toHaveCSS('font-size', '13px');
 });
 
+test('Editor preferences include the optional date and new link style', async ({ page }) => {
+  await openNotes(page);
+  await write(page, 'Diary');
+  await settings(page);
+  await page.getByText('Editor', { exact: true }).click();
+  await page.getByRole('switch', { name: 'Last edited date' }).click();
+  await page.getByText('Style for new links').click();
+  await page.getByText('Pill', { exact: true }).click();
+  await page.reload();
+  await page.getByText('Diary', { exact: true }).first().click();
+  await expect(page.getByLabel('Last edited date')).toBeVisible();
+});

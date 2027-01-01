@@ -1,3 +1,5 @@
+import { useEditorLocal } from '@/lib/settings/editorLocal';
+import { editorCopy } from '@/lib/settings/editorCopy';
 import { useLinkPopup } from './LinkPopup';
 import React, {
   forwardRef,
@@ -62,7 +64,7 @@ import {
 } from '@/lib/notes/undoHistory';
 import { getStoredHistory, loadSavedHistory, storeHistory } from '@/lib/notes/undoStore';
 import { installUndoTable } from '@/lib/notes/undoTable';
-import Animated, { useAnimatedStyle } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { Directions, Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { EDGE_RESERVED, hasCoarsePointer, swipeIndentEnabled } from '@/lib/notes/swipeIndent';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -117,6 +119,7 @@ import { NOTE_MARGIN } from '@/lib/layout/noteMargin';
 const TITLE_DELETE_MS = 400;
 
 export interface RichEditorProps {
+  updatedAt?: string;
   readOnly?: boolean;
   initialContent?: string;
   /**
@@ -382,6 +385,7 @@ function timed<A extends unknown[]>(name: string, fn: (...args: A) => void) {
 
 const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEditor(
   {
+    updatedAt,
     readOnly,
     initialContent = '',
     contentRev = null,
@@ -1494,6 +1498,16 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
 
   const type = useTypeScale();
   const { blockSpacing } = useWriting();
+  const { date } = useEditorLocal();
+  const edited = useMemo(() => {
+    if (!date || !updatedAt) return '';
+    const when = new Date(updatedAt);
+    if (!Number.isFinite(when.getTime())) return '';
+    const day = when.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+    return day + ' · ' + when.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  }, [date, updatedAt]);
+  const dateScroll = useSharedValue(0);
+  const datePosition = useAnimatedStyle(() => ({ transform: [{ translateY: -dateScroll.value }] }));
   const chrome = useEditorChrome();
   const lists = listMetrics(type.bodyLineHeight, Platform.OS);
   // Not quite opaque, on purpose: the native editor thins any fully opaque
@@ -1516,6 +1530,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       >
         <EnrichedTextInput
           ref={ref}
+          onScroll={event => { dateScroll.value = event.nativeEvent.contentOffset.y; }}
           editable={!readOnly}
           {...(webLinks && { webLinks, linkRegex: /^https?:\/\/[a-z0-9.-]+\.[a-z]{2,63}(?:[/?#]\S*)?$/i })}
           defaultValue={seedRef.current}
@@ -1545,7 +1560,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
           style={{
             flex: 1,
             paddingHorizontal: NOTE_MARGIN,
-            paddingTop: 12 + contentInsetTop,
+            paddingTop: 12 + contentInsetTop + (edited ? 20 : 0),
             ...(IS_WEB ? { paddingBottom: floatingBarInset } : null),
             color: text,
             fontSize: type.body,
@@ -1577,6 +1592,13 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
             ulCheckbox: { boxColor: colors.tint, ...lists.ulCheckbox },
           }}
         />
+        {edited ? (
+          <Animated.Text pointerEvents="none" accessibilityLabel={editorCopy.date} numberOfLines={1}
+            style={[{ position: 'absolute', top: contentInsetTop + 12, start: 0, end: 0,
+              color: muted, fontSize: 12, lineHeight: 20, textAlign: 'center' }, datePosition]}>
+            {edited}
+          </Animated.Text>
+        ) : null}
       </View>
       </GestureDetector>
       <Animated.View style={barSpacer} pointerEvents="none" />
