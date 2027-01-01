@@ -44,6 +44,28 @@ Adding images is not in this plan. Android can't do it yet either.
 
 There is no swipe with a mouse: the popup and right-click menu change the style. iPad does what Android does with a finger, and what web does with a trackpad. *Cost:* double-click no longer selects a word inside a link.
 
+## Stage 1 plan: stop the losses
+
+Branch `parity-1-stop-losses`. Editor patch `0033` (`i5-voice` holds `0030` to `0032`).
+
+**The idea.** An editor can only save what it has a place for. Cleaning up HTML less strictly isn't enough: a link needs a field for its style, and a divider needs to be a thing the editor can hold.
+
+| Part | Change |
+|---|---|
+| Links, web and iPad | Keep every `data-notes-*` attribute, known or not, in both clean-up steps and in the editor's own link. Editing a link's text keeps them. `javascript:` stays blocked |
+| Dividers, web and iPad | One character in the text, drawn as a thin line, as Android does it. Alone on its line it is saved as `<hr>` |
+| Typing beside a divider | The text goes on a line of its own. Backspace just after a divider, or Delete just before it, removes it |
+| Blank notes | A note holding only a divider isn't blank. Today it could be deleted as an empty note |
+| Sync merge | `noteLines.ts` reads and writes `<hr>` as Android's `HtmlCodec.kt` does. Today it gives up on the whole note and uses the older merge |
+| Export and import | A divider is `---` both ways. Link styles have no Markdown form, so they are left out, as on Android |
+| Find on web | Counts a divider as the one character it is, or every match after it is painted in the wrong place |
+
+**Proof.** `tests/fixtures/editorNotes.json` is the shared set of sample notes. In each, a letter is typed after "Type here", and everything else must come back the same.
+- Android: a Kotlin test. Web: `e2e/journeys/keeps.spec.ts`, in both engines, through the real database. iPad: `/dev-roundtrip` on a simulator, with a real key press in each note.
+- Opening a note must write nothing.
+
+**Not in this stage:** cards, popups, and making a divider by typing `----` on web or iPad (stage 3).
+
 ## Questions for Adam
 
 1. **Desktop needs new tools:** Rust and Tauri, and an Apple Developer account for a Mac app that opens without warnings. Confirm before stage 5.
@@ -76,3 +98,7 @@ Adam: "each should create an independent/dynamic preview, unless we can sync it 
 Adam on the table above: "behaviour sounds good, but i havent tested it because we have only worked on android." Build it that way in stage 2, then Adam tries it on web before it's released.
 - *Cost:* double-click opens a link, so it no longer selects a word inside one.
 - **Stage 1 starts now,** on `parity-1-stop-losses`.
+
+### 2027-01-01: Stage 1 keeps every `data-notes-*` attribute on a link
+Delegated with the stage. Old apps drop link attributes they don't know, so stage 2's title and picture address would be lost by any app still on stage 1 if only the style were kept.
+- *Cost:* an unknown or nonsense value is kept and synced for good. Pasted links can carry them too, so stage 2 must check a picture's address before loading it.

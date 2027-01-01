@@ -1,0 +1,118 @@
+[
+  {
+    "name": "Link title",
+    "html": "<html>\n<h1>Link title</h1>\n<p>Before <a href=\"https://example.org/a?b=1&amp;c=2\" data-notes-layout=\"title\">Example</a> after</p>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "Link url",
+    "html": "<html>\n<h1>Link url</h1>\n<p>Before <a href=\"https://example.org/a?b=1&amp;c=2\" data-notes-layout=\"url\">Example</a> after</p>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "Link pill",
+    "html": "<html>\n<h1>Link pill</h1>\n<p>Before <a href=\"https://example.org/a?b=1&amp;c=2\" data-notes-layout=\"pill\">Example</a> after</p>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "Link square",
+    "html": "<html>\n<h1>Link square</h1>\n<p>Before <a href=\"https://example.org/a?b=1&amp;c=2\" data-notes-layout=\"square\">Example</a> after</p>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "Link hologram",
+    "html": "<html>\n<h1>Link hologram</h1>\n<p>Before <a href=\"https://example.org/a?b=1&amp;c=2\" data-notes-layout=\"hologram\">Example</a> after</p>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "Link plain",
+    "html": "<html>\n<h1>Link plain</h1>\n<p>See <a href=\"https://example.org\">Example</a></p>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "Link bare address",
+    "html": "<html>\n<h1>Link bare address</h1>\n<p><a href=\"https://example.org\" data-notes-layout=\"pill\">https://example.org</a></p>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "Link future fields",
+    "html": "<html>\n<h1>Link future fields</h1>\n<p><a href=\"https://example.org\" data-notes-image=\"https://example.org/a.png?x=1&amp;y=2\" data-notes-layout=\"square\" data-notes-title=\"Salt &amp; &quot;pepper&quot; &lt;3\">Example</a></p>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "Links side by side",
+    "html": "<html>\n<h1>Links side by side</h1>\n<p><a href=\"https://example.org\" data-notes-layout=\"pill\">One</a><a href=\"https://example.org\" data-notes-layout=\"square\">Two</a></p>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "Link in bold",
+    "html": "<html>\n<h1>Link in bold</h1>\n<p><a href=\"https://example.org\" data-notes-layout=\"pill\">Some <b>bold</b> text</a></p>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "Link in list",
+    "html": "<html>\n<h1>Link in list</h1>\n<ul>\n<li><a href=\"https://example.org/a?b=1&amp;c=2\" data-notes-layout=\"pill\">Example</a></li>\n<li>Type here</li>\n</ul>\n</html>"
+  },
+  {
+    "name": "Link on typed line",
+    "html": "<html>\n<h1>Link on typed line</h1>\n<p><a href=\"https://example.org/a?b=1&amp;c=2\" data-notes-layout=\"url\">Example</a> Type here</p>\n</html>"
+  },
+  {
+    "name": "Divider middle",
+    "html": "<html>\n<h1>Divider middle</h1>\n<p>Above</p>\n<hr>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "Divider first",
+    "html": "<html>\n<hr>\n<h1>Divider first</h1>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "Divider last",
+    "html": "<html>\n<h1>Divider last</h1>\n<p>Type here</p>\n<hr>\n</html>"
+  },
+  {
+    "name": "Divider doubled",
+    "html": "<html>\n<h1>Divider doubled</h1>\n<p>Type here</p>\n<hr>\n<hr>\n<p>End</p>\n</html>"
+  },
+  {
+    "name": "Divider by blanks",
+    "html": "<html>\n<h1>Divider by blanks</h1>\n<p>Type here</p>\n<br>\n<hr>\n<br>\n<p>End</p>\n</html>"
+  },
+  {
+    "name": "Divider between lists",
+    "html": "<html>\n<h1>Divider between lists</h1>\n<ul>\n<li>One</li>\n</ul>\n<hr>\n<ul>\n<li>Type here</li>\n</ul>\n</html>"
+  },
+  {
+    "name": "Divider between numbers",
+    "html": "<html>\n<h1>Divider between numbers</h1>\n<ol>\n<li>One</li>\n<li>Two</li>\n</ol>\n<hr>\n<ol>\n<li>Type here</li>\n</ol>\n</html>"
+  },
+  {
+    "name": "Divider by boxes",
+    "html": "<html>\n<h1>Divider by boxes</h1>\n<blockquote>\n<p>Quote</p>\n</blockquote>\n<hr>\n<codeblock>\n<p>code()</p>\n</codeblock>\n<hr>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "Nested lists",
+    "html": "<html>\n<h1>Nested lists</h1>\n<ul>\n<li>One<ul data-type=\"checkbox\">\n<li checked>Two<ol>\n<li>Type here</li>\n</ol>\n</li>\n<li>Three</li>\n</ul>\n</li>\n</ul>\n<hr>\n<ul data-type=\"dash\">\n<li>Four</li>\n</ul>\n</html>"
+  },
+  {
+    "name": "Empty list items",
+    "html": "<html>\n<h1>Empty list items</h1>\n<ul>\n<li></li>\n<li>Type here</li>\n<li></li>\n</ul>\n<hr>\n<ul data-type=\"checkbox\">\n<li></li>\n</ul>\n</html>"
+  },
+  {
+    "name": "Indented list",
+    "html": "<html>\n<h1>Indented list</h1>\n<ul data-indent=\"2\">\n<li>Type here</li>\n</ul>\n<hr>\n</html>"
+  },
+  {
+    "name": "Images",
+    "html": "<html>\n<h1>Images</h1>\n<p>A <img src=\"https://example.test/a.png\" width=\"40\" height=\"30\"/> b</p>\n<hr>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "Highlights and marks",
+    "html": "<html>\n<h1>Highlights and marks</h1>\n<p><span style=\"color: #DD002A; background-color: #DD002A33\">Red</span> <b>b</b> <i>i</i> <u>u</u> <s>s</s> <code>c</code></p>\n<hr>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "Code",
+    "html": "<html>\n<h1>Code</h1>\n<codeblock>\n<p>if (a &lt; b) {</p>\n<p>  x &amp;&amp; y;</p>\n<br>\n<p>}</p>\n</codeblock>\n<hr>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "Right to left",
+    "html": "<html>\n<h1>Right to left</h1>\n<p>שלום <a href=\"https://example.org\" data-notes-layout=\"pill\">עולם</a></p>\n<hr>\n<p>مرحبا بالعالم</p>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "Emoji",
+    "html": "<html>\n<h1>Emoji</h1>\n<p>👩‍👩‍👧 🍳 <a href=\"https://example.org\" data-notes-layout=\"square\">🏔️ Peaks</a> 👍🏽</p>\n<hr>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "Older note",
+    "html": "<html>\n<h1>Older note</h1>\n<p>No dividers and no styles</p>\n<ul>\n<li>Type here</li>\n</ul>\n</html>"
+  }
+]
