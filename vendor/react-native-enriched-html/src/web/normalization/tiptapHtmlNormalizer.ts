@@ -5,18 +5,24 @@ import {
   checkboxHtmlFromTiptap,
 } from './checkboxHtmlNormalizer';
 import { normalizeColorToHex } from './colorNormalizer';
-import { normalizeHtml, trimNestedListWhitespace } from './htmlNormalizer';
+import { normalizeHtml, protectDividers, trimNestedListWhitespace } from './htmlNormalizer';
 
 export function prepareHtmlForTiptap(
   html: string,
   useHtmlNormalizer: boolean | undefined,
   sanitizationConfig?: SanitizationConfig
 ): string {
-  html = sanitizeHtml(html, sanitizationConfig);
+  return sanitizeHtml(protectDividers(html), sanitizationConfig, (clean) =>
+    prepareCleanHtml(clean, useHtmlNormalizer)
+  );
+}
+
+function prepareCleanHtml(html: string, useHtmlNormalizer?: boolean) {
   if (useHtmlNormalizer) {
     html = normalizeHtml(html);
   }
   html = trimNestedListWhitespace(html);
+  html = html.replace(/<hr\b[^>]*>/gi, '<p><notes-divider></notes-divider></p>');
   html = checkboxHtmlForTiptap(html);
   html = html.replace(/<br\s*\/?>/gi, '<p></p>');
   return html;
@@ -27,7 +33,10 @@ export function normalizeHtmlFromTiptap(
   getSanitizationConfig: () => SanitizationConfig | undefined
 ): string {
   const sanitizationConfig = getSanitizationConfig();
-  html = sanitizeHtml(html, sanitizationConfig);
+  return sanitizeHtml(protectDividers(html), sanitizationConfig, normalizeCleanHtml);
+}
+
+function normalizeCleanHtml(html: string) {
   html = checkboxHtmlFromTiptap(html);
 
   // Strip <p> wrappers inside <li> elements.
@@ -58,7 +67,7 @@ export function normalizeHtmlFromTiptap(
   });
 
   // Find all style="..." attributes in the HTML
-  html = html.replace(/style="([^"]*)"/gi, (_, styleString: string) => {
+  html = html.replace(/ style="([^"]*)"/gi, (_, styleString: string) => {
     let updatedStyle = styleString;
 
     // Convert color: <value> to hex
@@ -79,8 +88,9 @@ export function normalizeHtmlFromTiptap(
       }
     );
 
-    return `style="${updatedStyle}"`;
+    return ` style="${updatedStyle}"`;
   });
 
+  html = html.replace(/<notes-divider><\/notes-divider>/g, '<hr>');
   return `<html>${html}</html>`;
 }

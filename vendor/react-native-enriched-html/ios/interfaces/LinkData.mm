@@ -2,11 +2,20 @@
 
 @implementation LinkData
 
++ (BOOL)allowsURL:(NSString *)url {
+  NSString *compact = [url stringByReplacingOccurrencesOfString:@"[\\x00-\\x20]"
+                                                   withString:@""
+                                                      options:NSRegularExpressionSearch
+                                                        range:NSMakeRange(0, url.length)];
+  return compact.length && ![compact.lowercaseString hasPrefix:@"javascript:"];
+}
+
 - (id)copyWithZone:(NSZone *)zone {
   LinkData *copy = [[[self class] allocWithZone:zone] init];
   if (copy) {
     copy.text = [self.text copyWithZone:zone];
     copy.url = [self.url copyWithZone:zone];
+    copy.notes = self.notes;
     copy.isManual = self.isManual;
   }
   return copy;
@@ -23,7 +32,8 @@
       (!self.url && !linkData.url) || [self.url isEqualToString:linkData.url];
   BOOL equalIsManual = (self.isManual == linkData.isManual);
 
-  return equalText && equalUrl && equalIsManual;
+  return equalText && equalUrl && equalIsManual &&
+         (self.notes == linkData.notes || [self.notes isEqual:linkData.notes]);
 }
 
 - (BOOL)isEqual:(id)other {
@@ -37,7 +47,11 @@
 }
 
 - (NSUInteger)hash {
-  return [self.text hash] ^ [self.url hash] ^ (self.isManual ? 1u : 0u);
+  NSUInteger hash = self.text.hash ^ self.url.hash ^ self.isManual;
+  for (NSString *key in self.notes) {
+    hash ^= key.hash ^ self.notes[key].hash;
+  }
+  return hash;
 }
 
 @end

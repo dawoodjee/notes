@@ -168,6 +168,13 @@ Ours, in order:
 - **`0031-android-keep-place`** (ours, app branch `i5-voice`, 2026-12-27): the same as `0029`, on Android. Upstream puts the caret at the end of new content and `TextView` scrolls to it before drawing. Now the caret and the top line are carried into the new text, and a one-time `OnPreDrawListener` puts the view back before anything is on screen. `setSelection` then scrolls only as far as needed. Pasting works as before.
 - **`0032-web-scroll-inset`** (ours, app branch `i5-voice`, 2026-12-27): `scrollInsetBottom` on the web. It only worked on iOS and Android; now the caret stays above what floats over the note's end there too. Only `src/web` changes, so nothing is regenerated.
 
+- **`0033-link-styles-and-dividers`** (ours). Editing on web or iOS keeps the link styles and dividers another device saved.
+  - Links keep every `data-notes-*` field through cleanup, paste and link edits. The fields belong to the link, so neighbours with the same address can look different.
+  - Links read from a note or a paste count as manual, even when their label is their address. Automatic linking only looks after addresses typed since the note opened, so it can't swallow a comma after a saved link or join two neighbours.
+  - Web hides `data-notes-*` values from DOMPurify while it cleans, because it drops a value containing `-->` or `]>`. iOS keeps attachment attributes off text pasted over a divider or image, and places links that wrap one correctly.
+  - A divider takes one character, like an image. Web protects inline rules before the browser can close their paragraph. Gumbo does the same on paste. iOS draws an attachment sized to the line. A paragraph holding just the rule outside a quote or code block saves as `<hr>`.
+  - Typing beside a standalone divider gets a new line. Backspace from below or Delete from above removes the divider line. Web Find counts both images and rules.
+
 - **Code:** `package.json` points `main` and `exports` at `src/`, so Metro compiles the TypeScript like the app's own code, with no JS build step.
 - **Types:** they come from `lib/typescript/`, declaration files generated in the clone with `npx tsc -p tsconfig.build.json --noEmit false --declaration --emitDeclarationOnly --outDir <dir>`.
   - Why not from `src/`: the app's `tsc` would then typecheck the library's source against the app's React Native types. NativeWind widens `style.cursor` to `string` there, which fails three library files that are correct on their own terms.
@@ -188,7 +195,7 @@ Ours, in order:
 
 1. Clone upstream and check out the new tag.
 2. `git fetch origin pull/836/head:pr836 && git merge pr836`. Resolve conflicts with `0000` as the guide.
-3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply` the plain diffs `0007` to `0032` (not `git am` format).
+3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply` the plain diffs `0007` to `0033` in order.
 4. Run the tests above, then copy `src android ios cpp Package.swift *.podspec react-native.config.js package.json LICENSE README.md` over this folder. Regenerate `lib/typescript` and the codegen output, and re-apply the `package.json` edits described above.
 
 ## Going back to npm

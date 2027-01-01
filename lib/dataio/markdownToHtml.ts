@@ -33,7 +33,7 @@ import { escapeAttr, escapeHtml, parseHtml, textContent, type HtmlElement, type 
  * The editor cannot represent everything Markdown can. The rule from the
  * Stage 15 prompt is "degrade to plain text rather than drop":
  *   - tables become one paragraph per row, cells joined by " | ";
- *   - a horizontal rule becomes a paragraph reading "---";
+ *   - a horizontal rule inside a quote becomes a paragraph reading "---";
  *   - headings, lists and code inside a blockquote become quoted paragraphs;
  *   - an image with an unsafe source becomes its alt text.
  * Each of these is counted in `degraded`, so an import can say so.
@@ -150,8 +150,7 @@ function normaliseBlock(node: HtmlElement, ctx: Ctx): string[] {
     case 'pre':
       return [codeBlock(node)];
     case 'hr':
-      ctx.degraded.add('horizontal rule');
-      return ['<p>---</p>'];
+      return ['<hr>'];
     case 'table':
       ctx.degraded.add('table');
       return tableRows(node, ctx);
@@ -197,7 +196,10 @@ function list(node: HtmlElement, ctx: Ctx): string {
       if (child.type === 'element' && (child.tag === 'ul' || child.tag === 'ol')) nested += list(child, ctx);
       else if (child.type === 'element' && child.tag === 'p') inlineParts.push(...child.children, { type: 'text', text: ' ' });
       else if (child.type === 'element' && child.tag === 'input') continue;
-      else inlineParts.push(child);
+      else {
+        if (child.type === 'element' && child.tag === 'hr') ctx.degraded.add('divider in a list');
+        inlineParts.push(child);
+      }
     }
     const html = inline(inlineParts, ctx).replace(/<br>/g, ' ').trim();
     items.push({ html, checked: checkbox?.checked ?? false, isTask: !!checkbox, nested });
@@ -236,6 +238,10 @@ function findCheckbox(item: HtmlElement): { checked: boolean } | null {
 function quoteParagraphs(nodes: HtmlNode[], ctx: Ctx): string[] {
   const out: string[] = [];
   for (const block of normaliseBlocks(nodes, ctx)) {
+    if (block === '<hr>') {
+      out.push('<p>---</p>');
+      continue;
+    }
     if (block.startsWith('<p>')) {
       out.push(block);
       continue;

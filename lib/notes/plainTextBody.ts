@@ -1,19 +1,7 @@
 /**
- * CURRENTLY UNUSED BY THE APP, and kept deliberately.
- *
- * These existed for the plain-text web editor: web could not load the real
- * editor, so a note was projected to plain text, and `isPlainTextSafe` decided
- * whether that projection would lose formatting — because merely OPENING a
- * bold-and-bullets note would autosave the flattened version over it.
- *
- * Stage 13f removed that whole situation. The web editor is now the same rich
- * editor as native (the blocker was an npm hoisting artefact, fixed in
- * metro.config.js), so nothing projects a note to plain text any more and there
- * is no formatting to lose.
- *
- * Kept rather than deleted because Stage 15 (Export / Import) is the obvious
- * next consumer of an HTML-to-plain-text projection, and it is tested. If that
- * stage lands without needing it, delete it then.
+ * `toPlainText` is in use: the edit gate (editGate.ts) compares a note's words
+ * with it before and after a redraw. The rest served the plain-text web editor
+ * that Stage 13f replaced, and only the tests call it now.
  */
 
 /**
@@ -95,10 +83,17 @@ const ENTITIES: [RegExp, string][] = [
  * this pair grows the note a blank line at a time.
  */
 export function toPlainText(body: string): string {
+  let inline = false;
   let text = stripEnrichedWrapper(body)
     // Formatting whitespace BETWEEN tags, dropped. Whitespace inside a block is
     // the note's own and is left alone.
     .replace(/>\s*\n\s*</g, '><')
+    // A bare rule ends its own line. Inside a paragraph it takes one position.
+    .replace(/<(p|h[1-6]|li)\b[^>]*>|<\/(?:p|h[1-6]|li)>|<hr\s*\/?>/gi, (tag) => {
+      if (/^<hr/i.test(tag)) return inline ? '\ufffc' : '\ufffc\n';
+      inline = !tag.startsWith('</');
+      return tag;
+    })
     // A nested list is its own lines (Stage 20 put lists inside items:
     // <li>parent<ul><li>child</li></ul></li>). It starts a new line after the
     // parent's text, and the parent's </li> after it adds no second one --

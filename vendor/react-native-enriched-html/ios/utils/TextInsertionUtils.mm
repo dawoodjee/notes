@@ -44,10 +44,15 @@
 
   UITextView *textView = host.textView;
   [textView.textStorage replaceCharactersInRange:range withString:text];
+  // The new text takes on the first replaced character's attributes. Empty
+  // list, quote and code lines rely on that, but a divider or image must not
+  // spread to the letters that replace it.
+  NSRange newRange = NSMakeRange(range.location, text.length);
+  for (NSString *key in @[ @"EnrichedDivider", @"EnrichedImage", NSAttachmentAttributeName ]) {
+    [textView.textStorage removeAttribute:key range:newRange];
+  }
   if (additionalAttrs != nullptr) {
-    [textView.textStorage
-        addAttributes:additionalAttrs
-                range:NSMakeRange(range.location, [text length])];
+    [textView.textStorage addAttributes:additionalAttrs range:newRange];
   }
 
   if (withSelection) {

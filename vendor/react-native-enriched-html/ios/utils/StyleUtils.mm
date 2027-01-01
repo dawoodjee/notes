@@ -108,6 +108,7 @@
       @([MentionStyle getType]), @([LinkStyle getType]),
       @([CheckboxListStyle getType])
     ],
+    @([DividerStyle getType]) : @[],
     @([ImageStyle getType]) :
         @[ @([LinkStyle getType]), @([MentionStyle getType]) ],
     @([CustomStyle getType]) : @[]
@@ -121,13 +122,13 @@
     @([UnderlineStyle getType]) : @[ @([CodeBlockStyle getType]) ],
     @([StrikethroughStyle getType]) : @[ @([CodeBlockStyle getType]) ],
     @([InlineCodeStyle getType]) :
-        @[ @([CodeBlockStyle getType]), @([ImageStyle getType]) ],
+        @[ @([CodeBlockStyle getType]), @([ImageStyle getType]), @([DividerStyle getType]) ],
     @([LinkStyle getType]) : @[
-      @([CodeBlockStyle getType]), @([ImageStyle getType]),
+      @([CodeBlockStyle getType]), @([ImageStyle getType]), @([DividerStyle getType]),
       @([InlineCodeStyle getType])
     ],
     @([MentionStyle getType]) : @[
-      @([CodeBlockStyle getType]), @([ImageStyle getType]),
+      @([CodeBlockStyle getType]), @([ImageStyle getType]), @([DividerStyle getType]),
       @([InlineCodeStyle getType])
     ],
     @([H1Style getType]) : @[],
@@ -143,6 +144,7 @@
     @([AlignmentStyle getType]) : @[],
     @([BlockQuoteStyle getType]) : @[],
     @([CodeBlockStyle getType]) : @[],
+    @([DividerStyle getType]) : @[],
     @([ImageStyle getType]) : @[ @([InlineCodeStyle getType]) ],
     @([CustomStyle getType]) : @[]
   };
@@ -172,7 +174,8 @@
     [AlignmentStyle class],
     [BlockQuoteStyle class],
     [CodeBlockStyle class],
-    [ImageStyle class]
+    [ImageStyle class],
+    [DividerStyle class]
   ];
 
   NSArray<Class> *viewerClasses = @[
@@ -197,7 +200,8 @@
     [EnrichedTextAlignmentStyle class],
     [EnrichedTextBlockQuoteStyle class],
     [EnrichedTextCodeBlockStyle class],
-    [EnrichedTextImageStyle class]
+    [EnrichedTextImageStyle class],
+    [DividerStyle class]
   ];
 
   NSMutableDictionary *dict = [NSMutableDictionary new];

@@ -124,7 +124,8 @@ static tag_class_t classify_tag(const char *name) {
       strcmp(name, "pre") == 0)
     return TAG_CLASS_BLOCK;
 
-  if (strcmp(name, "br") == 0 || strcmp(name, "img") == 0)
+  if (strcmp(name, "br") == 0 || strcmp(name, "hr") == 0 ||
+      strcmp(name, "img") == 0)
     return TAG_CLASS_SELF_CLOSING;
 
   if (strcmp(name, "html") == 0 || strcmp(name, "head") == 0 ||
@@ -154,6 +155,11 @@ static const char *get_tag_name(GumboNode *node, char *buf, size_t buf_sz) {
     return NULL;
   GumboElement *el = &node->v.element;
 
+  if (buf_sz >= 3 && el->tag == GUMBO_TAG_WBR &&
+      gumbo_get_attribute(&el->attributes, "data-enriched-rule")) {
+    memcpy(buf, "hr", 3);
+    return buf;
+  }
   if (el->tag != GUMBO_TAG_UNKNOWN) {
     const char *name = gumbo_normalized_tagname(el->tag);
     if (name && name[0]) {
@@ -204,6 +210,11 @@ static bool is_block_producing(GumboNode *node) {
     return false;
   if (classify_tag(n) == TAG_CLASS_BLOCK)
     return true;
+  if (strcmp(n, "hr") == 0) {
+    const char *parent = get_tag_name(node->parent, buf, sizeof(buf));
+    return !parent || (strcmp(parent, "li") && strcmp(parent, "p") &&
+                       !(parent[0] == 'h' && parent[1] >= '1' && parent[1] <= '6'));
+  }
   return strcmp(n, "div") == 0 || strcmp(n, "table") == 0 ||
          strcmp(n, "tr") == 0;
 }
@@ -604,6 +615,18 @@ static void emit_attributes(GumboElement *el, const char *tag_name,
                             buffer_t *out) {
   if (strcmp(tag_name, "a") == 0) {
     emit_one_attr(out, el, "href");
+    for (size_t i = 0; i < el->attributes.length; i++) {
+      const GumboAttribute *attr = el->attributes.data[i];
+      const char *name = attr->name;
+      if (strncmp(name, "data-notes-", 11) || !name[11] ||
+          name[11 + strspn(name + 11, "abcdefghijklmnopqrstuvwxyz0123456789-")])
+        continue;
+      buffer_append_str(out, " ");
+      buffer_append_str(out, name);
+      buffer_append_str(out, "=\"");
+      append_escaped_attr_value(out, attr->value, strlen(attr->value));
+      buffer_append_str(out, "\"");
+    }
   } else if (strcmp(tag_name, "img") == 0) {
     const char *src_val = get_attr(el, "src");
     if (src_val && src_val[0]) {
@@ -1798,14 +1821,35 @@ char *filter_pasted_styles(const char *html, size_t len) {
 /*  Public API                                                         */
 /* ------------------------------------------------------------------ */
 
+/* The browser clipboard can contain <p><hr>After</p>. Gumbo closes
+ * the paragraph at <hr>, so use an inline void tag during parsing. */
+static char *protect_rules(const char *html, size_t *len) {
+  buffer_t out = {0};
+  size_t start = 0;
+  for (size_t i = 0; i + 4 <= *len; i++) {
+    if (html[i] != '<' || strncasecmp(html + i, "<hr>", 4)) continue;
+    if (!out.data) out = buffer_create(*len);
+    buffer_append(&out, html + start, i - start);
+    buffer_append_str(&out, "<wbr data-enriched-rule>");
+    start = i + 4;
+  }
+  if (!out.data) return NULL;
+  buffer_append(&out, html + start, *len - start);
+  *len = out.len;
+  return buffer_finish(&out);
+}
+
 char *normalize_html(const char *html, size_t len) {
   if (!html || len == 0)
     return NULL;
 
-  GumboOutput *output =
-      gumbo_parse_with_options(&kGumboDefaultOptions, html, len);
-  if (!output)
+  char *protected_html = protect_rules(html, &len);
+  GumboOutput *output = gumbo_parse_with_options(
+      &kGumboDefaultOptions, protected_html ? protected_html : html, len);
+  if (!output) {
+    free(protected_html);
     return NULL;
+  }
 
   inline_class_rules(output->root);
 
@@ -1817,6 +1861,7 @@ char *normalize_html(const char *html, size_t len) {
   walk_children(body, &buf, NULL);
 
   gumbo_destroy_output(&kGumboDefaultOptions, output);
+  free(protected_html);
   return buffer_finish(&buf);
 }
 

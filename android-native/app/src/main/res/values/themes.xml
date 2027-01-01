@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.NotesPoc" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+    <style name="Theme.NotesPoc.Launch" parent="Theme.NotesPoc">
+        <item name="android:windowBackground">@drawable/notes_launch</item>
+    </style>
+</resources>

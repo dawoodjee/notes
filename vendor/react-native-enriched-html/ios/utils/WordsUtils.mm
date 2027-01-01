@@ -1,5 +1,11 @@
 #import "WordsUtils.h"
 
+// Neither an image nor a divider can be part of an automatic link.
+static BOOL wordBoundary(unichar c) {
+  return c == 0xFFFC ||
+         [NSCharacterSet.whitespaceAndNewlineCharacterSet characterIsMember:c];
+}
+
 @implementation WordsUtils
 
 + (NSArray<NSDictionary *> *)getAffectedWordsFromText:(NSString *)text
@@ -13,8 +19,7 @@
   if (leftIt > 0) {
     while (leftIt >= 0) {
       unichar charAtIndex = [text characterAtIndex:leftIt];
-      if ([[NSCharacterSet whitespaceAndNewlineCharacterSet]
-              characterIsMember:charAtIndex]) {
+      if (wordBoundary(charAtIndex)) {
         leftIt += 1;
         break;
       }
@@ -28,8 +33,7 @@
   if (rightIt < text.length - 1) {
     while (rightIt <= text.length - 1) {
       unichar charAtIndex = [text characterAtIndex:rightIt];
-      if ([[NSCharacterSet whitespaceAndNewlineCharacterSet]
-              characterIsMember:charAtIndex]) {
+      if (wordBoundary(charAtIndex)) {
         rightIt -= 1;
         break;
       }
@@ -50,8 +54,7 @@
 
   while (currentIdx <= rightIt) {
     unichar charAtIndex = [text characterAtIndex:currentIdx];
-    if ([[NSCharacterSet whitespaceAndNewlineCharacterSet]
-            characterIsMember:charAtIndex]) {
+    if (wordBoundary(charAtIndex)) {
       if (currentWord.length > 0) {
         [separatedWords addObject:@{
           @"word" : [currentWord copy],

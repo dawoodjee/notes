@@ -75,7 +75,9 @@ static NSString *const ImageAttributeName = @"EnrichedImage";
 }
 
 - (BOOL)styleCondition:(id _Nullable)value range:(NSRange)range {
-  return [value isKindOfClass:[ImageData class]];
+  NSString *text = self.host.textView.textStorage.string;
+  return [value isKindOfClass:[ImageData class]] &&
+         range.location < text.length && [text characterAtIndex:range.location] == 0xFFFC;
 }
 
 - (ImageData *)getImageDataAt:(NSUInteger)location {

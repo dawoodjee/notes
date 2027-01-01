@@ -2,6 +2,9 @@ import { Extension } from '@tiptap/core';
 import { Mark, type ResolvedPos, type Schema } from '@tiptap/pm/model';
 import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state';
 
+const contentLength = (state: EditorState) =>
+  state.doc.textBetween(0, state.doc.content.size, '', '\ufffc').length;
+
 const NONINCLUSIVE_MARKS = ['link', 'mention'] as const;
 
 function stripNonInclusiveMarksFromSet(
@@ -46,7 +49,7 @@ function resolveStrictMarks(
   textLengthChanged: boolean
 ): readonly Mark[] {
   // Editor completely empty
-  if (newState.doc.textContent.length === 0) {
+  if (contentLength(newState) === 0) {
     return textLengthChanged
       ? []
       : (oldState.storedMarks ?? newState.storedMarks ?? []);
@@ -113,7 +116,7 @@ export const StrictMarksPlugin = Extension.create({
 
           const { $from } = selection;
           const textLengthChanged =
-            oldState.doc.textContent.length !== newState.doc.textContent.length;
+            contentLength(oldState) !== contentLength(newState);
 
           const strictMarks = resolveStrictMarks(
             $from,

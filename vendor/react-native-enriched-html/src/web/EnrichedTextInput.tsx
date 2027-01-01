@@ -54,6 +54,8 @@ import { EnrichedCode } from './formats/EnrichedCode';
 import { EnrichedHeading } from './formats/EnrichedHeading';
 import { EnrichedBlockquote } from './formats/EnrichedBlockquote';
 import { EnrichedCodeBlock } from './formats/EnrichedCodeBlock';
+import { EnrichedDivider } from './formats/EnrichedDivider';
+import { protectDividers } from './normalization/htmlNormalizer';
 import { EnrichedImage } from './formats/EnrichedImage';
 import { EnrichedLink, setLink, removeLink } from './formats/EnrichedLink';
 import { EnrichedMention } from './formats/EnrichedMention';
@@ -284,10 +286,9 @@ export const EnrichedTextInput = ({
       EnrichedUnderline,
       EnrichedStrike,
       EnrichedCode,
-      EnrichedLink.configure({
-        getLinkRegex: () => linkEmitterRef.current.linkRegex,
-      }),
+      EnrichedLink,
       EnrichedImage,
+      EnrichedDivider,
       EnrichedMention,
       EnrichedHeading,
       EnrichedBlockquote,
@@ -385,7 +386,7 @@ export const EnrichedTextInput = ({
         transformPastedHTML: (html) => {
           return keepOnlyHighlights(
             prepareHtmlForTiptap(
-              inlineClassRules(html),
+              inlineClassRules(protectDividers(html)),
               useHtmlNormalizerRef.current,
               sanitizationConfigRef.current
             )

@@ -1,3 +1,4 @@
+import { notesAttributes } from '../normalization/htmlNormalizer';
 import Link, { type LinkOptions } from '@tiptap/extension-link';
 import { mergeAttributes, type CommandProps } from '@tiptap/core';
 import type { Editor } from '@tiptap/react';
@@ -7,16 +8,12 @@ import {
   nativePosToTiptapPos,
 } from '../nativeMappers/positionMapping';
 import { isLinkBlocked } from './formatRules';
-import { findAutolinkRangesInWord } from '../pmPlugins/AutolinkPlugin/autolinkRegex';
 
-function isFullLinkMatch(text: string, linkRegex: RegExp | undefined): boolean {
-  const ranges = findAutolinkRangesInWord(text, linkRegex);
-  return ranges.some((r) => r.start === 0 && r.endExclusive === text.length);
+function unsafeLink(href: string) {
+  return /^javascript:/i.test(href.replace(/[\x00-\x20]/g, ''));
 }
 
-export const EnrichedLink = Link.extend<
-  LinkOptions & { getLinkRegex: () => RegExp | null | undefined }
->({
+export const EnrichedLink = Link.extend<LinkOptions>({
   excludes: 'link code',
 
   parseHTML() {
@@ -26,7 +23,7 @@ export const EnrichedLink = Link.extend<
         getAttrs: (node: string | HTMLElement) => {
           if (typeof node === 'string') return null;
           const href = node.getAttribute('href');
-          if (!href || /^javascript:/i.test(href)) return false;
+          if (!href || unsafeLink(href)) return false;
           return null;
         },
       },
@@ -36,18 +33,16 @@ export const EnrichedLink = Link.extend<
   addAttributes() {
     return {
       ...this.parent?.(),
+      notes: {
+        default: {},
+        parseHTML: notesAttributes,
+        renderHTML: (attrs) => attrs.notes,
+      },
       auto: {
         default: false,
-        parseHTML: (el) => {
-          const href = el.getAttribute('href');
-          const textContent = el.textContent;
-          if (!href || href !== textContent) return false;
-
-          const linkRegex = this.options.getLinkRegex();
-          if (linkRegex === null) return false;
-
-          return isFullLinkMatch(href, linkRegex);
-        },
+        // Only the autolink plugin sets this flag. Imported anchors have
+        // explicit destinations even if their labels look like addresses.
+        parseHTML: () => false,
         renderHTML: () => {
           return {};
         },
@@ -74,9 +69,6 @@ export const EnrichedLink = Link.extend<
         ...parent.HTMLAttributes,
         target: null,
         rel: null,
-      },
-      getLinkRegex: () => {
-        throw new Error('EnrichedLink.configure({ getLinkRegex }) is required');
       },
     };
   },
@@ -159,8 +151,9 @@ export function setLink(
   }
 
   const linkType = state.schema.marks.link;
-  if (!linkType) return;
-  const linkMark = linkType.create({ href: url });
+  if (!linkType || unsafeLink(url)) return;
+  const existing = linkType.isInSet(doc.resolve(from).nodeAfter?.marks ?? []);
+  const linkMark = linkType.create({ href: url, notes: existing?.attrs.notes ?? {} });
   editor
     .chain()
     .focus()
@@ -198,7 +191,7 @@ function isRangeLinkBlocked(editor: Editor, from: number, to: number): boolean {
   }
 
   let hasBlockedNode = false;
-  const blockedNodes = ['codeBlock', 'image'];
+  const blockedNodes = ['codeBlock', 'image', 'divider'];
   doc.nodesBetween(from, to, (node) => {
     if (hasBlockedNode) return false;
     if (blockedNodes.includes(node.type.name)) {

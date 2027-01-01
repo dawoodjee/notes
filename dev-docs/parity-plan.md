@@ -1,0 +1,125 @@
+# Parity plan: web, then iPad, then desktop
+
+**Status: stage 1 built and checked, 2027-01-01; not yet released on web or installed on the iPad.** Android 0.6.2-dev11 is the reference. Each stage gets its own branch, and a short plan before any code. Technical notes on the Android features are in `mobile-to-desktop.md`.
+
+## Where things stand (checked in the code)
+
+| Feature | Android | Web | iPad |
+|---|---|---|---|
+| Link style survives an edit | yes | yes, stage 1 | yes, stage 1 |
+| Dividers survive an edit | yes | yes, stage 1 | yes, stage 1 |
+| Link popup, open, edit, styles | yes | no | no |
+| Picture previews | yes | no | no |
+| Dictation | yes | built on `i5-voice`, never merged | built on `i5-voice`, never merged |
+| Code block look, edit date, Midnight | yes | no | no |
+
+**Proof of the two losses, before stage 1:** the clean-up step each editor uses was run on Android's HTML. Web (`htmlNormalizer.ts`) and iPad (`GumboNormalizer.c`) both returned the link without `data-notes-layout`, and `<p>a</p><hr><p>b</p>` without the `<hr>`. Opening a note is harmless. Editing it there saves the loss, and sync carries it back to Android.
+
+**`i5-voice`:** 13 commits, and Git reports no conflicts with `main`. No real voice has been tested on it. Dictation works in Chrome only on web, and on newer iPadOS versions.
+
+## Stages
+
+| | Stage | Done when |
+|---|---|---|
+| 1 | **Stop the losses.** Web and iPad keep link styles and dividers, and show dividers. One shared set of sample notes runs through all three editors. | Every sample note comes back unchanged after an edit on each |
+| 2 | **Web links.** Popup, title/address/pill/wide styles, and the computer behaviour below. | Browser tests pass in Chrome's and Safari's engines |
+| 3 | **Web catch-up.** Merge `i5-voice`, then the code block look, edit date, Editor settings and Midnight. | The same note looks the same on Android and web |
+| 4 | **iPad.** Links and cards inside the native editor, then the rest of stage 3. | Adam has used it on the real iPad |
+| 5 | **Desktop.** The web app inside Tauri: Mac first, then Windows, then Linux. | A signed Mac app works offline and updates itself |
+
+Stage 1 ships by itself, on web and iPad, before anything else. Stage 4 begins with a trial of drawing one card in the iPad editor, because that is the riskiest piece. Stage 5 begins with a trial of the encrypted database inside Tauri.
+
+Adding images is not in this plan. Android can't do it yet either.
+
+## Links on a computer
+
+| You do | It does |
+|---|---|
+| Click | Shows the popup beside the link. In a text link, the cursor lands there too |
+| Double-click | Opens it in a new tab, or the browser on desktop |
+| Cmd-click or Ctrl-click | Opens it at once |
+| Right-click | Open, Copy, Edit, Style, Remove |
+| Cmd+K or Ctrl+K | Adds or edits a link |
+| Hover | Shows the full address |
+
+There is no swipe with a mouse: the popup and right-click menu change the style. iPad does what Android does with a finger, and what web does with a trackpad. *Cost:* double-click no longer selects a word inside a link.
+
+## Stage 1 plan: stop the losses
+
+Branch `parity-1-stop-losses`. Editor patch `0033` (`i5-voice` holds `0030` to `0032`).
+
+**The idea.** An editor can only save what it has a place for. Cleaning up HTML less strictly isn't enough: a link needs a field for its style, and a divider needs to be a thing the editor can hold.
+
+| Part | Change |
+|---|---|
+| Links, web and iPad | Keep every `data-notes-*` attribute, known or not, in both clean-up steps and in the editor's own link. Editing a link's text keeps them. `javascript:` stays blocked |
+| Dividers, web and iPad | One character in the text, drawn as a thin line, as Android does it. Alone on its line it is saved as `<hr>` |
+| Typing beside a divider | The text goes on a line of its own. Backspace just after a divider, or Delete just before it, removes it |
+| Blank notes | A note holding only a divider isn't blank. Today it could be deleted as an empty note |
+| Sync merge | `noteLines.ts` reads and writes `<hr>` as Android's `HtmlCodec.kt` does. Today it gives up on the whole note and uses the older merge |
+| Export and import | A divider is `---` both ways. Link styles have no Markdown form, so they are left out, as on Android |
+| Find on web | Counts a divider as the one character it is, or every match after it is painted in the wrong place |
+
+**Proof.** `tests/fixtures/editorNotes.json` is the shared set of sample notes. In each, a letter is typed after "Type here", and everything else must come back the same.
+- Android: a Kotlin test. Web: `e2e/journeys/keeps.spec.ts`, in both engines, through the real database. iPad: `/dev-roundtrip` on a simulator, with a real key press in each note.
+- Opening a note must write nothing.
+
+**Not in this stage:** cards, popups, and making a divider by typing `----` on web or iPad (stage 3).
+
+### Stage 1 outcome, 2027-01-01
+
+| Check | Result |
+|---|---|
+| Logic tests | 889 of 889 |
+| Web tests, Chrome's and Safari's engines | 150 of 150 |
+| Two devices syncing | 6 of 6 |
+| 34 sample notes, a letter typed in each | All kept: Android (test), web (both engines), iOS (real keys, iPhone 17 Pro simulator) |
+| iOS by hand, in a real note | Backspace and undo on a divider, typing beside one, pasting over one, Select All and paste, retyping a link's label, typing a new address: right each time |
+| Look | Light on the iPad simulator, both ways up; dark on the iPhone simulator |
+
+- **Typing wasn't tested on an iPad.** The simulator tool can't send keys to the iPad. Both run the same app and editor. The iPad was only looked at.
+- **The second review found eight problems.** Seven are fixed. The eighth is question 1 below.
+- **VoiceOver, not checked:** the simulator tool can't see the iOS note editor as a text field. VoiceOver may not read it either. Check it in stage 4.
+- **Found, not fixed:** pictures lose their description (`alt`) on web and iOS, and Android imports `---` from Markdown as text. Both for stage 3.
+
+## Questions for Adam
+
+1. **Sync, before stage 2:** if one device restyles a link while another edits the same link's words, the style change can be lost, or the link can split in two. Bold does the same today. It matters more once stage 2 fills in titles by itself. Recommended: merge a link's fields one by one, and apply a style change to the whole link. *Cost:* a change to the merge, so it needs its own tests and two-device run.
+2. **Desktop needs new tools:** Rust and Tauri, and an Apple Developer account for a Mac app that opens without warnings. Confirm before stage 5.
+
+## Who does what
+
+| Work | Model |
+|---|---|
+| Plan, review, device checks, merge | Opus 5.6, medium |
+| Building stages 1, 2, 3 and 5 | Astra 6.3, medium |
+| iPad card drawing (stage 4) and the Tauri database trial (stage 5) | Astra 6.3, high |
+| Second review of stage 1 and the desktop's key storage | Opus 5.6, high, in a fresh thread |
+
+- One Astra run at a time, one clear job each. No duplicate runs.
+- A new thread for each stage, started from this file, so old conversation isn't paid for again.
+- Two medium-sized Android runs used about 23% of a 5-hour Codex allowance and 4% of the week. Plan on three or four runs in a sitting.
+
+## Decisions Log
+
+### 2027-01-01: Link previews: each device makes its own, and what can sync safely does
+Adam: "each should create an independent/dynamic preview, unless we can sync it w/o a privacy breach, or sync what we can, like the title."
+
+- **The link itself carries its title and its picture's address,** inside the note, which is already encrypted before it syncs. No new table, and no server of ours sees a link.
+- **Each device loads the picture from the site itself.** Browsers can't read another site's page, but they can show its picture. Checked in Chrome's and Safari's engines with GitHub, NASA, Apple, the BBC and Wikipedia: every page was blocked, every picture loaded.
+- **The title and address are written only when a link is added or its style is changed,** never by opening a note.
+- *Cost:* the picture's site sees a visit from each device that shows it. The app sends no note text and asks the browser not to say which page it came from.
+- *Cost:* a link added on web shows only the site's name until a phone, tablet or desktop fills it in.
+
+### 2027-01-01: Links on a computer, and stage 1 starts
+Adam on the table above: "behaviour sounds good, but i havent tested it because we have only worked on android." Build it that way in stage 2, then Adam tries it on web before it's released.
+- *Cost:* double-click opens a link, so it no longer selects a word inside one.
+- **Stage 1 starts now,** on `parity-1-stop-losses`.
+
+### 2027-01-01: Stage 1 keeps every `data-notes-*` attribute on a link
+Delegated with the stage. Old apps drop link attributes they don't know, so stage 2's title and picture address would be lost by any app still on stage 1 if only the style were kept.
+- *Cost:* an unknown or nonsense value is kept and synced for good. Pasted links can carry them too, so stage 2 must check a picture's address before loading it.
+
+### 2027-01-01: A link loaded from a note is left alone
+Delegated with the stage, after the second review. The editors used to re-check saved addresses on every edit. That swallowed a following comma or bracket into the link, dropped the link, or joined two neighbours. Now only an address typed since the note was opened is linked, extended and unlinked automatically.
+- *Cost:* after reopening a note, typing more onto the end of a saved address no longer extends its link.
