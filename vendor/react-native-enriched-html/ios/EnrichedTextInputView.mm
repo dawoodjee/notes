@@ -2909,8 +2909,8 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
     if (range.length > 0 && textView.selectedRange.length > 0) {
       [attributesManager extendTypingAttributesFromReplacedRange:range];
     }
-    // A replacement inside one link keeps its metadata, even when no
-    // original letters remain for the word refresh to inspect.
+    // Keep metadata for partial edits. Replacing the whole label starts
+    // plain text, just as it does for an unstyled link.
     if (range.length && ![text containsString:@"\n"]) {
       LinkStyle *links = stylesDict[@(Link)];
       [links preserveLinkForReplacement:range];

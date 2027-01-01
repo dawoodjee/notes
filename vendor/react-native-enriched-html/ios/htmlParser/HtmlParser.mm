@@ -180,7 +180,11 @@
   if (tagData == nil) {
     return;
   }
-  NSInteger tagLocation = [((NSNumber *)tagData[0]) intValue];
+  NSUInteger tagLocation = [tagData[0] unsignedIntegerValue];
+  if (tagLocation > plainText.length) {
+    [ongoingTags removeObjectForKey:tagName];
+    return;
+  }
   NSInteger openImageCount = [((NSNumber *)tagData[1]) intValue];
   NSInteger currentImageCount = *precedingImageCount;
 
@@ -198,6 +202,11 @@
   [tagEntry addObject:[NSValue valueWithRange:tagRange]];
   if (tagData.count > 2) {
     [tagEntry addObject:[(NSString *)tagData[2] copy]];
+    if ([tagName isEqualToString:@"a"]) {
+      // Capture the label in plain-text coordinates before losing the
+      // opening offset. Neither earlier nor enclosed attachments occur here.
+      [tagEntry addObject:[plainText substringFromIndex:tagLocation]];
+    }
   }
 
   [processedTags addObject:tagEntry];
@@ -830,10 +839,6 @@
 
   // process tags into proper StyleType + StylePair values
   NSMutableArray *processedStyles = [[NSMutableArray alloc] init];
-  // Tracks the number of processed images to remove their pre-generated
-  // placeholder offsets from tag ranges when reading from plainText
-  // (which does not contain those placeholders).
-  NSInteger secondPassImageCount = 0;
 
   for (NSArray *arr in initiallyProcessedTags) {
     NSString *tagName = (NSString *)arr[0];
@@ -852,7 +857,6 @@
       [styleArr addObject:@([ItalicStyle getType])];
     } else if ([tagName isEqualToString:@"hr"]) {
       [styleArr addObject:@([DividerStyle getType])];
-      secondPassImageCount++;
     } else if ([tagName isEqualToString:@"img"]) {
       NSRegularExpression *srcRegex =
           [NSRegularExpression regularExpressionWithPattern:@"src=\"([^\"]*)\""
@@ -907,7 +911,6 @@
       }
 
       stylePair.styleValue = imageData;
-      secondPassImageCount++;
     } else if ([tagName isEqualToString:@"u"]) {
       [styleArr addObject:@([UnderlineStyle getType])];
     } else if ([tagName isEqualToString:@"s"]) {
@@ -938,21 +941,12 @@
       if (![LinkData allowsURL:url]) continue;
       [styleArr addObject:@([LinkStyle getType])];
 
-      // tagRange location includes one extra offset per preceding image
-      // placeholder, which don't exist in plainText. Subtract them to map
-      // back to the correct plainText index.
-      NSRange adjustedRange = tagRangeValue.rangeValue;
-      NSRange plainTextRange = NSMakeRange(
-          adjustedRange.location - secondPassImageCount, adjustedRange.length);
-      NSString *text = [plainText substringWithRange:plainTextRange];
-
       LinkData *linkData = [[LinkData alloc] init];
       linkData.notes = notes;
       linkData.url = url;
-      linkData.text = text;
-      linkData.isManual = ![text isEqualToString:url] ||
-                          ![LinkStyle matchesLinkRegexWithConfig:url
-                                                          config:config];
+      linkData.text = arr[3];
+      // Imported anchors have explicit destinations, even for URL labels.
+      linkData.isManual = YES;
 
       stylePair.styleValue = linkData;
     } else if ([tagName isEqualToString:@"mention"]) {
