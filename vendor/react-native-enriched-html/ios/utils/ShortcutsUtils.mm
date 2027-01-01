@@ -34,6 +34,54 @@ typedef struct {
 
 @implementation ShortcutsUtils
 
+// Smart Punctuation can replace the preceding hyphens as part of this key,
+// or send a second edit. Count only a line made entirely of one kind.
+static NSUInteger RuleLength(NSString *s, BOOL underscores) {
+  NSUInteger count = 0;
+  for (NSUInteger i = 0; i < s.length; i++) {
+    unichar c = [s characterAtIndex:i];
+    if (underscores ? c == '_' : (c == '-' || c == 0x2013)) count++;
+    else if (!underscores && c == 0x2014) count += 2;
+    else return 0;
+  }
+  return count;
+}
+
+/// Whether the line at [start] is the three or more dashes that make a divider.
++ (BOOL)isTypedDividerIn:(NSString *)string at:(NSUInteger)start {
+  if (start >= string.length) return NO;
+  NSUInteger end = [string rangeOfString:@"\n" options:0
+                                   range:NSMakeRange(start, string.length - start)].location;
+  NSString *line = [string substringWithRange:
+      NSMakeRange(start, (end == NSNotFound ? string.length : end) - start)];
+  return RuleLength(line, [line hasPrefix:@"_"]) >= 3;
+}
+
++ (NSRange)dividerLineIn:(NSString *)string
+                   range:(NSRange)range
+                    text:(NSString *)text {
+  NSRange none = NSMakeRange(NSNotFound, 0);
+  NSUInteger end = NSMaxRange(range);
+  if (!text.length || end > string.length ||
+      (end < string.length && [string characterAtIndex:end] != '\n')) return none;
+  BOOL finish = [text isEqualToString:@" "] || [text isEqualToString:@"\n"];
+  if (range.length ? (finish || !RuleLength(text, NO)) : text.length != 1) return none;
+  if (!finish && !RuleLength(text, YES) && !RuleLength(text, NO)) return none;
+
+  NSUInteger start = [string rangeOfString:@"\n" options:NSBackwardsSearch
+                                    range:NSMakeRange(0, range.location)].location;
+  start = start == NSNotFound ? 0 : start + 1;
+  NSRange line = NSMakeRange(start, end - start);
+  NSString *before = [string substringWithRange:line];
+  BOOL underscores = [before hasPrefix:@"_"];
+  NSUInteger count = RuleLength(before, underscores);
+  if (!count) return none;
+  if (finish) return count >= 3 ? line : none;
+  NSUInteger replaced = RuleLength([string substringWithRange:range], underscores);
+  NSUInteger added = RuleLength(text, underscores);
+  return added && count - replaced + added == 4 ? line : none;
+}
+
 + (NSDictionary<NSString *, NSNumber *> *)shortcutStyleNameMap {
   static NSDictionary<NSString *, NSNumber *> *map = nil;
   static dispatch_once_t onceToken;

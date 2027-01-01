@@ -1,6 +1,11 @@
 package com.adawoodjee.notes.core.sync
 
 import com.adawoodjee.notes.core.document.isWellFormedHtml
+import java.io.File
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -9,6 +14,21 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class NoteMergerTest {
+
+    /** The same cases as `/tests/mergeNote.test.ts`: both merges must agree. */
+    @Test
+    fun `links merge as they do in the other apps`() {
+        val root = generateSequence(File("").absoluteFile) { it.parentFile }
+            .first { File(it, "tests/fixtures/linkMerges.json").exists() }
+        val cases = Json.parseToJsonElement(File(root, "tests/fixtures/linkMerges.json").readText()).jsonArray
+        val wrong = cases.mapNotNull { case ->
+            fun field(name: String) = case.jsonObject.getValue(name).jsonPrimitive.content
+            val got = mergeBothWays(doc(field("base")), doc(field("a")), doc(field("b")))
+            val want = flat(doc(field("want")))
+            if (got == want) null else "${field("name")}\n  want $want\n  got  $got"
+        }
+        assertTrue(wrong.isEmpty(), wrong.joinToString("\n"))
+    }
 
     private fun doc(vararg blocks: String): String = "<html>\n${blocks.joinToString("\n")}\n</html>"
     private fun flat(html: String): String = html.replace("\n", "")

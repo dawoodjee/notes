@@ -1,0 +1,121 @@
+[
+  {
+    "name": "a new style reaches a label edited elsewhere",
+    "base": "<p><a href=\"https://example.org/a\">Example</a></p>",
+    "a": "<p><a href=\"https://example.org/a\" data-notes-layout=\"pill\">Example</a></p>",
+    "b": "<p><a href=\"https://example.org/a\">Exaxmple</a></p>",
+    "want": "<p><a href=\"https://example.org/a\" data-notes-layout=\"pill\">Exaxmple</a></p>"
+  },
+  {
+    "name": "a new style covers words added to the label",
+    "base": "<p><a href=\"https://example.org/a\">Example</a></p>",
+    "a": "<p><a href=\"https://example.org/a\" data-notes-layout=\"pill\">Example</a></p>",
+    "b": "<p><a href=\"https://example.org/a\">Example two</a></p>",
+    "want": "<p><a href=\"https://example.org/a\" data-notes-layout=\"pill\">Example two</a></p>"
+  },
+  {
+    "name": "a title filled in and a style picked are both kept",
+    "base": "<p><a href=\"https://example.org/a\" data-notes-layout=\"pill\">Example</a></p>",
+    "a": "<p><a href=\"https://example.org/a\" data-notes-layout=\"square\">Example</a></p>",
+    "b": "<p><a href=\"https://example.org/a\" data-notes-layout=\"pill\" data-notes-title=\"Example Domain\">Example</a></p>",
+    "want": "<p><a href=\"https://example.org/a\" data-notes-layout=\"square\" data-notes-title=\"Example Domain\">Example</a></p>"
+  },
+  {
+    "name": "a removed field stays removed",
+    "base": "<p><a href=\"https://example.org/a\" data-notes-layout=\"pill\" data-notes-title=\"Old\">Example</a></p>",
+    "a": "<p><a href=\"https://example.org/a\" data-notes-layout=\"pill\">Example</a></p>",
+    "b": "<p><a href=\"https://example.org/a\" data-notes-layout=\"square\" data-notes-title=\"Old\">Example</a></p>",
+    "want": "<p><a href=\"https://example.org/a\" data-notes-layout=\"square\">Example</a></p>"
+  },
+  {
+    "name": "a new address brings its own title, and the style picked elsewhere stays",
+    "base": "<p><a href=\"https://example.org/a\" data-notes-layout=\"pill\" data-notes-title=\"Old\">Example</a></p>",
+    "a": "<p><a href=\"https://example.com/new\" data-notes-layout=\"pill\">Example</a></p>",
+    "b": "<p><a href=\"https://example.org/a\" data-notes-layout=\"square\" data-notes-title=\"Old page, renamed\">Example</a></p>",
+    "want": "<p><a href=\"https://example.com/new\" data-notes-layout=\"square\">Example</a></p>"
+  },
+  {
+    "name": "a link removed on one device and untouched on the other is removed",
+    "base": "<p>See <a href=\"https://example.org/a\" data-notes-layout=\"pill\">Example</a></p>",
+    "a": "<p>See Example</p>",
+    "b": "<p>See <a href=\"https://example.org/a\" data-notes-layout=\"pill\">Example</a> now</p>",
+    "want": "<p>See Example now</p>"
+  },
+  {
+    "name": "a link removed on one device and restyled on the other stays",
+    "base": "<p>See <a href=\"https://example.org/a\" data-notes-layout=\"pill\">Example</a></p>",
+    "a": "<p>See Example</p>",
+    "b": "<p>See <a href=\"https://example.org/a\" data-notes-layout=\"square\">Example</a></p>",
+    "want": "<p>See <a href=\"https://example.org/a\" data-notes-layout=\"square\">Example</a></p>"
+  },
+  {
+    "name": "each of two links keeps its own style",
+    "base": "<p><a href=\"https://example.org/a\">One</a> and <a href=\"https://example.org/b\">Two</a></p>",
+    "a": "<p><a href=\"https://example.org/a\" data-notes-layout=\"pill\">One</a> and <a href=\"https://example.org/b\">Two</a></p>",
+    "b": "<p><a href=\"https://example.org/a\">One</a> and <a href=\"https://example.org/b\" data-notes-layout=\"square\">Two more</a></p>",
+    "want": "<p><a href=\"https://example.org/a\" data-notes-layout=\"pill\">One</a> and <a href=\"https://example.org/b\" data-notes-layout=\"square\">Two more</a></p>"
+  },
+  {
+    "name": "two links that touch stay two",
+    "base": "<p><a href=\"https://example.org/a\" data-notes-layout=\"pill\">One</a><a href=\"https://example.org/a\" data-notes-layout=\"square\">Two</a></p>",
+    "a": "<p><a href=\"https://example.org/a\" data-notes-layout=\"title\">One</a><a href=\"https://example.org/a\" data-notes-layout=\"square\">Two</a></p>",
+    "b": "<p><a href=\"https://example.org/a\" data-notes-layout=\"pill\">One</a><a href=\"https://example.org/a\" data-notes-layout=\"url\">Two</a></p>",
+    "want": "<p><a href=\"https://example.org/a\" data-notes-layout=\"title\">One</a><a href=\"https://example.org/a\" data-notes-layout=\"url\">Two</a></p>"
+  },
+  {
+    "name": "bold inside a label and a new style",
+    "base": "<p><a href=\"https://example.org/a\">Some words here</a></p>",
+    "a": "<p><a href=\"https://example.org/a\" data-notes-layout=\"pill\">Some words here</a></p>",
+    "b": "<p><a href=\"https://example.org/a\">Some <b>words</b> here</a></p>",
+    "want": "<p><a href=\"https://example.org/a\" data-notes-layout=\"pill\">Some <b>words</b> here</a></p>"
+  },
+  {
+    "name": "a new style and words typed after the link",
+    "base": "<p><a href=\"https://example.org/a\">Example</a></p>",
+    "a": "<p><a href=\"https://example.org/a\" data-notes-layout=\"pill\">Example</a></p>",
+    "b": "<p><a href=\"https://example.org/a\">Example</a> tail</p>",
+    "want": "<p><a href=\"https://example.org/a\" data-notes-layout=\"pill\">Example</a> tail</p>"
+  },
+  {
+    "name": "a longer address with its label, and a new style",
+    "base": "<p><a href=\"https://example.org/a\">https://example.org/a</a></p>",
+    "a": "<p><a href=\"https://example.org/a\" data-notes-layout=\"pill\">https://example.org/a</a></p>",
+    "b": "<p><a href=\"https://example.org/abc\">https://example.org/abc</a></p>",
+    "want": "<p><a href=\"https://example.org/abc\" data-notes-layout=\"pill\">https://example.org/abc</a></p>"
+  },
+  {
+    "name": "markup-like text in a field survives",
+    "base": "<p><a href=\"https://example.org/a\">Example</a></p>",
+    "a": "<p><a href=\"https://example.org/a\" data-notes-title=\"A --&gt; &quot;B&quot; &amp; C\">Example</a></p>",
+    "b": "<p><a href=\"https://example.org/a\">Example two</a></p>",
+    "want": "<p><a href=\"https://example.org/a\" data-notes-title=\"A --&gt; &quot;B&quot; &amp; C\">Example two</a></p>"
+  },
+  {
+    "name": "a style in a list item, and the item edited",
+    "base": "<ul>\n<li><a href=\"https://example.org/a\">Example</a></li>\n</ul>",
+    "a": "<ul>\n<li><a href=\"https://example.org/a\" data-notes-layout=\"pill\">Example</a></li>\n</ul>",
+    "b": "<ul>\n<li>go to <a href=\"https://example.org/a\">Example two</a></li>\n</ul>",
+    "want": "<ul>\n<li>go to <a href=\"https://example.org/a\" data-notes-layout=\"pill\">Example two</a></li>\n</ul>"
+  },
+  {
+    "name": "a line swapped for another link leaves the edited line its own address",
+    "base": "<p>See <a href=\"https://example.org/a\">Example</a></p>",
+    "a": "<p>Meeting <a href=\"https://example.com/b\">agenda</a></p>",
+    "b": "<p>Look at <a href=\"https://example.org/a\">Example</a> today</p>",
+    "want": "<p>Meeting <a href=\"https://example.com/b\">agenda</a></p>\n<p>Look at <a href=\"https://example.org/a\">Example</a> today</p>"
+  },
+  {
+    "name": "words typed over a link are not a link again",
+    "base": "<p>See <a href=\"https://example.org/a\">Example</a> now</p>",
+    "a": "<p>See something else now</p>",
+    "b": "<p>See <a href=\"https://example.org/a\" data-notes-layout=\"pill\">Example</a> now</p>",
+    "want": "<p>See something else now</p>"
+  },
+  {
+    "name": "a whole line typed over a link is not a link again",
+    "base": "<p><a href=\"https://example.org/a\">Example</a></p>",
+    "a": "<p>Totally other</p>",
+    "b": "<p><a href=\"https://example.org/a\" data-notes-layout=\"pill\">Example</a></p>",
+    "want": "<p>Totally other</p>"
+  }
+]

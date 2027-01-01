@@ -89,6 +89,9 @@ using namespace facebook::react;
   CustomStyleData *_recentlyEmittedCustomStyle;
   NSMutableDictionary<NSNumber *, NSNumber *> *_recentlyEmittedListDepths;
   CGFloat _blockSpacing;
+  NSAttributedString *_freshRule;
+  NSUInteger _ruleStart;
+  NSUInteger _literalRuleStart;
 }
 
 @synthesize blockEmitting = blockEmitting;
@@ -163,6 +166,9 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
   _recentlyEmittedListDepths = [[NSMutableDictionary alloc] init];
   _recentInputString = @"";
   _recentlyEmittedHtml = @"<html>\n<p></p>\n</html>";
+  _freshRule = nil;
+  _ruleStart = NSNotFound;
+  _literalRuleStart = NSNotFound;
   _emitHtml = NO;
   blockEmitting = NO;
   preserveTypingAttributesOnNextEmptyCheck = NO;
@@ -1722,7 +1728,15 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
   CGFloat gap = 0;
   [self findTopLine:&topLine gap:&gap];
 
+  BOOL hadRule = _ruleStart != NSNotFound && [DividerStyle onlyDivider:textView at:_ruleStart];
   [self replaceContent:value];
+  // Undo restores a snapshot with setValue. Leave those dashes literal, also
+  // when it took several steps to get back to them.
+  _freshRule = nil;
+  _literalRuleStart =
+      hadRule && [ShortcutsUtils isTypedDividerIn:textView.textStorage.string at:_ruleStart]
+          ? _ruleStart
+          : NSNotFound;
 
   if (before.length == 0) {
     textView.selectedRange = NSMakeRange(textView.textStorage.length, 0);
@@ -2781,6 +2795,61 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
   }
 }
 
+// Patch 0034. Paste goes through TextInsertionUtils or the HTML parser.
+// Only keyboard edits at a collapsed caret can trigger this shortcut.
+- (BOOL)tryTypedDivider:(NSRange)range text:(NSString *)text {
+  NSRange selection = textView.selectedRange;
+  NSTextStorage *storage = textView.textStorage;
+  if (selection.length || selection.location != NSMaxRange(range) ||
+      textView.markedTextRange) return NO;
+
+  if (_freshRule && !text.length && range.length == 1 &&
+      range.location == _ruleStart + 1 &&
+      [DividerStyle onlyDivider:textView at:_ruleStart]) {
+    NSAttributedString *literal = _freshRule;
+    _freshRule = nil;
+    [storage replaceCharactersInRange:NSMakeRange(_ruleStart, 2)
+                 withAttributedString:literal];
+    textView.selectedRange = NSMakeRange(_ruleStart + literal.length, 0);
+    _literalRuleStart = _ruleStart;
+    return YES;
+  }
+
+  NSRange line = [ShortcutsUtils dividerLineIn:storage.string range:range text:text];
+  if (line.location == NSNotFound || line.location == _literalRuleStart) return NO;
+  for (NSNumber *type in @[@(BlockQuote), @(CodeBlock), @(UnorderedList),
+                           @(OrderedList), @(DashedList), @(CheckboxList)]) {
+    StyleBase *style = stylesDict[type];
+    if ([style detect:line]) return NO;
+  }
+
+  // This smart replacement is handled here. Do not reapply captured
+  // heading attributes to the attachment in didProcessEditing.
+  _capturedAttributesBeforeChange = nil;
+  // Keep the fourth key in the app's HTML history, before the divider step.
+  if (![text isEqualToString:@" "] && ![text isEqualToString:@"\n"]) {
+    NSDictionary *attrs = [storage attributesAtIndex:line.location effectiveRange:nil];
+    [storage replaceCharactersInRange:range withAttributedString:
+        [[NSAttributedString alloc] initWithString:text attributes:attrs]];
+    line.length = line.length - range.length + text.length;
+    textView.selectedRange = NSMakeRange(NSMaxRange(line), 0);
+    [self tryEmittingOnChangeHtmlEvent];
+  }
+
+  NSAttributedString *literal = [storage attributedSubstringFromRange:line];
+  DividerStyle *divider = stylesDict[@(Divider)];
+  [storage beginEditing];
+  [storage replaceCharactersInRange:line withAttributedString:
+      [[NSAttributedString alloc] initWithString:@"\n" attributes:defaultTypingAttributes]];
+  [divider insertAt:line.location];
+  [storage endEditing];
+  textView.selectedRange = NSMakeRange(line.location + 2, 0);
+  textView.typingAttributes = defaultTypingAttributes;
+  _ruleStart = line.location;
+  _freshRule = literal;
+  return YES;
+}
+
 - (bool)textView:(UITextView *)textView
     shouldChangeTextInRange:(NSRange)range
             replacementText:(NSString *)text {
@@ -2832,6 +2901,11 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
   }
 
   [self handleKeyPressInRange:text range:range];
+
+  if ([self tryTypedDivider:range text:text]) {
+    [self anyTextMayHaveBeenModified];
+    return NO;
+  }
 
   CheckboxListStyle *cbLStyle =
       (CheckboxListStyle *)stylesDict[@([CheckboxListStyle getType])];
@@ -3107,6 +3181,14 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
 
   // Needed dirty ranges adjustments happen on every character edition.
   if ((editedMask & NSTextStorageEditedCharacters) != 0) {
+    _freshRule = nil;
+    if (_literalRuleStart != NSNotFound) {
+      NSInteger oldEnd = NSMaxRange(editedRange) - delta;
+      if (editedRange.location < _literalRuleStart && oldEnd <= _literalRuleStart)
+        _literalRuleStart += delta;
+      else if (editedRange.location <= _literalRuleStart && oldEnd > _literalRuleStart)
+        _literalRuleStart = NSNotFound;
+    }
     // Re-stamp custom meta-attributes captured in shouldChangeTextInRange: onto
     // the new range so autocorrect/predictive replacements keep their styling.
     if (_capturedAttributesBeforeChange != nil) {

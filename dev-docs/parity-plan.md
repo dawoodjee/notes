@@ -1,6 +1,6 @@
 # Parity plan: web, then iPad, then desktop
 
-**Status: stage 1 is out, 2027-01-01.** 0.5.4 is live on web.notes.casa, and a build of it with dictation is on Adam's iPad. Next: stage 2. Android 0.6.2-dev11 is the reference. Each stage gets its own branch, and a short plan before any code. Technical notes on the Android features are in `mobile-to-desktop.md`.
+**Status: stage 1 is out, 2027-01-01.** 0.5.4 is live on web.notes.casa, and a build of it with dictation is on Adam's iPad. Stage 1b (typed dashes, link merging) is on `main` and not yet released. Next: stage 2. Android 0.6.2-dev11 is the reference. Each stage gets its own branch, and a short plan before any code. Technical notes on the Android features are in `mobile-to-desktop.md`.
 
 ## Where things stand (checked in the code)
 
@@ -64,7 +64,7 @@ Branch `parity-1-stop-losses`. Editor patch `0033` (`i5-voice` holds `0030` to `
 - Android: a Kotlin test. Web: `e2e/journeys/keeps.spec.ts`, in both engines, through the real database. iPad: `/dev-roundtrip` on a simulator, with a real key press in each note.
 - Opening a note must write nothing.
 
-**Not in this stage:** cards, popups, and making a divider by typing `----` on web or iPad (stage 3).
+**Not in this stage:** cards, popups, and making a divider by typing `----` on web or iPad (stage 1b).
 
 ### Stage 1 outcome, 2027-01-01
 
@@ -81,10 +81,30 @@ Branch `parity-1-stop-losses`. Editor patch `0033` (`i5-voice` holds `0030` to `
 - **VoiceOver, not checked:** the simulator tool can't see the iOS note editor as a text field. VoiceOver may not read it either. Check it in stage 4.
 - **Found, not fixed:** pictures lose their description (`alt`) on web and iOS, and Android imports `---` from Markdown as text. Both for stage 3.
 
+## Stage 1b plan: dashes and link merging
+
+Branch `parity-1b-dashes-and-link-merge`. Adam, 2027-01-01, on the iPad: "there's no divider when i type the forth dash or a space after". Brought forward from stage 3.
+
+| Part | Change |
+|---|---|
+| Dashes, web and iPad | As Android (`NotesEditText.tryRule`): four `-` or `_`, or three and then Space or Enter, alone on a plain line. Typing goes on below. Backspace or Undo straight after gives the dashes back, and they stay dashes. Pasted dashes stay as they are. On iOS it has to work with Smart Punctuation on, which turns `--` into `—` |
+| Link merging, all apps | A link's address, style and page fields are merged one by one and apply to the whole link. Written in `mergeNote.ts` and `NoteMerger.kt`, held to the same cases: `tests/fixtures/linkMerges.json` |
+
+### Stage 1b outcome, 2027-01-01
+
+| Check | Result |
+|---|---|
+| Logic tests | 910 of 910. Android: 248 of 248 |
+| Web tests, both engines; two devices syncing | 170 of 170, then the dash and divider tests again after the last fix (34 of 34); 6 of 6 |
+| Random three-way merges | 20,000, same answer in either order, no typed word or address lost. TypeScript and Kotlin gave the same answer on all 6,000 compared |
+| iPad simulator, real key taps, Smart Punctuation on | Four dashes, three and Space, three and Enter, four underscores; Backspace and Undo; lists, words and mixed characters left alone; all 34 sample notes kept |
+
+- **Found in review and fixed:** two unrelated link lines could be paired, and one took the other's address. Android's merge could also give different answers depending on which device uploaded first.
+- **On iOS, undone dashes can come back as `—--`:** Smart Punctuation had already changed them.
+
 ## Questions for Adam
 
-1. **Sync, before stage 2:** if one device restyles a link while another edits the same link's words, the style change can be lost, or the link can split in two. Bold does the same today. It matters more once stage 2 fills in titles by itself. Recommended: merge a link's fields one by one, and apply a style change to the whole link. *Cost:* a change to the merge, so it needs its own tests and two-device run.
-2. **Desktop needs new tools:** Rust and Tauri, and an Apple Developer account for a Mac app that opens without warnings. Confirm before stage 5.
+1. **Desktop needs new tools:** Rust and Tauri, and an Apple Developer account for a Mac app that opens without warnings. Confirm before stage 5.
 
 ## Who does what
 
@@ -130,3 +150,10 @@ Adam: "we can update and release. install to ipad and ensure there's no update c
 - **Web:** `20270101-6c2e8c8`. To go back, point `~/web-apps/open-notes/current` at `20261226-a10e2ca`.
 - **The public iPhone and iPad install line was broken** since 0.6.0, whose release had only the Android file. GitHub release 0.5.4 has the iPhone and iPad files and isn't marked latest. Its `install-ios.sh` is also attached to 0.6.0, because notes.casa/apple reads the latest release. *Cost:* until the two version numbers meet, Macs that renew the app say once that 0.6.0 is out, and pasting the line installs 0.5.4. **Every later "latest" release needs an `install-ios.sh` attached too.**
 - **One test failed once, in Safari's engine, on `ipad-0.5.4`:** "a new note is still there after a look at another app" stopped with "unknown transient reason (e.g. out of memory)", while Xcode was compiling and the Mac's swap was nearly full. It then passed 12 of 12. Watch for it in stage 3.
+
+### 2027-01-01: Links merge field by field
+Adam: "2 proceed", to merging a link's fields one by one and applying a style change to the whole link.
+- **Style, title and picture changed on different devices are all kept.** When two devices pick different values for the same field, one wins, the same one everywhere.
+- **A new address brings its own page fields.** A title found for the old address isn't carried over. The style is: it's a choice, not a fact about the page.
+- **Removed on one device, restyled on the other: the link stays.** *Cost:* now and then a link has to be removed twice.
+- *Cost:* until every device is updated, an older one still merges the old way, so Android needs a build with this too.

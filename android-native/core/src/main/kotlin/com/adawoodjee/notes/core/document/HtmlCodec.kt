@@ -563,7 +563,9 @@ private fun writeUnits(units: List<DocUnit>): String {
 
     fun transitionTo(next: List<Mark>) {
         var same = 0
+        // Distinct anchors can end up with identical fields after a merge.
         while (same < open.size && same < next.size && sameMark(open[same], next[same])) {
+            if (open[same].tag == "a" && open[same] !== next[same]) break
             same++
         }
         for (i in open.lastIndex downTo same) {

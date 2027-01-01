@@ -35,6 +35,15 @@ describe('undoHistory — what one step is', () => {
     expect(canUndo(r.history)).toBe(false);
   });
 
+  it('dashes that become a divider are a step: undo brings the dashes back', () => {
+    let h = base();
+    h = recordEdit(h, '<p>a</p><p>---</p>', T);
+    h = recordEdit(h, '<p>a</p><hr><br>', T + 100);
+    const r = undo(h)!;
+    expect(r.apply.html).toBe('<p>a</p><p>---</p>');
+    expect(undo(r.history)!.apply.html).toBe('<p>a</p>');
+  });
+
   it('a pause longer than the idle gap starts a new step', () => {
     let h = base();
     h = recordEdit(h, '<p>ab</p>', T);
