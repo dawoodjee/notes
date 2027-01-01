@@ -124,7 +124,8 @@ static tag_class_t classify_tag(const char *name) {
       strcmp(name, "pre") == 0)
     return TAG_CLASS_BLOCK;
 
-  if (strcmp(name, "br") == 0 || strcmp(name, "img") == 0)
+  if (strcmp(name, "br") == 0 || strcmp(name, "hr") == 0 ||
+       strcmp(name, "img") == 0)
     return TAG_CLASS_SELF_CLOSING;
 
   if (strcmp(name, "html") == 0 || strcmp(name, "head") == 0 ||
@@ -204,7 +205,7 @@ static bool is_block_producing(GumboNode *node) {
     return false;
   if (classify_tag(n) == TAG_CLASS_BLOCK)
     return true;
-  return strcmp(n, "div") == 0 || strcmp(n, "table") == 0 ||
+  return strcmp(n, "hr") == 0 || strcmp(n, "div") == 0 || strcmp(n, "table") == 0 ||
          strcmp(n, "tr") == 0;
 }
 
@@ -604,6 +605,18 @@ static void emit_attributes(GumboElement *el, const char *tag_name,
                             buffer_t *out) {
   if (strcmp(tag_name, "a") == 0) {
     emit_one_attr(out, el, "href");
+    for (size_t i = 0; i < el->attributes.length; i++) {
+      const GumboAttribute *attr = el->attributes.data[i];
+      const char *name = attr->name;
+      if (strncmp(name, "data-notes-", 11) || !name[11] ||
+          name[11 + strspn(name + 11, "abcdefghijklmnopqrstuvwxyz0123456789-")])
+        continue;
+      buffer_append_str(out, " ");
+      buffer_append_str(out, name);
+      buffer_append_str(out, "=\"");
+      append_escaped_attr_value(out, attr->value, strlen(attr->value));
+      buffer_append_str(out, "\"");
+    }
   } else if (strcmp(tag_name, "img") == 0) {
     const char *src_val = get_attr(el, "src");
     if (src_val && src_val[0]) {
