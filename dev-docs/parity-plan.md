@@ -1,6 +1,6 @@
 # Parity plan: web, then iPad, then desktop
 
-**Status: stage 1 is out, 2027-01-01.** 0.5.4 is live on web.notes.casa, and a build of it with dictation is on Adam's iPad. Next: stage 2. Android 0.6.2-dev11 is the reference. Each stage gets its own branch, and a short plan before any code. Technical notes on the Android features are in `mobile-to-desktop.md`.
+**Status: stage 1 is out, 2027-01-01.** 0.5.4 is live on web.notes.casa, and a build of it with dictation is on Adam's iPad. Stage 1b (typed dashes, link merging) is on `main` and not yet released. Next: stage 2. Android 0.6.2-dev11 is the reference. Each stage gets its own branch, and a short plan before any code. Technical notes on the Android features are in `mobile-to-desktop.md`.
 
 ## Where things stand (checked in the code)
 
@@ -89,6 +89,18 @@ Branch `parity-1b-dashes-and-link-merge`. Adam, 2027-01-01, on the iPad: "there'
 |---|---|
 | Dashes, web and iPad | As Android (`NotesEditText.tryRule`): four `-` or `_`, or three and then Space or Enter, alone on a plain line. Typing goes on below. Backspace or Undo straight after gives the dashes back, and they stay dashes. Pasted dashes stay as they are. On iOS it has to work with Smart Punctuation on, which turns `--` into `—` |
 | Link merging, all apps | A link's address, style and page fields are merged one by one and apply to the whole link. Written in `mergeNote.ts` and `NoteMerger.kt`, held to the same cases: `tests/fixtures/linkMerges.json` |
+
+### Stage 1b outcome, 2027-01-01
+
+| Check | Result |
+|---|---|
+| Logic tests | 910 of 910. Android: 248 of 248 |
+| Web tests, both engines; two devices syncing | 170 of 170, then the dash and divider tests again after the last fix (34 of 34); 6 of 6 |
+| Random three-way merges | 20,000, same answer in either order, no typed word or address lost. TypeScript and Kotlin gave the same answer on all 6,000 compared |
+| iPad simulator, real key taps, Smart Punctuation on | Four dashes, three and Space, three and Enter, four underscores; Backspace and Undo; lists, words and mixed characters left alone; all 34 sample notes kept |
+
+- **Found in review and fixed:** two unrelated link lines could be paired, and one took the other's address. Android's merge could also give different answers depending on which device uploaded first.
+- **On iOS, undone dashes can come back as `—--`:** Smart Punctuation had already changed them.
 
 ## Questions for Adam
 
