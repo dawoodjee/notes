@@ -1,0 +1,485 @@
+diff --git a/ios/htmlParser/HtmlParser.mm b/ios/htmlParser/HtmlParser.mm
+index 33ecb32..3fd507e 100644
+--- a/ios/htmlParser/HtmlParser.mm
++++ b/ios/htmlParser/HtmlParser.mm
+@@ -879,6 +879,16 @@ + (NSArray *_Nonnull)getTextAndStylesFromHtml:(NSString *_Nonnull)fixedHtml
+                                                  srcRange.length - 6)];
+       ImageData *imageData = [[ImageData alloc] init];
+       imageData.uri = [NSString stringByUnescapingHtmlAttribute:uri];
++      NSRegularExpression *altRegex = [NSRegularExpression
++          regularExpressionWithPattern:@"(?:^|\\s)alt=\"([^\"]*)\""
++                               options:NSRegularExpressionCaseInsensitive
++                                 error:nil];
++      NSTextCheckingResult *alt = [altRegex firstMatchInString:params
++          options:0 range:NSMakeRange(0, params.length)];
++      if (alt) {
++        imageData.alt = [NSString stringByUnescapingHtmlAttribute:
++            [params substringWithRange:[alt rangeAtIndex:1]]];
++      }
+ 
+       NSRegularExpression *widthRegex = [NSRegularExpression
+           regularExpressionWithPattern:@"width=\"([0-9.]+)\""
+@@ -1628,9 +1638,11 @@ + (NSString *)tagContentForStyle:(NSNumber *)style
+         if (data != nullptr && data.uri != nullptr) {
+           NSString *escapedUri =
+               [NSString stringByEscapingHtmlAttribute:data.uri];
++          NSString *alt = data.alt == nil ? @"" : [NSString
++              stringWithFormat:@" alt=\"%@\"", [NSString stringByEscapingHtmlAttribute:data.alt]];
+           return [NSString
+-              stringWithFormat:@"img src=\"%@\" width=\"%d\" height=\"%d\"",
+-                               escapedUri, (int)floor(data.width),
++              stringWithFormat:@"img src=\"%@\"%@ width=\"%d\" height=\"%d\"",
++                               escapedUri, alt, (int)floor(data.width),
+                                (int)floor(data.height)];
+         }
+       }
+diff --git a/ios/interfaces/ImageData.h b/ios/interfaces/ImageData.h
+index 266ec62..0073f9b 100644
+--- a/ios/interfaces/ImageData.h
++++ b/ios/interfaces/ImageData.h
+@@ -4,6 +4,7 @@
+ @interface ImageData : NSObject
+ 
+ @property NSString *uri;
++@property(nonatomic, copy) NSString *alt;
+ @property CGFloat width;
+ @property CGFloat height;
+ 
+diff --git a/src/types.ts b/src/types.ts
+index bb3a27d..32dcd55 100644
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -749,6 +749,17 @@ export interface SanitizationConfig {
+  * Props for the `<EnrichedTextInput />` rich-text editor component.
+  */
+ export interface EnrichedTextInputProps extends Omit<ViewProps, 'children'> {
++  webLinks?: {
++    style: string;
++    address: (raw: string, picture?: boolean) => string | null;
++    show: (link: {
++      action: 'popup' | 'menu' | 'edit' | 'open';
++      from: number; to: number; rect: DOMRect;
++      url: string; words: string; style: string; editable: boolean;
++      apply: (change: { style?: string; words?: string; url?: string } | null) => void;
++      focus: () => void;
++    }) => void;
++  };
+   /**
+    * Ref to the imperative handle that exposes editor commands.
+    * Create with `useRef<EnrichedTextInputInstance>(null)`.
+diff --git a/src/web/EnrichedText.css b/src/web/EnrichedText.css
+index a16a458..fe763a4 100644
+--- a/src/web/EnrichedText.css
++++ b/src/web/EnrichedText.css
+@@ -138,8 +138,16 @@
+   background-color: var(--et-codeblock-bg-color);
+   color: var(--et-codeblock-color);
+   border-radius: var(--et-codeblock-border-radius);
+-  /* The text's distance from the block's edge, as on iOS and Android. */
+-  padding: 0 10px;
++  /* Trim to ink where supported. Android measures from cap to baseline. */
++  font-size: 13px;
++  line-height: 1.42;
++  padding: 8px 12px;
++}
++@supports (text-box: trim-both cap alphabetic) {
++  .eti-editor codeblock, .et-view codeblock { padding-block: 13px; }
++  codeblock p:first-child { text-box: trim-start cap alphabetic; }
++  codeblock p:last-child { text-box: trim-end cap alphabetic; }
++  codeblock p:only-child { text-box: trim-both cap alphabetic; }
+ }
+ 
+ .eti-editor codeblock p,
+@@ -562,3 +570,47 @@
+   background: linear-gradient(currentColor, currentColor) center / calc(100% - 28px) 1px no-repeat;
+   opacity: 0.373;
+ }
++
++.eti-editor .link-replaced { position: relative; overflow-wrap: anywhere; }
++.eti-editor .link-replaced > .link-words {
++  position: absolute; inset: 0; overflow: hidden; color: transparent;
++  -webkit-text-fill-color: transparent; text-decoration: none;
++}
++.eti-editor .link-replaced::before { content: attr(data-caption); }
++.eti-editor .link-card {
++  display: inline-grid; box-sizing: border-box; vertical-align: middle;
++  max-width: calc(100% - 8px); min-width: min(200px, 95%); height: 54px;
++  grid-template-columns: 44px minmax(0, 1fr); grid-template-rows: 22px 22px;
++  padding: 5px; gap: 0 10px; margin: 4px; border-radius: 13px; overflow: hidden;
++  background: color-mix(in srgb, currentColor 10%, transparent);
++  text-decoration: none; cursor: pointer; white-space: nowrap;
++}
++.eti-editor .link-card::before, .eti-editor .link-card::after {
++  grid-column: 2; grid-row: 1; align-self: end; padding-inline-end: 10px;
++  font: 600 14px/20px system-ui; overflow: hidden; text-overflow: ellipsis;
++}
++.eti-editor .link-card::after {
++  content: attr(data-host); grid-row: 2; align-self: start; opacity: .8;
++  font: 12px/18px system-ui;
++}
++.eti-editor .link-picture {
++  grid-area: 1 / 1 / 3 / 2; display: grid; place-items: center; border-radius: 9px;
++  background: color-mix(in srgb, currentColor 13%, transparent); overflow: hidden;
++}
++.eti-editor .link-picture::before { content: attr(data-initial); grid-area: 1/1; font: 600 20px system-ui; }
++.eti-editor .link-picture img { grid-area: 1/1; width: 100%; height: 100%; min-height: 0; object-fit: cover; }
++.eti-editor .link-card[data-notes-layout=square] {
++  width: 480px; height: auto; aspect-ratio: 16/9; padding: 0;
++  grid-template: minmax(0,1fr) 22px 26px / 1fr;
++}
++.eti-editor [data-notes-layout=square] .link-picture { grid-area: 1/1/4/2; border-radius: 0; }
++.eti-editor [data-notes-layout=square] .link-picture::before { font-size: 46px; }
++.eti-editor .link-card[data-notes-layout=square]::before,
++.eti-editor .link-card[data-notes-layout=square]::after {
++  grid-area: 2/1; z-index: 1; padding-inline: 12px; align-self: stretch;
++  color: white; background: #0009; opacity: 1;
++}
++.eti-editor .link-card[data-notes-layout=square]::after { grid-area: 3/1; }
++.eti-editor .link-selected { outline: 2px solid var(--et-link-color); }
++.eti-editor .link-card .link-words { z-index: 2; pointer-events: none; }
++.eti-editor .link-card.link-found { outline: 3px solid #ffd60a; }
+diff --git a/src/web/EnrichedTextInput.tsx b/src/web/EnrichedTextInput.tsx
+index d06471e..2bc65d9 100644
+--- a/src/web/EnrichedTextInput.tsx
++++ b/src/web/EnrichedTextInput.tsx
+@@ -1,3 +1,5 @@
++import { linkView } from './linkView';
++import { linkAction, linkSpace, cardKey } from './linkActions';
+ import { clearFindPaint, paintFindMatch } from './findPaint';
+ import {
+   useCallback,
+@@ -158,6 +160,7 @@ export const EnrichedTextInput = ({
+   onChangeText,
+   onChangeHtml,
+   onChangeState,
++  webLinks,
+   onLinkDetected,
+   onLinkPress,
+   onSubmitEditing,
+@@ -225,6 +228,7 @@ export const EnrichedTextInput = ({
+   const submitBehaviorRef = useStableRef(submitBehavior);
+   const onSubmitEditingRef = useStableRef(onSubmitEditing);
+   const onKeyPressRef = useStableRef(onKeyPress);
++  const links = useStableRef(webLinks);
+   const onLinkPressRef = useStableRef(onLinkPress);
+   const useHtmlNormalizerRef = useStableRef(useHtmlNormalizer);
+   const sanitizationConfigRef = useStableRef(sanitizationConfig);
+@@ -286,7 +290,11 @@ export const EnrichedTextInput = ({
+       EnrichedUnderline,
+       EnrichedStrike,
+       EnrichedCode,
+-      EnrichedLink,
++      EnrichedLink.extend({
++        addMarkView() {
++          return ({ mark }) => linkView(mark, links.current);
++        },
++      }),
+       EnrichedImage,
+       EnrichedDivider,
+       EnrichedMention,
+@@ -357,6 +365,13 @@ export const EnrichedTextInput = ({
+       onSelectionUpdate: ({ editor: _editor }) => {
+         const { state } = _editor;
+         const { from, to } = state.selection;
++        const view = _editor.view;
++        view.dom.querySelectorAll('.link-selected').forEach(el => el.classList.remove('link-selected'));
++        if (from !== to) state.doc.nodesBetween(from, to, (node, pos) => {
++          if (node.isText && state.schema.marks.link?.isInSet(node.marks)) {
++            view.nodeDOM(pos)?.parentElement?.closest('.link-card')?.classList.add('link-selected');
++          }
++        });
+ 
+         const start = tiptapPosToNativePos(state.doc, from);
+         const end = tiptapPosToNativePos(state.doc, to);
+@@ -365,13 +380,25 @@ export const EnrichedTextInput = ({
+       },
+       editorProps: {
+         ...clearOfBottom,
+-        handleKeyDown: (view, event) => handleKeyDown(view.state.doc, event),
++        handleKeyDown: (view, event) => {
++          if (cardKey(editorInstanceRef.current, event)) return true;
++          if (!event.isComposing && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k')
++            return linkAction(editorInstanceRef.current, links.current, event);
++          if (!event.isComposing && event.key === ' ' && linkSpace(editorInstanceRef.current, links.current)) return true;
++          return handleKeyDown(view.state.doc, event);
++        },
+         handleDOMEvents: {
++          dblclick: (_, event) => {
++            if (!links.current || !(event.target as HTMLElement).closest('a')) return false;
++            event.preventDefault();
++            return true;
++          },
++          contextmenu: (_, event) => linkAction(editorInstanceRef.current, links.current, event),
+           click: (view, event) => {
+             if (handleCheckboxPress(event, editor, view)) {
+               return true;
+             }
+-            return handleLinkPress(event);
++            return linkAction(editorInstanceRef.current, links.current, event) || handleLinkPress(event);
+           },
+           mousedown: (view, event) =>
+             handleLinkMouseDown(event) || handleClickBelowText(view, event),
+@@ -402,6 +429,10 @@ export const EnrichedTextInput = ({
+     [tiptapContent, extensions]
+   );
+ 
++  useEffect(() => {
++    editor?.setEditable(editable, false);
++  }, [editor, editable]);
++
+   useEffect(() => {
+     editorInstanceRef.current = editor ?? null;
+   }, [editor]);
+diff --git a/src/web/findPaint.ts b/src/web/findPaint.ts
+index 8d46b31..549a121 100644
+--- a/src/web/findPaint.ts
++++ b/src/web/findPaint.ts
+@@ -50,6 +50,8 @@ export function paintFindMatch(view: EditorView, from: number, to: number) {
+ 
+     // Bring it into view, clear of the bars at the top and bottom.
+     const el = start.node.nodeType === 1 ? (start.node as Element) : start.node.parentElement;
++    document.querySelector('.link-found')?.classList.remove('link-found');
++    el?.closest('.link-card')?.classList.add('link-found');
+     el?.scrollIntoView({ block: 'center', inline: 'nearest' });
+   } catch {
+     // A position that no longer maps (the note changed underneath): skip the
+@@ -58,5 +60,6 @@ export function paintFindMatch(view: EditorView, from: number, to: number) {
+ }
+ 
+ export function clearFindPaint() {
++  document.querySelector('.link-found')?.classList.remove('link-found');
+   registry()?.delete(NAME);
+ }
+diff --git a/src/web/formats/EnrichedImage.ts b/src/web/formats/EnrichedImage.ts
+index 4f28455..9826a46 100644
+--- a/src/web/formats/EnrichedImage.ts
++++ b/src/web/formats/EnrichedImage.ts
+@@ -22,6 +22,7 @@ export const EnrichedImage = Image.extend({
+       'img',
+       {
+         src: node.attrs.src,
++        alt: node.attrs.alt,
+         width: node.attrs.width,
+         height: node.attrs.height,
+       },
+diff --git a/src/web/formats/EnrichedImageNodeView.tsx b/src/web/formats/EnrichedImageNodeView.tsx
+index 02d19db..932696b 100644
+--- a/src/web/formats/EnrichedImageNodeView.tsx
++++ b/src/web/formats/EnrichedImageNodeView.tsx
+@@ -75,7 +75,7 @@ export function EnrichedImageNodeView({ node }: ReactNodeViewProps) {
+       <img
+         {...imgDims}
+         src={src}
+-        alt=""
++        alt={node.attrs.alt ?? ''}
+         className="eti-inline-image-img"
+         style={imgStyle}
+         contentEditable={false}
+diff --git a/src/web/linkActions.ts b/src/web/linkActions.ts
+new file mode 100644
+index 0000000..963b7b5
+--- /dev/null
++++ b/src/web/linkActions.ts
+@@ -0,0 +1,117 @@
++import { getMarkRange } from '@tiptap/core';
++import { closeHistory } from '@tiptap/pm/history';
++import { TextSelection } from '@tiptap/pm/state';
++import type { Editor } from '@tiptap/react';
++import type { EnrichedTextInputProps } from '../types';
++
++type Options = EnrichedTextInputProps['webLinks'];
++const layout = 'data-notes-layout';
++
++export function linkAction(editor: Editor | null, options: Options, event: MouseEvent | KeyboardEvent) {
++  if (!options || !editor) return false;
++  const { view, state } = editor;
++  const { doc, selection, schema } = state;
++  const type = schema.marks.link!;
++  const key = event instanceof KeyboardEvent;
++  const anchor = (event.target as HTMLElement).closest('a');
++  if (!key && !anchor) return false;
++  const pos = anchor ? view.posAtDOM(anchor, 0) : selection.from;
++  const range = getMarkRange(doc.resolve(pos), type);
++  if (anchor && !range) {
++    event.preventDefault();
++    return true;
++  }
++  const { from, to } = range ?? selection;
++  const start = doc.resolve(from);
++  if (!range && (!editor.isEditable || !start.sameParent(doc.resolve(to)) ||
++      !start.parent.type.allowsMarkType(type) || schema.marks.code?.isInSet(start.marks()) ||
++      doc.rangeHasMark(from, to, schema.marks.code!))) return false;
++  event.preventDefault();
++  const mark = range && type.isInSet(start.nodeAfter?.marks ?? []);
++  const words = doc.textBetween(from, to);
++  const url = mark?.attrs.href ?? '';
++  const notes = mark?.attrs.notes ?? {};
++  if (anchor?.classList.contains('link-card') && event.type === 'click' && editor.isEditable && selection.empty) {
++    view.dispatch(state.tr.setSelection(TextSelection.create(doc, to)));
++  }
++  const rect = anchor?.getBoundingClientRect() ?? DOMRect.fromRect({
++    x: view.coordsAtPos(from).left, y: view.coordsAtPos(from).top,
++    height: view.coordsAtPos(from).bottom - view.coordsAtPos(from).top,
++  });
++  options.show({
++    action: key ? (editor.isEditable ? 'edit' : 'popup') :
++      event.type === 'contextmenu' ? 'menu' :
++      event.metaKey || event.ctrlKey || event.detail === 2 ? 'open' : 'popup',
++    from, to, rect, words, url, editable: editor.isEditable,
++    style: notes[layout] ?? (url === words ? 'url' : options.style),
++    focus: () => { if (!editor.isDestroyed) view.focus(); },
++    apply(change) {
++      // A remote update may have replaced the note while the form was open.
++      if (editor.isDestroyed || !editor.isEditable || editor.state.doc !== doc) return;
++      const tr = closeHistory(editor.state.tr);
++      if (!change) tr.removeMark(from, to, type);
++      else {
++        const href = change.url === undefined ? url : options.address(change.url);
++        if (!href) return;
++        const attrs = { ...notes };
++        if (change.style) attrs[layout] = change.style;
++        if (href !== url) {
++          delete attrs['data-notes-title'];
++          delete attrs['data-notes-image'];
++        }
++        const next = type.create({ href, notes: attrs });
++        const label = change.words || words || href;
++        if (label === words) tr.addMark(from, to, next);
++        else tr.replaceWith(from, to, schema.text(label, next.addToSet(start.nodeAfter?.marks ?? start.marks())));
++        tr.setSelection(TextSelection.create(tr.doc, from + label.length));
++      }
++      view.dispatch(tr.removeStoredMark(type));
++      view.dispatch(closeHistory(view.state.tr));
++      view.focus();
++    },
++  });
++  return true;
++}
++
++export function linkSpace(editor: Editor | null, options: Options) {
++  if (!options || !editor?.isEditable) return false;
++  const { selection, schema, tr } = editor.state;
++  const { $from, from } = selection;
++  const link = schema.marks.link!;
++  if (!selection.empty || !$from.parent.type.allowsMarkType(link) ||
++      schema.marks.code?.isInSet($from.marks())) return false;
++  const token = $from.parent.textBetween(0, $from.parentOffset, '', ' ').match(/\S+$/)?.[0];
++  if (!token) return false;
++  const existing = link.isInSet($from.nodeBefore?.marks ?? []);
++  if (!existing?.attrs.auto && tr.doc.rangeHasMark(from - token.length, from, link)) return false;
++  const raw = token.replace(/[.,;:!?'"]+$/, '');
++  const href = options.address(raw);
++  if (!href) return false;
++  closeHistory(tr).addMark(from - token.length, from - token.length + raw.length,
++    link.create({ href, notes: { [layout]: options.style } }));
++  editor.view.dispatch(tr.removeStoredMark(link).insertText(' '));
++  editor.view.dispatch(closeHistory(editor.state.tr));
++  return true;
++}
++
++export function cardKey(editor: Editor | null, e: KeyboardEvent) {
++  if (!editor?.isEditable || e.isComposing || e.metaKey || e.ctrlKey || e.altKey ||
++      !['ArrowLeft','ArrowRight','Backspace','Delete'].includes(e.key)) return false;
++  const { selection, doc, schema, tr } = editor.state;
++  const backward = e.key === 'Backspace' || e.key === 'ArrowLeft';
++  const deleting = e.key === 'Backspace' || e.key === 'Delete';
++  if (!selection.empty && (deleting || !e.shiftKey)) return false;
++  const pos = selection.head - (backward ? 1 : 0);
++  if (pos < 0 || pos >= doc.content.size) return false;
++  const $pos = doc.resolve(pos);
++  const type = schema.marks.link!;
++  const mark = type.isInSet($pos.nodeAfter?.marks ?? []);
++  if (!['pill','square'].includes(mark?.attrs.notes?.[layout])) return false;
++  const range = getMarkRange($pos, type, mark!.attrs);
++  if (!range) return false;
++  const end = backward ? range.from : range.to;
++  if (deleting) closeHistory(tr).delete(range.from, range.to);
++  else tr.setSelection(TextSelection.create(doc, e.shiftKey ? selection.anchor : end, end));
++  editor.view.dispatch(tr.scrollIntoView());
++  return true;
++}
+diff --git a/src/web/linkView.ts b/src/web/linkView.ts
+new file mode 100644
+index 0000000..3e9bdb6
+--- /dev/null
++++ b/src/web/linkView.ts
+@@ -0,0 +1,53 @@
++import type { Mark } from '@tiptap/pm/model';
++import type { EnrichedTextInputProps } from '../types';
++
++// Keep the editable text in contentDOM. The other elements are presentation
++// only, so ProseMirror copies and serialises the original label and marks.
++export function linkView(mark: Mark, options: EnrichedTextInputProps['webLinks']) {
++  const dom = document.createElement('a');
++  const { href, notes } = mark.attrs;
++  if (!options || options.address(href)) dom.setAttribute('href', href);
++  else dom.setAttribute('role', 'link');
++  dom.title = href;
++  for (const [name, value] of Object.entries(notes)) dom.setAttribute(name, String(value));
++  const style = notes['data-notes-layout'];
++  if (!options || !['title','url','pill','square'].includes(style)) return { dom, contentDOM: dom };
++  const contentDOM = document.createElement('span');
++  contentDOM.className = 'link-words';
++  dom.append(contentDOM);
++  const safe = options.address(href);
++  const host = safe ? new URL(safe).hostname.replace(/^www\./, '') : href;
++  const card = style === 'pill' || style === 'square';
++  if (card) {
++    dom.className = 'link-card';
++    dom.draggable = true;
++    const art = document.createElement('span');
++    art.className = 'link-picture';
++    art.contentEditable = 'false';
++    art.dataset.initial = Array.from(host)[0]?.toLocaleUpperCase() ?? '';
++    const src = safe && options.address(notes['data-notes-image'] ?? '', true);
++    if (src) {
++      const img = document.createElement('img');
++      img.alt = '';
++      img.referrerPolicy = 'no-referrer';
++      img.loading = 'lazy';
++      img.decoding = 'async';
++      img.onerror = () => { img.style.visibility = 'hidden'; };
++      img.src = src;
++      art.append(img);
++    }
++    dom.append(art);
++    dom.dataset.host = host;
++  }
++  const paint = () => {
++    const text = contentDOM.textContent;
++    const custom = text && text !== href && text !== href.replace(/^https?:\/\//i, '');
++    const label = style === 'url' ? href : custom ? text : notes['data-notes-title'] || host;
++    dom.classList.toggle('link-replaced', card || label !== text);
++    dom.dataset.caption = label;
++  };
++  const observer = new MutationObserver(paint);
++  observer.observe(contentDOM, { childList: true, subtree: true, characterData: true });
++  return { dom, contentDOM, destroy: () => observer.disconnect(),
++    ignoreMutation: (m: { type: string; target: Node }) => m.type !== 'selection' && !contentDOM.contains(m.target) };
++}
+diff --git a/src/web/pmPlugins/AutolinkPlugin/index.ts b/src/web/pmPlugins/AutolinkPlugin/index.ts
+index 32d7220..a6c6963 100644
+--- a/src/web/pmPlugins/AutolinkPlugin/index.ts
++++ b/src/web/pmPlugins/AutolinkPlugin/index.ts
+@@ -179,7 +179,7 @@ export const AutolinkPlugin = Extension.create<AutolinkPluginOptions>({
+       new Plugin({
+         key: new PluginKey('autolinkDetector'),
+         appendTransaction: (transactions, _oldState, newState) => {
+-          if (!transactions.some((tr) => tr.docChanged)) return null;
++          if (!transactions.some((tr) => tr.docChanged && tr.getMeta('addToHistory') !== false)) return null;
+ 
+           const state = this.options.getLinkEmitter();
+           if (!state || state.linkRegex === null) return null;
+@@ -218,6 +218,12 @@ export const AutolinkPlugin = Extension.create<AutolinkPluginOptions>({
+                 if (rangeHasManualLink(doc, linkType, wordStart, wordEnd))
+                   continue;
+ 
++                // A later edit in this paragraph must not recreate a removed
++                // link or turn an imported plain-text URL into a mark.
++                if (!doc.rangeHasMark(wordStart, wordEnd, linkType) &&
++                    !(newState.selection.empty && newState.selection.from > wordStart &&
++                      newState.selection.from <= wordEnd)) continue;
++
+                 desiredLinks.push({
+                   start: wordStart,
+                   end: wordEnd,
