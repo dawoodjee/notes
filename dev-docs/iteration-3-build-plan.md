@@ -1552,7 +1552,7 @@ Two-device run (5 alternating rounds about 1 s apart, logged):
 - One certificate, `notes.casa`, covers all three names. It's separate from the server's other sites, renews by itself and reloads nginx.
 - Supabase (live) → Redirect URLs includes `https://web.notes.casa/**`.
 
-**To release a new web version,** from a clean `main`. `dev` is the server's SSH host name on Adam's Mac:
+**To release a new web version: `scripts/release-web.sh`** (since 2027-01-01; the steps below are how it was done by hand, and can break the site). From a clean `main`. `dev` is the server's SSH host name on Adam's Mac:
 ```bash
 eval "$(node -e 'for (const [k, v] of Object.entries(require("./eas.json").build.live.env)) console.log(`export ${k}=${JSON.stringify(v)}`)')"
 npx expo export --platform web --clear && npx tsx scripts/inject-pwa-head.ts
