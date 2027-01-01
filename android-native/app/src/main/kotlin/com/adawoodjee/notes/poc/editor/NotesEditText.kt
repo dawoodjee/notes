@@ -1490,7 +1490,7 @@ class NotesEditText @JvmOverloads constructor(
                 downCheckboxLine = -1
 
                 val primary = !event.isFromSource(InputDevice.SOURCE_MOUSE) ||
-                    event.buttonState == MotionEvent.BUTTON_PRIMARY
+                    event.buttonState and MotionEvent.BUTTON_PRIMARY.inv() == 0
                 val hitLink = if (primary && !hasSelection() && onLinkTapped != null) {
                     findLinkAtTouch(event.x, event.y)
                 } else {

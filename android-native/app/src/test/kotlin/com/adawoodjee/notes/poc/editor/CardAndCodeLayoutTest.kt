@@ -291,6 +291,16 @@ class CardAndCodeLayoutTest {
         assertEquals(null, org.robolectric.Shadows.shadowOf(app).nextStartedActivity)
     }
 
+    /** Injected and accessibility clicks can arrive from a mouse without naming a button. */
+    @Test fun unnamedButtonDoubleClickOpens() {
+        LinkPreviews.seed(url, LinkPreview("Mountains", null))
+        val e = attached("""<p><a href="$url" data-notes-layout="pill">$url</a></p>""")
+        e.clearFocus()
+        e.onLinkTapped = {}
+        repeat(2) { click(e, 0) }
+        assertEquals(url, org.robolectric.Shadows.shadowOf(app).nextStartedActivity?.dataString)
+    }
+
     @Test fun primaryDoubleClickOpensOnceAndSingleClickShowsOptions() {
         LinkPreviews.seed(url, LinkPreview("Mountains", Bitmap.createBitmap(16, 9, Bitmap.Config.ARGB_8888)))
         val intents = org.robolectric.Shadows.shadowOf(app)
