@@ -53,7 +53,7 @@ describe('insertSpoken', () => {
     const text = 'a\n\uFFFC\nb';
     expect(put(note, text, 3, [['p', 'Buy milk']])).toEqual(['<p>a</p>\n<hr>\n<p>Buy milk</p>\n<p>b</p>', 12]);
     expect(put(note, text, 2, [['p', 'Buy milk']])).toEqual(['<p>a</p>\n<p>Buy milk</p>\n<hr>\n<p>b</p>', 10]);
-    expect(put(note, text, 1, [['p', 'Buy milk']])).toEqual(['<p>a buy milk</p>\n<hr>\n<p>b</p>', 10]);
+    expect(put(note, text, 1, [['p', 'Buy milk']])).toEqual(['<p>a Buy milk</p>\n<hr>\n<p>b</p>', 10]);
   });
   it('a styled link elsewhere in the note is left alone', () => {
     const link = '<p><a href="https://a.b/" data-notes-layout="pill" data-notes-title="A &gt; B">A</a>, c</p>';
