@@ -1,0 +1,314 @@
+diff --git a/ios/EnrichedTextInputView.mm b/ios/EnrichedTextInputView.mm
+index 019095d..752481d 100644
+--- a/ios/EnrichedTextInputView.mm
++++ b/ios/EnrichedTextInputView.mm
+@@ -89,6 +89,9 @@ @implementation EnrichedTextInputView {
+   CustomStyleData *_recentlyEmittedCustomStyle;
+   NSMutableDictionary<NSNumber *, NSNumber *> *_recentlyEmittedListDepths;
+   CGFloat _blockSpacing;
++  NSAttributedString *_freshRule;
++  NSUInteger _ruleStart;
++  NSUInteger _literalRuleStart;
+ }
+ 
+ @synthesize blockEmitting = blockEmitting;
+@@ -163,6 +166,8 @@ - (void)setDefaults {
+   _recentlyEmittedListDepths = [[NSMutableDictionary alloc] init];
+   _recentInputString = @"";
+   _recentlyEmittedHtml = @"<html>\n<p></p>\n</html>";
++  _freshRule = nil;
++  _literalRuleStart = NSNotFound;
+   _emitHtml = NO;
+   blockEmitting = NO;
+   preserveTypingAttributesOnNextEmptyCheck = NO;
+@@ -1722,7 +1727,14 @@ - (void)replaceKeepingPlace:(NSString *)value {
+   CGFloat gap = 0;
+   [self findTopLine:&topLine gap:&gap];
+ 
++  NSAttributedString *rule = _freshRule;
+   [self replaceContent:value];
++  // Undo restores a snapshot with setValue. Leave those dashes literal.
++  _literalRuleStart = NSNotFound;
++  _freshRule = nil;
++  if (rule && _ruleStart + rule.length <= textView.textStorage.length &&
++      [[textView.textStorage.string substringWithRange:NSMakeRange(_ruleStart, rule.length)]
++          isEqualToString:rule.string]) _literalRuleStart = _ruleStart;
+ 
+   if (before.length == 0) {
+     textView.selectedRange = NSMakeRange(textView.textStorage.length, 0);
+@@ -2781,6 +2793,61 @@ - (void)handleKeyPressInRange:(NSString *)text range:(NSRange)range {
+   }
+ }
+ 
++// Patch 0034. Paste goes through TextInsertionUtils or the HTML parser.
++// Only keyboard edits at a collapsed caret can trigger this shortcut.
++- (BOOL)tryTypedDivider:(NSRange)range text:(NSString *)text {
++  NSRange selection = textView.selectedRange;
++  NSTextStorage *storage = textView.textStorage;
++  if (selection.length || selection.location != NSMaxRange(range) ||
++      textView.markedTextRange || textView.insertingDictation) return NO;
++
++  if (_freshRule && !text.length && range.length == 1 &&
++      range.location == _ruleStart + 1 &&
++      [DividerStyle onlyDivider:textView at:_ruleStart]) {
++    NSAttributedString *literal = _freshRule;
++    _freshRule = nil;
++    [storage replaceCharactersInRange:NSMakeRange(_ruleStart, 2)
++                 withAttributedString:literal];
++    textView.selectedRange = NSMakeRange(_ruleStart + literal.length, 0);
++    _literalRuleStart = _ruleStart;
++    return YES;
++  }
++
++  NSRange line = [ShortcutsUtils dividerLineIn:storage.string range:range text:text];
++  if (line.location == NSNotFound || line.location == _literalRuleStart) return NO;
++  for (NSNumber *type in @[@(BlockQuote), @(CodeBlock), @(UnorderedList),
++                           @(OrderedList), @(DashedList), @(CheckboxList)]) {
++    StyleBase *style = stylesDict[type];
++    if ([style detect:line]) return NO;
++  }
++
++  // This smart replacement is handled here. Do not reapply captured
++  // heading attributes to the attachment in didProcessEditing.
++  _capturedAttributesBeforeChange = nil;
++  // Keep the fourth key in the app's HTML history, before the divider step.
++  if (![text isEqualToString:@" "] && ![text isEqualToString:@"\n"]) {
++    NSDictionary *attrs = [storage attributesAtIndex:line.location effectiveRange:nil];
++    [storage replaceCharactersInRange:range withAttributedString:
++        [[NSAttributedString alloc] initWithString:text attributes:attrs]];
++    line.length = line.length - range.length + text.length;
++    textView.selectedRange = NSMakeRange(NSMaxRange(line), 0);
++    [self tryEmittingOnChangeHtmlEvent];
++  }
++
++  NSAttributedString *literal = [storage attributedSubstringFromRange:line];
++  DividerStyle *divider = stylesDict[@(Divider)];
++  [storage beginEditing];
++  [storage replaceCharactersInRange:line withAttributedString:
++      [[NSAttributedString alloc] initWithString:@"\n" attributes:defaultTypingAttributes]];
++  [divider insertAt:line.location];
++  [storage endEditing];
++  textView.selectedRange = NSMakeRange(line.location + 2, 0);
++  textView.typingAttributes = defaultTypingAttributes;
++  _ruleStart = line.location;
++  _freshRule = literal;
++  return YES;
++}
++
+ - (bool)textView:(UITextView *)textView
+     shouldChangeTextInRange:(NSRange)range
+             replacementText:(NSString *)text {
+@@ -2833,6 +2900,11 @@ - (bool)textView:(UITextView *)textView
+ 
+   [self handleKeyPressInRange:text range:range];
+ 
++  if ([self tryTypedDivider:range text:text]) {
++    [self anyTextMayHaveBeenModified];
++    return NO;
++  }
++
+   CheckboxListStyle *cbLStyle =
+       (CheckboxListStyle *)stylesDict[@([CheckboxListStyle getType])];
+   H1Style *h1Style = stylesDict[@([H1Style getType])];
+@@ -3107,6 +3179,14 @@ - (void)textStorage:(NSTextStorage *)textStorage
+ 
+   // Needed dirty ranges adjustments happen on every character edition.
+   if ((editedMask & NSTextStorageEditedCharacters) != 0) {
++    _freshRule = nil;
++    if (_literalRuleStart != NSNotFound) {
++      NSInteger oldEnd = NSMaxRange(editedRange) - delta;
++      if (editedRange.location < _literalRuleStart && oldEnd <= _literalRuleStart)
++        _literalRuleStart += delta;
++      else if (editedRange.location <= _literalRuleStart && oldEnd > _literalRuleStart)
++        _literalRuleStart = NSNotFound;
++    }
+     // Re-stamp custom meta-attributes captured in shouldChangeTextInRange: onto
+     // the new range so autocorrect/predictive replacements keep their styling.
+     if (_capturedAttributesBeforeChange != nil) {
+diff --git a/ios/enrichedInputTextView/EnrichedInputTextView.h b/ios/enrichedInputTextView/EnrichedInputTextView.h
+index 3f517cb..8d2ed8c 100644
+--- a/ios/enrichedInputTextView/EnrichedInputTextView.h
++++ b/ios/enrichedInputTextView/EnrichedInputTextView.h
+@@ -3,4 +3,5 @@
+ 
+ @interface EnrichedInputTextView : UITextView
+ @property(nonatomic, weak) id input;
++@property(nonatomic, readonly) BOOL insertingDictation;
+ @end
+diff --git a/ios/enrichedInputTextView/EnrichedInputTextView.mm b/ios/enrichedInputTextView/EnrichedInputTextView.mm
+index 71ecb61..5128c4a 100644
+--- a/ios/enrichedInputTextView/EnrichedInputTextView.mm
++++ b/ios/enrichedInputTextView/EnrichedInputTextView.mm
+@@ -141,6 +141,12 @@ - (void)copy:(id)sender {
+   [pasteboard setItems:@[ item ]];
+ }
+ 
++- (void)insertDictationResult:(NSArray<UIDictationPhrase *> *)result {
++  _insertingDictation = YES;
++  [super insertDictationResult:result];
++  _insertingDictation = NO;
++}
++
+ - (void)paste:(id)sender {
+   EnrichedTextInputView *typedInput = (EnrichedTextInputView *)_input;
+   if (typedInput == nullptr) {
+diff --git a/ios/utils/ShortcutsUtils.h b/ios/utils/ShortcutsUtils.h
+index 5812c85..1567ed2 100644
+--- a/ios/utils/ShortcutsUtils.h
++++ b/ios/utils/ShortcutsUtils.h
+@@ -8,6 +8,10 @@ NS_ASSUME_NONNULL_BEGIN
+ 
+ @interface ShortcutsUtils : NSObject
+ 
+++ (NSRange)dividerLineIn:(NSString *)string
++                   range:(NSRange)range
++                    text:(NSString *)text;
++
+ + (BOOL)tryHandlingParagraphShortcutsInRange:(NSRange)range
+                              replacementText:(NSString *)text
+                                        input:(EnrichedTextInputView *)input;
+diff --git a/ios/utils/ShortcutsUtils.mm b/ios/utils/ShortcutsUtils.mm
+index e7e7c6d..498fd8e 100644
+--- a/ios/utils/ShortcutsUtils.mm
++++ b/ios/utils/ShortcutsUtils.mm
+@@ -34,6 +34,44 @@
+ 
+ @implementation ShortcutsUtils
+ 
++// Smart Punctuation can replace the preceding hyphens as part of this key,
++// or send a second edit. Count only a line made entirely of one kind.
++static NSUInteger RuleLength(NSString *s, BOOL underscores) {
++  NSUInteger count = 0;
++  for (NSUInteger i = 0; i < s.length; i++) {
++    unichar c = [s characterAtIndex:i];
++    if (underscores ? c == '_' : (c == '-' || c == 0x2013)) count++;
++    else if (!underscores && c == 0x2014) count += 2;
++    else return 0;
++  }
++  return count;
++}
++
+++ (NSRange)dividerLineIn:(NSString *)string
++                   range:(NSRange)range
++                    text:(NSString *)text {
++  NSRange none = NSMakeRange(NSNotFound, 0);
++  NSUInteger end = NSMaxRange(range);
++  if (!text.length || end > string.length ||
++      (end < string.length && [string characterAtIndex:end] != '\n')) return none;
++  BOOL finish = [text isEqualToString:@" "] || [text isEqualToString:@"\n"];
++  if (range.length ? (finish || !RuleLength(text, NO)) : text.length != 1) return none;
++  if (!finish && !RuleLength(text, YES) && !RuleLength(text, NO)) return none;
++
++  NSUInteger start = [string rangeOfString:@"\n" options:NSBackwardsSearch
++                                    range:NSMakeRange(0, range.location)].location;
++  start = start == NSNotFound ? 0 : start + 1;
++  NSRange line = NSMakeRange(start, end - start);
++  NSString *before = [string substringWithRange:line];
++  BOOL underscores = [before hasPrefix:@"_"];
++  NSUInteger count = RuleLength(before, underscores);
++  if (!count) return none;
++  if (finish) return count >= 3 ? line : none;
++  NSUInteger replaced = RuleLength([string substringWithRange:range], underscores);
++  NSUInteger added = RuleLength(text, underscores);
++  return added && count - replaced + added == 4 ? line : none;
++}
++
+ + (NSDictionary<NSString *, NSNumber *> *)shortcutStyleNameMap {
+   static NSDictionary<NSString *, NSNumber *> *map = nil;
+   static dispatch_once_t onceToken;
+diff --git a/src/web/EnrichedTextInput.tsx b/src/web/EnrichedTextInput.tsx
+index 7a5f388..90e0c35 100644
+--- a/src/web/EnrichedTextInput.tsx
++++ b/src/web/EnrichedTextInput.tsx
+@@ -316,6 +316,11 @@ export const EnrichedTextInput = ({
+       extensions,
+       editable,
+       autofocus: autoFocus,
++      // WebKit can focus before onCreate. Expose the empty heading seed
++      // immediately, or the app sees a paragraph and toggles the title off
++      // just after onCreate puts it in. Avoid parsing long notes twice.
++      content: tiptapContent && /^<h([1-6])><\/h\1>$/.test(tiptapContent)
++        ? tiptapContent : '',
+       onCreate: ({ editor: _editor }) => {
+         // Setting initial content in this way ensures all custom plugins are run and applied
+         runSafelyInEditor(_editor, (e) =>
+diff --git a/src/web/formats/EnrichedDivider.ts b/src/web/formats/EnrichedDivider.ts
+index 6d59ce4..13b8837 100644
+--- a/src/web/formats/EnrichedDivider.ts
++++ b/src/web/formats/EnrichedDivider.ts
+@@ -1,7 +1,7 @@
+ import { Node } from '@tiptap/core';
+ import type { Node as PMNode, Slice } from '@tiptap/pm/model';
+ import { Plugin, Selection, TextSelection } from '@tiptap/pm/state';
+-import { closeHistory } from '@tiptap/pm/history';
++import { closeHistory, isHistoryTransaction, undo } from '@tiptap/pm/history';
+ import { removeListLine } from './listLines';
+ import type { EditorView } from '@tiptap/pm/view';
+ 
+@@ -58,15 +58,64 @@ export const EnrichedDivider = Node.create({
+   },
+   addKeyboardShortcuts() {
+     return {
+-      Backspace: () => removeAdjacent(this.editor.view, true),
+       Delete: () => removeAdjacent(this.editor.view, false),
+     };
+   },
+   addProseMirrorPlugins() {
++    // Keep the literal keystroke in history. Undoing the next, separate
++    // transaction (also on immediate Backspace) restores the entire line.
++    let fresh: PMNode | null = null;
++    let literal = -1;
++    function tryRule(view: EditorView, key: string) {
++      const { selection, schema } = view.state;
++      const { $from } = selection;
++      const line = $from.parent;
++      if (view.composing || !selection.empty || $from.depth !== 1 ||
++          !['paragraph', 'heading'].includes(line.type.name) ||
++          $from.parentOffset !== line.content.size || $from.before() === literal ||
++          line.textContent.length !== line.content.size) return false;
++      const finish = key === ' ' || key === 'Enter';
++      const text = line.textContent + (finish ? '' : key);
++      if ((!finish && text.length !== 4) || !/^(?:-{3,}|_{3,})$/.test(text)) return false;
++
++      if (!finish) view.dispatch(view.state.tr.insertText(key));
++      const { tr } = view.state;
++      const pos = $from.before();
++      const paragraph = schema.nodes.paragraph!;
++      const rule = paragraph.create(null, schema.nodes.divider!.create());
++      tr.replaceWith(pos, tr.selection.$from.after(), [rule, paragraph.create()]);
++      tr.setSelection(TextSelection.create(tr.doc, pos + rule.nodeSize + 1));
++      view.dispatch(closeHistory(tr).scrollIntoView());
++      view.dispatch(closeHistory(view.state.tr));
++      fresh = view.state.doc;
++      return true;
++    }
+     return [new Plugin({
++      appendTransaction(transactions, old, state) {
++        if (old.doc === fresh && transactions.some(isHistoryTransaction)) {
++          literal = state.selection.$from.before();
++        } else if (literal >= 0) {
++          for (const tr of transactions) {
++            const mapped = tr.mapping.mapResult(literal);
++            literal = mapped.deleted ? -1 : mapped.pos;
++            if (literal < 0) break;
++          }
++          if (literal >= 0 && !state.doc.nodeAt(literal)?.content.size) literal = -1;
++        }
++        if (old.doc !== state.doc || !old.selection.eq(state.selection)) fresh = null;
++        return null;
++      },
+       props: {
++        handleKeyDown(view, event) {
++          if (event.isComposing || view.composing || event.shiftKey ||
++              event.altKey || event.ctrlKey || event.metaKey) return false;
++          if (event.key === 'Enter') return tryRule(view, 'Enter');
++          if (event.key !== 'Backspace') return false;
++          return view.state.doc === fresh ? undo(view.state, view.dispatch) : removeAdjacent(view, true);
++        },
+         handleTextInput: (view, from, to, text) =>
+-          from === to && insertBeside(view, text),
++          from === to && (insertBeside(view, text) ||
++            (from === view.state.selection.from && /^[-_ ]$/.test(text) && tryRule(view, text))),
+         handlePaste: (view, _event, slice) =>
+           slice.size > 0 && insertBeside(view, slice),
+       },
