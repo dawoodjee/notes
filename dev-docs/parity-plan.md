@@ -1,6 +1,6 @@
 # Parity plan: web, then iPad, then desktop
 
-**Status: stage 1 is out, 2027-01-01.** 0.5.4 is live on web.notes.casa, and a build of it with dictation is on Adam's iPad. Stage 1b (typed dashes, link merging) is on `main` and not yet released. Next: stage 2. Android 0.6.2-dev11 is the reference. Each stage gets its own branch, and a short plan before any code. Technical notes on the Android features are in `mobile-to-desktop.md`.
+**Status: stage 1 is out, 2027-01-01.** 0.5.4 is live on web.notes.casa, and a build of it with dictation is on Adam's iPad. Stage 1b (typed dashes, link merging) went out as 0.5.5 on the iPad and 0.6.2-dev12 on the phone. Next: stage 2, planned below. Android 0.6.2-dev11 is the reference. Each stage gets its own branch, and a short plan before any code. Technical notes on the Android features are in `mobile-to-desktop.md`.
 
 ## Where things stand (checked in the code)
 
@@ -101,6 +101,33 @@ Branch `parity-1b-dashes-and-link-merge`. Adam, 2027-01-01, on the iPad: "there'
 
 - **Found in review and fixed:** two unrelated link lines could be paired, and one took the other's address. Android's merge could also give different answers depending on which device uploaded first.
 - **On iOS, undone dashes can come back as `—--`:** Smart Punctuation had already changed them.
+
+## Stage 2 plan: web links
+
+Branch `parity-2-web-links`. Waiting for Adam's OK. The behaviour is the table in "Links on a computer".
+
+**The idea.** The link in the note stays an ordinary link: words, an address and a style. The editor only draws it differently. Undo, copy, sync and export keep working because nothing in the text changes.
+
+| Part | Change |
+|---|---|
+| Drawing | Four styles, sized as on Android (`LinkInk.kt`): **Title** and **URL** are underlined text, **Pill** is a 54-point card with a small picture, **Wide** is 16:9 and up to 480 points. With no picture, the card shows the site's first letter. Saved names stay `title`, `url`, `pill`, `square` |
+| Popup | Beside the link, out of the way of the words: the site's name (opens it), the style, Copy, and More for Edit and Remove. Closes on Escape, a click elsewhere or typing. Works from the keyboard |
+| Clicks | One click shows the popup, two open the link, Cmd or Ctrl and click opens at once, right-click gives the menu, hover shows the full address |
+| Adding | Cmd+K or Ctrl+K adds or edits a link. Space after an address makes a link, as on Android, in the last style used on this device |
+| Cards in the text | The cursor treats a card as one thing. Backspace after one removes it, and Undo brings it back |
+| Title and picture | The link carries `data-notes-title` and `data-notes-image`. Web shows them and never looks a page up itself. Only `https` pictures on public addresses are loaded, without saying which page asked |
+| **Android, small** | Writes those two fields when a link is added or its style is changed. **Today it keeps them on the phone only, so web would have nothing to show** |
+
+**In order:** tests, then Title, URL, popup and clicks, then cards, then Android's two fields. Each part is committed by itself.
+
+**Proof.** Browser tests in both engines for every row of the table, on a phone-sized window too. The 34 sample notes stay unchanged after a letter is typed. Opening a note writes nothing and contacts no site except for pictures already in it. The address check has its own list of bad addresses (`javascript:`, this computer, home networks).
+
+**What Adam will notice:**
+- Links added before this show the site's name on web, until their style is changed on the phone. Nothing is filled in by opening a note.
+- A link added on web has no title or picture until its style is changed on a phone, and later on iPad or desktop.
+- Double-click no longer selects a word inside a link.
+
+**Needs Adam:** a go before release, and a look at the cards. Everything else can run without a stop.
 
 ## Questions for Adam
 
