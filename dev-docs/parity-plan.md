@@ -1,6 +1,6 @@
 # Parity plan: web, then iPad, then desktop
 
-**Status: stage 1 built and checked, 2027-01-01; not yet released on web or installed on the iPad.** Android 0.6.2-dev11 is the reference. Each stage gets its own branch, and a short plan before any code. Technical notes on the Android features are in `mobile-to-desktop.md`.
+**Status: stage 1 is out, 2027-01-01.** 0.5.4 is live on web.notes.casa, and a build of it with dictation is on Adam's iPad. Next: stage 2. Android 0.6.2-dev11 is the reference. Each stage gets its own branch, and a short plan before any code. Technical notes on the Android features are in `mobile-to-desktop.md`.
 
 ## Where things stand (checked in the code)
 
@@ -73,11 +73,10 @@ Branch `parity-1-stop-losses`. Editor patch `0033` (`i5-voice` holds `0030` to `
 | Logic tests | 889 of 889 |
 | Web tests, Chrome's and Safari's engines | 150 of 150 |
 | Two devices syncing | 6 of 6 |
-| 34 sample notes, a letter typed in each | All kept: Android (test), web (both engines), iOS (real keys, iPhone 17 Pro simulator) |
+| 34 sample notes, a letter typed in each | All kept: Android (test), web (both engines), iOS (real keys, on the iPad Air and iPhone 17 Pro simulators) |
 | iOS by hand, in a real note | Backspace and undo on a divider, typing beside one, pasting over one, Select All and paste, retyping a link's label, typing a new address: right each time |
 | Look | Light on the iPad simulator, both ways up; dark on the iPhone simulator |
 
-- **Typing wasn't tested on an iPad.** The simulator tool can't send keys to the iPad. Both run the same app and editor. The iPad was only looked at.
 - **The second review found eight problems.** Seven are fixed. The eighth is question 1 below.
 - **VoiceOver, not checked:** the simulator tool can't see the iOS note editor as a text field. VoiceOver may not read it either. Check it in stage 4.
 - **Found, not fixed:** pictures lose their description (`alt`) on web and iOS, and Android imports `---` from Markdown as text. Both for stage 3.
@@ -123,3 +122,11 @@ Delegated with the stage. Old apps drop link attributes they don't know, so stag
 ### 2027-01-01: A link loaded from a note is left alone
 Delegated with the stage, after the second review. The editors used to re-check saved addresses on every edit. That swallowed a following comma or bracket into the link, dropped the link, or joined two neighbours. Now only an address typed since the note was opened is linked, extended and unlinked automatically.
 - *Cost:* after reopening a note, typing more onto the end of a saved address no longer extends its link.
+
+### 2027-01-01: 0.5.4 goes out, and the iPad keeps dictation
+Adam: "we can update and release. install to ipad and ensure there's no update conflict."
+- **The conflict:** the iPad ran 0.5.3, a private build from `i5-voice` with dictation, which was never merged. Installing `main` would have removed dictation. Both use the same database, sync and encryption code.
+- **The iPad gets `ipad-0.5.4`** (Adam's choice): `i5-voice` plus `main`. Dictating beside a divider now starts a new line there. *Cost:* until stage 3 the iPad runs a build that isn't `main`, so **any iPad update before then must come from `ipad-0.5.4`**, with `main` merged in. Running `npm run ios:live` from `main` would drop dictation. Stage 3 should merge `ipad-0.5.4`, not `i5-voice`.
+- **Web:** `20270101-6c2e8c8`. To go back, point `~/web-apps/open-notes/current` at `20261226-a10e2ca`.
+- **The public iPhone and iPad install line was broken** since 0.6.0, whose release had only the Android file. GitHub release 0.5.4 has the iPhone and iPad files and isn't marked latest. Its `install-ios.sh` is also attached to 0.6.0, because notes.casa/apple reads the latest release. *Cost:* until the two version numbers meet, Macs that renew the app say once that 0.6.0 is out, and pasting the line installs 0.5.4. **Every later "latest" release needs an `install-ios.sh` attached too.**
+- **One test failed once, in Safari's engine, on `ipad-0.5.4`:** "a new note is still there after a look at another app" stopped with "unknown transient reason (e.g. out of memory)", while Xcode was compiling and the Mac's swap was nearly full. It then passed 12 of 12. Watch for it in stage 3.
