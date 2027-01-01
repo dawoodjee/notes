@@ -50,6 +50,8 @@ export function paintFindMatch(view: EditorView, from: number, to: number) {
 
     // Bring it into view, clear of the bars at the top and bottom.
     const el = start.node.nodeType === 1 ? (start.node as Element) : start.node.parentElement;
+    document.querySelector('.link-found')?.classList.remove('link-found');
+    el?.closest('.link-card')?.classList.add('link-found');
     el?.scrollIntoView({ block: 'center', inline: 'nearest' });
   } catch {
     // A position that no longer maps (the note changed underneath): skip the
@@ -58,5 +60,6 @@ export function paintFindMatch(view: EditorView, from: number, to: number) {
 }
 
 export function clearFindPaint() {
+  document.querySelector('.link-found')?.classList.remove('link-found');
   registry()?.delete(NAME);
 }

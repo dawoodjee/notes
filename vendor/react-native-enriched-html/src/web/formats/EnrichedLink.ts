@@ -58,17 +58,6 @@ export const EnrichedLink = Link.extend<LinkOptions>({
     ];
   },
 
-  addMarkView() {
-    return ({ mark }) => {
-      const dom = document.createElement('a');
-      dom.setAttribute('href', mark.attrs.href);
-      dom.title = mark.attrs.href;
-      for (const [name, value] of Object.entries(mark.attrs.notes))
-        dom.setAttribute(name, String(value));
-      return { dom, contentDOM: dom };
-    };
-  },
-
   addOptions() {
     const parent = this.parent?.()!;
     return {

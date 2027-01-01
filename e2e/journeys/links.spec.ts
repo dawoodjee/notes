@@ -39,3 +39,19 @@ test('keyboard link form returns focus', async ({ page }) => {
   await page.keyboard.press('Escape');
   await expect(editor(page)).toBeFocused();
 });
+
+for (const style of ['Pill', 'Wide']) {
+  test(style + ' is one unit for deletion and undo', async ({ page }) => {
+    const link = await start(page);
+    await link.click({ button: 'right' });
+    const popup = page.getByRole('dialog', { name: 'Link' });
+    await popup.getByRole('button', { name: 'Style' }).click();
+    await popup.getByRole('button', { name: style }).click();
+    await expect(link).toHaveText('dolomites.org');
+    expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(54);
+    await page.keyboard.press('Backspace');
+    await expect(link).toHaveCount(0);
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(link).toHaveCount(1);
+  });
+}

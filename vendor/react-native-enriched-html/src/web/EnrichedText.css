@@ -562,3 +562,47 @@
   background: linear-gradient(currentColor, currentColor) center / calc(100% - 28px) 1px no-repeat;
   opacity: 0.373;
 }
+
+.eti-editor .link-replaced { position: relative; overflow-wrap: anywhere; }
+.eti-editor .link-replaced > .link-words {
+  position: absolute; inset: 0; overflow: hidden; color: transparent;
+  -webkit-text-fill-color: transparent; text-decoration: none;
+}
+.eti-editor .link-replaced::before { content: attr(data-caption); }
+.eti-editor .link-card {
+  display: inline-grid; box-sizing: border-box; vertical-align: middle;
+  max-width: calc(100% - 8px); min-width: min(200px, 95%); height: 54px;
+  grid-template-columns: 44px minmax(0, 1fr); grid-template-rows: 22px 22px;
+  padding: 5px; gap: 0 10px; margin: 4px; border-radius: 13px; overflow: hidden;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  text-decoration: none; cursor: pointer; white-space: nowrap;
+}
+.eti-editor .link-card::before, .eti-editor .link-card::after {
+  grid-column: 2; grid-row: 1; align-self: end; padding-inline-end: 10px;
+  font: 600 14px/20px system-ui; overflow: hidden; text-overflow: ellipsis;
+}
+.eti-editor .link-card::after {
+  content: attr(data-host); grid-row: 2; align-self: start; opacity: .8;
+  font: 12px/18px system-ui;
+}
+.eti-editor .link-picture {
+  grid-area: 1 / 1 / 3 / 2; display: grid; place-items: center; border-radius: 9px;
+  background: color-mix(in srgb, currentColor 13%, transparent); overflow: hidden;
+}
+.eti-editor .link-picture::before { content: attr(data-initial); grid-area: 1/1; font: 600 20px system-ui; }
+.eti-editor .link-picture img { grid-area: 1/1; width: 100%; height: 100%; min-height: 0; object-fit: cover; }
+.eti-editor .link-card[data-notes-layout=square] {
+  width: 480px; height: auto; aspect-ratio: 16/9; padding: 0;
+  grid-template: minmax(0,1fr) 22px 26px / 1fr;
+}
+.eti-editor [data-notes-layout=square] .link-picture { grid-area: 1/1/4/2; border-radius: 0; }
+.eti-editor [data-notes-layout=square] .link-picture::before { font-size: 46px; }
+.eti-editor .link-card[data-notes-layout=square]::before,
+.eti-editor .link-card[data-notes-layout=square]::after {
+  grid-area: 2/1; z-index: 1; padding-inline: 12px; align-self: stretch;
+  color: white; background: #0009; opacity: 1;
+}
+.eti-editor .link-card[data-notes-layout=square]::after { grid-area: 3/1; }
+.eti-editor .link-card:has(.link-words)::selection { background: Highlight; }
+.eti-editor .link-card .link-words { z-index: 2; pointer-events: none; }
+.eti-editor .link-card.link-found { outline: 3px solid #ffd60a; }

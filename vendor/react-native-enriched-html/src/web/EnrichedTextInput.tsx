@@ -1,4 +1,5 @@
-import { linkAction, linkSpace } from './linkActions';
+import { linkView } from './linkView';
+import { linkAction, linkSpace, cardKey } from './linkActions';
 import { clearFindPaint, paintFindMatch } from './findPaint';
 import {
   useCallback,
@@ -289,7 +290,11 @@ export const EnrichedTextInput = ({
       EnrichedUnderline,
       EnrichedStrike,
       EnrichedCode,
-      EnrichedLink,
+      EnrichedLink.extend({
+        addMarkView() {
+          return ({ mark }) => linkView(mark, links.current);
+        },
+      }),
       EnrichedImage,
       EnrichedDivider,
       EnrichedMention,
@@ -369,6 +374,7 @@ export const EnrichedTextInput = ({
       editorProps: {
         ...clearOfBottom,
         handleKeyDown: (view, event) => {
+          if (cardKey(editorInstanceRef.current, event)) return true;
           if (!event.isComposing && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k')
             return linkAction(editorInstanceRef.current, links.current, event);
           if (!event.isComposing && event.key === ' ' && linkSpace(editorInstanceRef.current, links.current)) return true;

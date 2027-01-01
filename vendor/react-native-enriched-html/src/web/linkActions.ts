@@ -85,3 +85,25 @@ export function linkSpace(editor: Editor | null, options: Options) {
   editor.view.dispatch(tr.removeStoredMark(link).insertText(' '));
   return true;
 }
+
+export function cardKey(editor: Editor | null, e: KeyboardEvent) {
+  if (!editor?.isEditable || e.isComposing || e.metaKey || e.ctrlKey || e.altKey ||
+      !['ArrowLeft','ArrowRight','Backspace','Delete'].includes(e.key)) return false;
+  const { selection, doc, schema, tr } = editor.state;
+  const backward = e.key === 'Backspace' || e.key === 'ArrowLeft';
+  const deleting = e.key === 'Backspace' || e.key === 'Delete';
+  if (!selection.empty && (deleting || !e.shiftKey)) return false;
+  const pos = selection.head - (backward ? 1 : 0);
+  if (pos < 0 || pos >= doc.content.size) return false;
+  const $pos = doc.resolve(pos);
+  const type = schema.marks.link!;
+  const mark = type.isInSet($pos.nodeAfter?.marks ?? []);
+  if (!['pill','square'].includes(mark?.attrs.notes?.[layout])) return false;
+  const range = getMarkRange($pos, type, mark!.attrs);
+  if (!range) return false;
+  const end = backward ? range.from : range.to;
+  if (deleting) closeHistory(tr).delete(range.from, range.to);
+  else tr.setSelection(TextSelection.create(doc, e.shiftKey ? selection.anchor : end, end));
+  editor.view.dispatch(tr.scrollIntoView());
+  return true;
+}
