@@ -16,9 +16,10 @@
  *
  *   1. folder upserts, shallowest first -- a child folder's parent_id must
  *      already exist on the server, even if the child was created first;
- *   2. note upserts -- a note's folder_id may point at a folder from step 1;
- *   3. settings upserts;
- *   4. deletes, notes before folders. The server already copes with any order
+ *   2. image upserts, so a note never arrives before the images it shows;
+ *   3. note upserts -- a note's folder_id may point at a folder from step 1;
+ *   4. settings upserts;
+ *   5. deletes, notes before folders. Images are never deleted (see the migration). The server already copes with any order
  *      here (folder delete sets notes' folder_id to null and cascades to child
  *      folders); notes first just avoids touching rows a cascade removed.
  *
@@ -44,6 +45,7 @@ export type RowUpload<T> = T & { columns: ChangedColumns };
 const FOLDERS = 'folders';
 const NOTES = 'notes';
 const SETTINGS = 'user_settings';
+const IMAGES = 'images';
 
 /**
  * @param entries      the batch, oldest first
@@ -86,11 +88,12 @@ export function coalesceCrud<T extends QueuedChange>(
     })
     .map((r) => r.entry);
 
-  const known = new Set([FOLDERS, NOTES, SETTINGS]);
+  const known = new Set([FOLDERS, NOTES, SETTINGS, IMAGES]);
   const others = rows.filter((r) => !known.has(r.entry.table)).map((r) => r.entry);
 
   return [
     ...folderUpserts,
+    ...pick(IMAGES, false),
     ...pick(NOTES, false),
     ...pick(SETTINGS, false),
     ...pick(NOTES, true),

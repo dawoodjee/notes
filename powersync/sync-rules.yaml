@@ -46,6 +46,13 @@ bucket_definitions:
     parameters: select request.user_id() as user_id
     data:
       - select * from user_settings where user_id = bucket.user_id
+  # Stage 4b. One small row per image: its encrypted key, size and times. The
+  # picture is a file that never passes through here (supabase/functions/images).
+  user_images:
+    parameters: select request.user_id() as user_id
+    data:
+      - select * from images where user_id = bucket.user_id
+
   # Stage 15b. How every device learns its account is pending deletion and must
   # suspend. PowerSync needs an `id` column; this table's key is user_id.
   user_account_deletion:
