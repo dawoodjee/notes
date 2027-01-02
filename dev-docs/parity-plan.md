@@ -1,6 +1,6 @@
 # Parity plan: web, then iPad, then desktop
 
-**Status, 2027-01-01:** stages 1 to 3 are out: 0.5.7 on web.notes.casa, 0.5.6 on Adam's iPad and as the public iPhone and iPad files, and 0.6.2-dev13 on Adam's phone. Next: stage 4, link cards and code blocks on the iPad, and stage 4b, images everywhere. Both are planned below and being built. Android 0.6.2-dev11 is the reference. Each stage gets its own branch, and a short plan before any code. Technical notes on the Android features are in `mobile-to-desktop.md`.
+**Status, 2027-01-02:** stages 1 to 3 are out: 0.5.7 on web.notes.casa, 0.5.6 on Adam's iPad and as the public iPhone and iPad files, and 0.6.2-dev13 on Adam's phone. Stages 4 (iPad link cards and code blocks) and 4b (images on web, iPad, iPhone and Android) are built and not released: **read "Releasing images" below first, the order matters.** Next: that release, then stage 5. Each stage gets its own branch, and a short plan before any code. Technical notes on the Android features are in `mobile-to-desktop.md`.
 
 ## Where things stand (checked in the code)
 
@@ -255,6 +255,37 @@ Measured on 2027-01-02 with Apple's six sample photos (1.2 to 2.7 MB each, 2.1 M
 2. A Cloudflare account with R2 turned on. Cloudflare asks for a checkout step even on the free amount, and I found no fixed spending cap in its R2 pages, which is why the limits above are ours.
 3. At release: a go for the live database table, the sync rules and the function, and for new words on the privacy page.
 
+### Stage 4b outcome, 2027-01-02
+
+Pictures work in all three editors: add, paste, copy, describe, view, share or save, remove, undo. Checked with real R2 storage (`notes-dev`): iPad to web and back, web and iPad to Android, Android to web.
+
+**Releasing images: the web goes last.** Every released app (web 0.5.7, iPad 0.5.6, Android 0.6.2-dev13 and the public 0.6.0) thinks a note holding only a picture is empty. Opening such a note there and leaving it **deletes it for good, on every device**. A note with a picture and words is safe. So:
+1. Server: the table, the sync rules, the function and its secrets. Old apps ignore them.
+2. Privacy page, in words Adam approves.
+3. Android and iPad, including the public files.
+4. Web, once Adam's own devices are updated. A new web app reaches everyone by itself, so until step 3 is done it could make notes that older phones delete.
+
+**Differs from the plan**
+
+| Plan | Built | Why |
+|---|---|---|
+| `expo-image-picker` and `expo-image-manipulator` on iPad | No new dependency anywhere | The editor already has native code that reads pasted and dropped pictures, so the same code picks, shrinks and encrypts |
+| Save on iPad | Share, which offers Save Image | Saving directly needs one more permission |
+| Save on Android | The system's own save dialog | No permission needed |
+| Encrypting in JavaScript everywhere | Native on iPad and Android | JavaScript on the iPad is far too slow for megabytes. All three write the same file, and read each other's |
+
+**Worth knowing**
+- **The storage checks the size itself.** The link to send a file is signed for one exact size, so a device can't send more than it asked for.
+- **Android draws pictures outside the text.** Android keeps drawn blocks of text in memory, so pictures inside them would all stay there and go stale. The text keeps the room, and the editor draws only the pictures in view.
+- **Android sends pictures in a job of their own,** so a slow upload never holds up a note.
+- **Logging out warns** when this device holds the only copy of a picture.
+- **Two equal links side by side stay two on Android.** They became one before. Found by the shared sample notes.
+- **Self-hosting:** `selfhost/` runs the `images` function in a container of its own. Without storage settings, pictures stay on the device that added them.
+
+**The full test pass:** logic 1050 of 1050, Android's own tests, web in both engines 267 (one is skipped on purpose), syncing 7 of 7, the database rules, type check and lint. The self-host containers answered on the right addresses; no picture was sent through them.
+
+**Not checked:** real iPad, iPhone and Android phone; pinch; VoiceOver and TalkBack; larger text; dropping from another app; split view; Midnight. On Android also pictures from the keyboard, the on-screen keyboard beside a picture, and Android 7 and 8, which use a spare cipher. Scrolling a note of 18 photos dropped about a third of its frames in a debug build on the emulator; not measured on a phone.
+
 ## Questions for Adam
 
 1. **Desktop needs new tools:** Rust and Tauri, and an Apple Developer account for a Mac app that opens without warnings. Confirm before stage 5.
@@ -336,3 +367,7 @@ Adam: "can we also do images w the right compression", then "go, i'll set up the
 - **Each image has its own key,** kept in its row under the account's key. Joining another account then changes a line of text per image, not every file on every device. *Cost:* without its row, a file can't be opened, so rows are never deleted while the account lasts.
 - **A `saved_at` time on each image's row,** set when a phone or tablet first holds the file. Until then the web says "Only in your browser" beside it. *Cost:* the server can also see that time.
 - **Both stages share one test pass.** *Cost:* link cards on iPad wait for images, unless Cloudflare holds images up.
+
+### 2027-01-02: Images, decided while building
+- **No new dependencies, and Share instead of Save on iPad.** See the stage 4b outcome. *Cost:* more native code of our own to look after in the editor.
+- **Older apps delete picture-only notes, so the web is released last.** They can't be fixed from here. *Cost:* the web waits for the phones, and a device left on an old version can still delete such a note.
