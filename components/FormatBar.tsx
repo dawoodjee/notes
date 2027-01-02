@@ -173,7 +173,7 @@ export function FormatBar({
                   'styles',
                   <IconButton glyph="Aa" label="Text styles" surface="none" size={BAR.circle} circle={BAR.circle} onPress={onOpenPanel} />
                 )}
-                {Platform.OS === 'web' && slot('image', <IconButton icon={PictureIcon} label={imageText.add} surface="none"
+                {(Platform.OS === 'web' || Platform.OS === 'ios') && slot('image', <IconButton icon={PictureIcon} label={imageText.add} surface="none"
                   size={BAR.circle} circle={BAR.circle} onPress={pickImage} />)}
                 {[...front, ...rest].map((key) =>
                   slot(

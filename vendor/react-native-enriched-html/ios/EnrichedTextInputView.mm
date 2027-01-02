@@ -68,6 +68,7 @@ using namespace facebook::react;
   NSMutableSet<NSNumber *> *_activeStyles;
   NSMutableSet<NSNumber *> *_blockedStyles;
   NotesLinks *_notesLinks;
+  BOOL _pictureEdit;
   LinkData *_recentlyActiveLinkData;
   NSRange _recentlyActiveLinkRange;
   NSString *_recentInputString;
@@ -156,6 +157,7 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
     [self setDefaults];
     [self setupTextView];
     _notesLinks = [[NotesLinks alloc] initWithInput:self];
+    _notesPictures = [[NotesPictures alloc] initWithInput:self];
     [self setupPlaceholderLabel];
     self.contentView = textView;
   }
@@ -1932,6 +1934,7 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
 }
 
 - (void)replaceContent:(NSString *)value {
+  [_notesPictures invalidate];
   [_notesLinks dismiss];
   NSString *initiallyProcessedHtml = [parser initiallyProcessHtml:value];
   if (initiallyProcessedHtml == nullptr) {
@@ -2093,7 +2096,7 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
     // make sure html really changed
     if (![htmlOutput isEqualToString:_recentlyEmittedHtml]) {
       _recentlyEmittedHtml = htmlOutput;
-      emitter->onChangeHtml({.notesChange = [(_notesLinks.changeKind ?: @"") toCppString],
+      emitter->onChangeHtml({.notesChange = [(_pictureEdit ? @"image" : _notesLinks.changeKind ?: @"") toCppString],
                              .value = [htmlOutput toCppString]});
     }
   }
@@ -2401,7 +2404,17 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
   if (payload) emitter->onNotesLink({.payload = [payload toCppString]});
 }
 
-- (void)notesLink:(NSString *)payload { [_notesLinks command:payload]; }
+- (void)notesLink:(NSString *)payload {
+  if ([payload isEqual:@"{\"pickImages\":true}"]) [_notesPictures pick];
+  else [_notesLinks command:payload];
+}
+
+- (void)pictureEdited {
+  _pictureEdit = YES;
+  [self emitCurrentSelection];
+  [self anyTextMayHaveBeenModified];
+  _pictureEdit = NO;
+}
 - (void)editSelectedLink { [_notesLinks editSelection]; }
 - (void)dismissLink { [_notesLinks dismiss]; }
 
@@ -2897,6 +2910,7 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
   }
 
   [_notesLinks dismiss];
+  if (textView.typingAttributes[@"EnrichedImage"]) [stylesDict[@(Image)] removeTyping];
   [self handleKeyPressInRange:text range:range];
   if ([text isEqual:@" "] && [_notesLinks typedSpaceAt:range]) return NO;
 

@@ -667,7 +667,17 @@
         isSelfClosing = YES;
       }
 
-      if ([currentTagName isEqualToString:@"br"]) {
+      // Count note pictures now, like a card. Selection, marks and the next
+      // paragraph then see one UTF-16 character even during paste.
+      if (!closingTag && firstCard != NSNotFound && [currentTagName isEqual:@"img"]) {
+        ImageData *picture = [ImageData fromAttributes:currentTagParams];
+        if (picture.html) {
+          NSRange position = NSMakeRange(plainText.length + precedingImageCount, 1);
+          [initiallyProcessedTags addObject:@[picture, [NSValue valueWithRange:position]]];
+          [plainText appendString:@"\uFFFC"];
+          lastTagWasBr = NO;
+        }
+      } else if ([currentTagName isEqualToString:@"br"]) {
         lastTagWasBr = YES;
         // do nothing, we don't include these tags in styles
       } else if ([currentTagName isEqualToString:@"li"]) {
@@ -871,6 +881,13 @@
   NSMutableArray *processedStyles = [[NSMutableArray alloc] init];
 
   for (NSArray *arr in initiallyProcessedTags) {
+    if ([arr[0] isKindOfClass:ImageData.class]) {
+      StylePair *pair = [StylePair new];
+      pair.rangeValue = arr[1];
+      pair.styleValue = arr[0];
+      [processedStyles addObject:@[@(Image), pair]];
+      continue;
+    }
     if ([arr[0] isKindOfClass:LinkCard.class]) {
       StylePair *pair = [StylePair new];
       pair.rangeValue = arr[1];
@@ -897,69 +914,8 @@
     } else if ([tagName isEqualToString:@"hr"]) {
       [styleArr addObject:@([DividerStyle getType])];
     } else if ([tagName isEqualToString:@"img"]) {
-      NSRegularExpression *srcRegex =
-          [NSRegularExpression regularExpressionWithPattern:@"src=\"([^\"]*)\""
-                                                    options:0
-                                                      error:nullptr];
-      NSTextCheckingResult *match =
-          [srcRegex firstMatchInString:params
-                               options:0
-                                 range:NSMakeRange(0, params.length)];
-
-      if (match == nullptr) {
-        continue;
-      }
-
-      NSRange srcRange = match.range;
       [styleArr addObject:@([ImageStyle getType])];
-      // cut only the uri from the src="..." string
-      NSString *uri =
-          [params substringWithRange:NSMakeRange(srcRange.location + 5,
-                                                 srcRange.length - 6)];
-      ImageData *imageData = [[ImageData alloc] init];
-      imageData.uri = [NSString stringByUnescapingHtmlAttribute:uri];
-      NSRegularExpression *altRegex = [NSRegularExpression
-          regularExpressionWithPattern:@"(?:^|\\s)alt=\"([^\"]*)\""
-                               options:NSRegularExpressionCaseInsensitive
-                                 error:nil];
-      NSTextCheckingResult *alt = [altRegex firstMatchInString:params
-          options:0 range:NSMakeRange(0, params.length)];
-      if (alt) {
-        imageData.alt = [NSString stringByUnescapingHtmlAttribute:
-            [params substringWithRange:[alt rangeAtIndex:1]]];
-      }
-
-      NSRegularExpression *widthRegex = [NSRegularExpression
-          regularExpressionWithPattern:@"width=\"([0-9.]+)\""
-                               options:0
-                                 error:nil];
-      NSTextCheckingResult *widthMatch =
-          [widthRegex firstMatchInString:params
-                                 options:0
-                                   range:NSMakeRange(0, params.length)];
-
-      if (widthMatch) {
-        NSString *widthString =
-            [params substringWithRange:[widthMatch rangeAtIndex:1]];
-        imageData.width = [widthString floatValue];
-      }
-
-      NSRegularExpression *heightRegex = [NSRegularExpression
-          regularExpressionWithPattern:@"height=\"([0-9.]+)\""
-                               options:0
-                                 error:nil];
-      NSTextCheckingResult *heightMatch =
-          [heightRegex firstMatchInString:params
-                                  options:0
-                                    range:NSMakeRange(0, params.length)];
-
-      if (heightMatch) {
-        NSString *heightString =
-            [params substringWithRange:[heightMatch rangeAtIndex:1]];
-        imageData.height = [heightString floatValue];
-      }
-
-      stylePair.styleValue = imageData;
+      stylePair.styleValue = [ImageData fromAttributes:params];
     } else if ([tagName isEqualToString:@"u"]) {
       [styleArr addObject:@([UnderlineStyle getType])];
     } else if ([tagName isEqualToString:@"s"]) {
@@ -1567,8 +1523,7 @@
                                                location:currentRange.location
                                                    host:host];
         if ([style isEqualToNumber:@([ImageStyle getType])]) {
-          [result
-              appendString:[NSString stringWithFormat:@"<%@/>", tagContent]];
+          [result appendString:tagContent];
           [currentActiveStyles removeObject:@([ImageStyle getType])];
         } else {
           [result appendString:[NSString stringWithFormat:@"<%@>", tagContent]];
@@ -1702,21 +1657,10 @@
           (ImageStyle *)host.stylesDict[@([ImageStyle getType])];
       if (imageStyle != nullptr) {
         ImageData *data = [imageStyle getImageDataAt:location];
-        if (data != nullptr && data.uri != nullptr) {
-          NSString *escapedUri =
-              [NSString stringByEscapingHtmlAttribute:data.uri];
-          NSString *alt = data.alt == nil ? @"" : [NSString
-              stringWithFormat:@" alt=\"%@\"", [NSString stringByEscapingHtmlAttribute:data.alt]];
-          return [NSString
-              stringWithFormat:@"img src=\"%@\"%@ width=\"%d\" height=\"%d\"",
-                               escapedUri, alt, (int)floor(data.width),
-                               (int)floor(data.height)];
-        }
+        return data.html ?: @"";
       }
-      return @"img";
-    } else {
-      return @"";
     }
+    return @"";
   } else if ([style isEqualToNumber:@([UnderlineStyle getType])]) {
     return @"u";
   } else if ([style isEqualToNumber:@([StrikethroughStyle getType])]) {

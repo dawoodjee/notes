@@ -18,6 +18,7 @@
   NSMutableDictionary<NSAttributedStringKey, id> *copiedAttrs =
       [textView.typingAttributes mutableCopy];
   [copiedAttrs removeObjectForKey:LinkCardKey];
+  [copiedAttrs removeObjectForKey:@"EnrichedImage"];
   [copiedAttrs removeObjectForKey:NSAttachmentAttributeName];
   if (additionalAttrs != nullptr) {
     [copiedAttrs addEntriesFromDictionary:additionalAttrs];

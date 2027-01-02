@@ -7,6 +7,7 @@
 #import "interfaces/EnrichedViewHost.h"
 #import "interfaces/LinkData.h"
 #import "interfaces/MediaAttachment.h"
+#import "interfaces/NotesPictures.h"
 #import <React/RCTViewComponentView.h>
 #import <UIKit/UIKit.h>
 
@@ -50,6 +51,8 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)emitOnMentionEvent:(NSString *)indicator text:(nullable NSString *)text;
 - (void)emitOnPasteImagesEvent:(NSArray<NSDictionary *> *)images;
 - (void)emitNotesLink:(NSDictionary *)event;
+@property(nonatomic, readonly) NotesPictures *notesPictures;
+- (void)pictureEdited;
 - (void)emitCurrentSelection;
 - (void)editSelectedLink;
 - (void)dismissLink;

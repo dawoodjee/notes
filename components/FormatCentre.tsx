@@ -54,9 +54,9 @@ export function FormatCentre({
   return (
     <IconButtonGroup>
       <FormatButton onPress={onTextStyles} disabled={!canFormat} />
-      {Platform.OS === 'web' && <IconButton icon={PictureIcon} label={imageText.add} onPress={pickImage} disabled={!canFormat} />}
+      {(Platform.OS === 'web' || Platform.OS === 'ios') && <IconButton icon={PictureIcon} label={imageText.add} onPress={pickImage} disabled={!canFormat} />}
       {besideAa(last)
-        .slice(0, Platform.OS === 'web' && shown === 1 ? 0 : shown)
+        .slice(0, (Platform.OS === 'web' || Platform.OS === 'ios') && shown === 1 ? 0 : shown)
         .map((key) => (
           <BesideAa
             key={key}

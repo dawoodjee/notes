@@ -1040,7 +1040,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
   const handleChangeHtml = useCallback(
     (event: { nativeEvent: { value: string; notesChange?: string } }) => {
       const kind = event.nativeEvent.notesChange;
-      if (kind === 'link') {
+      if (kind === 'link' || kind === 'image') {
         personActedRef.current = userActedRef.current = true;
         renditionUntilRef.current = restoringUntilRef.current = 0;
       }
@@ -1121,8 +1121,12 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       // of it, but still SAVE it below -- undoing is an edit to the note.
       const now = Date.now();
       const opening = !personActedRef.current && now - openedAtRef.current < OPENING_ADOPT_MS;
+      const pictures = (body: string) => body.match(/<img\b[^>]*notes-image:[^>]*>/gi)?.join('');
+      const changed = (IS_WEB || Platform.OS === 'ios') && pictures(html) !== pictures(lastHandledRef.current ?? '');
       setHistory(
-        kind === 'link' || kind === 'preview'
+        kind === 'image' || (changed && now >= restoringUntilRef.current)
+          ? markBoundary(recordEdit(markBoundary(historyRef.current), html, now))
+          : kind === 'link' || kind === 'preview'
           ? recordLinkChange(historyRef.current, html, now, kind)
           : now < restoringUntilRef.current || opening
           ? adoptRendition(historyRef.current, html)
@@ -1132,8 +1136,6 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       lastTypedAtRef.current = Date.now();
       // An image edit is discrete. Hand it to the save queue immediately,
       // even if the user closes the viewer and reloads straight away.
-      const pictures = (body: string) => body.match(/<img\b[^>]*notes-image:[^>]*>/gi)?.join('');
-      const changed = IS_WEB && pictures(html) !== pictures(lastHandledRef.current ?? '');
       lastHandledRef.current = html;
       if (changed) {
         if (timerRef.current) clearTimeout(timerRef.current);
@@ -1537,7 +1539,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
   return (
     <Box className="flex-1 bg-background flex flex-col">
       {popup}
-      <ImageNotice />
+      <ImageNotice editor={ref} />
       {/* touchAction / userSelect are web-only. RNGH's defaults ('none' for
           both) would stop a finger scrolling the note and stop text selection
           in a phone browser; vertical panning stays the browser's, and a

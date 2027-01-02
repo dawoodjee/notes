@@ -658,6 +658,7 @@ export interface EnrichedTextInputInstance {
    * @param width  - Width of the image.
    * @param height - Height of the image.
    */
+  pickImages?: () => void;
   setImage: (src: string, width: number, height: number) => void;
 
   /**

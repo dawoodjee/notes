@@ -16,7 +16,7 @@ import EnrichedTextInputNativeComponent, {
   type OnSetValueResultEvent,
 } from '../spec/EnrichedTextInputNativeComponent';
 import {
-  processColor,
+  Platform, processColor,
   type ColorValue,
   type HostComponent,
   type HostInstance,
@@ -312,6 +312,9 @@ export const EnrichedTextInput = ({
     },
     removeLink: (start: number, end: number) => {
       Commands.removeLink(nullthrows(nativeRef.current), start, end);
+    },
+    pickImages: () => {
+      if (Platform.OS === 'ios') Commands.notesLink(nullthrows(nativeRef.current), '{"pickImages":true}');
     },
     setImage: (uri: string, width: number, height: number) => {
       Commands.addImage(nullthrows(nativeRef.current), uri, width, height);

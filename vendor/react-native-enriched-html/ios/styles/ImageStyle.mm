@@ -1,5 +1,6 @@
 #import "EnrichedTextInputView.h"
 #import "interfaces/ImageAttachment.h"
+#import "interfaces/NotesPictures.h"
 #import "interfaces/StyleHeaders.h"
 #import "utils/TextInsertionUtils.h"
 
@@ -31,6 +32,13 @@ static NSString *const ImageAttributeName = @"EnrichedImage";
     return;
   }
 
+  if (imageData.identifier) {
+    NotePictureAttachment *picture = [[NotePictureAttachment alloc] initWithData:imageData ink:self.host.config.primaryColor];
+    [self.host.textView.textStorage addAttributes:@{NSAttachmentAttributeName:picture, ImageAttributeName:imageData}
+                                           range:range];
+    return;
+  }
+  if (!imageData.html) return;
   ImageAttachment *attachment =
       [[ImageAttachment alloc] initWithImageData:imageData];
   attachment.delegate = (id)self.host;
@@ -103,7 +111,7 @@ static NSString *const ImageAttributeName = @"EnrichedImage";
               imageData:(ImageData *)imageData
           withSelection:(BOOL)withSelection
          withDirtyRange:(BOOL)withDirtyRange {
-  if (!imageData)
+  if (!imageData.html)
     return;
 
   ImageAttachment *attachment =

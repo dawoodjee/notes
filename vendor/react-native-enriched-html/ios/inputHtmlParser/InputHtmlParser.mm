@@ -190,6 +190,12 @@
         NSMakeRange(offset + zeroWidthSpaceOffset + parsedRange.location,
                     parsedRange.length);
 
+    if (styleType.integerValue == Image && styleRange.length == 1) {
+      stylePair.rangeValue = [NSValue valueWithRange:styleRange];
+      [baseStyle reapplyFromStylePair:stylePair];
+      [_input.attributesManager addDirtyRange:styleRange];
+      continue;
+    }
     if (styleType.integerValue == Card) {
       // A paste over an ordinary link may have inherited its metadata.
       NSTextStorage *storage = _input.textView.textStorage;

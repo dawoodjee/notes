@@ -554,7 +554,8 @@ export interface EnrichedTextInputInstance {
      * @param width  - Width of the image.
      * @param height - Height of the image.
      */
-    setImage: (src: string, width: number, height: number) => void;
+    pickImages?: () => void;
+  setImage: (src: string, width: number, height: number) => void;
     /**
      * Opens a mention flow by inserting the given `indicator` character (e.g.
      * `"@"` or `"#"`) at the current cursor position and firing

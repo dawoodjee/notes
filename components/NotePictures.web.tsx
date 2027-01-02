@@ -28,7 +28,7 @@ export const webImages: Pick<Options, 'add' | 'render'> = {
   render: props => <Picture key={props.src} {...props} />,
 };
 
-export function ImageNotice() {
+export function ImageNotice(_props: { editor: unknown }) {
   const [message, set] = useState('');
   const { colors } = useTheme();
   useEffect(() => {
