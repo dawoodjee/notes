@@ -82,3 +82,14 @@ describe('a divider counts', () => {
     expect(markdownToHtml('> a\n>\n> ---\n').html).toBe(wrap('<blockquote><p>a</p><p>---</p></blockquote>'));
   });
 });
+
+import { noteToPlainText, parseNoteContent } from '../types/note';
+describe('image-only notes', () => {
+  const picture = NOTES.find(n => n.name === 'Image alone')!.html.match(/<img[^>]+>/)![0];
+  const body = wrap('<h1></h1>\n<p>' + picture + '</p>');
+  it('survives blank-note removal', () => expect(isBlankNote(body)).toBe(false));
+  it('has a preview', () => expect(parseNoteContent(body).preview).toBe('Image'));
+  it('has readable shared text', () => expect(noteToPlainText(body)).toBe('Image'));
+  it('taking the picture away counts as an edit', () =>
+    expect(sameWords(body, body.replace(picture, ''))).toBe(false));
+});

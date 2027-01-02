@@ -326,3 +326,66 @@ test.describe('both devices write in the same line', () => {
     }
   });
 });
+
+import { imageStore, localLinks } from '../imageStore';
+
+test('pictures cross devices, expired or damaged copies are requested again, quotas and ownership hold', async ({ page, otherDevice }) => {
+  const store = await imageStore();
+  const sql = (query: string) => execFileSync('docker', ['exec', 'supabase_db_notes', 'psql', '-U', 'supabase_admin',
+    '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-Atqc', query]).toString().trim();
+  const owner = `(select id from auth.users where email='${address}')`;
+  try {
+    await localLinks(page);
+    await localLinks(otherDevice);
+    await openNotes(page);
+    await write(page, 'Photographs', 'Our trip');
+    const picture = { name: 'sample.png', mimeType: 'image/png', buffer: await editor(page).screenshot() };
+    async function add(count: number) {
+      const picker = page.waitForEvent('filechooser');
+      await page.getByRole('button', { name: 'Add image' }).click();
+      await (await picker).setFiles(Array(count).fill(picture));
+    }
+    const firstRequest = page.waitForRequest('**/functions/v1/images', { timeout: 90000 });
+    await add(4);
+    await expect(editor(page).locator('img')).toHaveCount(4);
+    await signIn(page);
+    const words = await saveRecoveryCode(page);
+    await expect.poll(() => sql(`select count(*) from images where user_id=${owner} and sent_at is not null`), { timeout: 45000 }).toBe('4');
+    expect(store.puts).toHaveLength(4);
+    const [expired, corrupt, short] = store.puts;
+    expect(store.files.get(expired)!.subarray(0,4).toString()).toBe('NIM1');
+    store.files.delete(expired);
+    sql(`update images set sent_at=now()-interval '8 days' where id='${expired}'`);
+    store.files.get(corrupt)![10] ^= 1;
+    store.damaged.add(short);
+    await openNotes(otherDevice);
+    await signIn(otherDevice);
+    await expect(otherDevice.getByText('Unlock your notes here')).toBeVisible({ timeout: 30000 });
+    await typeWords(otherDevice, words);
+    await otherDevice.getByRole('button', { name: 'Unlock', exact: true }).click();
+    await row(otherDevice, 'Photographs').click({ timeout: 45000 });
+    await expect.poll(() => store.puts.length, { timeout: 45000 }).toBe(7);
+    await expect(editor(otherDevice).locator('img[src^="blob:"]')).toHaveCount(3);
+    await expect(editor(otherDevice).getByText('Waiting for your other device')).toBeVisible();
+    store.damaged.clear();
+    await otherDevice.reload();
+    await expect(editor(otherDevice).locator('img[src^="blob:"]')).toHaveCount(4);
+    const foreign = sql(`with u as (insert into auth.users(id,email) values(gen_random_uuid(),'e2e-${run}-foreign@example.test') returning id)
+      insert into images(id,user_id,key,bytes,sent_at) select gen_random_uuid(),id,'enc:v1:test',1,now() from u returning id`);
+    const token = await firstRequest;
+    const headers = token.headers();
+    const denied = await page.request.post(token.url(), {
+      headers: { authorization: headers.authorization, apikey: headers.apikey },
+      data: { action: 'fetch', id: foreign },
+    });
+    expect(denied.status()).toBe(404);
+    sql(`insert into image_uploads(image_id,user_id,bytes) select gen_random_uuid(),${owner},5242880 from generate_series(1,40)`);
+    const full = page.waitForResponse(r => r.url().endsWith('/images') && r.status() === 507);
+    await add(1);
+    expect(await (await full).json()).toEqual({ error: 'account full' });
+    await expect(editor(page).locator('img')).toHaveCount(5);
+  } finally {
+    store.close();
+    sql(`delete from image_uploads where user_id=${owner}`);
+  }
+});

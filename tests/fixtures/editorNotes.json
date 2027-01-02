@@ -214,5 +214,21 @@
   {
     "name": "title positions",
     "html": "<html>\n<h1>title positions</h1>\n<p><a href=\"https://alps.test/title\" data-notes-layout=\"title\" data-notes-title=\"Mountain &amp; lake\">alps.test/title</a> starts</p>\n<p>In <a href=\"https://alps.test/title\" data-notes-layout=\"title\" data-notes-title=\"Mountain &amp; lake\">alps.test/title</a> between</p>\n<p>Ends <a href=\"https://alps.test/title\" data-notes-layout=\"title\" data-notes-title=\"Mountain &amp; lake\">alps.test/title</a></p>\n<p><a href=\"https://alps.test\" data-notes-layout=\"pill\">Map</a><a href=\"https://alps.test/title\" data-notes-layout=\"title\" data-notes-title=\"Mountain &amp; lake\">alps.test/title</a><a href=\"https://alps.test\" data-notes-layout=\"pill\">Map</a></p>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "Image alone",
+    "html": "<html>\n<h1>Image alone</h1>\n<p><img src=\"notes-image:3f0c9a52-6a1e-4c0b-9a57-0d6a1a2b3c4d\" alt=\"\" width=\"320\" height=\"240\"/></p>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "Image between",
+    "html": "<html>\n<h1>Image between</h1>\n<p>Before <img src=\"notes-image:3f0c9a52-6a1e-4c0b-9a57-0d6a1a2b3c4d\" alt=\"\" width=\"320\" height=\"240\"/> after</p>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "Images together",
+    "html": "<html>\n<h1>Images together</h1>\n<p><img src=\"notes-image:3f0c9a52-6a1e-4c0b-9a57-0d6a1a2b3c4d\" alt=\"\" width=\"320\" height=\"240\"/><img src=\"notes-image:4f0c9a52-6a1e-4c0b-9a57-0d6a1a2b3c4d\" alt=\"\" width=\"320\" height=\"240\"/></p>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "Image description",
+    "html": "<html>\n<h1>Image description</h1>\n<p><img src=\"notes-image:3f0c9a52-6a1e-4c0b-9a57-0d6a1a2b3c4d\" alt=\"&lt;Tea&gt; &amp; &quot;水&quot;\" width=\"320\" height=\"240\"/></p>\n<p>Type here</p>\n</html>"
   }
 ]
