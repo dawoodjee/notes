@@ -88,6 +88,7 @@ export function toPlainText(body: string): string {
     // Formatting whitespace BETWEEN tags, dropped. Whitespace inside a block is
     // the note's own and is left alone.
     .replace(/>\s*\n\s*</g, '><')
+    .replace(/<img\b[^>]*>/gi, '\ufffc')
     // A bare rule ends its own line. Inside a paragraph it takes one position.
     .replace(/<(p|h[1-6]|li)\b[^>]*>|<\/(?:p|h[1-6]|li)>|<hr\s*\/?>/gi, (tag) => {
       if (/^<hr/i.test(tag)) return inline ? '\ufffc' : '\ufffc\n';

@@ -1,3 +1,4 @@
+import { eraseImages } from '@/lib/images/files';
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { AppState, AppStateStatus } from 'react-native';
 import { Session } from '@supabase/supabase-js';
@@ -318,6 +319,7 @@ async function becomeAuthenticatedLocally(
       setPendingAdoption(null);
       clearUndoStore();
       await getPowerSync().disconnectAndClear();
+      await eraseImages();
     }
 
     setCurrentSession(newSession);

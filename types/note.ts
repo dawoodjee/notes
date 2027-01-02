@@ -1,3 +1,4 @@
+import { imageText } from '../lib/images/strings';
 // =============================================================================
 // TYPESCRIPT INTERFACES & TYPES
 // =============================================================================
@@ -87,6 +88,7 @@ export type NotesAction =
  */
 function toVisibleLines(body: string): string[] {
   return body
+    .replace(/<img\b[^>]*>/gi, tag => /\salt="([^"]+)"/i.exec(tag)?.[1] || imageText.image)
     .replace(/&nbsp;/gi, ' ')
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/p>/gi, '\n')
@@ -292,7 +294,7 @@ export function parseNoteContent(body: string, titleLimit: number = 120) {
 
   return {
     title,
-    preview: preview || 'No additional text',
+    preview: preview || (/<img\b/i.test(body) ? imageText.image : 'No additional text'),
   };
 }
 

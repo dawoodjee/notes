@@ -1,3 +1,4 @@
+import { eraseImages } from '@/lib/images/files';
 /**
  * The web half of the database-file lifecycle.
  *
@@ -57,7 +58,7 @@ const COMPANIONS = ['', '-wal', '-journal'];
  */
 export async function wipeLocalDatabase(): Promise<void> {
   const root = await askAgain(async () => navigator.storage?.getDirectory?.());
-  if (!root) return;
+  if (!root) return eraseImages();
 
   for (const suffix of COMPANIONS) {
     try {
@@ -82,6 +83,7 @@ export async function wipeLocalDatabase(): Promise<void> {
       if ((err as DOMException)?.name !== 'NotFoundError') throw err;
     }
   }
+  await eraseImages();
 }
 
 export async function migrateToEncrypted(_encryptionKey: string): Promise<void> {

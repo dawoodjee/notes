@@ -1,0 +1,11 @@
+// English resources alongside the shared note projection and web editor.
+export const imageText = {
+  image: 'Image', add: 'Add image', waiting: 'Waiting for your other device',
+  local: 'Only in this browser', close: 'Close', description: 'Description',
+  save: 'Save', remove: 'Remove', larger: 'Zoom in', smaller: 'Zoom out',
+  first: 'Images live on your devices and wait on our server for at most 7 days. They aren’t in any backup.',
+  unsupported: 'This browser can’t open that image.', failed: 'Couldn’t save this image here.',
+  full: 'Image storage is full. Your pictures will wait here.',
+  unavailable: 'Image sync isn’t set up. Your pictures will stay here.',
+  missing: 'Some images are missing on this device and couldn’t be exported.',
+};

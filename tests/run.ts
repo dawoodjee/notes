@@ -1,3 +1,4 @@
+import './webPictures.test';
 /**
  * Test entry point. `npm test`.
  *
