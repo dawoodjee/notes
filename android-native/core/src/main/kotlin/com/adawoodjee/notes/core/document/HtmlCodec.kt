@@ -76,7 +76,7 @@ private val NON_ALPHA_RE: Regex = Regex("[^A-Za-z]")
 // Same narrow repair as htmlMigrate.ts. A possessive repeat keeps long
 // runs of paragraphs off the JVM regex backtracking stack.
 private val CROSSED_LIST = Regex(
-    """^(<(blockquote|codeblock)>\n(?:<p(?: style="[^"\n]*")?>[^\n]*</p>\n|<br>\n)++)(<(?:ol|ul(?: data-type="(?:dash|checkbox)")?)(?: data-indent="\d+")?>)\n(</\2>)(?=\n<li(?: |>))""",
+    """^(<(blockquote|codeblock)>\n(?:<p(?: style="[^"\n]*")?>[^\n]*</p>\n|<br>\n)++)(<(?:(?:ol|ul)(?: data-indent="\d+")?|ul (?:data-indent="\d+" data-type="(?:dash|checkbox)"|data-type="(?:dash|checkbox)"(?: data-indent="\d+")?))(?: style="text-align: [a-z]+")?>)\n(</\2>)(?=\n<li(?: |>))""",
     RegexOption.MULTILINE,
 )
 

@@ -53,7 +53,7 @@ export function toEnrichedHtml(body: string): string {
     // Pre-0037 iOS closed the preceding box one line late. Only swap
     // complete writer lines, with a matching box and a first list item.
     return body.replace(
-      /^(<(blockquote|codeblock)>\n(?:<p(?: style="[^"\n]*")?>[^\n]*<\/p>\n|<br>\n)+)(<(?:ol|ul(?: data-type="(?:dash|checkbox)")?)(?: data-indent="\d+")?>)\n(<\/\2>)(?=\n<li(?: |>))/gm,
+      /^(<(blockquote|codeblock)>\n(?:<p(?: style="[^"\n]*")?>[^\n]*<\/p>\n|<br>\n)+)(<(?:(?:ol|ul)(?: data-indent="\d+")?|ul (?:data-indent="\d+" data-type="(?:dash|checkbox)"|data-type="(?:dash|checkbox)"(?: data-indent="\d+")?))(?: style="text-align: [a-z]+")?>)\n(<\/\2>)(?=\n<li(?: |>))/gm,
       '$1$4\n$3',
     );
   }
