@@ -1,6 +1,6 @@
 # Parity plan: web, then iPad, then desktop
 
-**Status, 2027-01-01:** stages 1 to 3 are out: 0.5.7 on web.notes.casa, 0.5.6 on Adam's iPad and as the public iPhone and iPad files, and 0.6.2-dev13 on Adam's phone. Next: stage 4, link cards and code blocks on the iPad. Android 0.6.2-dev11 is the reference. Each stage gets its own branch, and a short plan before any code. Technical notes on the Android features are in `mobile-to-desktop.md`.
+**Status, 2027-01-01:** stages 1 to 3 are out: 0.5.7 on web.notes.casa, 0.5.6 on Adam's iPad and as the public iPhone and iPad files, and 0.6.2-dev13 on Adam's phone. Next: stage 4, link cards and code blocks on the iPad, and stage 4b, images everywhere. Both are planned below and wait for Adam's yes. Android 0.6.2-dev11 is the reference. Each stage gets its own branch, and a short plan before any code. Technical notes on the Android features are in `mobile-to-desktop.md`.
 
 ## Where things stand (checked in the code)
 
@@ -25,11 +25,12 @@
 | 2 | **Web links.** Popup, title/address/pill/wide styles, and the computer behaviour below. | Browser tests pass in Chrome's and Safari's engines |
 | 3 | **Web catch-up.** Merge `i5-voice`, then the code block look, edit date, Editor settings and Midnight. | The same note looks the same on Android and web |
 | 4 | **iPad.** Links and cards inside the native editor, then the rest of stage 3. | Adam has used it on the real iPad |
+| 4b | **Images** on web, iPad and Android, made smaller and encrypted. | A photo added on one device shows on the other two |
 | 5 | **Desktop.** The web app inside Tauri: Mac first, then Windows, then Linux. | A signed Mac app works offline and updates itself |
 
 Stage 1 ships by itself, on web and iPad, before anything else. Stage 4 begins with a trial of drawing one card in the iPad editor, because that is the riskiest piece. Stage 5 begins with a trial of the encrypted database inside Tauri.
 
-Adding images is not in this plan. Android can't do it yet either.
+Images joined this plan on 2027-01-02 (Adam: "can we also do images w the right compression").
 
 ## Links on a computer
 
@@ -159,6 +160,81 @@ Shared screens (settings, Midnight, edit date) reach the iPad for free. Code blo
 - **"Style for new links" shows on the web only** until the iPad draws cards.
 - **Not checked:** dictation in Chrome on the live site, a real page's title and picture going from the phone to the web, and the look on real devices.
 - **The iPad comes from `main` again.** `ipad-0.5.4` and `i5-voice` are merged and no longer needed.
+
+## Stage 4 plan: link cards and code blocks on the iPad
+
+Branch `parity-4-ipad-images`, shared with stage 4b. **Proposed 2027-01-02, not approved yet.**
+
+**The idea.** As on web, the link in the note stays an ordinary link and only its drawing changes. TextKit, Apple's text engine, can't draw a box in place of words that are still there. It can draw a box for one special character, which is how dividers and images already work on iPad. So a card becomes that one character on screen, carrying its words, address and style, and turns back into the same link when the note is saved.
+
+| Part | Change |
+|---|---|
+| **Trial first** | One Pill card: draw it, type around it, delete, undo, copy, save. If the note doesn't come back unchanged, stop and tell Adam before going on |
+| Cards | Title, URL, Pill and Wide, sized as in `LinkInk.kt`. With no picture, the site's first letter |
+| Touch | Tap shows the popup, swipe changes the style, as on Android. With a trackpad, as on web |
+| Popup | Open, style, Copy, Edit, Remove: the same choices as web |
+| Title and picture | The iPad looks the page up when a link is added or restyled, as Android does, with the same address rules (`tests/addresses.test.ts`) |
+| Code blocks | Android's panel: flush with the text, code 12 in from its edge, equal room above and below |
+| Settings | "Style for new links" appears on iPad |
+| VoiceOver | Check that it reads the note and names a card. Left open since stage 1 |
+
+**Proof.** The 42 sample notes come back unchanged with real keys on the simulator, plus new samples with cards at the start, middle and end of a line. Cards are compared side by side with Android.
+
+## Stage 4b plan: images
+
+**Proposed 2027-01-02, not approved yet.** Builds on Adam's decisions of 2026-12-24 and 2026-12-27 in `iteration-5-plan.md`: no lasting copy on the server, encrypted images wait on Cloudflare R2 for at most 7 days, drawn as wide as the text up to 480, corners of 16.
+
+**What happens to a photo**
+1. You pick, paste or drop it. The device makes it smaller and removes the location and camera details.
+2. It is encrypted with the account's key and kept on the device. The note holds only `<img src="notes-image:ID" alt width height>`, so text sync stays as light as now.
+3. If the account syncs, the encrypted file goes to R2. Other devices fetch it, check it and keep it.
+4. R2 deletes it after 7 days. A device that needs it later asks, and the next device that has it sends it again.
+
+### Compression
+Measured on 2027-01-02 with Apple's six sample photos (1.2 to 2.7 MB each, 2.1 MB on average), using Apple's JPEG encoder and Google's `cwebp`. Similarity is SSIM against the same picture made smaller but not compressed; 1 is identical.
+
+| Longest side 2048 | Average size | Average similarity |
+|---|---|---|
+| WebP, quality 80 | 288 KB | 0.978 |
+| **WebP, quality 85** | **361 KB** | **0.984** |
+| WebP, quality 90 | 476 KB | 0.989 |
+| JPEG, quality 60 | 472 KB | 0.981 |
+| JPEG, quality 70 | 623 KB | 0.986 |
+
+**Proposal: 2048 on the longest side, WebP at 85.** About a sixth of the original. A note shows an image up to 480 wide, which is 1440 real pixels on the sharpest phones, so 2048 leaves room to zoom.
+- Smaller images are never enlarged. A PNG, such as a screenshot, stays a PNG when that is the smaller file, so its text stays crisp.
+- Safari can show WebP but, as far as I know, can't make it. There it is JPEG at about 70. The trial confirms this.
+- *Cost:* the original isn't kept. Someone who wants the full photo keeps it in their photo library.
+- *Cost:* a moving GIF becomes a still picture in this version.
+- *Not measured:* text-heavy screenshots and photos from a recent phone. Both are in the tests, and the numbers may move a little.
+
+### Parts
+| Part | Change |
+|---|---|
+| Database | One new table, `images`: id, owner, size, when it was sent, when a device last asked for it. It syncs like notes. **The server can see how many images an account has, their sizes and times, never the picture or its note** |
+| Server | One Supabase function that hands out a short-lived link to send or fetch one file, only to its owner. The R2 key stays there and never reaches an app |
+| Limits | 5 MB an image, 200 MB waiting per account, 8 GB waiting in all, which is under R2's free 10 GB. When it's full, images wait on the device; notes keep syncing |
+| Adding | A picture button in the format bar; paste everywhere; drop a file on web and iPad |
+| Looking | Tap opens it full screen with pinch to zoom, a description, Save and Remove |
+| Not here yet | A grey box of the right shape: "Waiting for your other device" |
+| Only in a browser | "Only in this browser" until a phone or tablet has it, because browsers may clear their storage |
+| Deleting | A device removes its file 30 days after the last note using it is gone |
+| Export | Images go into the export as files |
+| New dependencies | iPad: `expo-image-picker` and `expo-image-manipulator`. Web and Android: none. The photo picker needs no access to the whole library |
+| Self-hosting | Any S3-style storage works. With none set, images stay on the device that added them |
+
+**Older app versions** show an empty picture and should keep it in the note. A sample note proves that for each released version before anything ships.
+
+**Not in this version** (decided 2026-12-27): backup to Drive, blurred previews, clearing R2 before 7 days. *Already accepted:* until Drive backup exists, an image older than 7 days lives only on the person's own devices. If they are all lost, it is gone. The app says so the first time an image is added.
+
+**In order:** trial of one image on each editor, then making smaller and encrypting, then the table and function on the dev stack, then the three apps. Two build runs (stage 4, then 4b), one full test pass, one push.
+
+**Proof.** Two browsers and a simulator swap images on the dev stack. Tests cover: no location left in the file, a cut-off download refused, offline then online, another account refused, a full waiting area, and an image asked for after 7 days.
+
+**Needs Adam**
+1. Yes or changes to both plans.
+2. A Cloudflare account with R2 turned on. Cloudflare asks for a checkout step even on the free amount, and I found no fixed spending cap in its R2 pages, which is why the limits above are ours.
+3. At release: a go for the live database table, the sync rules and the function, and for new words on the privacy page.
 
 ## Questions for Adam
 
