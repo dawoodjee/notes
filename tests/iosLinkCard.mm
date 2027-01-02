@@ -2,13 +2,31 @@
 // mkdir -p .pill-build
 // lib=vendor/react-native-enriched-html
 // clang -std=c99 -I$lib/cpp/GumboParser -c $lib/cpp/parser/GumboNormalizer.c -o .pill-build/gumbo.o
-// clang++ -std=c++17 -fobjc-arc -framework Foundation -I$lib/ios -I$lib/cpp/parser -I$lib/cpp/GumboParser tests/iosLinkCard.mm $lib/ios/interfaces/{LinkData,LinkCard}.mm $lib/ios/extensions/StringExtension.mm $lib/cpp/parser/GumboParser.cpp .pill-build/gumbo.o -o .pill-build/test && .pill-build/test
+// clang++ -std=c++17 -fobjc-arc -framework Foundation -framework ImageIO -framework CoreGraphics -I$lib/ios -I$lib/cpp/parser -I$lib/cpp/GumboParser tests/iosLinkCard.mm $lib/ios/interfaces/{LinkData,LinkCard,LinkPreview}.mm $lib/ios/extensions/StringExtension.mm $lib/cpp/parser/GumboParser.cpp .pill-build/gumbo.o -o .pill-build/test && .pill-build/test
 #import "interfaces/LinkCard.h"
+#import "interfaces/LinkPreview.h"
 #include "GumboParser.hpp"
 #include <cassert>
 
 int main() {
   @autoreleasepool {
+    NSData *hosts = [NSData dataWithContentsOfFile:@"tests/fixtures/privateHosts.json"];
+    for (NSString *host in [NSJSONSerialization JSONObjectWithData:hosts options:0 error:nil])
+      assert((![LinkPreview publicURL:[NSString stringWithFormat:@"https://%@/a.png", host]]));
+    for (NSString *raw in @[@"http://example.org", @"https://example.org:8080", @"https://user:pass@example.org",
+                             @"https://example.org@evil.org", @"file:///tmp", @"https://@example.org"])
+      assert(![LinkPreview publicURL:raw]);
+    NSURL *base = [LinkPreview publicURL:@"https://example.org/pages/one"];
+    assert(base);
+    NSString *page = @"<title>Fallback</title><meta content='  Snow &amp;   ice ' property='og:title'>"
+                      "<meta name='twitter:image' content='../art.png?x=1&amp;y=2'>";
+    NSDictionary *fields = [LinkPreview metadata:[page dataUsingEncoding:NSUTF8StringEncoding] base:base];
+    assert([fields[@"data-notes-title"] isEqual:@"Snow & ice"]);
+    assert([fields[@"data-notes-image"] isEqual:@"https://example.org/art.png?x=1&y=2"]);
+    page = @"<title>É 👩🏿‍💻</title><meta property='og:image' content='//localhost/a'>";
+    fields = [LinkPreview metadata:[page dataUsingEncoding:NSUTF8StringEncoding] base:base];
+    assert([fields[@"data-notes-title"] isEqual:@"É 👩🏿‍💻"]);
+    assert(!fields[@"data-notes-image"]);
     NSString *html = @"<a href=\"https://www.example.test/?x=1&amp;y=2\" data-notes-layout=\"pill\" "
                       "data-notes-next=\"&quot;hi&quot;\" data-notes-title=\"Title\">"
                       "عربي <b>👩🏿‍💻 &amp; <i>é</i></b></a>";

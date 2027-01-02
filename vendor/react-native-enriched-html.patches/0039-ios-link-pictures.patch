@@ -1,0 +1,440 @@
+diff --git a/ios/EnrichedTextInputView.mm b/ios/EnrichedTextInputView.mm
+index 1e29c7d..70a43b0 100644
+--- a/ios/EnrichedTextInputView.mm
++++ b/ios/EnrichedTextInputView.mm
+@@ -1891,6 +1891,29 @@ - (NSUInteger)placeOf:(NSUInteger)index
+   return nearest != NSNotFound ? nearest + into : MIN(index, after.length);
+ }
+ 
++// Only the attachment's pixels and line metrics changed. Do not touch the
++// storage, selection, undo manager or HTML event stream.
++- (void)redrawPicture:(NSTextAttachment *)attachment {
++  NSTextStorage *storage = textView.textStorage;
++  [storage enumerateAttribute:NSAttachmentAttributeName inRange:NSMakeRange(0, storage.length)
++      options:0 usingBlock:^(id value, NSRange range, BOOL *stop) {
++    if (value != attachment) return;
++    *stop = YES;
++    NSUInteger top = 0;
++    CGFloat gap = 0;
++    [self findTopLine:&top gap:&gap];
++    NSLayoutManager *layout = self->textView.layoutManager;
++    [layout invalidateLayoutForCharacterRange:range actualCharacterRange:nil];
++    [layout invalidateDisplayForCharacterRange:range];
++    [self tryUpdatingHeight];
++    [self scheduleRelayoutIfNeeded];
++    if (!self->textView.dragging && !self->textView.decelerating) {
++      [self scrollLine:top toGap:gap];
++      [self holdScroll];
++    }
++  }];
++}
++
+ - (void)setValue:(NSString *)value {
+   [self replaceKeepingPlace:value];
+ }
+diff --git a/ios/interfaces/LinkCardAttachment.mm b/ios/interfaces/LinkCardAttachment.mm
+index 5b865df..9b561db 100644
+--- a/ios/interfaces/LinkCardAttachment.mm
++++ b/ios/interfaces/LinkCardAttachment.mm
+@@ -1,11 +1,19 @@
+ #import "LinkCardAttachment.h"
+ 
++#import "LinkPreview.h"
++#import "extensions/LayoutManagerExtension.h"
++
++@protocol NotesPictureHost
++- (void)redrawPicture:(NSTextAttachment *)attachment;
++@end
++
+ @implementation LinkCardAttachment {
+   LinkCard *_card;
+   UIColor *_ink, *_tint, *_fill;
+   UIFont *_title, *_detail;
+   CGFloat _scale, _width;
+-  BOOL _rtl;
++  BOOL _rtl, _requested;
++  UIImage *_photo;
+ }
+ 
+ - (instancetype)initWithCard:(LinkCard *)card
+@@ -39,6 +47,10 @@ - (CGRect)attachmentBoundsForTextContainer:(NSTextContainer *)container
+                              glyphPosition:(CGPoint)position
+                             characterIndex:(NSUInteger)index {
+   CGFloat available = MAX(1, line.size.width - 2 * container.lineFragmentPadding);
++  if (_photo && [_card.link.notes[@"data-notes-layout"] isEqual:@"square"]) {
++    CGFloat width = MIN(480, MAX(1, available - 8));
++    return CGRectMake(0, 0, MIN(available, width + 8), width * 9 / 16 + 5);
++  }
+   return CGRectMake(0, 0, MIN(_width, available), ceil(59 * _scale));
+ }
+ 
+@@ -46,23 +58,60 @@ - (UIImage *)imageForBounds:(CGRect)bounds
+               textContainer:(NSTextContainer *)container
+              characterIndex:(NSUInteger)index {
+   if (CGRectIsEmpty(bounds)) return nil;
++  BOOL wide = [_card.link.notes[@"data-notes-layout"] isEqual:@"square"];
++  NSString *url = _card.link.notes[@"data-notes-image"];
++  if (!_requested && url.length && container.layoutManager.input) {
++    _requested = YES;
++    CGFloat scale = UIScreen.mainScreen.scale;
++    CGFloat width = wide ? MIN(480, MAX(1, container.size.width - 8)) : 44;
++    CGSize pixels = CGSizeMake(width * scale, (wide ? width * 9/16 : width) * scale);
++    __weak LinkCardAttachment *weak = self;
++    __weak id<NotesPictureHost> host = container.layoutManager.input;
++    [LinkPreview picture:url pixels:pixels completion:^(CGImageRef image, NSString *address) {
++      LinkCardAttachment *attachment = weak;
++      if (!image || !attachment) return;
++      attachment->_photo = [UIImage imageWithCGImage:image];
++      [host redrawPicture:attachment];
++    }];
++  }
+   UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:bounds.size];
+   return [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+     CGFloat width = MAX(1, bounds.size.width - 8);
+     CGRect box = CGRectMake(4, 5 * self->_scale, width, 54 * self->_scale);
++    BOOL banner = wide && self->_photo;
++    if (banner) box = CGRectMake(4, 5, width, MAX(1, bounds.size.height - 5));
+     UIBezierPath *border = [UIBezierPath bezierPathWithRoundedRect:CGRectInset(box, 1, 1)
+                                                      cornerRadius:16];
+     [[self->_ink colorWithAlphaComponent:0.16] setStroke];
+     border.lineWidth = 2;
+-    [border stroke];
++
+ 
+     CGFloat side = MIN(44, MAX(0, width - 10));
+     CGRect art = CGRectMake(self->_rtl ? CGRectGetMaxX(box) - 5 - side : 9,
+                             CGRectGetMidY(box) - side / 2, side, side);
++    if (banner) art = box;
+     [self->_fill setFill];
+     [[UIBezierPath bezierPathWithRoundedRect:art cornerRadius:12] fill];
+     NSString *site = self->_card.site;
+-    if (site.length && side > 0) {
++    if (self->_photo && art.size.width > 0) {
++      CGContextRef ctx = context.CGContext;
++      CGContextSaveGState(ctx);
++      [[UIBezierPath bezierPathWithRoundedRect:art cornerRadius:banner ? 16 : 12] addClip];
++      CGSize source = self->_photo.size;
++      CGFloat factor = MAX(art.size.width/source.width, art.size.height/source.height);
++      CGFloat w = source.width*factor, h = source.height*factor;
++      [self->_photo drawInRect:CGRectMake(CGRectGetMidX(art)-w/2, CGRectGetMidY(art)-h/2,w,h)];
++      if (banner) {
++        CGFloat colors[] = {0,0,0,0, 0,0,0,0.78};
++        CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
++        CGGradientRef fade = CGGradientCreateWithColorComponents(space, colors, NULL, 2);
++        CGContextDrawLinearGradient(ctx, fade, CGPointMake(0,art.origin.y+art.size.height*0.48),
++                                     CGPointMake(0,CGRectGetMaxY(art)), 0);
++        CGGradientRelease(fade);
++        CGColorSpaceRelease(space);
++      }
++      CGContextRestoreGState(ctx);
++    } else if (site.length && side > 0) {
+       NSString *initial = [site substringWithRange:[site rangeOfComposedCharacterSequenceAtIndex:0]]
+                               .localizedUppercaseString;
+       NSDictionary *attrs = @{NSFontAttributeName:[UIFont boldSystemFontOfSize:18],
+@@ -71,10 +120,18 @@ - (UIImage *)imageForBounds:(CGRect)bounds
+       [initial drawAtPoint:CGPointMake(CGRectGetMidX(art) - size.width / 2,
+                                       CGRectGetMidY(art) - size.height / 2) withAttributes:attrs];
+     }
++    [border stroke];
+     if (width <= 69) return;
+     NSMutableParagraphStyle *paragraph = [NSMutableParagraphStyle new];
+     paragraph.lineBreakMode = NSLineBreakByTruncatingTail;
+     paragraph.alignment = self->_rtl ? NSTextAlignmentRight : NSTextAlignmentLeft;
++    if (banner) {
++      [self->_card.caption drawInRect:CGRectMake(15, CGRectGetMaxY(box) - 12 - self->_title.ascender,
++                                                width-22, ceil(self->_title.lineHeight))
++        withAttributes:@{NSFontAttributeName:self->_title, NSForegroundColorAttributeName:UIColor.whiteColor,
++                         NSParagraphStyleAttributeName:paragraph}];
++      return;
++    }
+     CGFloat x = box.origin.x + (self->_rtl ? 10 : 59);
+     void (^draw)(NSString *, UIFont *, UIColor *, CGFloat) =
+         ^(NSString *text, UIFont *font, UIColor *color, CGFloat baseline) {
+diff --git a/ios/interfaces/LinkPreview.h b/ios/interfaces/LinkPreview.h
+new file mode 100644
+index 0000000..1bd034c
+--- /dev/null
++++ b/ios/interfaces/LinkPreview.h
+@@ -0,0 +1,11 @@
++#pragma once
++#import <Foundation/Foundation.h>
++#import <CoreGraphics/CoreGraphics.h>
++
++@interface LinkPreview : NSObject
+++ (NSURL *)publicURL:(NSString *)raw;
+++ (NSDictionary *)metadata:(NSData *)html base:(NSURL *)base;
+++ (void)lookup:(NSString *)raw completion:(void (^)(NSDictionary *fields))done;
+++ (void)picture:(NSString *)raw pixels:(CGSize)pixels
++     completion:(void (^)(CGImageRef image, NSString *address))done;
++@end
+diff --git a/ios/interfaces/LinkPreview.mm b/ios/interfaces/LinkPreview.mm
+new file mode 100644
+index 0000000..18e7d43
+--- /dev/null
++++ b/ios/interfaces/LinkPreview.mm
+@@ -0,0 +1,265 @@
++#import "LinkPreview.h"
++#import <CommonCrypto/CommonDigest.h>
++#import <ImageIO/ImageIO.h>
++#import <arpa/inet.h>
++#import <netdb.h>
++#include "GumboParser.h"
++
++static const NSUInteger pictureLimit = 6 * 1024 * 1024, pageLimit = 262144;
++
++static BOOL routable(int family, const void *address) {
++  auto bytes = (const unsigned char *)address;
++  int a = bytes[0], b = bytes[1];
++  if (family == AF_INET6)
++    return a >= 32 && a < 64 && !(a == 32 && (b == 2 ||
++        (b == 1 && ((!bytes[2] && !bytes[3]) || (bytes[2] == 13 && bytes[3] == 184)))));
++  return family == AF_INET && a != 0 && a != 10 && a != 127 && a < 224 &&
++      !(a == 100 && b >= 64 && b < 128) && !(a == 169 && b == 254) &&
++      !(a == 172 && b >= 16 && b < 32) && !(a == 192 && (b == 0 || b == 168)) &&
++      !(a == 198 && (b == 18 || b == 19));
++}
++
++// URLSession resolves independently. Reject even mixed answers before each
++// request. This cannot pin the connection against a later DNS change.
++static BOOL resolvesPublicly(NSURL *url) {
++  addrinfo hints = {}, *answers = nullptr;
++  hints.ai_socktype = SOCK_STREAM;
++  if (getaddrinfo(url.host.UTF8String, nullptr, &hints, &answers)) return NO;
++  BOOL ok = answers != nullptr;
++  for (auto p = answers; p && ok; p = p->ai_next) {
++    if (p->ai_family == AF_INET)
++      ok = routable(AF_INET, &((sockaddr_in *)p->ai_addr)->sin_addr);
++    else if (p->ai_family == AF_INET6)
++      ok = routable(AF_INET6, &((sockaddr_in6 *)p->ai_addr)->sin6_addr);
++    else ok = NO;
++  }
++  freeaddrinfo(answers);
++  return ok;
++}
++
++// One hop, streaming decompressed bytes. Never follow the session's proposed
++// request (it can carry headers); build a clean one after checking the new URL.
++@interface NotesDownload : NSObject <NSURLSessionDataDelegate>
++@property NSMutableData *bytes;
++@property NSURL *redirect;
++@property BOOL picture, accepted, truncated;
++@property dispatch_semaphore_t finished;
++@end
++
++@implementation NotesDownload
++- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task
++    willPerformHTTPRedirection:(NSHTTPURLResponse *)response newRequest:(NSURLRequest *)request
++    completionHandler:(void (^)(NSURLRequest *))complete {
++  self.redirect = [LinkPreview publicURL:request.URL.absoluteString];
++  complete(nil);
++}
++- (void)URLSession:(NSURLSession *)session dataTask:(NSURLSessionDataTask *)task
++    didReceiveResponse:(NSURLResponse *)response completionHandler:(void (^)(NSURLSessionResponseDisposition))complete {
++  NSInteger status = [(NSHTTPURLResponse *)response statusCode];
++  self.accepted = status >= 200 && status < 300 && (self.picture ?
++      [response.MIMEType hasPrefix:@"image/"] && response.expectedContentLength <= (int64_t)pictureLimit :
++      [response.MIMEType isEqual:@"text/html"]);
++  complete(self.accepted ? NSURLSessionResponseAllow : NSURLSessionResponseCancel);
++}
++- (void)URLSession:(NSURLSession *)session dataTask:(NSURLSessionDataTask *)task didReceiveData:(NSData *)data {
++  NSUInteger left = (self.picture ? pictureLimit : pageLimit) - self.bytes.length;
++  [self.bytes appendBytes:data.bytes length:MIN(left, data.length)];
++  if (data.length > left || (!self.picture && data.length == left)) {
++    self.truncated = YES;
++    [task cancel];
++  }
++}
++- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task didCompleteWithError:(NSError *)error {
++  if (self.picture ? (self.truncated || error) : (error && !self.truncated)) self.accepted = NO;
++  dispatch_semaphore_signal(self.finished);
++}
++@end
++
++static NSData *readURL(NSURL *url, BOOL picture, NSURL **finalURL) {
++  for (int hop = 0; url && hop < 4; hop++) {
++    if (!resolvesPublicly(url)) return nil;
++    NotesDownload *d = [NotesDownload new];
++    d.picture = picture;
++    d.finished = dispatch_semaphore_create(0);
++    d.bytes = [NSMutableData data];
++    NSURLSessionConfiguration *config = NSURLSessionConfiguration.ephemeralSessionConfiguration;
++    config.URLCache = nil;
++    config.HTTPCookieStorage = nil;
++    config.HTTPShouldSetCookies = NO;
++    config.URLCredentialStorage = nil;
++    config.timeoutIntervalForRequest = config.timeoutIntervalForResource = 6;
++    NSURLSession *session = [NSURLSession sessionWithConfiguration:config delegate:d delegateQueue:nil];
++    [[session dataTaskWithURL:url] resume];
++    long timeout = dispatch_semaphore_wait(d.finished, dispatch_time(DISPATCH_TIME_NOW, 7 * NSEC_PER_SEC));
++    [session invalidateAndCancel];
++    if (timeout) return nil;
++    if (d.accepted) {
++      *finalURL = url;
++      return d.bytes;
++    }
++    url = d.redirect;
++  }
++  return nil;
++}
++
++static NSOperationQueue *workers() {
++  static NSOperationQueue *queue;
++  static dispatch_once_t once;
++  dispatch_once(&once, ^{
++    queue = [NSOperationQueue new];
++    queue.maxConcurrentOperationCount = 2;
++    queue.qualityOfService = NSQualityOfServiceUtility;
++  });
++  return queue;
++}
++
++static NSString *attribute(GumboElement *el, const char *name) {
++  auto a = gumbo_get_attribute(&el->attributes, name);
++  return a ? [NSString stringWithUTF8String:a->value] : nil;
++}
++
++@implementation LinkPreview
+++ (NSURL *)publicURL:(NSString *)raw {
++  if (!raw.length || [raw rangeOfString:@"[\\s<>\"\\\\\\x00-\\x1f]" options:NSRegularExpressionSearch].length)
++    return nil;
++  NSURL *url = [NSURL URLWithString:raw];
++  if (![url.scheme.lowercaseString isEqual:@"https"] || !url.host.length || url.user || url.password ||
++      (url.port && url.port.integerValue != 443)) return nil;
++  NSString *authority = [raw componentsSeparatedByString:@"/"][2];
++  if ([authority containsString:@"@"] || [authority containsString:@"%"]) return nil;
++  NSString *host = url.host.lowercaseString;
++  if ([host hasSuffix:@"."]) host = [host substringToIndex:host.length-1];
++  in_addr ip;
++  in6_addr ip6;
++  if (inet_aton(host.UTF8String, &ip)) return routable(AF_INET, &ip) ? url : nil;
++  if (inet_pton(AF_INET6, host.UTF8String, &ip6)) return routable(AF_INET6, &ip6) ? url : nil;
++  if (![host rangeOfString:@"^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+[a-z][a-z0-9-]*$"
++                   options:NSRegularExpressionSearch].length ||
++      [host rangeOfString:@"\\.(local|localhost|internal|lan|home|arpa)$"
++                   options:NSRegularExpressionSearch].length) return nil;
++  return url;
++}
++
+++ (NSDictionary *)metadata:(NSData *)html base:(NSURL *)base {
++  if (!html.length) return @{};
++  // Bound nesting too: the bundled Gumbo frees its tree recursively.
++  NSUInteger length = MIN(pageLimit, html.length), tags = 0;
++  for (NSUInteger i = 0; i < length; i++)
++    if (((const char *)html.bytes)[i] == '<' && ++tags > 512) { length = i; break; }
++  auto output = gumbo_parse_with_options(&kGumboDefaultOptions, (const char *)html.bytes, length);
++  if (!output) return @{};
++  NSString *title = nil, *fallback = nil, *image = nil;
++  auto children = output->root->v.element.children;
++  for (unsigned i = 0; i < children.length; i++) {
++    auto head = (GumboNode *)children.data[i];
++    if (head->type != GUMBO_NODE_ELEMENT || head->v.element.tag != GUMBO_TAG_HEAD) continue;
++    auto nodes = head->v.element.children;
++    for (unsigned j = 0; j < nodes.length; j++) {
++      auto node = (GumboNode *)nodes.data[j];
++      if (node->type != GUMBO_NODE_ELEMENT) continue;
++      auto el = &node->v.element;
++      if (el->tag == GUMBO_TAG_TITLE && el->children.length && !fallback) {
++        auto child = (GumboNode *)el->children.data[0];
++        if (child->type == GUMBO_NODE_TEXT) fallback = [NSString stringWithUTF8String:child->v.text.text];
++      } else if (el->tag == GUMBO_TAG_META) {
++        NSString *content = [attribute(el, "content") stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
++        NSString *property = attribute(el, "property").lowercaseString;
++        if (content.length && !title && [property isEqual:@"og:title"]) title = content;
++        if (content.length && !image && ([property isEqual:@"og:image"] ||
++            [attribute(el, "name").lowercaseString isEqual:@"twitter:image"])) image = content;
++      }
++    }
++  }
++  gumbo_destroy_output(&kGumboDefaultOptions, output);
++  title = [(title ?: fallback) stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
++  title = [title stringByReplacingOccurrencesOfString:@"\\s+" withString:@" " options:NSRegularExpressionSearch
++                                              range:NSMakeRange(0, title.length)];
++  if (title.length > 220) title = [title substringToIndex:[title rangeOfComposedCharacterSequenceAtIndex:220].location];
++  NSMutableDictionary *fields = [NSMutableDictionary dictionary];
++  if (title.length && ![title containsString:@"\uFFFC"] && ![title containsString:@"\u200B"])
++    fields[@"data-notes-title"] = title;
++  NSURL *art = image ? [self publicURL:[NSURL URLWithString:image relativeToURL:base].absoluteString] : nil;
++  if (art) fields[@"data-notes-image"] = art.absoluteString;
++  return fields;
++}
++
+++ (void)lookup:(NSString *)raw completion:(void (^)(NSDictionary *))done {
++  [workers() addOperationWithBlock:^{
++    NSURL *base = nil;
++    NSData *html = readURL([self publicURL:raw], NO, &base);
++    NSMutableDictionary *fields = [[self metadata:html base:base] mutableCopy];
++    NSString *image = fields[@"data-notes-image"];
++    if (image) {
++      [fields removeObjectForKey:@"data-notes-image"];
++      [self picture:image pixels:CGSizeMake(132,132) completion:^(CGImageRef img, NSString *url) {
++        if (img) fields[@"data-notes-image"] = url;
++        done(fields);
++      }];
++    } else dispatch_async(dispatch_get_main_queue(), ^{ done(fields); });
++  }];
++}
++
++static id thumbnail(NSData *data, CGSize pixels) {
++  if (!data.length || data.length > pictureLimit) return nil;
++  CGImageSourceRef source = CGImageSourceCreateWithData((__bridge CFDataRef)data, NULL);
++  if (!source) return nil;
++  NSDictionary *props = CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(source, 0, NULL));
++  CGFloat w = [props[(id)kCGImagePropertyPixelWidth] doubleValue];
++  CGFloat h = [props[(id)kCGImagePropertyPixelHeight] doubleValue];
++  id result = nil;
++  if (w >= 1 && h >= 1 && w <= 16384 && h <= 16384) {
++    CGFloat scale = MIN(1., MAX(pixels.width/w, pixels.height/h));
++    NSDictionary *options = @{(id)kCGImageSourceCreateThumbnailFromImageAlways:@YES,
++        (id)kCGImageSourceCreateThumbnailWithTransform:@YES, (id)kCGImageSourceShouldCacheImmediately:@YES,
++        (id)kCGImageSourceThumbnailMaxPixelSize:@(MIN(1280., ceil(MAX(w,h)*scale)))};
++    result = CFBridgingRelease(CGImageSourceCreateThumbnailAtIndex(source, 0, (__bridge CFDictionaryRef)options));
++  }
++  CFRelease(source);
++  return result;
++}
++
++static NSURL *cacheFile(NSString *url) {
++  NSData *bytes = [url dataUsingEncoding:NSUTF8StringEncoding];
++  unsigned char digest[CC_SHA256_DIGEST_LENGTH];
++  CC_SHA256(bytes.bytes, (CC_LONG)bytes.length, digest);
++  NSMutableString *name = [NSMutableString string];
++  for (unsigned char c : digest) [name appendFormat:@"%02x", c];
++  NSURL *root = [NSFileManager.defaultManager URLsForDirectory:NSCachesDirectory inDomains:NSUserDomainMask].firstObject;
++  NSURL *dir = [root URLByAppendingPathComponent:@"NotesLinkPictures" isDirectory:YES];
++  [NSFileManager.defaultManager createDirectoryAtURL:dir withIntermediateDirectories:YES attributes:nil error:nil];
++  return [dir URLByAppendingPathComponent:name];
++}
++
+++ (void)picture:(NSString *)raw pixels:(CGSize)pixels completion:(void (^)(CGImageRef, NSString *))done {
++  static NSCache *cache;
++  static dispatch_once_t once;
++  dispatch_once(&once, ^{ cache = [NSCache new]; cache.totalCostLimit = 16*1024*1024; });
++  [workers() addOperationWithBlock:^{
++    NSURL *url = [self publicURL:raw], *finalURL = url;
++    NSString *key = [NSString stringWithFormat:@"%@|%.0fx%.0f",raw,pixels.width,pixels.height];
++    id result = [cache objectForKey:key];
++    if (url && !result) {
++      NSURL *file = cacheFile(raw);
++      NSDate *date;
++      [file getResourceValue:&date forKey:NSURLContentModificationDateKey error:nil];
++      if (date && date.timeIntervalSinceNow > -604800)
++        result = thumbnail([NSData dataWithContentsOfURL:file], pixels);
++      if (!result) {
++        NSData *data = readURL(url, YES, &finalURL);
++        result = thumbnail(data, pixels);
++        if (result) {
++          NSDataWritingOptions options = NSDataWritingAtomic;
++#if TARGET_OS_IOS
++          options |= NSDataWritingFileProtectionComplete;
++#endif
++          [data writeToURL:file options:options error:nil];
++          if (![url isEqual:finalURL]) [data writeToURL:cacheFile(finalURL.absoluteString) options:options error:nil];
++        }
++      }
++      CGImageRef img = (__bridge CGImageRef)result;
++      if (img) [cache setObject:result forKey:key cost:CGImageGetBytesPerRow(img)*CGImageGetHeight(img)];
++    }
++    dispatch_async(dispatch_get_main_queue(), ^{ done((__bridge CGImageRef)result, finalURL.absoluteString); });
++  }];
++}
++@end

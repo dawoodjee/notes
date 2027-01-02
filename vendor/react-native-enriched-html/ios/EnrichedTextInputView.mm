@@ -1891,6 +1891,29 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
   return nearest != NSNotFound ? nearest + into : MIN(index, after.length);
 }
 
+// Only the attachment's pixels and line metrics changed. Do not touch the
+// storage, selection, undo manager or HTML event stream.
+- (void)redrawPicture:(NSTextAttachment *)attachment {
+  NSTextStorage *storage = textView.textStorage;
+  [storage enumerateAttribute:NSAttachmentAttributeName inRange:NSMakeRange(0, storage.length)
+      options:0 usingBlock:^(id value, NSRange range, BOOL *stop) {
+    if (value != attachment) return;
+    *stop = YES;
+    NSUInteger top = 0;
+    CGFloat gap = 0;
+    [self findTopLine:&top gap:&gap];
+    NSLayoutManager *layout = self->textView.layoutManager;
+    [layout invalidateLayoutForCharacterRange:range actualCharacterRange:nil];
+    [layout invalidateDisplayForCharacterRange:range];
+    [self tryUpdatingHeight];
+    [self scheduleRelayoutIfNeeded];
+    if (!self->textView.dragging && !self->textView.decelerating) {
+      [self scrollLine:top toGap:gap];
+      [self holdScroll];
+    }
+  }];
+}
+
 - (void)setValue:(NSString *)value {
   [self replaceKeepingPlace:value];
 }
