@@ -1,6 +1,6 @@
 # Parity plan: web, then iPad, then desktop
 
-**Status, 2027-01-01:** stages 1 to 3 are out: 0.5.7 on web.notes.casa, 0.5.6 on Adam's iPad and as the public iPhone and iPad files, and 0.6.2-dev13 on Adam's phone. Next: stage 4, link cards and code blocks on the iPad, and stage 4b, images everywhere. Both are planned below and wait for Adam's yes. Android 0.6.2-dev11 is the reference. Each stage gets its own branch, and a short plan before any code. Technical notes on the Android features are in `mobile-to-desktop.md`.
+**Status, 2027-01-01:** stages 1 to 3 are out: 0.5.7 on web.notes.casa, 0.5.6 on Adam's iPad and as the public iPhone and iPad files, and 0.6.2-dev13 on Adam's phone. Next: stage 4, link cards and code blocks on the iPad, and stage 4b, images everywhere. Both are planned below and being built. Android 0.6.2-dev11 is the reference. Each stage gets its own branch, and a short plan before any code. Technical notes on the Android features are in `mobile-to-desktop.md`.
 
 ## Where things stand (checked in the code)
 
@@ -163,7 +163,7 @@ Shared screens (settings, Midnight, edit date) reach the iPad for free. Code blo
 
 ## Stage 4 plan: link cards and code blocks on the iPad
 
-Branch `parity-4-ipad-images`, shared with stage 4b. **Proposed 2027-01-02, not approved yet.**
+Branch `parity-4-ipad-images`, shared with stage 4b. **Approved by Adam, 2027-01-02.**
 
 **The idea.** As on web, the link in the note stays an ordinary link and only its drawing changes. TextKit, Apple's text engine, can't draw a box in place of words that are still there. It can draw a box for one special character, which is how dividers and images already work on iPad. So a card becomes that one character on screen, carrying its words, address and style, and turns back into the same link when the note is saved.
 
@@ -182,7 +182,7 @@ Branch `parity-4-ipad-images`, shared with stage 4b. **Proposed 2027-01-02, not 
 
 ## Stage 4b plan: images
 
-**Proposed 2027-01-02, not approved yet.** Builds on Adam's decisions of 2026-12-24 and 2026-12-27 in `iteration-5-plan.md`: no lasting copy on the server, encrypted images wait on Cloudflare R2 for at most 7 days, drawn as wide as the text up to 480, corners of 16.
+**Approved by Adam, 2027-01-02.** Builds on Adam's decisions of 2026-12-24 and 2026-12-27 in `iteration-5-plan.md`: no lasting copy on the server, encrypted images wait on Cloudflare R2 for at most 7 days, drawn as wide as the text up to 480, corners of 16.
 
 **What happens to a photo**
 1. You pick, paste or drop it. The device makes it smaller and removes the location and camera details.
@@ -307,3 +307,11 @@ Adam: "make the update everywhere its ready".
 - **Now `scripts/release-web.sh` does web releases.** Uploads go to a folder of their own, the release is a compared copy of it, and the live site is opened in Chrome's and Safari's engines after the switch. If it doesn't start, the old release goes back by itself. `scripts/release-web.sh back` does that by hand.
 - **The web skips to 0.5.7,** the same app as 0.5.6, so that its files have new names and no browser keeps a damaged one.
 - **Public Android stays at 0.6.0.** It doesn't save page titles or pictures into links, and it merges links the old way. *Cost:* the web shows only site names for its links until the next public Android version.
+
+### 2027-01-02: Images join the plan, and stage 4 starts
+Adam: "can we also do images w the right compression", then "go, i'll set up the cloudflare account" to the plans for stages 4 and 4b.
+- **2048 on the longest side, WebP at 85, no original kept.** *Cost:* the full photo lives only in the person's photo library, and a moving GIF becomes a still picture.
+- **A synced `images` table,** so that devices can ask each other for an image after its 7 days. *Cost:* the server can see how many images an account has, their sizes and times. Never the picture, nor its note.
+- **`expo-image-picker` and `expo-image-manipulator`** on iPad.
+- **Cloudflare R2,** in an account Adam opens. *Cost:* one more company, and no spending cap found, so uploads stop at 8 GB in all.
+- **Both stages share one test pass.** *Cost:* link cards on iPad wait for images, unless Cloudflare holds images up.
