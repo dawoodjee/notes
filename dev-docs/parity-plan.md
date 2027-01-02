@@ -180,6 +180,12 @@ Branch `parity-4-ipad-images`, shared with stage 4b. **Approved by Adam, 2027-01
 
 **Proof.** The 42 sample notes come back unchanged with real keys on the simulator, plus new samples with cards at the start, middle and end of a line. Cards are compared side by side with Android.
 
+### Stage 4 trial outcome, 2027-01-02
+
+**The card holds.** 51 of 51 sample notes came back unchanged on the iPad simulator with a real key typed in each, and logic tests passed 978 of 978. By hand: typing right after a card, one Backspace to remove it, undo and redo with all its data, Return on both sides, dark mode. Not checked yet: copy and paste, VoiceOver, larger text, narrow widths.
+
+**An old bug found, live on the iPad:** editing a note with a quote or code block directly above a list saved the list's tags crossed (`<blockquote>…<ol></blockquote><li>`), which the sync merge can't read. Saving is fixed here. Notes already saved that way are repaired when read, in the next run.
+
 ## Stage 4b plan: images
 
 **Approved by Adam, 2027-01-02.** Builds on Adam's decisions of 2026-12-24 and 2026-12-27 in `iteration-5-plan.md`: no lasting copy on the server, encrypted images wait on Cloudflare R2 for at most 7 days, drawn as wide as the text up to 480, corners of 16.
