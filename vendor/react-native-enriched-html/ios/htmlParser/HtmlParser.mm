@@ -991,6 +991,7 @@
       [styleArr addObject:@([LinkStyle getType])];
 
       LinkData *linkData = [[LinkData alloc] init];
+      if (notes.count) linkData.occurrence = [NSObject new];
       linkData.notes = notes;
       linkData.url = url;
       linkData.text = arr[3];

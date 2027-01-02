@@ -37,6 +37,13 @@ int main() {
     assert([card.link.url isEqual:@"https://www.example.test/?x=1&y=2"]);
     assert([card.link.notes[@"data-notes-next"] isEqual:@"\"hi\""]);
     assert([card.link.text isEqual:@"عربي 👩🏿‍💻 & é"]);
+    assert([[LinkData typedAddress:@"example.org"] isEqual:@"https://example.org"]);
+    assert([[LinkData typedAddress:@"http://localhost:8080"] isEqual:@"http://localhost:8080"]);
+    assert(![LinkData typedAddress:@"javascript:alert(1)"]);
+    assert(![LinkData typedAddress:@"https://sam@example.org"]);
+    NSDictionary *next = [card.link fieldsForAddress:@"https://other.org" style:nil preview:nil];
+    assert(!next[@"data-notes-title"] && [next[@"data-notes-layout"] isEqual:@"pill"]);
+    assert([next[@"data-notes-next"] isEqual:card.link.notes[@"data-notes-next"]]);
     NSString *outer = [NSString stringWithFormat:@"<b>Before %@ after</b>", html];
     assert([[LinkCard cardInHTML:outer atIndex:10].html isEqual:html]);
     LinkData *fallback = [card.fallbackLink copy];

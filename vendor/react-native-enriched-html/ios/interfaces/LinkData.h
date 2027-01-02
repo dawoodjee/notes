@@ -14,6 +14,9 @@
 // for the hidden label. A real text edit takes the ordinary writer path.
 @property(nonatomic, copy) NSString *projection;
 - (NSString *)originalHTMLForLabel:(NSString *)label;
+@property(nonatomic, strong) NSObject *occurrence;
++ (NSString *)typedAddress:(NSString *)raw;
+- (NSDictionary *)fieldsForAddress:(NSString *)url style:(NSString *)style preview:(NSDictionary *)preview;
 + (BOOL)allowsURL:(NSString *)url;
 @property(nonatomic, assign) BOOL isManual;
 - (BOOL)isEqualToLinkData:(LinkData *)linkData;

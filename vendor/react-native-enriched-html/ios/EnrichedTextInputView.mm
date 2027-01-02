@@ -9,6 +9,7 @@
 #import "htmlParser/HtmlParser.h"
 #import "interfaces/ImageAttachment.h"
 #import "interfaces/LinkCard.h"
+#import "interfaces/NotesLinks.h"
 #import "interfaces/StyleHeaders.h"
 #import "internals/EnrichedTextInputViewComponentDescriptor.h"
 #import "utils/AlignmentUtils.h"
@@ -65,6 +66,7 @@ using namespace facebook::react;
   int _componentViewHeightUpdateCounter;
   NSMutableSet<NSNumber *> *_activeStyles;
   NSMutableSet<NSNumber *> *_blockedStyles;
+  NotesLinks *_notesLinks;
   LinkData *_recentlyActiveLinkData;
   NSRange _recentlyActiveLinkRange;
   NSString *_recentInputString;
@@ -152,6 +154,7 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
     _props = defaultProps;
     [self setDefaults];
     [self setupTextView];
+    _notesLinks = [[NotesLinks alloc] initWithInput:self];
     [self setupPlaceholderLabel];
     self.contentView = textView;
   }
@@ -199,6 +202,10 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
   textView.textContainer.lineFragmentPadding = 0;
   textView.delegate = self;
   textView.input = self;
+  // Keep the editable UIKit element available to VoiceOver, including its
+  // attributed attachments. The Fabric wrapper has no text of its own.
+  self.isAccessibilityElement = NO;
+  textView.isAccessibilityElement = YES;
   textView.layoutManager.input = self;
   textView.layoutManager.delegate = self;
   textView.textStorage.delegate = self;
@@ -1552,7 +1559,9 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
 // MARK: - Native commands and events
 
 - (void)handleCommand:(const NSString *)commandName args:(const NSArray *)args {
-  if ([commandName isEqualToString:@"focus"]) {
+  if ([commandName isEqualToString:@"notesLink"]) {
+    [self notesLink:args[0]];
+  } else if ([commandName isEqualToString:@"focus"]) {
     [self focus];
   } else if ([commandName isEqualToString:@"blur"]) {
     [self blur];
@@ -1919,6 +1928,7 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
 }
 
 - (void)replaceContent:(NSString *)value {
+  [_notesLinks dismiss];
   NSString *initiallyProcessedHtml = [parser initiallyProcessHtml:value];
   if (initiallyProcessedHtml == nullptr) {
     // reset the text first and reset typing attributes
@@ -2079,7 +2089,8 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
     // make sure html really changed
     if (![htmlOutput isEqualToString:_recentlyEmittedHtml]) {
       _recentlyEmittedHtml = htmlOutput;
-      emitter->onChangeHtml({.value = [htmlOutput toCppString]});
+      emitter->onChangeHtml({.notesChange = [(_notesLinks.changeKind ?: @"") toCppString],
+                             .value = [htmlOutput toCppString]});
     }
   }
 }
@@ -2378,53 +2389,27 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
   [self anyTextMayHaveBeenModified];
 }
 
-- (void)addLinkAt:(NSInteger)start
-              end:(NSInteger)end
-             text:(NSString *)text
-              url:(NSString *)url {
-  LinkStyle *linkStyleClass = (LinkStyle *)stylesDict[@([LinkStyle getType])];
-  if (linkStyleClass == nullptr) {
-    return;
-  }
+- (void)emitNotesLink:(NSDictionary *)event {
+  auto emitter = [self getEventEmitter];
+  if (!emitter) return;
+  NSData *json = [NSJSONSerialization dataWithJSONObject:event options:0 error:nil];
+  NSString *payload = [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding];
+  if (payload) emitter->onNotesLink({.payload = [payload toCppString]});
+}
 
-  // translate the visible start-end notation to the actual range
-  NSRange linkRange = [textView.textStorage storageRangeFrom:start to:end];
-  // Conflict handling removes the previous link before addLink runs.
+- (void)notesLink:(NSString *)payload { [_notesLinks command:payload]; }
+- (void)editSelectedLink { [_notesLinks editSelection]; }
+- (void)dismissLink { [_notesLinks dismiss]; }
+
+- (void)addLinkAt:(NSInteger)start end:(NSInteger)end text:(NSString *)text url:(NSString *)url {
   if (![LinkData allowsURL:url]) return;
-  LinkData *existing =
-      linkRange.length ? [linkStyleClass getLinkDataAt:linkRange.location] : nil;
-  if ([StyleUtils handleStyleBlocksAndConflicts:[LinkStyle getType]
-                                          range:linkRange
-                                        forHost:self]) {
-    LinkData *linkData = [[LinkData alloc] init];
-    linkData.notes = existing.notes;
-    linkData.text = text;
-    linkData.url = url;
-    linkData.isManual = YES;
-    [linkStyleClass addLink:linkData range:linkRange withSelection:YES];
-    [self anyTextMayHaveBeenModified];
-  }
+  NSRange range = [textView.textStorage storageRangeFrom:start to:end];
+  [_notesLinks changeRange:range to:@{@"url":url, @"words":text.length ? text : url}];
 }
 
 - (void)removeLinkAt:(NSInteger)start end:(NSInteger)end {
-  LinkStyle *linkStyleClass = (LinkStyle *)stylesDict[@([LinkStyle getType])];
-  if (linkStyleClass == nullptr) {
-    return;
-  }
-
-  if (start < 0) {
-    start = 0;
-  }
-  if (end < 0) {
-    end = 0;
-  }
-
-  // translate the visible start-end notation to the actual range
-  // (indices past the end of the text are clamped by the conversion)
-  NSRange linkRange = [textView.textStorage storageRangeFrom:start to:end];
-
-  [linkStyleClass remove:linkRange withDirtyRange:YES];
-  [self anyTextMayHaveBeenModified];
+  NSRange range = [textView.textStorage storageRangeFrom:start to:end];
+  [_notesLinks changeRange:range to:nil];
 }
 
 - (void)addMention:(NSString *)indicator
@@ -2907,7 +2892,9 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
     }
   }
 
+  [_notesLinks dismiss];
   [self handleKeyPressInRange:text range:range];
+  if ([text isEqual:@" "] && [_notesLinks typedSpaceAt:range]) return NO;
 
   if ([self tryTypedDivider:range text:text]) {
     [self anyTextMayHaveBeenModified];

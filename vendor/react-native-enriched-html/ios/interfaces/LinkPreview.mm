@@ -120,7 +120,7 @@ static NSString *attribute(GumboElement *el, const char *name) {
 
 @implementation LinkPreview
 + (NSURL *)publicURL:(NSString *)raw {
-  if (!raw.length || [raw rangeOfString:@"[\\s<>\"\\\\\\x00-\\x1f]" options:NSRegularExpressionSearch].length)
+  if (![raw.lowercaseString hasPrefix:@"https://"] || [raw rangeOfString:@"[\\s<>\"\\\\\\x00-\\x1f]" options:NSRegularExpressionSearch].length)
     return nil;
   NSURL *url = [NSURL URLWithString:raw];
   if (![url.scheme.lowercaseString isEqual:@"https"] || !url.host.length || url.user || url.password ||

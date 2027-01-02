@@ -1,0 +1,1219 @@
+diff --git a/android/generated/java/com/facebook/react/viewmanagers/EnrichedTextInputViewManagerDelegate.java b/android/generated/java/com/facebook/react/viewmanagers/EnrichedTextInputViewManagerDelegate.java
+index 547bf3f..1dc27df 100644
+--- a/android/generated/java/com/facebook/react/viewmanagers/EnrichedTextInputViewManagerDelegate.java
++++ b/android/generated/java/com/facebook/react/viewmanagers/EnrichedTextInputViewManagerDelegate.java
+@@ -223,6 +223,9 @@ public class EnrichedTextInputViewManagerDelegate<T extends View, U extends Base
+       case "nestListAt":
+         mViewManager.nestListAt(view, (float) args.getDouble(0), (float) args.getDouble(1), args.getBoolean(2));
+         break;
++      case "notesLink":
++        mViewManager.notesLink(view, args.getString(0));
++        break;
+       case "addLink":
+         mViewManager.addLink(view, args.getInt(0), args.getInt(1), args.getString(2), args.getString(3));
+         break;
+diff --git a/android/generated/java/com/facebook/react/viewmanagers/EnrichedTextInputViewManagerInterface.java b/android/generated/java/com/facebook/react/viewmanagers/EnrichedTextInputViewManagerInterface.java
+index a51f620..b926adf 100644
+--- a/android/generated/java/com/facebook/react/viewmanagers/EnrichedTextInputViewManagerInterface.java
++++ b/android/generated/java/com/facebook/react/viewmanagers/EnrichedTextInputViewManagerInterface.java
+@@ -79,6 +79,7 @@ public interface EnrichedTextInputViewManagerInterface<T extends View> extends V
+   void outdentList(T view);
+   void toggleChecked(T view);
+   void nestListAt(T view, float x, float y, boolean increasing);
++  void notesLink(T view, String payload);
+   void addLink(T view, int start, int end, String text, String url);
+   void removeLink(T view, int start, int end);
+   void addImage(T view, String uri, float width, float height);
+diff --git a/android/generated/jni/react/renderer/components/ReactNativeEnrichedSpec/EventEmitters.cpp b/android/generated/jni/react/renderer/components/ReactNativeEnrichedSpec/EventEmitters.cpp
+index c147d82..18269df 100644
+--- a/android/generated/jni/react/renderer/components/ReactNativeEnrichedSpec/EventEmitters.cpp
++++ b/android/generated/jni/react/renderer/components/ReactNativeEnrichedSpec/EventEmitters.cpp
+@@ -43,7 +43,8 @@ void EnrichedTextInputViewEventEmitter::onChangeText(OnChangeText event) const {
+ void EnrichedTextInputViewEventEmitter::onChangeHtml(OnChangeHtml event) const {
+   dispatchEvent("changeHtml", [event=std::move(event)](jsi::Runtime &runtime) {
+     auto payload = jsi::Object(runtime);
+-    payload.setProperty(runtime, "value", event.value);
++    payload.setProperty(runtime, "notesChange", event.notesChange);
++payload.setProperty(runtime, "value", event.value);
+     return payload;
+   });
+ }
+@@ -210,6 +211,15 @@ payload.setProperty(runtime, "alignment", event.alignment);
+ }
+ 
+ 
++void EnrichedTextInputViewEventEmitter::onNotesLink(OnNotesLink event) const {
++  dispatchEvent("notesLink", [event=std::move(event)](jsi::Runtime &runtime) {
++    auto payload = jsi::Object(runtime);
++    payload.setProperty(runtime, "payload", event.payload);
++    return payload;
++  });
++}
++
++
+ void EnrichedTextInputViewEventEmitter::onLinkDetected(OnLinkDetected event) const {
+   dispatchEvent("linkDetected", [event=std::move(event)](jsi::Runtime &runtime) {
+     auto payload = jsi::Object(runtime);
+diff --git a/android/generated/jni/react/renderer/components/ReactNativeEnrichedSpec/EventEmitters.h b/android/generated/jni/react/renderer/components/ReactNativeEnrichedSpec/EventEmitters.h
+index a74a583..9b08510 100644
+--- a/android/generated/jni/react/renderer/components/ReactNativeEnrichedSpec/EventEmitters.h
++++ b/android/generated/jni/react/renderer/components/ReactNativeEnrichedSpec/EventEmitters.h
+@@ -30,7 +30,8 @@ class EnrichedTextInputViewEventEmitter : public ViewEventEmitter {
+     };
+ 
+   struct OnChangeHtml {
+-      std::string value;
++      std::string notesChange;
++    std::string value;
+     };
+ 
+   struct OnChangeStateBold {
+@@ -189,6 +190,10 @@ class EnrichedTextInputViewEventEmitter : public ViewEventEmitter {
+     OnChangeStateCustomStyle customStyle;
+     };
+ 
++  struct OnNotesLink {
++      std::string payload;
++    };
++
+   struct OnLinkDetected {
+       std::string text;
+     std::string url;
+@@ -424,6 +429,8 @@ class EnrichedTextInputViewEventEmitter : public ViewEventEmitter {
+ 
+   void onChangeState(OnChangeState value) const;
+ 
++  void onNotesLink(OnNotesLink value) const;
++
+   void onLinkDetected(OnLinkDetected value) const;
+ 
+   void onMentionDetected(OnMentionDetected value) const;
+diff --git a/android/generated/jni/react/renderer/components/ReactNativeEnrichedSpec/Props.cpp b/android/generated/jni/react/renderer/components/ReactNativeEnrichedSpec/Props.cpp
+index d49115e..6b77b06 100644
+--- a/android/generated/jni/react/renderer/components/ReactNativeEnrichedSpec/Props.cpp
++++ b/android/generated/jni/react/renderer/components/ReactNativeEnrichedSpec/Props.cpp
+@@ -132,11 +132,11 @@ folly::dynamic EnrichedTextInputViewProps::getDiffProps(
+     result["softKeyboardHidden"] = softKeyboardHidden;
+   }
+     
+-  if ((scrollInsetBottom != oldProps->scrollInsetBottom)) {
++  if ((scrollInsetBottom != oldProps->scrollInsetBottom) && !(std::isnan(scrollInsetBottom) && std::isnan(oldProps->scrollInsetBottom))) {
+     result["scrollInsetBottom"] = scrollInsetBottom;
+   }
+     
+-  if ((blockSpacing != oldProps->blockSpacing)) {
++  if ((blockSpacing != oldProps->blockSpacing) && !(std::isnan(blockSpacing) && std::isnan(oldProps->blockSpacing))) {
+     result["blockSpacing"] = blockSpacing;
+   }
+     
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputViewManager.kt b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputViewManager.kt
+index 22a664c..c7e2a09 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputViewManager.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputViewManager.kt
+@@ -520,6 +520,9 @@ class EnrichedTextInputViewManager :
+     view?.nestListAt(x, y, increasing)
+   }
+ 
++  // The shared generated interface includes the iOS popup command.
++  override fun notesLink(view: EnrichedTextInputView?, payload: String) = Unit
++
+   override fun addLink(
+     view: EnrichedTextInputView?,
+     start: Int,
+diff --git a/ios/EnrichedTextInputView.h b/ios/EnrichedTextInputView.h
+index f89b488..12a4bd0 100644
+--- a/ios/EnrichedTextInputView.h
++++ b/ios/EnrichedTextInputView.h
+@@ -49,6 +49,13 @@ NS_ASSUME_NONNULL_BEGIN
+ - (void)emitOnLinkDetectedEvent:(LinkData *)linkData range:(NSRange)range;
+ - (void)emitOnMentionEvent:(NSString *)indicator text:(nullable NSString *)text;
+ - (void)emitOnPasteImagesEvent:(NSArray<NSDictionary *> *)images;
++- (void)emitNotesLink:(NSDictionary *)event;
++- (void)editSelectedLink;
++- (void)dismissLink;
++- (BOOL)isListLineAtPoint:(CGPoint)point;
++- (void)findTopLine:(NSUInteger *)character gap:(CGFloat *)gap;
++- (void)scrollLine:(NSUInteger)character toGap:(CGFloat)gap;
++- (void)holdScroll;
+ - (void)anyTextMayHaveBeenModified;
+ - (void)scheduleRelayoutIfNeeded;
+ // Vendored (patch 0023): Tab / Shift+Tab on the selected list lines.
+diff --git a/ios/EnrichedTextInputView.mm b/ios/EnrichedTextInputView.mm
+index 70a43b0..2d5f67e 100644
+--- a/ios/EnrichedTextInputView.mm
++++ b/ios/EnrichedTextInputView.mm
+@@ -9,6 +9,7 @@
+ #import "htmlParser/HtmlParser.h"
+ #import "interfaces/ImageAttachment.h"
+ #import "interfaces/LinkCard.h"
++#import "interfaces/NotesLinks.h"
+ #import "interfaces/StyleHeaders.h"
+ #import "internals/EnrichedTextInputViewComponentDescriptor.h"
+ #import "utils/AlignmentUtils.h"
+@@ -65,6 +66,7 @@ @implementation EnrichedTextInputView {
+   int _componentViewHeightUpdateCounter;
+   NSMutableSet<NSNumber *> *_activeStyles;
+   NSMutableSet<NSNumber *> *_blockedStyles;
++  NotesLinks *_notesLinks;
+   LinkData *_recentlyActiveLinkData;
+   NSRange _recentlyActiveLinkRange;
+   NSString *_recentInputString;
+@@ -152,6 +154,7 @@ - (instancetype)initWithFrame:(CGRect)frame {
+     _props = defaultProps;
+     [self setDefaults];
+     [self setupTextView];
++    _notesLinks = [[NotesLinks alloc] initWithInput:self];
+     [self setupPlaceholderLabel];
+     self.contentView = textView;
+   }
+@@ -199,6 +202,10 @@ - (void)setupTextView {
+   textView.textContainer.lineFragmentPadding = 0;
+   textView.delegate = self;
+   textView.input = self;
++  // Keep the editable UIKit element available to VoiceOver, including its
++  // attributed attachments. The Fabric wrapper has no text of its own.
++  self.isAccessibilityElement = NO;
++  textView.isAccessibilityElement = YES;
+   textView.layoutManager.input = self;
+   textView.layoutManager.delegate = self;
+   textView.textStorage.delegate = self;
+@@ -1552,7 +1559,9 @@ - (bool)textInputShouldSubmitOnReturn {
+ // MARK: - Native commands and events
+ 
+ - (void)handleCommand:(const NSString *)commandName args:(const NSArray *)args {
+-  if ([commandName isEqualToString:@"focus"]) {
++  if ([commandName isEqualToString:@"notesLink"]) {
++    [self notesLink:args[0]];
++  } else if ([commandName isEqualToString:@"focus"]) {
+     [self focus];
+   } else if ([commandName isEqualToString:@"blur"]) {
+     [self blur];
+@@ -1919,6 +1928,7 @@ - (void)setValue:(NSString *)value {
+ }
+ 
+ - (void)replaceContent:(NSString *)value {
++  [_notesLinks dismiss];
+   NSString *initiallyProcessedHtml = [parser initiallyProcessHtml:value];
+   if (initiallyProcessedHtml == nullptr) {
+     // reset the text first and reset typing attributes
+@@ -2079,7 +2089,8 @@ - (void)tryEmittingOnChangeHtmlEvent {
+     // make sure html really changed
+     if (![htmlOutput isEqualToString:_recentlyEmittedHtml]) {
+       _recentlyEmittedHtml = htmlOutput;
+-      emitter->onChangeHtml({.value = [htmlOutput toCppString]});
++      emitter->onChangeHtml({.notesChange = [(_notesLinks.changeKind ?: @"") toCppString],
++                             .value = [htmlOutput toCppString]});
+     }
+   }
+ }
+@@ -2378,53 +2389,27 @@ - (void)outdentList {
+   [self anyTextMayHaveBeenModified];
+ }
+ 
+-- (void)addLinkAt:(NSInteger)start
+-              end:(NSInteger)end
+-             text:(NSString *)text
+-              url:(NSString *)url {
+-  LinkStyle *linkStyleClass = (LinkStyle *)stylesDict[@([LinkStyle getType])];
+-  if (linkStyleClass == nullptr) {
+-    return;
+-  }
++- (void)emitNotesLink:(NSDictionary *)event {
++  auto emitter = [self getEventEmitter];
++  if (!emitter) return;
++  NSData *json = [NSJSONSerialization dataWithJSONObject:event options:0 error:nil];
++  NSString *payload = [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding];
++  if (payload) emitter->onNotesLink({.payload = [payload toCppString]});
++}
+ 
+-  // translate the visible start-end notation to the actual range
+-  NSRange linkRange = [textView.textStorage storageRangeFrom:start to:end];
+-  // Conflict handling removes the previous link before addLink runs.
++- (void)notesLink:(NSString *)payload { [_notesLinks command:payload]; }
++- (void)editSelectedLink { [_notesLinks editSelection]; }
++- (void)dismissLink { [_notesLinks dismiss]; }
++
++- (void)addLinkAt:(NSInteger)start end:(NSInteger)end text:(NSString *)text url:(NSString *)url {
+   if (![LinkData allowsURL:url]) return;
+-  LinkData *existing =
+-      linkRange.length ? [linkStyleClass getLinkDataAt:linkRange.location] : nil;
+-  if ([StyleUtils handleStyleBlocksAndConflicts:[LinkStyle getType]
+-                                          range:linkRange
+-                                        forHost:self]) {
+-    LinkData *linkData = [[LinkData alloc] init];
+-    linkData.notes = existing.notes;
+-    linkData.text = text;
+-    linkData.url = url;
+-    linkData.isManual = YES;
+-    [linkStyleClass addLink:linkData range:linkRange withSelection:YES];
+-    [self anyTextMayHaveBeenModified];
+-  }
++  NSRange range = [textView.textStorage storageRangeFrom:start to:end];
++  [_notesLinks changeRange:range to:@{@"url":url, @"words":text.length ? text : url}];
+ }
+ 
+ - (void)removeLinkAt:(NSInteger)start end:(NSInteger)end {
+-  LinkStyle *linkStyleClass = (LinkStyle *)stylesDict[@([LinkStyle getType])];
+-  if (linkStyleClass == nullptr) {
+-    return;
+-  }
+-
+-  if (start < 0) {
+-    start = 0;
+-  }
+-  if (end < 0) {
+-    end = 0;
+-  }
+-
+-  // translate the visible start-end notation to the actual range
+-  // (indices past the end of the text are clamped by the conversion)
+-  NSRange linkRange = [textView.textStorage storageRangeFrom:start to:end];
+-
+-  [linkStyleClass remove:linkRange withDirtyRange:YES];
+-  [self anyTextMayHaveBeenModified];
++  NSRange range = [textView.textStorage storageRangeFrom:start to:end];
++  [_notesLinks changeRange:range to:nil];
+ }
+ 
+ - (void)addMention:(NSString *)indicator
+@@ -2907,7 +2892,9 @@ - (bool)textView:(UITextView *)textView
+     }
+   }
+ 
++  [_notesLinks dismiss];
+   [self handleKeyPressInRange:text range:range];
++  if ([text isEqual:@" "] && [_notesLinks typedSpaceAt:range]) return NO;
+ 
+   if ([self tryTypedDivider:range text:text]) {
+     [self anyTextMayHaveBeenModified];
+diff --git a/ios/enrichedInputTextView/EnrichedInputTextView.mm b/ios/enrichedInputTextView/EnrichedInputTextView.mm
+index 9c3d8aa..26af67d 100644
+--- a/ios/enrichedInputTextView/EnrichedInputTextView.mm
++++ b/ios/enrichedInputTextView/EnrichedInputTextView.mm
+@@ -22,7 +22,25 @@ @implementation EnrichedInputTextView {
+                                  action:@selector(enrichedOutdentLines:)];
+   outdent.wantsPriorityOverSystemBehavior = YES;
+   NSArray<UIKeyCommand *> *base = [super keyCommands] ?: @[];
+-  return [base arrayByAddingObject:outdent];
++  NSMutableArray *commands = [base mutableCopy];
++  [commands addObject:outdent];
++  for (NSNumber *mask in @[@(UIKeyModifierCommand), @(UIKeyModifierControl)]) {
++    UIKeyCommand *link = [UIKeyCommand keyCommandWithInput:@"k" modifierFlags:mask.unsignedIntegerValue
++                                                    action:@selector(editSelectedLink:)];
++    link.wantsPriorityOverSystemBehavior = YES;
++    [commands addObject:link];
++  }
++  [commands addObject:[UIKeyCommand keyCommandWithInput:UIKeyInputEscape modifierFlags:0
++                                                 action:@selector(dismissLink:)]];
++  return commands;
++}
++
++- (void)editSelectedLink:(UIKeyCommand *)sender {
++  [(EnrichedTextInputView *)_input editSelectedLink];
++}
++
++- (void)dismissLink:(UIKeyCommand *)sender {
++  [(EnrichedTextInputView *)_input dismissLink];
+ }
+ 
+ - (void)enrichedOutdentLines:(UIKeyCommand *)sender {
+diff --git a/ios/generated/ReactCodegen/ReactNativeEnrichedSpec/EventEmitters.cpp b/ios/generated/ReactCodegen/ReactNativeEnrichedSpec/EventEmitters.cpp
+index c147d82..18269df 100644
+--- a/ios/generated/ReactCodegen/ReactNativeEnrichedSpec/EventEmitters.cpp
++++ b/ios/generated/ReactCodegen/ReactNativeEnrichedSpec/EventEmitters.cpp
+@@ -43,7 +43,8 @@ void EnrichedTextInputViewEventEmitter::onChangeText(OnChangeText event) const {
+ void EnrichedTextInputViewEventEmitter::onChangeHtml(OnChangeHtml event) const {
+   dispatchEvent("changeHtml", [event=std::move(event)](jsi::Runtime &runtime) {
+     auto payload = jsi::Object(runtime);
+-    payload.setProperty(runtime, "value", event.value);
++    payload.setProperty(runtime, "notesChange", event.notesChange);
++payload.setProperty(runtime, "value", event.value);
+     return payload;
+   });
+ }
+@@ -210,6 +211,15 @@ payload.setProperty(runtime, "alignment", event.alignment);
+ }
+ 
+ 
++void EnrichedTextInputViewEventEmitter::onNotesLink(OnNotesLink event) const {
++  dispatchEvent("notesLink", [event=std::move(event)](jsi::Runtime &runtime) {
++    auto payload = jsi::Object(runtime);
++    payload.setProperty(runtime, "payload", event.payload);
++    return payload;
++  });
++}
++
++
+ void EnrichedTextInputViewEventEmitter::onLinkDetected(OnLinkDetected event) const {
+   dispatchEvent("linkDetected", [event=std::move(event)](jsi::Runtime &runtime) {
+     auto payload = jsi::Object(runtime);
+diff --git a/ios/generated/ReactCodegen/ReactNativeEnrichedSpec/EventEmitters.h b/ios/generated/ReactCodegen/ReactNativeEnrichedSpec/EventEmitters.h
+index a74a583..9b08510 100644
+--- a/ios/generated/ReactCodegen/ReactNativeEnrichedSpec/EventEmitters.h
++++ b/ios/generated/ReactCodegen/ReactNativeEnrichedSpec/EventEmitters.h
+@@ -30,7 +30,8 @@ class EnrichedTextInputViewEventEmitter : public ViewEventEmitter {
+     };
+ 
+   struct OnChangeHtml {
+-      std::string value;
++      std::string notesChange;
++    std::string value;
+     };
+ 
+   struct OnChangeStateBold {
+@@ -189,6 +190,10 @@ class EnrichedTextInputViewEventEmitter : public ViewEventEmitter {
+     OnChangeStateCustomStyle customStyle;
+     };
+ 
++  struct OnNotesLink {
++      std::string payload;
++    };
++
+   struct OnLinkDetected {
+       std::string text;
+     std::string url;
+@@ -424,6 +429,8 @@ class EnrichedTextInputViewEventEmitter : public ViewEventEmitter {
+ 
+   void onChangeState(OnChangeState value) const;
+ 
++  void onNotesLink(OnNotesLink value) const;
++
+   void onLinkDetected(OnLinkDetected value) const;
+ 
+   void onMentionDetected(OnMentionDetected value) const;
+diff --git a/ios/generated/ReactCodegen/ReactNativeEnrichedSpec/Props.cpp b/ios/generated/ReactCodegen/ReactNativeEnrichedSpec/Props.cpp
+index d49115e..6b77b06 100644
+--- a/ios/generated/ReactCodegen/ReactNativeEnrichedSpec/Props.cpp
++++ b/ios/generated/ReactCodegen/ReactNativeEnrichedSpec/Props.cpp
+@@ -132,11 +132,11 @@ folly::dynamic EnrichedTextInputViewProps::getDiffProps(
+     result["softKeyboardHidden"] = softKeyboardHidden;
+   }
+     
+-  if ((scrollInsetBottom != oldProps->scrollInsetBottom)) {
++  if ((scrollInsetBottom != oldProps->scrollInsetBottom) && !(std::isnan(scrollInsetBottom) && std::isnan(oldProps->scrollInsetBottom))) {
+     result["scrollInsetBottom"] = scrollInsetBottom;
+   }
+     
+-  if ((blockSpacing != oldProps->blockSpacing)) {
++  if ((blockSpacing != oldProps->blockSpacing) && !(std::isnan(blockSpacing) && std::isnan(oldProps->blockSpacing))) {
+     result["blockSpacing"] = blockSpacing;
+   }
+     
+diff --git a/ios/generated/ReactCodegen/ReactNativeEnrichedSpec/RCTComponentViewHelpers.h b/ios/generated/ReactCodegen/ReactNativeEnrichedSpec/RCTComponentViewHelpers.h
+index 1e23aa7..057a86f 100644
+--- a/ios/generated/ReactCodegen/ReactNativeEnrichedSpec/RCTComponentViewHelpers.h
++++ b/ios/generated/ReactCodegen/ReactNativeEnrichedSpec/RCTComponentViewHelpers.h
+@@ -19,6 +19,8 @@ NS_ASSUME_NONNULL_BEGIN
+ - (void)setValue:(NSString *)text;
+ - (void)setValueIfText:(NSString *)text expected:(NSString *)expected requestId:(NSInteger)requestId;
+ - (void)setSelection:(NSInteger)start end:(NSInteger)end;
++- (void)showFindMatch:(NSInteger)start end:(NSInteger)end;
++- (void)clearFindMatch;
+ - (void)toggleBold;
+ - (void)toggleItalic;
+ - (void)toggleUnderline;
+@@ -40,6 +42,7 @@ NS_ASSUME_NONNULL_BEGIN
+ - (void)outdentList;
+ - (void)toggleChecked;
+ - (void)nestListAt:(float)x y:(float)y increasing:(BOOL)increasing;
++- (void)notesLink:(NSString *)payload;
+ - (void)addLink:(NSInteger)start end:(NSInteger)end text:(NSString *)text url:(NSString *)url;
+ - (void)removeLink:(NSInteger)start end:(NSInteger)end;
+ - (void)addImage:(NSString *)uri width:(float)width height:(float)height;
+@@ -167,6 +170,48 @@ NSObject *arg1 = args[1];
+   return;
+ }
+ 
++if ([commandName isEqualToString:@"showFindMatch"]) {
++#if RCT_DEBUG
++  if ([args count] != 2) {
++    RCTLogError(@"%@ command %@ received %d arguments, expected %d.", @"EnrichedTextInputView", commandName, (int)[args count], 2);
++    return;
++  }
++#endif
++
++  NSObject *arg0 = args[0];
++#if RCT_DEBUG
++  if (!RCTValidateTypeOfViewCommandArgument(arg0, [NSNumber class], @"number", @"EnrichedTextInputView", commandName, @"1st")) {
++    return;
++  }
++#endif
++  NSInteger start = [(NSNumber *)arg0 intValue];
++
++NSObject *arg1 = args[1];
++#if RCT_DEBUG
++  if (!RCTValidateTypeOfViewCommandArgument(arg1, [NSNumber class], @"number", @"EnrichedTextInputView", commandName, @"2nd")) {
++    return;
++  }
++#endif
++  NSInteger end = [(NSNumber *)arg1 intValue];
++
++  [componentView showFindMatch:start end:end];
++  return;
++}
++
++if ([commandName isEqualToString:@"clearFindMatch"]) {
++#if RCT_DEBUG
++  if ([args count] != 0) {
++    RCTLogError(@"%@ command %@ received %d arguments, expected %d.", @"EnrichedTextInputView", commandName, (int)[args count], 0);
++    return;
++  }
++#endif
++
++
++
++  [componentView clearFindMatch];
++  return;
++}
++
+ if ([commandName isEqualToString:@"toggleBold"]) {
+ #if RCT_DEBUG
+   if ([args count] != 0) {
+@@ -489,6 +534,26 @@ NSObject *arg2 = args[2];
+   return;
+ }
+ 
++if ([commandName isEqualToString:@"notesLink"]) {
++#if RCT_DEBUG
++  if ([args count] != 1) {
++    RCTLogError(@"%@ command %@ received %d arguments, expected %d.", @"EnrichedTextInputView", commandName, (int)[args count], 1);
++    return;
++  }
++#endif
++
++  NSObject *arg0 = args[0];
++#if RCT_DEBUG
++  if (!RCTValidateTypeOfViewCommandArgument(arg0, [NSString class], @"string", @"EnrichedTextInputView", commandName, @"1st")) {
++    return;
++  }
++#endif
++  NSString * payload = (NSString *)arg0;
++
++  [componentView notesLink:payload];
++  return;
++}
++
+ if ([commandName isEqualToString:@"addLink"]) {
+ #if RCT_DEBUG
+   if ([args count] != 4) {
+@@ -722,4 +787,4 @@ if ([commandName isEqualToString:@"setStyle"]) {
+ 
+ @end
+ 
+-NS_ASSUME_NONNULL_END
+\ No newline at end of file
++NS_ASSUME_NONNULL_END
+diff --git a/ios/htmlParser/HtmlParser.mm b/ios/htmlParser/HtmlParser.mm
+index fdfc5e0..af5abd3 100644
+--- a/ios/htmlParser/HtmlParser.mm
++++ b/ios/htmlParser/HtmlParser.mm
+@@ -991,6 +991,7 @@ + (NSArray *)getTextAndStylesFromHtml:(NSString *)fixedHtml
+       [styleArr addObject:@([LinkStyle getType])];
+ 
+       LinkData *linkData = [[LinkData alloc] init];
++      if (notes.count) linkData.occurrence = [NSObject new];
+       linkData.notes = notes;
+       linkData.url = url;
+       linkData.text = arr[3];
+diff --git a/ios/interfaces/LinkData.h b/ios/interfaces/LinkData.h
+index 550653a..9fb517b 100644
+--- a/ios/interfaces/LinkData.h
++++ b/ios/interfaces/LinkData.h
+@@ -14,6 +14,9 @@
+ // for the hidden label. A real text edit takes the ordinary writer path.
+ @property(nonatomic, copy) NSString *projection;
+ - (NSString *)originalHTMLForLabel:(NSString *)label;
++@property(nonatomic, strong) NSObject *occurrence;
+++ (NSString *)typedAddress:(NSString *)raw;
++- (NSDictionary *)fieldsForAddress:(NSString *)url style:(NSString *)style preview:(NSDictionary *)preview;
+ + (BOOL)allowsURL:(NSString *)url;
+ @property(nonatomic, assign) BOOL isManual;
+ - (BOOL)isEqualToLinkData:(LinkData *)linkData;
+diff --git a/ios/interfaces/LinkData.mm b/ios/interfaces/LinkData.mm
+index f0b4694..25fe768 100644
+--- a/ios/interfaces/LinkData.mm
++++ b/ios/interfaces/LinkData.mm
+@@ -3,6 +3,31 @@
+ 
+ @implementation LinkData
+ 
++// Keep explicit opening in the app's address(). This recognises a typed
++// token synchronously so the link and Space are one editing transaction.
+++ (NSString *)typedAddress:(NSString *)raw {
++  if (!raw.length || [raw rangeOfString:@"[\\s<>\"\\\\\\x00-\\x1f]" options:NSRegularExpressionSearch].length) return nil;
++  if ([raw rangeOfString:@"(?i)^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+[a-z]{2,63}(?:[/?#]|$)"
++                 options:NSRegularExpressionSearch].length) raw = [@"https://" stringByAppendingString:raw];
++  if ([raw rangeOfString:@"(?i)^(mailto:[^@]+@[^@]+|tel:\\+?[\\d().-]+)$" options:NSRegularExpressionSearch].length)
++    return raw;
++  if (![raw rangeOfString:@"(?i)^https?://[^/]" options:NSRegularExpressionSearch].length) return nil;
++  NSURL *url = [NSURL URLWithString:raw];
++  return url.host.length && !url.user && !url.password && ![[raw componentsSeparatedByString:@"/"][2] containsString:@"@"] ? raw : nil;
++}
++
++- (NSDictionary *)fieldsForAddress:(NSString *)url style:(NSString *)style preview:(NSDictionary *)preview {
++  NSMutableDictionary *fields = self.notes.mutableCopy ?: [NSMutableDictionary dictionary];
++  if (![url isEqual:self.url]) {
++    [fields removeObjectForKey:@"data-notes-image"];
++    [fields removeObjectForKey:@"data-notes-title"];
++  }
++  if (style) fields[@"data-notes-layout"] = style;
++  if (!fields[@"data-notes-layout"]) fields[@"data-notes-layout"] = @"title";
++  if (preview) [fields addEntriesFromDictionary:preview];
++  return fields;
++}
++
+ + (BOOL)allowsURL:(NSString *)url {
+   NSString *compact = [url stringByReplacingOccurrencesOfString:@"[\\x00-\\x20]"
+                                                    withString:@""
+@@ -17,6 +42,7 @@ - (id)copyWithZone:(NSZone *)zone {
+     copy.text = [self.text copyWithZone:zone];
+     copy.url = [self.url copyWithZone:zone];
+     copy.notes = self.notes;
++    copy.occurrence = self.occurrence;
+     copy.sourceCard = self.sourceCard;
+     copy.projection = self.projection;
+     copy.isManual = self.isManual;
+@@ -35,7 +61,7 @@ - (BOOL)isEqualToLinkData:(LinkData *)linkData {
+       (!self.url && !linkData.url) || [self.url isEqualToString:linkData.url];
+   BOOL equalIsManual = (self.isManual == linkData.isManual);
+ 
+-  return equalText && equalUrl && equalIsManual && self.sourceCard == linkData.sourceCard &&
++  return self.occurrence == linkData.occurrence && equalText && equalUrl && equalIsManual && self.sourceCard == linkData.sourceCard &&
+          (self.notes == linkData.notes || [self.notes isEqual:linkData.notes]);
+ }
+ 
+diff --git a/ios/interfaces/LinkPreview.mm b/ios/interfaces/LinkPreview.mm
+index 18e7d43..92cff7a 100644
+--- a/ios/interfaces/LinkPreview.mm
++++ b/ios/interfaces/LinkPreview.mm
+@@ -120,7 +120,7 @@ - (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task didComp
+ 
+ @implementation LinkPreview
+ + (NSURL *)publicURL:(NSString *)raw {
+-  if (!raw.length || [raw rangeOfString:@"[\\s<>\"\\\\\\x00-\\x1f]" options:NSRegularExpressionSearch].length)
++  if (![raw.lowercaseString hasPrefix:@"https://"] || [raw rangeOfString:@"[\\s<>\"\\\\\\x00-\\x1f]" options:NSRegularExpressionSearch].length)
+     return nil;
+   NSURL *url = [NSURL URLWithString:raw];
+   if (![url.scheme.lowercaseString isEqual:@"https"] || !url.host.length || url.user || url.password ||
+diff --git a/ios/interfaces/NotesLinks.h b/ios/interfaces/NotesLinks.h
+new file mode 100644
+index 0000000..6945f8e
+--- /dev/null
++++ b/ios/interfaces/NotesLinks.h
+@@ -0,0 +1,14 @@
++#pragma once
++#import <UIKit/UIKit.h>
++@class EnrichedTextInputView;
++
++@interface NotesLinks : NSObject
++- (instancetype)initWithInput:(EnrichedTextInputView *)input;
++- (void)command:(NSString *)payload;
++- (void)editSelection;
++- (void)dismiss;
++- (BOOL)typedSpaceAt:(NSRange)range;
++- (void)changeRange:(NSRange)range to:(NSDictionary *)change;
++@property(nonatomic, readonly) NSString *changeKind;
++@property(nonatomic, readonly) BOOL enabled;
++@end
+diff --git a/ios/interfaces/NotesLinks.mm b/ios/interfaces/NotesLinks.mm
+new file mode 100644
+index 0000000..0e20a0a
+--- /dev/null
++++ b/ios/interfaces/NotesLinks.mm
+@@ -0,0 +1,358 @@
++#import "NotesLinks.h"
++#import "EnrichedTextInputView.h"
++#import "LinkCard.h"
++#import "LinkPreview.h"
++#import "StyleHeaders.h"
++#import "extensions/StringExtension.h"
++#import "htmlParser/HtmlParser.h"
++
++// Native ranges never leave this controller. JS receives the expanded
++// offsets for the UI and an opaque ticket for this precise occurrence.
++@interface NotesLinks () <UIGestureRecognizerDelegate, UIToolTipInteractionDelegate>
++@end
++
++@implementation NotesLinks {
++  __weak EnrichedTextInputView *_input;
++  __weak UITextView *_view;
++  NSString *_style, *_ticket;
++  NSRange _range, _swipeRange;
++  NSAttributedString *_snapshot;
++  UITapGestureRecognizer *_tap, *_doubleTap, *_secondary;
++  UISwipeGestureRecognizer *_left, *_right;
++}
++
++- (instancetype)initWithInput:(EnrichedTextInputView *)input {
++  if ((self = [super init])) {
++    _input = input;
++    _view = input.textView;
++    _tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(tapped:)];
++    _doubleTap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(tapped:)];
++    _doubleTap.numberOfTapsRequired = 2;
++    [_tap requireGestureRecognizerToFail:_doubleTap];
++    _secondary = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(tapped:)];
++    _secondary.buttonMaskRequired = UIEventButtonMaskSecondary;
++    _secondary.allowedTouchTypes = @[@(UITouchTypeIndirectPointer)];
++    _left = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(swiped:)];
++    _left.direction = UISwipeGestureRecognizerDirectionLeft;
++    _right = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(swiped:)];
++    for (UISwipeGestureRecognizer *swipe in @[_left, _right])
++      swipe.allowedTouchTypes = @[@(UITouchTypeDirect)];
++    for (UIGestureRecognizer *gr in @[_tap, _doubleTap, _secondary, _left, _right]) {
++      gr.delegate = self;
++      gr.cancelsTouchesInView = NO;
++      [_view addGestureRecognizer:gr];
++    }
++    UIToolTipInteraction *hover = [UIToolTipInteraction new];
++    hover.delegate = self;
++    [_view addInteraction:hover];
++  }
++  return self;
++}
++
++- (BOOL)enabled { return _style.length > 0; }
++
++- (LinkData *)linkAt:(NSUInteger)i range:(NSRange *)range {
++  NSTextStorage *s = _view.textStorage;
++  if (i >= s.length) return nil;
++  LinkCard *card = [s attribute:LinkCardKey atIndex:i effectiveRange:nil];
++  if (card) {
++    *range = NSMakeRange(i,1);
++    return card.link;
++  }
++  LinkStyle *links = _input.stylesDict[@(Link)];
++  LinkData *data = [links getLinkDataAt:i];
++  if (data) *range = [links getFullLinkRangeAt:i];
++  return data;
++}
++
++- (CGRect)rect:(NSRange)range {
++  NSLayoutManager *layout = _view.layoutManager;
++  if (!range.length)
++    return [_view caretRectForPosition:[_view positionFromPosition:_view.beginningOfDocument offset:range.location]];
++  NSRange glyphs = [layout glyphRangeForCharacterRange:range actualCharacterRange:nil];
++  CGRect box = [layout boundingRectForGlyphRange:glyphs inTextContainer:_view.textContainer];
++  return CGRectOffset(box, _view.textContainerInset.left, _view.textContainerInset.top);
++}
++
++- (LinkData *)hit:(CGPoint)p range:(NSRange *)range {
++  if (!self.enabled || !_view.textStorage.length) return nil;
++  UIEdgeInsets inset = _view.textContainerInset;
++  CGPoint point = CGPointMake(p.x-inset.left, p.y-inset.top);
++  NSLayoutManager *layout = _view.layoutManager;
++  NSUInteger glyph = [layout glyphIndexForPoint:point inTextContainer:_view.textContainer];
++  if (glyph >= layout.numberOfGlyphs) return nil;
++  NSUInteger i = [layout characterIndexForGlyphAtIndex:glyph];
++  LinkData *link = [self linkAt:i range:range];
++  if (!link) return nil;
++  CGRect bounds = [layout boundingRectForGlyphRange:NSMakeRange(glyph,1) inTextContainer:_view.textContainer];
++  if ([_view.textStorage attribute:LinkCardKey atIndex:i effectiveRange:nil])
++    bounds = CGRectInset(bounds,4,2);
++  return CGRectContainsPoint(bounds, point) ? link : nil;
++}
++
++- (UIToolTipConfiguration *)toolTipInteraction:(UIToolTipInteraction *)interaction configurationAtPoint:(CGPoint)point {
++  NSRange range;
++  LinkData *link = [self hit:point range:&range];
++  return link ? [UIToolTipConfiguration configurationWithToolTip:link.url inRect:[self rect:range]] : nil;
++}
++
++- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gr shouldReceiveTouch:(UITouch *)touch {
++  if (_view.selectedRange.length || _view.markedTextRange) return NO;
++  NSRange range;
++  if (![self hit:[touch locationInView:_view] range:&range]) return NO;
++  if (gr == _left || gr == _right) {
++    if (!_view.editable || [touch locationInView:nil].x < 24 ||
++        [_input isListLineAtPoint:[touch locationInView:_input]]) return NO;
++    _swipeRange = range;
++  }
++  return YES;
++}
++
++- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gr
++    shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)other {
++  return gr != _doubleTap && gr != _secondary && other != _doubleTap;
++}
++
++- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gr shouldBeRequiredToFailByGestureRecognizer:(UIGestureRecognizer *)other {
++  return (gr == _doubleTap || gr == _secondary) && [other isKindOfClass:UITapGestureRecognizer.class] &&
++      other != _tap && other != _secondary && other != _doubleTap &&
++      ((UITapGestureRecognizer *)other).numberOfTapsRequired >= 2;
++}
++
++- (void)tapped:(UITapGestureRecognizer *)tap {
++  CGPoint p = [tap locationInView:_view];
++  NSRange range;
++  if (![self hit:p range:&range]) return;
++  BOOL open = tap == _doubleTap || (tap.modifierFlags & (UIKeyModifierCommand | UIKeyModifierControl));
++  if (_view.editable && tap == _tap && !open) {
++    UITextPosition *pos = [_view closestPositionToPoint:p];
++    NSUInteger i = [_view offsetFromPosition:_view.beginningOfDocument toPosition:pos];
++    if ([_view.textStorage attribute:LinkCardKey atIndex:range.location effectiveRange:nil]) i = NSMaxRange(range);
++    _view.selectedRange = NSMakeRange(MAX(range.location, MIN(NSMaxRange(range), i)), 0);
++  }
++  [self show:tap == _secondary ? @"menu" : open ? @"open" : @"popup" range:range];
++}
++
++- (void)swiped:(UISwipeGestureRecognizer *)swipe {
++  if (_view.selectedRange.length || _view.dragging || _view.markedTextRange) return;
++  NSRange range;
++  if ([self linkAt:_swipeRange.location range:&range] && NSEqualRanges(range, _swipeRange))
++    [self show:swipe == _left ? @"next" : @"previous" range:range];
++}
++
++- (void)editSelection {
++  NSRange range = _view.selectedRange, found;
++  if ([self linkAt:range.location range:&found] ||
++      (!range.length && range.location && [self linkAt:range.location-1 range:&found]))
++    range = found;
++  else if (!_view.editable) return;
++  [self show:_view.editable ? @"edit" : @"popup" range:range];
++}
++
++- (void)dismiss {
++  if (!_ticket) return;
++  _ticket = nil;
++  _snapshot = nil;
++  [_input emitNotesLink:@{@"action":@"dismiss"}];
++}
++
++- (void)show:(NSString *)action range:(NSRange)range {
++  NSTextStorage *s = _view.textStorage;
++  if (!self.enabled || NSMaxRange(range) > s.length || _view.markedTextRange) return;
++  NSRange found;
++  LinkData *link = [self linkAt:range.location range:&found];
++  NSString *words = [s notesTextInRange:range];
++  if ([words rangeOfCharacterFromSet:NSCharacterSet.newlineCharacterSet].length ||
++      [words containsString:@"\uFFFC"]) return;
++  if ([link originalHTMLForLabel:words]) words = link.sourceCard.link.text;
++  CGRect box = [_view convertRect:[self rect:range] toView:nil];
++  NSRange visible = [s notesRange:range];
++  _range = range;
++  _ticket = NSUUID.UUID.UUIDString;
++  _snapshot = [s attributedSubstringFromRange:range];
++  [_input emitNotesLink:@{@"id":_ticket, @"action":action, @"url":link.url ?: @"",
++      @"words":words, @"fields":link.notes ?: @{}, @"editable":@(_view.editable),
++      @"style":link.notes[@"data-notes-layout"] ?: ([words isEqual:link.url] ? @"url" : _style),
++      @"from":@(visible.location), @"to":@(NSMaxRange(visible)),
++      @"rect":@{@"left":@(CGRectGetMinX(box)), @"top":@(CGRectGetMinY(box)),
++                @"right":@(CGRectGetMaxX(box)), @"bottom":@(CGRectGetMaxY(box))}}];
++}
++
++- (void)command:(NSString *)payload {
++  NSDictionary *args = [NSJSONSerialization JSONObjectWithData:[payload dataUsingEncoding:NSUTF8StringEncoding]
++                                                       options:0 error:nil];
++  if (args[@"defaultStyle"]) { _style = args[@"defaultStyle"]; return; }
++  if (![_ticket isEqual:args[@"id"]] || NSMaxRange(_range) > _view.textStorage.length ||
++      ![_snapshot isEqualToAttributedString:[_view.textStorage attributedSubstringFromRange:_range]]) return;
++  _ticket = nil;
++  _snapshot = nil;
++  [self changeRange:_range to:args[@"change"] == NSNull.null ? nil : args[@"change"]];
++}
++
++- (BOOL)typedSpaceAt:(NSRange)caret {
++  if (!self.enabled || caret.length || !caret.location || _view.markedTextRange) return NO;
++  NSTextStorage *s = _view.textStorage;
++  NSRange token = [s.string rangeOfString:@"[^\\s\\u200B\\uFFFC]+$" options:NSRegularExpressionSearch
++                                   range:NSMakeRange(0,caret.location)];
++  if (!token.length || NSMaxRange(token) != caret.location ||
++      [_input.stylesDict[@(Link)] any:token] || [_input.stylesDict[@(InlineCode)] any:token] ||
++      [_input.stylesDict[@(CodeBlock)] any:token]) return NO;
++  NSString *word = [s.string substringWithRange:token];
++  NSString *raw = [word stringByReplacingOccurrencesOfString:@"[.,;:!?'\"\\u2019]+$" withString:@""
++      options:NSRegularExpressionSearch range:NSMakeRange(0, word.length)];
++  NSString *url = [LinkData typedAddress:raw];
++  if (!url) return NO;
++  token.length = raw.length;
++  return [self replace:token change:@{@"url":url, @"style":_style} preview:nil
++               spaceAt:caret.location];
++}
++
++- (void)changeRange:(NSRange)range to:(NSDictionary *)change {
++  NSRange whole;
++  if ([self linkAt:range.location range:&whole] && NSMaxRange(range) <= NSMaxRange(whole))
++    range = whole;
++  [self replace:range change:change preview:nil spaceAt:NSNotFound];
++}
++
++// Reuse the editor's own inline writer, including custom colours. The result
++// is parsed and checked against the literal label before changing any storage.
++- (NSString *)innerAt:(NSRange)range {
++  NSString *html = [HtmlParser parseToHtmlFromRange:range host:_input];
++  return [html stringByReplacingOccurrencesOfString:
++      @"\\n|</?(?:html|a|blockquote|codeblock|p|h[1-6]|ol|ul|li)(?: [^>]*)?>"
++      withString:@"" options:NSRegularExpressionSearch range:NSMakeRange(0,html.length)];
++}
++
++- (BOOL)replace:(NSRange)r change:(NSDictionary *)change preview:(NSDictionary *)preview spaceAt:(NSUInteger)space {
++  NSTextStorage *s = _view.textStorage;
++  if (!_view.editable || _input.blockEmitting || _view.markedTextRange || NSMaxRange(r) > s.length) return NO;
++  NSRange whole;
++  LinkData *old = [self linkAt:r.location range:&whole];
++  if (old && !NSEqualRanges(r,whole)) return NO;
++  NSString *visible = [s notesTextInRange:r];
++  if ((!old && (!change || [_input.stylesDict[@(Link)] any:r])) ||
++      [visible containsString:@"\uFFFC"] || [visible rangeOfCharacterFromSet:NSCharacterSet.newlineCharacterSet].length ||
++      [_input.stylesDict[@(Mention)] any:r]) return NO;
++  LinkCard *attachment = r.length ? [s attribute:LinkCardKey atIndex:r.location effectiveRange:nil] : nil;
++  LinkCard *source = attachment ?: ([old originalHTMLForLabel:visible] ? old.sourceCard : nil);
++  NSString *words = source.link.text ?: visible;
++  NSString *url = change[@"url"] ?: old.url;
++  NSString *label = change[@"words"] ?: (words.length ? words : url);
++  BOOL same = [label compare:words options:NSLiteralSearch] == NSOrderedSame;
++  if (!label.length || ![LinkData allowsURL:url]) return NO;
++  NSString *inner = same && r.length ? source.innerHTML ?: [self innerAt:r] : [NSString stringByEscapingHtml:label];
++  BOOL different = ![url isEqual:old.url];
++  LinkData *data = [LinkData new];
++  data.isManual = YES;
++  data.url = url;
++  data.text = label;
++  data.notes = [old fieldsForAddress:url style:change[@"style"] preview:preview] ?:
++      @{@"data-notes-layout":change[@"style"] ?: _style ?: @"title"};
++  LinkCard *card = [LinkCard cardWithLink:data innerHTML:inner];
++  if (!card) return NO;
++  BOOL code = [_input.stylesDict[@(CodeBlock)] any:r] || (!r.length && [_input.stylesDict[@(CodeBlock)] detect:r]);
++  BOOL box = change && card.attachment && !code;
++  NSString *output = box ? @"\uFFFC" : change && !code ? card.display : label;
++  BOOL project = !box && change && [output compare:label options:NSLiteralSearch] != NSOrderedSame;
++  NSArray *parsed = nil;
++  if (!box && !project && (!code || !change) && same && source) {
++    parsed = [HtmlParser getTextAndStylesFromHtml:inner cardsFrom:NSNotFound];
++    if ([output compare:parsed[0] options:NSLiteralSearch] != NSOrderedSame) return NO;
++  }
++  BOOL keepRuns = same && !source && !box && !project;
++  NSRange selection = _view.selectedRange;
++  NSUInteger top = 0;
++  CGFloat gap = 0;
++  if (preview) [_input findTopLine:&top gap:&gap];
++  _changeKind = preview ? @"preview" : @"link";
++  _input.blockEmitting = YES;
++  [s beginEditing];
++  NSMutableDictionary *attrs = [(r.length ? [s attributesAtIndex:r.location effectiveRange:nil] :
++      _view.typingAttributes) mutableCopy];
++  for (NSString *key in @[LinkCardKey, NSAttachmentAttributeName, @"EnrichedManualLink", @"EnrichedAutomaticLink"])
++    [attrs removeObjectForKey:key];
++  if (space != NSNotFound)
++    [s insertAttributedString:[[NSAttributedString alloc] initWithString:@" " attributes:attrs] atIndex:space];
++  if (keepRuns) {
++    [s removeAttribute:@"EnrichedManualLink" range:r];
++    [s removeAttribute:@"EnrichedAutomaticLink" range:r];
++  } else {
++    // When folding editable runs their inline marks now live inside the
++    // anchor. Marks surrounding an existing attachment stay outside it.
++    if (!source && same && (box || project)) {
++      for (NSNumber *key in @[@(Bold),@(Italic),@(Underline),@(Strikethrough),@(Custom),@(InlineCode)]) {
++        StyleBase *style = _input.stylesDict[key];
++        if (style.getKey) [attrs removeObjectForKey:style.getKey];
++      }
++    }
++    [s replaceCharactersInRange:r withAttributedString:[[NSAttributedString alloc] initWithString:output attributes:attrs]];
++  }
++  NSRange next = NSMakeRange(r.location, output.length);
++  for (NSArray *entry in parsed[1]) {
++    StylePair *pair = entry[1];
++    NSRange part = pair.rangeValue.rangeValue;
++    part.location += r.location;
++    pair.rangeValue = [NSValue valueWithRange:part];
++    [_input.stylesDict[entry[0]] reapplyFromStylePair:pair];
++  }
++  if (change) {
++    data = box ? card.link : project || code ? card.fallbackLink : data;
++    if (project) data.projection = output;
++    data.occurrence = [NSObject new];
++    if (box) [(LinkCardStyle *)_input.stylesDict[@(Card)] applyCard:card range:next];
++    else [(LinkStyle *)_input.stylesDict[@(Link)] applyLinkMetaWithData:data range:next];
++  }
++  [s endEditing];
++  [_input.attributesManager addDirtyRange:next];
++  if (preview) {
++    auto map = [&](NSUInteger i) {
++      if (i <= r.location) return i;
++      if (i >= NSMaxRange(r)) return NSMaxRange(next) + (i - NSMaxRange(r));
++      return next.location + MIN(i-r.location, next.length);
++    };
++    NSUInteger start = map(selection.location);
++    _view.selectedRange = NSMakeRange(start, map(NSMaxRange(selection))-start);
++  } else {
++    NSUInteger after = NSMaxRange(next) + (space == NSNotFound ? 0 : space-NSMaxRange(r)+1);
++    _view.selectedRange = NSMakeRange(after,0);
++    _view.typingAttributes = attrs;
++  }
++  _input.blockEmitting = NO;
++  [_input anyTextMayHaveBeenModified];
++  _changeKind = nil;
++  if (preview) {
++    [_input scrollLine:top toGap:gap];
++    [_input holdScroll];
++  } else if (change && (different || change[@"style"])) {
++    [self lookup:data displayed:output];
++  }
++  return YES;
++}
++
++- (void)lookup:(LinkData *)data displayed:(NSString *)output {
++  __weak NotesLinks *weak = self;
++  [LinkPreview lookup:data.url completion:^(NSDictionary *fields) {
++    NotesLinks *owner = weak;
++    if (!fields.count || !owner || !owner->_view.window || owner->_view.markedTextRange) return;
++    NSTextStorage *s = owner->_view.textStorage;
++    // Finish walking storage before replacing anything. A style change
++    // can turn a run into one attachment (or back) during the replacement.
++    __block NSRange current = NSMakeRange(NSNotFound, 0);
++    for (NSString *key in @[LinkCardKey, @"EnrichedManualLink"]) {
++      [s enumerateAttribute:key inRange:NSMakeRange(0,s.length) options:0
++          usingBlock:^(id value, NSRange range, BOOL *stop) {
++        LinkData *found = [value isKindOfClass:LinkCard.class] ? [(LinkCard *)value link] : value;
++        if (found.occurrence != data.occurrence) return;
++        *stop = YES;
++        if (![found isEqual:data] || [[s.string substringWithRange:range] compare:output options:NSLiteralSearch] != NSOrderedSame)
++          return;
++        current = range;
++      }];
++      if (current.location != NSNotFound) {
++        [owner replace:current change:@{} preview:fields spaceAt:NSNotFound];
++        break;
++      }
++    }
++  }];
++}
++@end
+diff --git a/lib/typescript/src/spec/EnrichedTextInputNativeComponent.d.ts b/lib/typescript/src/spec/EnrichedTextInputNativeComponent.d.ts
+index d020a9b..441b790 100644
+--- a/lib/typescript/src/spec/EnrichedTextInputNativeComponent.d.ts
++++ b/lib/typescript/src/spec/EnrichedTextInputNativeComponent.d.ts
+@@ -10,7 +10,11 @@ export interface LinkNativeRegex {
+ export interface OnChangeTextEvent {
+     value: string;
+ }
++export interface OnNotesLinkEvent {
++    payload: string;
++}
+ export interface OnChangeHtmlEvent {
++    notesChange: string;
+     value: string;
+ }
+ export interface OnChangeStateEvent {
+@@ -394,6 +398,7 @@ export interface NativeProps extends ViewProps {
+     onChangeText?: CodegenTypes.DirectEventHandler<OnChangeTextEvent>;
+     onChangeHtml?: CodegenTypes.DirectEventHandler<OnChangeHtmlEvent>;
+     onChangeState?: CodegenTypes.DirectEventHandler<OnChangeStateEvent>;
++    onNotesLink?: CodegenTypes.DirectEventHandler<OnNotesLinkEvent>;
+     onLinkDetected?: CodegenTypes.DirectEventHandler<OnLinkDetected>;
+     onMentionDetected?: CodegenTypes.DirectEventHandler<OnMentionDetectedInternal>;
+     onMention?: CodegenTypes.DirectEventHandler<OnMentionEvent>;
+@@ -447,6 +452,7 @@ interface NativeCommands {
+     outdentList: (viewRef: React.ElementRef<ComponentType>) => void;
+     toggleChecked: (viewRef: React.ElementRef<ComponentType>) => void;
+     nestListAt: (viewRef: React.ElementRef<ComponentType>, x: CodegenTypes.Float, y: CodegenTypes.Float, increasing: boolean) => void;
++    notesLink: (viewRef: React.ElementRef<ComponentType>, payload: string) => void;
+     addLink: (viewRef: React.ElementRef<ComponentType>, start: CodegenTypes.Int32, end: CodegenTypes.Int32, text: string, url: string) => void;
+     removeLink: (viewRef: React.ElementRef<ComponentType>, start: CodegenTypes.Int32, end: CodegenTypes.Int32) => void;
+     addImage: (viewRef: React.ElementRef<ComponentType>, uri: string, width: CodegenTypes.Float, height: CodegenTypes.Float) => void;
+diff --git a/lib/typescript/src/types.d.ts b/lib/typescript/src/types.d.ts
+index 6bccc4a..0740568 100644
+--- a/lib/typescript/src/types.d.ts
++++ b/lib/typescript/src/types.d.ts
+@@ -239,6 +239,7 @@ export interface OnChangeTextEvent {
+     value: string;
+ }
+ export interface OnChangeHtmlEvent {
++    notesChange?: string;
+     value: string;
+ }
+ export interface OnChangeStateEvent {
+@@ -426,7 +427,11 @@ export interface EnrichedTextInputInstance {
+     setSelection: (start: number, end: number) => void;
+     /** Web (patch 0024), iOS (0025) and Android (0026): select and paint a Find match without focusing. */
+     showFindMatch?: (start: number, end: number) => void;
+-    /** Vendored (patch 0030): one Undo step from `before` to `value`. Web only. */
++    /**
++     * Vendored (patch 0030). Shows `value` as ONE step from `before`: a single
++     * Undo goes back to it. For text that was drawn in many small versions first.
++     * @platform web
++     */
+     replaceAsStep?: (before: string, value: string) => void;
+     /** Web (0024), iOS (0025) and Android (0026): remove the painted Find match. */
+     clearFindMatch?: () => void;
+@@ -626,17 +631,51 @@ export interface SanitizationConfig {
+  * Props for the `<EnrichedTextInput />` rich-text editor component.
+  */
+ export interface EnrichedTextInputProps extends Omit<ViewProps, 'children'> {
+-  webLinks?: {
+-    style: string;
+-    address: (raw: string, picture?: boolean) => string | null;
+-    show: (link: {
+-      action: 'popup' | 'menu' | 'edit' | 'open';
+-      from: number; to: number; rect: DOMRect;
+-      url: string; words: string; style: string; editable: boolean;
+-      apply: (change: { style?: string; words?: string; url?: string } | null) => void;
+-      focus: () => void;
+-    }) => void;
+-  };
++    iosLinks?: {
++        style: string;
++        show: (link: {
++            action: 'popup' | 'menu' | 'edit' | 'open' | 'next' | 'previous' | 'dismiss';
++            from: number;
++            to: number;
++            rect: {
++                left: number;
++                top: number;
++                bottom: number;
++                right: number;
++            };
++            fields: Record<string, string>;
++            url: string;
++            words: string;
++            style: string;
++            editable: boolean;
++            apply: (change: {
++                style?: string;
++                words?: string;
++                url?: string;
++            } | null) => void;
++            focus: () => void;
++        }) => void;
++    };
++    webLinks?: {
++        style: string;
++        address: (raw: string, picture?: boolean) => string | null;
++        show: (link: {
++            action: 'popup' | 'menu' | 'edit' | 'open';
++            from: number;
++            to: number;
++            rect: DOMRect;
++            url: string;
++            words: string;
++            style: string;
++            editable: boolean;
++            apply: (change: {
++                style?: string;
++                words?: string;
++                url?: string;
++            } | null) => void;
++            focus: () => void;
++        }) => void;
++    };
+     /**
+      * Ref to the imperative handle that exposes editor commands.
+      * Create with `useRef<EnrichedTextInputInstance>(null)`.
+diff --git a/src/native/EnrichedTextInput.tsx b/src/native/EnrichedTextInput.tsx
+index 982bf12..2b980cb 100644
+--- a/src/native/EnrichedTextInput.tsx
++++ b/src/native/EnrichedTextInput.tsx
+@@ -83,6 +83,7 @@ export const EnrichedTextInput = ({
+   onChangeText,
+   onChangeHtml,
+   onChangeState,
++  iosLinks,
+   onLinkDetected,
+   onMentionDetected,
+   onStartMention,
+@@ -105,6 +106,12 @@ export const EnrichedTextInput = ({
+ }: EnrichedTextInputProps) => {
+   const nativeRef = useRef<ComponentType | null>(null);
+ 
++  const linkStyle = iosLinks?.style;
++  useEffect(() => {
++    if (linkStyle && nativeRef.current)
++      Commands.notesLink(nativeRef.current, JSON.stringify({ defaultStyle: linkStyle }));
++  }, [linkStyle]);
++
+   const nextHtmlRequestId = useRef(1);
+   const pendingHtmlRequests = useRef(new Map<number, HtmlRequest>());
+   // setValueIfText answers, by request id. Dropped on unmount: the view is
+@@ -461,6 +468,20 @@ export const EnrichedTextInput = ({
+       isOnChangeTextSet={onChangeText !== undefined}
+       isOnScrollSet={onScroll !== undefined}
+       onChangeState={onChangeState}
++      onNotesLink={iosLinks && (({ nativeEvent }) => {
++        const event = JSON.parse(nativeEvent.payload);
++        const target = nativeRef.current;
++        iosLinks.show({
++          ...event,
++          focus: () => {
++            if (target && nativeRef.current === target) Commands.focus(target);
++          },
++          apply: (change) => {
++            if (target && nativeRef.current === target)
++              Commands.notesLink(target, JSON.stringify({ id: event.id, change }));
++          },
++        });
++      })}
+       onLinkDetected={handleLinkDetected}
+       onMentionDetected={handleMentionDetected}
+       onMention={handleMentionEvent}
+diff --git a/src/spec/EnrichedTextInputNativeComponent.ts b/src/spec/EnrichedTextInputNativeComponent.ts
+index 38317c0..5f70e64 100644
+--- a/src/spec/EnrichedTextInputNativeComponent.ts
++++ b/src/spec/EnrichedTextInputNativeComponent.ts
+@@ -21,7 +21,12 @@ export interface OnChangeTextEvent {
+   value: string;
+ }
+ 
++export interface OnNotesLinkEvent {
++  payload: string;
++}
++
+ export interface OnChangeHtmlEvent {
++  notesChange: string;
+   value: string;
+ }
+ 
+@@ -434,6 +439,7 @@ export interface NativeProps extends ViewProps {
+   onChangeText?: CodegenTypes.DirectEventHandler<OnChangeTextEvent>;
+   onChangeHtml?: CodegenTypes.DirectEventHandler<OnChangeHtmlEvent>;
+   onChangeState?: CodegenTypes.DirectEventHandler<OnChangeStateEvent>;
++  onNotesLink?: CodegenTypes.DirectEventHandler<OnNotesLinkEvent>;
+   onLinkDetected?: CodegenTypes.DirectEventHandler<OnLinkDetected>;
+   onMentionDetected?: CodegenTypes.DirectEventHandler<OnMentionDetectedInternal>;
+   onMention?: CodegenTypes.DirectEventHandler<OnMentionEvent>;
+@@ -526,6 +532,7 @@ interface NativeCommands {
+     y: CodegenTypes.Float,
+     increasing: boolean
+   ) => void;
++  notesLink: (viewRef: React.ElementRef<ComponentType>, payload: string) => void;
+   addLink: (
+     viewRef: React.ElementRef<ComponentType>,
+     start: CodegenTypes.Int32,
+@@ -601,6 +608,7 @@ export const Commands: NativeCommands = codegenNativeCommands<NativeCommands>({
+     'outdentList',
+     'toggleChecked',
+     'nestListAt',
++    'notesLink',
+     'addLink',
+     'removeLink',
+     'addImage',
+diff --git a/src/types.ts b/src/types.ts
+index 32dcd55..d81abed 100644
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -291,6 +291,7 @@ export interface OnChangeTextEvent {
+ }
+ 
+ export interface OnChangeHtmlEvent {
++  notesChange?: string;
+   value: string;
+ }
+ 
+@@ -749,6 +750,18 @@ export interface SanitizationConfig {
+  * Props for the `<EnrichedTextInput />` rich-text editor component.
+  */
+ export interface EnrichedTextInputProps extends Omit<ViewProps, 'children'> {
++  iosLinks?: {
++    style: string;
++    show: (link: {
++      action: 'popup' | 'menu' | 'edit' | 'open' | 'next' | 'previous' | 'dismiss';
++      from: number; to: number;
++      rect: { left: number; top: number; bottom: number; right: number };
++      fields: Record<string, string>;
++      url: string; words: string; style: string; editable: boolean;
++      apply: (change: { style?: string; words?: string; url?: string } | null) => void;
++      focus: () => void;
++    }) => void;
++  };
+   webLinks?: {
+     style: string;
+     address: (raw: string, picture?: boolean) => string | null;

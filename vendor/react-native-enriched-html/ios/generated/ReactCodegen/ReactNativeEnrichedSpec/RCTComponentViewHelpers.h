@@ -19,6 +19,8 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)setValue:(NSString *)text;
 - (void)setValueIfText:(NSString *)text expected:(NSString *)expected requestId:(NSInteger)requestId;
 - (void)setSelection:(NSInteger)start end:(NSInteger)end;
+- (void)showFindMatch:(NSInteger)start end:(NSInteger)end;
+- (void)clearFindMatch;
 - (void)toggleBold;
 - (void)toggleItalic;
 - (void)toggleUnderline;
@@ -40,6 +42,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)outdentList;
 - (void)toggleChecked;
 - (void)nestListAt:(float)x y:(float)y increasing:(BOOL)increasing;
+- (void)notesLink:(NSString *)payload;
 - (void)addLink:(NSInteger)start end:(NSInteger)end text:(NSString *)text url:(NSString *)url;
 - (void)removeLink:(NSInteger)start end:(NSInteger)end;
 - (void)addImage:(NSString *)uri width:(float)width height:(float)height;
@@ -164,6 +167,48 @@ NSObject *arg1 = args[1];
   NSInteger end = [(NSNumber *)arg1 intValue];
 
   [componentView setSelection:start end:end];
+  return;
+}
+
+if ([commandName isEqualToString:@"showFindMatch"]) {
+#if RCT_DEBUG
+  if ([args count] != 2) {
+    RCTLogError(@"%@ command %@ received %d arguments, expected %d.", @"EnrichedTextInputView", commandName, (int)[args count], 2);
+    return;
+  }
+#endif
+
+  NSObject *arg0 = args[0];
+#if RCT_DEBUG
+  if (!RCTValidateTypeOfViewCommandArgument(arg0, [NSNumber class], @"number", @"EnrichedTextInputView", commandName, @"1st")) {
+    return;
+  }
+#endif
+  NSInteger start = [(NSNumber *)arg0 intValue];
+
+NSObject *arg1 = args[1];
+#if RCT_DEBUG
+  if (!RCTValidateTypeOfViewCommandArgument(arg1, [NSNumber class], @"number", @"EnrichedTextInputView", commandName, @"2nd")) {
+    return;
+  }
+#endif
+  NSInteger end = [(NSNumber *)arg1 intValue];
+
+  [componentView showFindMatch:start end:end];
+  return;
+}
+
+if ([commandName isEqualToString:@"clearFindMatch"]) {
+#if RCT_DEBUG
+  if ([args count] != 0) {
+    RCTLogError(@"%@ command %@ received %d arguments, expected %d.", @"EnrichedTextInputView", commandName, (int)[args count], 0);
+    return;
+  }
+#endif
+
+
+
+  [componentView clearFindMatch];
   return;
 }
 
@@ -486,6 +531,26 @@ NSObject *arg2 = args[2];
   BOOL increasing = [(NSNumber *)arg2 boolValue];
 
   [componentView nestListAt:x y:y increasing:increasing];
+  return;
+}
+
+if ([commandName isEqualToString:@"notesLink"]) {
+#if RCT_DEBUG
+  if ([args count] != 1) {
+    RCTLogError(@"%@ command %@ received %d arguments, expected %d.", @"EnrichedTextInputView", commandName, (int)[args count], 1);
+    return;
+  }
+#endif
+
+  NSObject *arg0 = args[0];
+#if RCT_DEBUG
+  if (!RCTValidateTypeOfViewCommandArgument(arg0, [NSString class], @"string", @"EnrichedTextInputView", commandName, @"1st")) {
+    return;
+  }
+#endif
+  NSString * payload = (NSString *)arg0;
+
+  [componentView notesLink:payload];
   return;
 }
 

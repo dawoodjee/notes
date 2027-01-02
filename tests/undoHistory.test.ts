@@ -5,6 +5,7 @@ import {
   canUndo,
   markBoundary,
   recordEdit,
+  recordLinkChange,
   recordSelection,
   redo,
   resetTo,
@@ -25,6 +26,17 @@ const T = 1_000_000;
 const base = () => resetTo(createHistory(), '<p>a</p>');
 
 describe('undoHistory — what one step is', () => {
+  it('one link action between typing bursts, including its delayed preview', () => {
+    let h = recordEdit(base(), 'typed', T);
+    h = recordLinkChange(h, 'card', T + 1, 'link');
+    h = recordLinkChange(h, 'card with title', T + 2, 'preview');
+    h = recordEdit(h, 'more', T + 3);
+    const before = undo(h)!;
+    expect(before.apply.html).toBe('card with title');
+    expect(undo(before.history)!.apply.html).toBe('typed');
+    expect(redo(before.history)!.apply.html).toBe('more');
+  });
+
   it('a burst of typing is one step, back to before the burst', () => {
     let h = base();
     h = recordEdit(h, '<p>ab</p>', T);
