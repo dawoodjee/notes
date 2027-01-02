@@ -515,6 +515,7 @@ class NotesEditText @JvmOverloads constructor(
             NotePictures.request(id, maxOf(box.width(), box.height()).roundToInt(), drawPicturesAgain)
             val picture = NotePictures.cached(id)
             if (picture != null) {
+                pictureShape.color = android.graphics.Color.BLACK // Opaque, or the picture would be faint.
                 pictureFit.setRectToRect(RectF(0f, 0f, picture.width.toFloat(), picture.height.toFloat()), box, Matrix.ScaleToFit.FILL)
                 pictureShape.shader = BitmapShader(picture, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
                     .apply { setLocalMatrix(pictureFit) }

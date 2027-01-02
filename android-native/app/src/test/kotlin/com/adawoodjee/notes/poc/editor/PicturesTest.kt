@@ -134,9 +134,11 @@ class PicturesTest {
 
     @Test fun drawsThePictureWhereItsRoomIs() {
         val red = Bitmap.createBitmap(20, 10, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
-        NotePictures.seed(one.id, red)
         val (host, e) = mount("<p>a</p>$p1<p>b</p>")
         val shot = Bitmap.createBitmap(host.width, host.height, Bitmap.Config.ARGB_8888)
+        // The empty box first, as on a phone.
+        host.draw(Canvas(shot))
+        NotePictures.seed(one.id, red)
         host.draw(Canvas(shot))
         val box = checkNotNull(e.pictureBox(inks(e).single()))
         assertEquals(200 * d, box.width(), 1f)

@@ -981,11 +981,14 @@ fun NoteEditorScreen(
         if (pictureNotice && failure == null) {
             androidx.compose.material3.Snackbar(
                 modifier = Modifier.align(Alignment.BottomCenter).imePadding().padding(12.dp),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+                containerColor = colors.foreground,
+                contentColor = colors.background,
                 action = {
                     androidx.compose.material3.TextButton(onClick = {
                         preferences.pictureNoticeShown = true
                         pictureNotice = false
-                    }) { Text(stringResource(android.R.string.ok)) }
+                    }) { Text(stringResource(android.R.string.ok), color = colors.background) }
                 },
             ) { Text(stringResource(R.string.picture_first)) }
         }

@@ -61,7 +61,7 @@ internal object NotePictures {
         waiting[id]?.let { it += done; return }
         waiting[id] = mutableSetOf(done)
         scope.launch {
-            val bitmap = withContext(reading) { from.read(id)?.let { ImageCodec.decode(it.bytes, wanted) } }
+            val bitmap = withContext(reading) { from.read(id)?.let { ImageCodec.decode(it.bytes, wanted) }?.also(Bitmap::prepareToDraw) }
             if (bitmap == null) missing += id else {
                 sizes[id] = wanted
                 cache.put(id, bitmap)
