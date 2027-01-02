@@ -20,6 +20,7 @@ import './swipeIndent.test';
 import './writing.test';
 import './addresses.test';
 import './images.test';
+import './imageTransfer.test';
 import './midnight.test';
 import './about.test';
 import './undoHistory.test';
