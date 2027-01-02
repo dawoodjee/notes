@@ -1,0 +1,143 @@
+diff --git a/ios/htmlParser/HtmlParser.mm b/ios/htmlParser/HtmlParser.mm
+index 2a30b9b..fdfc5e0 100644
+--- a/ios/htmlParser/HtmlParser.mm
++++ b/ios/htmlParser/HtmlParser.mm
+@@ -630,11 +630,17 @@ + (NSArray *)getTextAndStylesFromHtml:(NSString *)fixedHtml
+           !ongoingTags[@"mention"] && !ongoingTags[@"a"] && !ongoingTags[@"code"] &&
+           i + 1 < fixedHtml.length && [fixedHtml characterAtIndex:i + 1] == 'a') {
+         LinkCard *card = [LinkCard cardInHTML:fixedHtml atIndex:i];
+-        if (card) {
++        // Identical Title/URL labels take the ordinary inline path so all
++        // their marks remain editable. Projected words retain their anchor.
++        BOOL projected = card && !card.attachment &&
++            [card.display compare:card.link.text options:NSLiteralSearch] != NSOrderedSame;
++        if (card && (card.attachment || projected || ongoingTags[@"codeblock"])) {
+           BOOL asText = ongoingTags[@"codeblock"] || (NSUInteger)i < firstCard;
+-          NSString *display = asText ? card.link.text : @"\uFFFC";
++          BOOL project = projected && !asText;
++          asText |= project;
++          NSString *display = project ? card.display : asText ? card.link.text : @"\uFFFC";
+           NSRange position = NSMakeRange(plainText.length + precedingImageCount, display.length);
+-          [initiallyProcessedTags addObject:@[card, [NSValue valueWithRange:position], @(asText)]];
++          [initiallyProcessedTags addObject:@[card, [NSValue valueWithRange:position], @(asText), @(project)]];
+           [plainText appendString:display];
+           lastTagWasBr = NO;
+           i += card.html.length - 1;
+@@ -870,6 +876,7 @@ + (NSArray *)getTextAndStylesFromHtml:(NSString *)fixedHtml
+       pair.rangeValue = arr[1];
+       BOOL asText = [arr[2] boolValue];
+       pair.styleValue = asText ? [arr[0] fallbackLink] : arr[0];
++      if ([arr[3] boolValue]) ((LinkData *)pair.styleValue).projection = ((LinkCard *)arr[0]).display;
+       [processedStyles addObject:@[@(asText ? Link : Card), pair]];
+       continue;
+     }
+diff --git a/ios/inputHtmlParser/InputHtmlParser.mm b/ios/inputHtmlParser/InputHtmlParser.mm
+index 0c77bd0..015a563 100644
+--- a/ios/inputHtmlParser/InputHtmlParser.mm
++++ b/ios/inputHtmlParser/InputHtmlParser.mm
+@@ -201,7 +201,7 @@ - (void)applyProcessedStyles:(NSArray *)processedStyles
+       continue;
+     }
+     if (styleType.integerValue == Link &&
+-        [((LinkData *)stylePair.styleValue).notes[@"data-notes-layout"] isEqual:@"pill"]) {
++        ((LinkData *)stylePair.styleValue).sourceCard) {
+       // A code block normally removes Link. Restore only imported fallback
+       // links after applying the paragraph, without replacing its characters.
+       stylePair.rangeValue = [NSValue valueWithRange:styleRange];
+diff --git a/ios/interfaces/LinkCard.h b/ios/interfaces/LinkCard.h
+index 006a98c..c97b3be 100644
+--- a/ios/interfaces/LinkCard.h
++++ b/ios/interfaces/LinkCard.h
+@@ -7,6 +7,11 @@ FOUNDATION_EXPORT NSAttributedStringKey const LinkCardKey;
+ @interface LinkCard : NSObject
+ @property(nonatomic, readonly) LinkData *link;
+ - (LinkData *)fallbackLink;
++@property(nonatomic, readonly) BOOL attachment;
++@property(nonatomic, readonly) NSString *display;
++@property(nonatomic, readonly) NSString *innerHTML;
+++ (instancetype)cardWithLink:(LinkData *)link innerHTML:(NSString *)inner;
++
+ @property(nonatomic, readonly) NSString *html;
+ @property(nonatomic, readonly) NSString *caption;
+ @property(nonatomic, readonly) NSString *site;
+diff --git a/ios/interfaces/LinkCard.mm b/ios/interfaces/LinkCard.mm
+index f505daa..1a2534f 100644
+--- a/ios/interfaces/LinkCard.mm
++++ b/ios/interfaces/LinkCard.mm
+@@ -41,7 +41,8 @@ + (instancetype)cardInHTML:(NSString *)html atIndex:(NSUInteger)start {
+     at = NSMaxRange(attr.range);
+   }
+   NSString *url = fields[@"href"];
+-  if (![fields[@"data-notes-layout"] isEqual:@"pill"] || ![LinkData allowsURL:url] ||
++  NSString *layout = fields[@"data-notes-layout"];
++  if (!layout || ![@[@"pill", @"square", @"title", @"url"] containsObject:layout] || ![LinkData allowsURL:url] ||
+       at >= html.length) return nil;
+   [fields removeObjectForKey:@"href"];
+   at++;
+@@ -89,8 +90,31 @@ + (instancetype)cardInHTML:(NSString *)html atIndex:(NSUInteger)start {
+   NSString *title = fields[@"data-notes-title"];
+   card->_caption = [label isEqual:url] || [label isEqual:bare]
+       ? (title.length ? title : card.site) : card.link.text;
++  card->_attachment = [layout isEqual:@"pill"] || [layout isEqual:@"square"];
++  // Android uses the full address until a title arrives. A custom label wins.
++  card->_display = [layout isEqual:@"url"] ? url :
++      (!title.length && ([label isEqual:url] || [label isEqual:bare])) ? url : card.caption;
++  if ([card.display rangeOfCharacterFromSet:NSCharacterSet.newlineCharacterSet].length ||
++      [card.display containsString:@"\u200B"] || [card.display containsString:@"\uFFFC"])
++    card->_display = label;
+   return card;
+ }
++
++- (NSString *)innerHTML {
++  NSUInteger start = NSMaxRange([self.html rangeOfString:@">"]);
++  return [self.html substringWithRange:NSMakeRange(start, self.html.length - start - 4)];
++}
++
+++ (instancetype)cardWithLink:(LinkData *)link innerHTML:(NSString *)inner {
++  NSMutableString *html = [NSMutableString stringWithFormat:@"<a href=\"%@\"",
++      [NSString stringByEscapingHtmlAttribute:link.url]];
++  for (NSString *name in [link.notes.allKeys sortedArrayUsingSelector:@selector(compare:)]) {
++    [html appendFormat:@" %@=\"%@\"", name, [NSString stringByEscapingHtmlAttribute:link.notes[name]]];
++  }
++  [html appendFormat:@">%@</a>", inner];
++  LinkCard *card = [self cardInHTML:html atIndex:0];
++  return card && [card.link.text compare:link.text options:NSLiteralSearch] == NSOrderedSame ? card : nil;
++}
+ @end
+ 
+ @implementation NSAttributedString (NotesText)
+diff --git a/ios/interfaces/LinkData.h b/ios/interfaces/LinkData.h
+index 106aa28..550653a 100644
+--- a/ios/interfaces/LinkData.h
++++ b/ios/interfaces/LinkData.h
+@@ -10,6 +10,9 @@
+ // Only set for an editable text fallback. Code blocks have no inline
+ // formatting of their own, but must round-trip the label's original marks.
+ @property(nonatomic, strong) LinkCard *sourceCard;
++// A projected Title/URL is editable. Only a literal match can stand in
++// for the hidden label. A real text edit takes the ordinary writer path.
++@property(nonatomic, copy) NSString *projection;
+ - (NSString *)originalHTMLForLabel:(NSString *)label;
+ + (BOOL)allowsURL:(NSString *)url;
+ @property(nonatomic, assign) BOOL isManual;
+diff --git a/ios/interfaces/LinkData.mm b/ios/interfaces/LinkData.mm
+index cf7dc8e..f0b4694 100644
+--- a/ios/interfaces/LinkData.mm
++++ b/ios/interfaces/LinkData.mm
+@@ -18,6 +18,7 @@ - (id)copyWithZone:(NSZone *)zone {
+     copy.url = [self.url copyWithZone:zone];
+     copy.notes = self.notes;
+     copy.sourceCard = self.sourceCard;
++    copy.projection = self.projection;
+     copy.isManual = self.isManual;
+   }
+   return copy;
+@@ -41,7 +42,7 @@ - (BOOL)isEqualToLinkData:(LinkData *)linkData {
+ - (NSString *)originalHTMLForLabel:(NSString *)label {
+   LinkData *original = self.sourceCard.link;
+   if (!original || ![original.url isEqual:self.url] || ![original.notes isEqual:self.notes] ||
+-      [original.text compare:label options:NSLiteralSearch] != NSOrderedSame) return nil;
++      [(self.projection ?: original.text) compare:label options:NSLiteralSearch] != NSOrderedSame) return nil;
+   return self.sourceCard.html;
+ }
+ 

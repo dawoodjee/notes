@@ -35,7 +35,21 @@ int main() {
           [NSString stringWithFormat:@">%@<", bad]];
       assert(![LinkCard cardInHTML:source atIndex:0]);
     }
-    for (NSString *style in @[@"square", @"title", @"url", @"pill\" onclick=\"evil"]) {
+    for (NSString *style in @[@"square", @"title", @"url"]) {
+      NSString *source = [html stringByReplacingOccurrencesOfString:@"pill" withString:style];
+      LinkCard *other = [LinkCard cardInHTML:source atIndex:0];
+      assert([other.html isEqual:source]);
+      assert([other.link.text isEqual:card.link.text]);
+      assert(other.attachment == [style isEqual:@"square"]);
+      LinkData *edited = other.fallbackLink;
+      edited.projection = other.display;
+      assert([[edited originalHTMLForLabel:other.display] isEqual:source]);
+      assert([other.display isEqual:[style isEqual:@"url"] ? edited.url : edited.text]);
+      LinkCard *rebuilt = [LinkCard cardWithLink:edited innerHTML:other.innerHTML];
+      assert([rebuilt.innerHTML isEqual:other.innerHTML]);
+      assert(![LinkCard cardWithLink:edited innerHTML:@"wrong"]);
+    }
+    for (NSString *style in @[@"pill\" onclick=\"evil"]) {
       assert(![LinkCard cardInHTML:[html stringByReplacingOccurrencesOfString:@"pill" withString:style] atIndex:0]);
     }
     assert(![LinkCard cardInHTML:[html stringByReplacingOccurrencesOfString:@"https:" withString:@"javascript:"] atIndex:0]);
@@ -71,7 +85,7 @@ int main() {
         start = NSMaxRange(end);
         NSString *fragment = [source substringWithRange:NSMakeRange(anchor.location, start-anchor.location)];
         LinkCard *sample = [LinkCard cardInHTML:source atIndex:anchor.location];
-        if ([fragment containsString:@"data-notes-layout=\"pill\""]) {
+        if ([fragment rangeOfString:@"data-notes-layout=\"(pill|title|url|square)\"" options:NSRegularExpressionSearch].length) {
           assert([sample.html isEqual:fragment]);
           count++;
         } else {
@@ -80,7 +94,7 @@ int main() {
       }
     }
     assert(count > 20);
-    printf("%lu Pill anchors across %lu shared notes checked\n", (unsigned long)count, (unsigned long)notes.count);
-    puts("Pill HTML, Gumbo paste, captions and UTF-16 offsets passed");
+    printf("%lu styled anchors across %lu shared notes checked\n", (unsigned long)count, (unsigned long)notes.count);
+    puts("Link HTML, Gumbo paste, captions and UTF-16 offsets passed");
   }
 }

@@ -202,5 +202,17 @@
   {
     "name": "Lists around code",
     "html": "<html>\n<h1>Lists around code</h1>\n<codeblock>\n<p>t</p>\n</codeblock>\n<ol>\n<li>t</li>\n</ol>\n<codeblock>\n<p>t</p>\n</codeblock>\n<ul>\n<li>t</li>\n</ul>\n<codeblock>\n<p>t</p>\n</codeblock>\n<ul data-type=\"dash\">\n<li>t</li>\n</ul>\n<codeblock>\n<p>t</p>\n</codeblock>\n<ul data-type=\"checkbox\">\n<li checked>t</li>\n</ul>\n<codeblock>\n<p>t</p>\n</codeblock>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "square positions",
+    "html": "<html>\n<h1>square positions</h1>\n<p><a href=\"https://alps.test/square\" data-notes-layout=\"square\" data-notes-title=\"Mountain &amp; lake\">Lake 👩🏿‍💻</a> starts</p>\n<p>In <a href=\"https://alps.test/square\" data-notes-layout=\"square\" data-notes-title=\"Mountain &amp; lake\">Lake 👩🏿‍💻</a> between</p>\n<p>Ends <a href=\"https://alps.test/square\" data-notes-layout=\"square\" data-notes-title=\"Mountain &amp; lake\">Lake 👩🏿‍💻</a></p>\n<p><a href=\"https://alps.test\" data-notes-layout=\"pill\">Map</a><a href=\"https://alps.test/square\" data-notes-layout=\"square\" data-notes-title=\"Mountain &amp; lake\">Lake 👩🏿‍💻</a><a href=\"https://alps.test\" data-notes-layout=\"pill\">Map</a></p>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "url positions",
+    "html": "<html>\n<h1>url positions</h1>\n<p><a href=\"https://alps.test/url\" data-notes-layout=\"url\" data-notes-title=\"Mountain &amp; lake\">Lake 👩🏿‍💻</a> starts</p>\n<p>In <a href=\"https://alps.test/url\" data-notes-layout=\"url\" data-notes-title=\"Mountain &amp; lake\">Lake 👩🏿‍💻</a> between</p>\n<p>Ends <a href=\"https://alps.test/url\" data-notes-layout=\"url\" data-notes-title=\"Mountain &amp; lake\">Lake 👩🏿‍💻</a></p>\n<p><a href=\"https://alps.test\" data-notes-layout=\"pill\">Map</a><a href=\"https://alps.test/url\" data-notes-layout=\"url\" data-notes-title=\"Mountain &amp; lake\">Lake 👩🏿‍💻</a><a href=\"https://alps.test\" data-notes-layout=\"pill\">Map</a></p>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "title positions",
+    "html": "<html>\n<h1>title positions</h1>\n<p><a href=\"https://alps.test/title\" data-notes-layout=\"title\" data-notes-title=\"Mountain &amp; lake\">alps.test/title</a> starts</p>\n<p>In <a href=\"https://alps.test/title\" data-notes-layout=\"title\" data-notes-title=\"Mountain &amp; lake\">alps.test/title</a> between</p>\n<p>Ends <a href=\"https://alps.test/title\" data-notes-layout=\"title\" data-notes-title=\"Mountain &amp; lake\">alps.test/title</a></p>\n<p><a href=\"https://alps.test\" data-notes-layout=\"pill\">Map</a><a href=\"https://alps.test/title\" data-notes-layout=\"title\" data-notes-title=\"Mountain &amp; lake\">alps.test/title</a><a href=\"https://alps.test\" data-notes-layout=\"pill\">Map</a></p>\n<p>Type here</p>\n</html>"
   }
 ]

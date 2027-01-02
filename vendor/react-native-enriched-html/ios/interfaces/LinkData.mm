@@ -18,6 +18,7 @@
     copy.url = [self.url copyWithZone:zone];
     copy.notes = self.notes;
     copy.sourceCard = self.sourceCard;
+    copy.projection = self.projection;
     copy.isManual = self.isManual;
   }
   return copy;
@@ -41,7 +42,7 @@
 - (NSString *)originalHTMLForLabel:(NSString *)label {
   LinkData *original = self.sourceCard.link;
   if (!original || ![original.url isEqual:self.url] || ![original.notes isEqual:self.notes] ||
-      [original.text compare:label options:NSLiteralSearch] != NSOrderedSame) return nil;
+      [(self.projection ?: original.text) compare:label options:NSLiteralSearch] != NSOrderedSame) return nil;
   return self.sourceCard.html;
 }
 

@@ -10,6 +10,9 @@
 // Only set for an editable text fallback. Code blocks have no inline
 // formatting of their own, but must round-trip the label's original marks.
 @property(nonatomic, strong) LinkCard *sourceCard;
+// A projected Title/URL is editable. Only a literal match can stand in
+// for the hidden label. A real text edit takes the ordinary writer path.
+@property(nonatomic, copy) NSString *projection;
 - (NSString *)originalHTMLForLabel:(NSString *)label;
 + (BOOL)allowsURL:(NSString *)url;
 @property(nonatomic, assign) BOOL isManual;

@@ -41,7 +41,8 @@ NSAttributedStringKey const LinkCardKey = @"EnrichedLinkCard";
     at = NSMaxRange(attr.range);
   }
   NSString *url = fields[@"href"];
-  if (![fields[@"data-notes-layout"] isEqual:@"pill"] || ![LinkData allowsURL:url] ||
+  NSString *layout = fields[@"data-notes-layout"];
+  if (!layout || ![@[@"pill", @"square", @"title", @"url"] containsObject:layout] || ![LinkData allowsURL:url] ||
       at >= html.length) return nil;
   [fields removeObjectForKey:@"href"];
   at++;
@@ -89,7 +90,30 @@ NSAttributedStringKey const LinkCardKey = @"EnrichedLinkCard";
   NSString *title = fields[@"data-notes-title"];
   card->_caption = [label isEqual:url] || [label isEqual:bare]
       ? (title.length ? title : card.site) : card.link.text;
+  card->_attachment = [layout isEqual:@"pill"] || [layout isEqual:@"square"];
+  // Android uses the full address until a title arrives. A custom label wins.
+  card->_display = [layout isEqual:@"url"] ? url :
+      (!title.length && ([label isEqual:url] || [label isEqual:bare])) ? url : card.caption;
+  if ([card.display rangeOfCharacterFromSet:NSCharacterSet.newlineCharacterSet].length ||
+      [card.display containsString:@"\u200B"] || [card.display containsString:@"\uFFFC"])
+    card->_display = label;
   return card;
+}
+
+- (NSString *)innerHTML {
+  NSUInteger start = NSMaxRange([self.html rangeOfString:@">"]);
+  return [self.html substringWithRange:NSMakeRange(start, self.html.length - start - 4)];
+}
+
++ (instancetype)cardWithLink:(LinkData *)link innerHTML:(NSString *)inner {
+  NSMutableString *html = [NSMutableString stringWithFormat:@"<a href=\"%@\"",
+      [NSString stringByEscapingHtmlAttribute:link.url]];
+  for (NSString *name in [link.notes.allKeys sortedArrayUsingSelector:@selector(compare:)]) {
+    [html appendFormat:@" %@=\"%@\"", name, [NSString stringByEscapingHtmlAttribute:link.notes[name]]];
+  }
+  [html appendFormat:@">%@</a>", inner];
+  LinkCard *card = [self cardInHTML:html atIndex:0];
+  return card && [card.link.text compare:link.text options:NSLiteralSearch] == NSOrderedSame ? card : nil;
 }
 @end
 

@@ -201,7 +201,7 @@
       continue;
     }
     if (styleType.integerValue == Link &&
-        [((LinkData *)stylePair.styleValue).notes[@"data-notes-layout"] isEqual:@"pill"]) {
+        ((LinkData *)stylePair.styleValue).sourceCard) {
       // A code block normally removes Link. Restore only imported fallback
       // links after applying the paragraph, without replacing its characters.
       stylePair.rangeValue = [NSValue valueWithRange:styleRange];

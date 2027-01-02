@@ -630,11 +630,17 @@
           !ongoingTags[@"mention"] && !ongoingTags[@"a"] && !ongoingTags[@"code"] &&
           i + 1 < fixedHtml.length && [fixedHtml characterAtIndex:i + 1] == 'a') {
         LinkCard *card = [LinkCard cardInHTML:fixedHtml atIndex:i];
-        if (card) {
+        // Identical Title/URL labels take the ordinary inline path so all
+        // their marks remain editable. Projected words retain their anchor.
+        BOOL projected = card && !card.attachment &&
+            [card.display compare:card.link.text options:NSLiteralSearch] != NSOrderedSame;
+        if (card && (card.attachment || projected || ongoingTags[@"codeblock"])) {
           BOOL asText = ongoingTags[@"codeblock"] || (NSUInteger)i < firstCard;
-          NSString *display = asText ? card.link.text : @"\uFFFC";
+          BOOL project = projected && !asText;
+          asText |= project;
+          NSString *display = project ? card.display : asText ? card.link.text : @"\uFFFC";
           NSRange position = NSMakeRange(plainText.length + precedingImageCount, display.length);
-          [initiallyProcessedTags addObject:@[card, [NSValue valueWithRange:position], @(asText)]];
+          [initiallyProcessedTags addObject:@[card, [NSValue valueWithRange:position], @(asText), @(project)]];
           [plainText appendString:display];
           lastTagWasBr = NO;
           i += card.html.length - 1;
@@ -870,6 +876,7 @@
       pair.rangeValue = arr[1];
       BOOL asText = [arr[2] boolValue];
       pair.styleValue = asText ? [arr[0] fallbackLink] : arr[0];
+      if ([arr[3] boolValue]) ((LinkData *)pair.styleValue).projection = ((LinkCard *)arr[0]).display;
       [processedStyles addObject:@[@(asText ? Link : Card), pair]];
       continue;
     }
