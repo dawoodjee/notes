@@ -1,3 +1,4 @@
+import { imageTag } from '../images/imageTag';
 import { marked } from 'marked';
 
 import { escapeAttr, escapeHtml, parseHtml, textContent, type HtmlElement, type HtmlNode } from './htmlTree';
@@ -48,6 +49,7 @@ export interface HtmlResult {
 
 interface Ctx {
   degraded: Set<string>;
+  picture?: (src: string) => { id: string; width: number; height: number } | undefined;
 }
 
 /**
@@ -68,9 +70,9 @@ renderer.list = (token) => {
   return html.replace(/^<ul>/, '<ul data-type="dash">');
 };
 
-export function markdownToHtml(markdown: string): HtmlResult {
+export function markdownToHtml(markdown: string, picture?: Ctx['picture']): HtmlResult {
   const raw = marked.parse(markdown, { gfm: true, async: false, renderer }) as string;
-  const ctx: Ctx = { degraded: new Set() };
+  const ctx: Ctx = { degraded: new Set(), picture };
   const blocks = normaliseBlocks(parseHtml(raw), ctx);
   return {
     // One block per line, newline-wrapped: the native parser is line-oriented,
@@ -337,6 +339,8 @@ function inlineNode(node: HtmlNode, ctx: Ctx): string {
       return `<a href="${escapeAttr(href)}">${inner()}</a>`;
     }
     case 'img': {
+      const local = ctx.picture?.(node.attrs.src ?? '');
+      if (local) return imageTag({ ...local, alt: node.attrs.alt ?? '' });
       const src = safeImageSrc(node.attrs.src);
       if (!src) {
         if (node.attrs.src) ctx.degraded.add('image with an unsupported source');
