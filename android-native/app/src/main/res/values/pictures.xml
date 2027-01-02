@@ -1,0 +1,20 @@
+<!-- The same words as lib/images/strings.ts. -->
+<resources>
+    <string name="picture">Image</string>
+    <string name="picture_open">Open image</string>
+    <string name="picture_add">Add image</string>
+    <string name="picture_waiting">Waiting for your other device</string>
+    <string name="picture_close">Close</string>
+    <string name="picture_description">Description</string>
+    <string name="picture_share">Share</string>
+    <string name="picture_save">Save</string>
+    <string name="picture_remove">Remove</string>
+    <string name="picture_first">Images live on your devices and wait on our server for at most 7 days. They aren’t in any backup.</string>
+    <string name="picture_unsupported">This device can’t open that image.</string>
+    <string name="picture_failed">Couldn’t save this image here.</string>
+    <string name="picture_full">Image storage is full. Your pictures will wait here.</string>
+    <string name="picture_unavailable">Image sync isn’t set up. Your pictures will stay here.</string>
+    <string name="picture_log_out_title">Images live on your devices</string>
+    <string name="picture_log_out">Images that aren’t on another phone or tablet will be lost if you log out now. Export your notes first to keep them.</string>
+    <string name="picture_missing">Some images are missing on this device and couldn’t be exported.</string>
+</resources>

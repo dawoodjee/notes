@@ -21,6 +21,8 @@ import android.text.style.UnderlineSpan
 import android.text.style.UpdateAppearance
 import com.adawoodjee.notes.core.document.HtmlCodec
 import com.adawoodjee.notes.core.document.Mark
+import com.adawoodjee.notes.core.images.NoteImage
+import com.adawoodjee.notes.core.images.noteImage
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -703,12 +705,14 @@ class LinkMarkSpan(
         tp.isUnderlineText = true
     }
 
-    override fun toMark(): Mark =
-        sourceMark ?: Mark(
-            tag = "a",
-            key = "href=$url",
-            open = "<a href=\"${HtmlCodec.escapeAttr(url)}\">",
-        )
+    // Always the same one: the bridge tells two equal links apart by it.
+    private val mark = sourceMark ?: Mark(
+        tag = "a",
+        key = "href=$url",
+        open = "<a href=\"${HtmlCodec.escapeAttr(url)}\">",
+    )
+
+    override fun toMark(): Mark = mark
 }
 
 /**
@@ -717,7 +721,10 @@ class LinkMarkSpan(
  */
 class AtomUnitSpan(
     val rawHtml: String,
-) : DocumentStyle
+) : DocumentStyle {
+    /** One of our own pictures, or null for anything else. */
+    internal val image: NoteImage? by lazy { noteImage(rawHtml) }
+}
 
 
 /** The atom occupies a single cursor position and the rule uses the actual text column. */

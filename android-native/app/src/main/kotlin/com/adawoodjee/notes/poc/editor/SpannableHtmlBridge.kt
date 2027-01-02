@@ -209,7 +209,10 @@ object SpannableHtmlBridge {
                     while (iter.hasNext()) {
                         val entry = iter.next()
                         val activeMark = entry.value.mark
-                        val continues = unit.marks.any { sameMark(it, activeMark) }
+                        // Two equal links side by side are still two: each has a Mark of its own.
+                        val continues = unit.marks.any {
+                            if (it.tag == "a") it === activeMark else sameMark(it, activeMark)
+                        }
                         if (!continues) {
                             if (uStart > entry.value.start) {
                                 createInlineSpan(activeMark, colors)?.let { span ->
@@ -881,6 +884,16 @@ object SpannableHtmlBridge {
         atomSpans: List<IndexedSpan>,
         compact: Boolean,
     ): List<DocUnit> {
+        // The writer joins equal marks, so the second of two equal links in a row gets a key of its own.
+        val separate = HashMap<IndexedSpan, Mark>()
+        val links = inlineSpans.filter { it.span is LinkMarkSpan }
+        if (links.size > 1) {
+            links.sortedBy { it.start }.zipWithNext { a, b ->
+                val before = separate[a] ?: (a.span as LinkMarkSpan).toMark()
+                val mark = (b.span as LinkMarkSpan).toMark()
+                if (a.end == b.start && sameMark(before, mark)) separate[b] = mark.copy(key = mark.key + "#")
+            }
+        }
         val units = ArrayList<DocUnit>(if (compact) 8 else end - start)
         var idx = start
         while (idx < end) {
@@ -912,7 +925,7 @@ object SpannableHtmlBridge {
                 var collected: MutableList<Mark>? = null
                 for (ins in inlineSpans) {
                     if (ins.start <= idx && ins.end > idx) {
-                        val mark = (ins.span as InlineMarkSpan).toMark()
+                        val mark = separate[ins] ?: (ins.span as InlineMarkSpan).toMark()
                         val list = collected ?: ArrayList<Mark>(3).also { collected = it }
                         if (list.none { it.tag == mark.tag }) {
                             list.add(mark)

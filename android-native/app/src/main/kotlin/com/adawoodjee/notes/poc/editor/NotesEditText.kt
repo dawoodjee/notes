@@ -4,20 +4,30 @@ import android.animation.ValueAnimator
 import com.adawoodjee.notes.poc.R
 import com.adawoodjee.notes.poc.ui.theme.LinkStyle
 import com.adawoodjee.notes.poc.ui.theme.UiPreferences
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Matrix
+import android.graphics.BitmapShader
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Shader
+import android.net.Uri
 import android.os.SystemClock
 import android.text.Editable
 import android.text.InputType
 import android.text.Layout
+import android.text.SpannableString
 import android.text.Spanned
+import android.text.TextPaint
+import android.text.TextUtils
 import android.text.TextWatcher
 import android.text.style.LeadingMarginSpan
 import android.util.AttributeSet
 import android.util.TypedValue
+import android.view.DragEvent
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
@@ -32,6 +42,9 @@ import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputConnectionWrapper
 import android.view.inputmethod.InputMethodManager
 import androidx.appcompat.widget.AppCompatEditText
+import androidx.core.view.ContentInfoCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import androidx.core.widget.NestedScrollView
 import com.adawoodjee.notes.core.document.DocLine
 import com.adawoodjee.notes.core.document.FindMatch
@@ -39,6 +52,8 @@ import com.adawoodjee.notes.core.document.HtmlCodec
 import com.adawoodjee.notes.core.document.NoteDocument
 import com.adawoodjee.notes.core.document.TextBlockSegment
 import com.adawoodjee.notes.core.document.sameLines
+import com.adawoodjee.notes.core.images.NoteImage
+import com.adawoodjee.notes.core.images.imageTag
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -156,6 +171,11 @@ class NotesEditText @JvmOverloads constructor(
 
     internal var editorSegmentId: String? = null
     var onLinkTapped: ((TappedLink) -> Unit)? = null
+    internal var onPictureTapped: ((TappedPicture) -> Unit)? = null
+
+    /** Pasted, dropped or sent by the keyboard. Hold on to the second while reading: it carries the permission. */
+    internal var onPicturesReceived: ((List<Uri>, Any) -> Unit)? = null
+    private var downOnPicture: TappedPicture? = null
 
     private var pasting = false
     private var replacingSelection = false
@@ -200,6 +220,14 @@ class NotesEditText @JvmOverloads constructor(
         setTextColor(styleColors.foreground)
         setHintTextColor(styleColors.mutedForeground)
         highlightColor = (styleColors.limeTint and 0x00FFFFFF) or 0x38000000
+
+        filters += android.text.InputFilter { src, from, to, _, _, _ ->
+            // A picture's place without its picture, from text copied elsewhere.
+            if (!pasting || src is Spanned && PictureClip.has(src) ||
+                (from until to).none { src[it] == OBJECT_REPLACEMENT_CHAR }) null
+            else src.substring(from, to).replace(OBJECT_REPLACEMENT_CHAR.toString(), "")
+        }
+        ViewCompat.setOnReceiveContentListener(this, arrayOf("image/*")) { _, content -> receive(content) }
 
         // InputFilter sees the actual incoming text before Android changes
         // selection or expands inclusive list spans across a new paragraph.
@@ -421,6 +449,7 @@ class NotesEditText @JvmOverloads constructor(
             drawCenteredHighlights(canvas)
             drawFindMatchHighlights(canvas)
             drawEditorText(canvas)
+            drawPictures(canvas)
         } finally {
             canvas.restoreToCount(saved)
         }
@@ -469,6 +498,76 @@ class NotesEditText @JvmOverloads constructor(
         canvas.translate(margin.getLeadingMargin(true).toFloat(), 0f)
         super.onDraw(canvas)
     }
+
+    private val drawPicturesAgain: () -> Unit = { if (isAttachedToWindow) invalidate() }
+    private val pictureShape = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val pictureFit = Matrix()
+
+    private fun drawPictures(canvas: Canvas) {
+        val l = layout ?: return
+        val ed = editableText
+        val top = l.getLineForVertical((recordedTop - totalPaddingTop).coerceAtLeast(0))
+        val bottom = l.getLineForVertical((recordedBottom - totalPaddingTop).coerceAtLeast(0))
+        val corner = 16f * styleColors.density
+        for (ink in ed.getSpans(l.getLineStart(top), l.getLineEnd(bottom), PictureInk::class.java)) {
+            val box = pictureBox(ink) ?: continue
+            val id = ink.image.id
+            NotePictures.request(id, maxOf(box.width(), box.height()).roundToInt(), drawPicturesAgain)
+            val picture = NotePictures.cached(id)
+            if (picture != null) {
+                pictureFit.setRectToRect(RectF(0f, 0f, picture.width.toFloat(), picture.height.toFloat()), box, Matrix.ScaleToFit.FILL)
+                pictureShape.shader = BitmapShader(picture, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+                    .apply { setLocalMatrix(pictureFit) }
+            } else {
+                pictureShape.color = PICTURE_ROOM_COLOR
+            }
+            canvas.drawRoundRect(box, corner, corner, pictureShape)
+            pictureShape.shader = null
+            // Only when its file isn't here. While it is being read the box stays empty.
+            if (picture == null && NotePictures.missing(id)) drawWaiting(canvas, box)
+            val at = ed.getSpanStart(ink)
+            if (at >= selectionStart && at < selectionEnd) {
+                pictureShape.color = highlightColor
+                canvas.drawRoundRect(box, corner, corner, pictureShape)
+            }
+        }
+    }
+
+    private fun drawWaiting(canvas: Canvas, box: RectF) {
+        val words = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = styleColors.mutedForeground
+            textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 14f, resources.displayMetrics)
+            textAlign = Paint.Align.CENTER
+        }
+        if (box.height() < words.fontSpacing) return
+        val room = box.width() - 16 * styleColors.density
+        val line = TextUtils.ellipsize(context.getString(R.string.picture_waiting), words, room, TextUtils.TruncateAt.END)
+        canvas.drawText(line.toString(), box.centerX(), box.centerY() - (words.ascent() + words.descent()) / 2, words)
+    }
+
+    /** Where a picture is drawn, in this view. */
+    internal fun pictureBox(ink: PictureInk): RectF? {
+        val l = layout ?: return null
+        val at = editableText.getSpanStart(ink)
+        if (at < 0 || at >= l.text.length) return null
+        val edge = totalPaddingLeft + l.getPrimaryHorizontal(at)
+        val left = if (l.isRtlCharAt(at)) edge - ink.width else edge
+        val bottom = (totalPaddingTop + l.getLineBaseline(l.getLineForOffset(at))).toFloat()
+        return RectF(left, bottom - ink.height, left + ink.width, bottom)
+    }
+
+    private fun pictureAt(x: Float, y: Float): TappedPicture? {
+        val l = layout ?: return null
+        val line = l.getLineForVertical((y - totalPaddingTop).toInt())
+        val ed = editableText
+        return ed.getSpans(l.getLineStart(line), l.getLineEnd(line), PictureInk::class.java).firstOrNull {
+            // Nothing to open while it waits for the other device, so the touch stays the text's.
+            NotePictures.cached(it.image.id) != null && pictureBox(it)?.contains(x, y) == true
+        }?.let { TappedPicture(editorSegmentId, ed.getSpanStart(it), it.image) }
+    }
+
+    /** A file came. */
+    internal fun redrawPictures() = invalidate()
 
     /** One rounded panel per code block, as wide as the text around it. */
     private fun drawCodePanels(canvas: Canvas) {
@@ -1400,6 +1499,14 @@ class NotesEditText @JvmOverloads constructor(
     }
 
     override fun onTextContextMenuItem(id: Int): Boolean {
+        if (id == android.R.id.copy || id == android.R.id.cut) {
+            val from = minOf(selectionStart, selectionEnd).coerceAtLeast(0)
+            val to = maxOf(selectionStart, selectionEnd)
+            if (from < to && PictureClip.has(editableText, from, to)) {
+                copyWithPictures(from, to, cut = id == android.R.id.cut)
+                return true
+            }
+        }
         if (id != android.R.id.paste && id != android.R.id.pasteAsPlainText) {
             return super.onTextContextMenuItem(id)
         }
@@ -1411,6 +1518,63 @@ class NotesEditText @JvmOverloads constructor(
             pasting = false
             commitPendingTypingSnapshotIfNeeded(forceBoundary = true)
         }
+    }
+
+    private fun copyWithPictures(from: Int, to: Int, cut: Boolean) {
+        val clip = PictureClip.write(SpannableString(editableText.subSequence(from, to)), context.getString(R.string.picture))
+        // Android refuses a copy that is too large, and then nothing may be cut.
+        if (runCatching { context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip) }.isFailure) return
+        if (!cut) return setSelection(to)
+        rememberSelectionForUndo()
+        editableText.delete(from, to)
+        commitPendingTypingSnapshotIfNeeded(forceBoundary = true)
+    }
+
+    private var dragged: CharSequence? = null
+
+    override fun onDragEvent(event: DragEvent): Boolean {
+        // Android carries dragged text without its pictures, and then deletes where it came from.
+        if (event.action == DragEvent.ACTION_DRAG_STARTED) {
+            dragged = if (hasSelection()) SpannableString(editableText.subSequence(selectionStart, selectionEnd)) else null
+        }
+        return super.onDragEvent(event).also { if (event.action == DragEvent.ACTION_DRAG_ENDED) dragged = null }
+    }
+
+    /** What is left is put in by Android as always. */
+    private fun receive(content: ContentInfoCompat): ContentInfoCompat? {
+        val clip = content.clip
+        val words = (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).text }
+        val ours = dragged?.takeIf { text ->
+            content.source == ContentInfoCompat.SOURCE_DRAG_AND_DROP && text is Spanned && PictureClip.has(text) &&
+                words.singleOrNull()?.toString() == text.toString()
+        } ?: PictureClip.read(clip)
+        if (ours != null) {
+            insertWithPictures(ours)
+            return null
+        }
+        // Copied text often brings a picture of itself along.
+        if (words.any { it.isNotBlank() } || (0 until clip.itemCount).any { clip.getItemAt(it).htmlText != null }) return content
+        val pictures = (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
+        val take = onPicturesReceived ?: return content
+        if (pictures.isEmpty() || !clip.description.hasMimeType("image/*")) return content
+        take(pictures, content)
+        return null
+    }
+
+    private fun insertWithPictures(text: CharSequence) {
+        val from = minOf(selectionStart, selectionEnd).coerceAtLeast(0)
+        val to = maxOf(selectionStart, selectionEnd).coerceAtLeast(0)
+        val already = pasting
+        if (!already) rememberSelectionForUndo()
+        pasting = true
+        try {
+            editableText.replace(from, to, text)
+            withProgrammaticChange { refreshPresentationSpans() }
+            setSelection((from + text.length).coerceAtMost(length()))
+        } finally {
+            pasting = already
+        }
+        if (!already) commitPendingTypingSnapshotIfNeeded(forceBoundary = true)
     }
 
     private inline fun replaceSelectionFromKeyboard(action: () -> Boolean): Boolean {
@@ -1488,6 +1652,7 @@ class NotesEditText @JvmOverloads constructor(
                 }
                 downOnCheckboxSpan = null
                 downCheckboxLine = -1
+                downOnPicture = null
 
                 val primary = !event.isFromSource(InputDevice.SOURCE_MOUSE) ||
                     event.buttonState and MotionEvent.BUTTON_PRIMARY.inv() == 0
@@ -1496,11 +1661,16 @@ class NotesEditText @JvmOverloads constructor(
                 } else {
                     null
                 }
+                if (primary && hitLink == null && !hasSelection() && onPictureTapped != null) {
+                    downOnPicture = pictureAt(event.x, event.y)
+                }
+                // A swipe over a picture shouldn't make it a heading.
+                if (downOnPicture != null) touchDownLineStart = -1
                 secondTap = secondTap && previous == hitLink
                 swipeLink = hitLink
                 downOnLink = hitLink
-                if (hitLink != null && !wasFocusedOnTouchDown) {
-                    // Consume ACTION_DOWN in reading mode so tapping a link doesn't pop up the keyboard.
+                if ((hitLink != null || downOnPicture != null) && !wasFocusedOnTouchDown) {
+                    // Consume ACTION_DOWN in reading mode so tapping a link or picture doesn't pop up the keyboard.
                     downOnLinkConsumedDown = true
                     return true
                 }
@@ -1529,11 +1699,12 @@ class NotesEditText @JvmOverloads constructor(
                         return true
                     }
                 }
-                if (downOnLink != null) {
+                if (downOnLink != null || downOnPicture != null) {
                     val dist = hypot(event.x - touchDownX, event.y - touchDownY)
                     if (dist > touchSlop) {
                         val handOff = downOnLinkConsumedDown
                         downOnLink = null
+                        downOnPicture = null
                         downOnLinkConsumedDown = false
                         if (handOff) {
                             val synthDown = MotionEvent.obtain(
@@ -1581,10 +1752,12 @@ class NotesEditText @JvmOverloads constructor(
                 }
 
                 val activeLink = downOnLink
+                val activePicture = downOnPicture
+                downOnPicture = null
                 val consumedLinkDown = downOnLinkConsumedDown
                 downOnLink = null
                 downOnLinkConsumedDown = false
-                if (activeLink != null) {
+                if (activeLink != null || activePicture != null) {
                     val dist = hypot(event.x - touchDownX, event.y - touchDownY)
                     val duration = event.eventTime - touchDownTime
                     if (dist <= touchSlop && duration <= ViewConfiguration.getLongPressTimeout()) {
@@ -1595,7 +1768,9 @@ class NotesEditText @JvmOverloads constructor(
                             super.onTouchEvent(cancelEvent)
                             cancelEvent.recycle()
                         }
-                        if (secondTap) {
+                        if (activeLink == null) {
+                            activePicture?.let { onPictureTapped?.invoke(it) }
+                        } else if (secondTap) {
                             openEditorLink(context, activeLink.url)
                         } else {
                             pendingTap = activeLink
@@ -1656,6 +1831,7 @@ class NotesEditText @JvmOverloads constructor(
                 downOnCheckboxSpan = null
                 downCheckboxLine = -1
                 downOnLink = null
+                downOnPicture = null
                 downOnLinkConsumedDown = false
                 horizontalSwipeClaimed = false
             }
@@ -1830,6 +2006,163 @@ class NotesEditText @JvmOverloads constructor(
             rule.textWidth = contentWidth
         }
         for (span in ed.getSpans(0, ed.length, LinkMarkSpan::class.java)) renderLink(span)
+        for (span in ed.getSpans(0, ed.length, AtomUnitSpan::class.java)) renderPicture(span)
+        offerPictures()
+    }
+
+    private fun renderPicture(span: AtomUnitSpan) {
+        val image = span.image ?: return
+        val ed = editableText
+        val at = ed.getSpanStart(span)
+        if (at < 0 || presentationWidth <= 0) return
+        ed.getSpans(at, at + 1, PictureInk::class.java).forEach(ed::removeSpan)
+        val available = presentationWidth - totalPaddingLeft - totalPaddingRight -
+            ed.getSpans(at, at + 1, LeadingMarginSpan::class.java).sumOf { it.getLeadingMargin(true) }
+        ed.setSpan(PictureInk(image, styleColors.density, available, context.getString(R.string.picture)),
+            at, at + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        ed.pulseForceRedraw(SpannableHtmlBridge.findParagraphStart(ed, at), SpannableHtmlBridge.findParagraphEnd(ed, at))
+    }
+
+    private var openPictureAction = View.NO_ID
+
+    /** A screen reader taps the note, not a place in it, so it gets an action for the picture at the cursor. */
+    private fun offerPictures() {
+        val any = PictureClip.has(editableText)
+        if (any == (openPictureAction != View.NO_ID)) return
+        openPictureAction = if (any) {
+            ViewCompat.addAccessibilityAction(this, context.getString(R.string.picture_open)) { _, _ -> openPictureAtCursor() }
+        } else {
+            ViewCompat.removeAccessibilityAction(this, openPictureAction)
+            View.NO_ID
+        }
+    }
+
+    private fun openPictureAtCursor(): Boolean {
+        val ed = editableText
+        val spot = selectionEnd.coerceAtLeast(0)
+        val ink = ed.getSpans(0, ed.length, PictureInk::class.java)
+            .filter { NotePictures.cached(it.image.id) != null }
+            .minByOrNull { abs(ed.getSpanStart(it) - spot) } ?: return false
+        onPictureTapped?.invoke(TappedPicture(editorSegmentId, ed.getSpanStart(ink), ink.image))
+        return true
+    }
+
+    /** Remembers a place while slow work goes on and the text is edited. */
+    private class Place(var last: Int)
+
+    internal fun markPlace(): Any {
+        // Opened but never touched: the end is likelier than the title.
+        val at = if (!hasFocus() && selectionStart <= 0 && selectionEnd <= 0) length() else selectionEnd
+        return Place(at).also { editableText.setSpan(it, at, at, Spanned.SPAN_POINT_POINT) }
+    }
+
+    internal fun takePlace(place: Any): Int {
+        val at = editableText.getSpanStart(place)
+        editableText.removeSpan(place)
+        // Undo and changes from another device put in new text, without the mark.
+        return if (at >= 0) at else (place as Place).last.coerceAtMost(length())
+    }
+
+    /** The end of the list, quote, heading or code around a place. Null in plain text. */
+    private fun endOfBlock(ed: Editable, at: Int): Int? {
+        fun kind(start: Int): String {
+            val end = SpannableHtmlBridge.findParagraphEnd(ed, start)
+            return if (findListSpanForLine(ed, start, end) != null) "list" else detectBlockKindForLine(ed, start, end)
+        }
+        val start = SpannableHtmlBridge.findParagraphStart(ed, at)
+        val kind = kind(start)
+        if (kind == "p") return null
+        var end = SpannableHtmlBridge.findParagraphEnd(ed, start)
+        if (kind[0] != 'h') while (end < ed.length && kind(end + 1) == kind) {
+            end = SpannableHtmlBridge.findParagraphEnd(ed, end + 1)
+        }
+        return end
+    }
+
+    /** Each on a line of its own, as `ImageData linesIn` on iPad. */
+    internal fun insertPictures(images: List<NoteImage>, place: Int) {
+        if (images.isEmpty()) return
+        val ed = editableText
+        BaseInputConnection.removeComposingSpans(ed)
+        rememberSelectionForUndo()
+        clearPendingInlineOverrides()
+        lastUserInputUptimeMs = SystemClock.uptimeMillis()
+        var at = place.coerceIn(0, ed.length)
+        val block = endOfBlock(ed, at)
+        if (block != null) at = block
+        var breakBefore = block != null || at > 0 && ed[at - 1] != '\n'
+        var breakAfter = true
+        if (at < ed.length && ed[at] == '\n') {
+            // Go past a break that is there already. On an empty line, its own break is the one after.
+            if (breakBefore) { at++; breakBefore = false } else breakAfter = false
+        }
+        val text = (if (breakBefore) "\n" else "") +
+            images.joinToString("\n") { OBJECT_REPLACEMENT_CHAR.toString() } + (if (breakAfter) "\n" else "")
+        val until = at + text.length
+
+        // Styles grow over what is put in at their edge. The line before keeps its own, and so does the line after.
+        class Kept(val span: Any, val start: Int, val end: Int, val flags: Int)
+        val kept = ed.getSpans(at, at, Any::class.java).mapNotNull { span ->
+            if (span !is DocumentStyle && span !is CodeBlockMonoSpan && span !is BlockSpacingSpan) return@mapNotNull null
+            val from = ed.getSpanStart(span)
+            val to = ed.getSpanEnd(span)
+            when {
+                from < at && to > at -> if (span is InlineMarkSpan) Kept(span, from, at, ed.getSpanFlags(span)) else null
+                to == at && (from < at || breakBefore) -> Kept(span, from, at, ed.getSpanFlags(span))
+                !breakAfter -> null
+                else -> Kept(span, until, to + text.length, ed.getSpanFlags(span))
+            }
+        }
+        val split = kept.filter { it.end == at && ed.getSpanEnd(it.span) > at }.mapNotNull { part ->
+            cloneInlineSpan(part.span as InlineMarkSpan)?.let { Kept(it, until, ed.getSpanEnd(part.span) + text.length, part.flags) }
+        }
+        withProgrammaticChange {
+            ed.insert(at, text)
+            for (part in kept + split) ed.setSpan(part.span, part.start, part.end, part.flags)
+            var spot = at + if (breakBefore) 1 else 0
+            for (image in images) {
+                ed.setSpan(AtomUnitSpan(imageTag(image)), spot, spot + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                spot += 2
+            }
+            refreshListRegion(ed, at, until)
+            refreshPresentationSpans()
+            if (!isFocused) requestFocus()
+            setSelection((if (breakAfter) until else until + 1).coerceAtMost(ed.length))
+        }
+        picturesEdited()
+        post { if (isAttachedToWindow) bringPointIntoView(selectionEnd) }
+    }
+
+    /** Gives the picture that was at or near [near] a description, or takes it out. */
+    internal fun changePicture(near: Int, id: String, alt: String?) {
+        val ed = editableText
+        val atom = ed.getSpans(0, ed.length, AtomUnitSpan::class.java).filter { it.image?.id == id }
+            .minByOrNull { abs(ed.getSpanStart(it) - near) } ?: return
+        val at = ed.getSpanStart(atom)
+        rememberSelectionForUndo()
+        withProgrammaticChange {
+            if (alt != null) {
+                ed.removeSpan(atom)
+                val next = AtomUnitSpan(imageTag(checkNotNull(atom.image).copy(alt = alt)))
+                ed.setSpan(next, at, at + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                renderPicture(next)
+            } else {
+                // Alone on its line, the line goes too.
+                val alone = (at == 0 || ed[at - 1] == '\n') && at + 1 < ed.length && ed[at + 1] == '\n'
+                ed.getSpans(at, at + 1, PictureInk::class.java).forEach(ed::removeSpan)
+                ed.delete(at, at + if (alone) 2 else 1)
+                refreshListRegion(ed, at, at)
+                refreshPresentationSpans()
+                setSelection(at.coerceAtMost(ed.length))
+            }
+        }
+        picturesEdited()
+    }
+
+    private fun picturesEdited() {
+        recordUndoBoundaryNow()
+        markContentDirty()
+        emitSelectionAndHistoryIfChanged()
     }
 
     /** Redraw every card for [url] after its preview or status changed. */
@@ -2849,6 +3182,7 @@ class NotesEditText @JvmOverloads constructor(
         internal const val HIGHLIGHT_PAD_Y_DP: Float = 2.0f
         internal const val HIGHLIGHT_PAD_X_DP: Float = 2.5f
         internal const val HIGHLIGHT_CORNER_RADIUS_DP: Float = 4.0f
+        private const val PICTURE_ROOM_COLOR: Int = 0x24808080
         internal const val FIND_MATCH_BG_COLOR: Int = 0x38888888
         internal const val ACTIVE_FIND_MATCH_BG_COLOR: Int = 0x88E5A93B.toInt()
 
