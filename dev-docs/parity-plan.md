@@ -334,4 +334,5 @@ Adam: "can we also do images w the right compression", then "go, i'll set up the
 - **`expo-image-picker` and `expo-image-manipulator`** on iPad.
 - **Cloudflare R2,** in an account Adam opens. *Cost:* one more company, and no spending cap found, so uploads stop at 8 GB in all.
 - **Each image has its own key,** kept in its row under the account's key. Joining another account then changes a line of text per image, not every file on every device. *Cost:* without its row, a file can't be opened, so rows are never deleted while the account lasts.
+- **A `saved_at` time on each image's row,** set when a phone or tablet first holds the file. Until then the web says "Only in your browser" beside it. *Cost:* the server can also see that time.
 - **Both stages share one test pass.** *Cost:* link cards on iPad wait for images, unless Cloudflare holds images up.

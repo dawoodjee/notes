@@ -2,7 +2,7 @@ import { addPicture, picture } from '../images/pictures.web';
 
 export const supportsPictures = true;
 export async function loadPicture(id: string) {
-  return (await picture(id))?.blob ?? null;
+  return picture(id);
 }
 
 // A filename alone must never attach one of the user's pictures to an

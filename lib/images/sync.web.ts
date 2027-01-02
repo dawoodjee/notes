@@ -2,14 +2,28 @@ import { getCurrentUserId } from '@/lib/auth/currentUser';
 import { getPowerSync, listAllNotes } from '@/lib/powersync/db';
 import { supabase } from '@/lib/supabase/client';
 import { usedImages } from './checks';
-import { imageFiles, infoOf, updateInfo, withFiles } from './files.web';
+import { ERASING, imageFiles, infoOf, updateInfo, withFiles } from './files.web';
 import { MAX_FILE } from './imageSize';
 import { changes, notify, readKey } from './pictures.web';
 import { imageText } from './strings';
 import { moveImages, type ImageApi } from './transfer';
 import type { ImageRow } from './plan';
 
-const api: ImageApi = {
+/** Long, for 5 MB over a slow connection. `stop` cuts it short. */
+const TRANSFER_MS = 180_000;
+/** After a failure. Otherwise rows, notes and the connection coming back start a pass. */
+const RETRY_MS = 60_000;
+
+function limited(stop: AbortSignal) {
+  const limit = new AbortController();
+  const end = () => limit.abort();
+  if (stop.aborted) end();
+  stop.addEventListener('abort', end);
+  const timer = setTimeout(end, TRANSFER_MS);
+  return { signal: limit.signal, done: () => { clearTimeout(timer); stop.removeEventListener('abort', end); } };
+}
+
+const imageApi = (stop: AbortSignal): ImageApi => ({
   async ask(action, id, size) {
     const { data, error } = await supabase.functions.invoke('images', { body: { action, id, size } });
     if (!error) return { ok: true, url: data.url };
@@ -17,17 +31,22 @@ const api: ImageApi = {
     throw error;
   },
   async put(url, bytes) {
-    const res = await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' },
-      body: bytes.slice(), signal: AbortSignal.timeout(30000) });
-    if (!res.ok) throw new Error('Upload failed');
+    const { signal, done } = limited(stop);
+    try {
+      const res = await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: bytes.slice(), signal });
+      if (!res.ok) throw new Error('Upload failed');
+    } finally { done(); }
   },
   async get(url) {
-    const res = await fetch(url, { signal: AbortSignal.timeout(30000) });
-    if (res.status === 404) return null;
-    if (!res.ok || Number(res.headers.get('content-length')) > MAX_FILE) throw new Error('Download failed');
-    return new Uint8Array(await res.arrayBuffer());
+    const { signal, done } = limited(stop);
+    try {
+      const res = await fetch(url, { signal });
+      if (res.status === 404) return null;
+      if (!res.ok || Number(res.headers.get('content-length')) > MAX_FILE) throw new Error('Download failed');
+      return new Uint8Array(await res.arrayBuffer());
+    } finally { done(); }
   },
-};
+});
 
 type Row = ImageRow & { key: string; user_id: string | null };
 
@@ -41,8 +60,12 @@ export function watchImages(user: string | null) {
   const abort = new AbortController();
   const channel = new BroadcastChannel('notes-images');
   const refresh = () => changes.dispatchEvent(new Event('refresh'));
-  channel.onmessage = refresh;
   let waiting = '';
+  channel.onmessage = ({ data }) => {
+    if (data === ERASING) stop();
+    else refresh();
+  };
+  const api = imageApi(abort.signal);
   const active = () => !abort.signal.aborted && getCurrentUserId() === user;
   async function pass() {
     if (!active()) return;
@@ -72,6 +95,7 @@ export function watchImages(user: string | null) {
     waiting = result.waiting ?? '';
   }
   let timer: ReturnType<typeof setTimeout>;
+  let retry: ReturnType<typeof setTimeout>;
   let running = false;
   let again = false;
   const schedule = () => {
@@ -79,9 +103,12 @@ export function watchImages(user: string | null) {
     timer = setTimeout(async () => {
       if (running) { again = true; return; }
       running = true;
-      try { await navigator.locks.request('notes-image-transfer', () => withFiles(pass)); } catch { /* Offline or locked. Next tick retries. */ }
+      let failed = false;
+      try { await navigator.locks.request('notes-image-transfer', () => withFiles(pass)); } catch { failed = true; }
       finally {
         running = false;
+        clearTimeout(retry);
+        if (active() && (failed || waiting === 'connection' || waiting === 'full')) retry = setTimeout(schedule, RETRY_MS);
         if (again && active()) { again = false; schedule(); }
       }
     }, 250);
@@ -89,13 +116,14 @@ export function watchImages(user: string | null) {
   db.watch('SELECT * FROM images', [], { onResult: () => { refresh(); schedule(); } }, { signal: abort.signal });
   db.watch('SELECT id, updated_at FROM notes', [], { onResult: schedule }, { signal: abort.signal });
   window.addEventListener('online', schedule);
-  const interval = setInterval(schedule, 10000);
-  return () => {
+  return stop;
+
+  function stop() {
     abort.abort();
     session.off = true;
     channel.close();
     clearTimeout(timer);
-    clearInterval(interval);
+    clearTimeout(retry);
     window.removeEventListener('online', schedule);
-  };
+  }
 }

@@ -394,6 +394,8 @@ export const EnrichedTextInput = ({
         },
         handleDOMEvents: {
           paste: (_, event) => {
+            // Word and spreadsheets add a picture of the copied text. The text is what was meant.
+            if (event.clipboardData?.getData('text/plain').trim()) return false;
             const files = Array.from(event.clipboardData?.files ?? []).filter(f => f.type.startsWith('image/'));
             if (!receive(editorInstanceRef.current, pictures.current, files)) return false;
             event.preventDefault();

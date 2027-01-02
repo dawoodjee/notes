@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { EnrichedTextInputProps } from 'react-native-enriched-html';
 import { useTheme } from '@/contexts/ThemeContext';
-import { addPicture, changes, notify, picture } from '@/lib/images/pictures.web';
+import { addPicture, changes, notify, onlyInBrowsers, picture } from '@/lib/images/pictures.web';
 import { imageIdOf } from '@/lib/images/imageTag';
 import { imageText as copy } from '@/lib/images/strings';
 
 type Options = NonNullable<EnrichedTextInputProps['webImages']>;
 type Props = Parameters<Options['render']>[0];
-type Source = { url: string; type: string; local?: boolean };
+type Source = { url: string; type: string; onlyHere: boolean };
 
 export function pickImage() {
   document.querySelector('.ProseMirror[contenteditable=true]')?.dispatchEvent(new Event('notes-pick-image'));
@@ -58,12 +58,19 @@ function Picture(props: Props) {
     if (!id) return;
     let disposed = false;
     let url = '';
+    let type = '';
     const load = async () => {
-      const result = await picture(id).catch(() => null);
-      if (disposed || url || !result) return;
-      url = URL.createObjectURL(result.blob);
-      set({ url, type: result.blob.type, local: result.local });
-      changes.removeEventListener('refresh', load);
+      const blob = url ? null : await picture(id).catch(() => null);
+      const onlyHere = await onlyInBrowsers(id).catch(() => true);
+      if (disposed) return;
+      if (blob && !url) {
+        url = URL.createObjectURL(blob);
+        type = blob.type;
+      }
+      if (!url) return;
+      set(now => now?.onlyHere === onlyHere ? now : { url, type, onlyHere });
+      // Keep listening until a phone or tablet has it, which takes the label away.
+      if (!onlyHere) changes.removeEventListener('refresh', load);
     };
     changes.addEventListener('refresh', load);
     void load();
@@ -87,7 +94,7 @@ function Picture(props: Props) {
       {source ? <img src={source.url} draggable={false} alt={alt}
         style={{ width: '100%', height: '100%', objectFit: 'contain' }}/> : copy.waiting}
     </span>
-    {source?.local && <span style={{ display: 'block', opacity: .72, marginTop: 4 }}>{copy.local}</span>}
+    {source?.onlyHere && <span style={{ display: 'block', opacity: .72, marginTop: 4 }}>{copy.local}</span>}
     {source && open && createPortal(<Viewer {...props} source={source} close={() => show(false)}/>, document.body)}
   </span>;
 }

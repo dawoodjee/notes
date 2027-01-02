@@ -21,7 +21,10 @@ create table public.images (
   -- asking the store, because every other device acts on it.
   sent_at timestamptz,
   -- A device needs the file and the 7 days are over. Cleared when it is sent.
-  wanted_at timestamptz
+  wanted_at timestamptz,
+  -- When a phone or tablet first held the file. Until then only browsers do, and
+  -- a browser may clear its storage, so the app says so beside the image.
+  saved_at timestamptz
 );
 
 alter table public.images enable row level security;
@@ -38,8 +41,8 @@ create policy "owners update their images"
 -- the row has the only copy of its key. "Start over" and account deletion remove
 -- rows below and by the cascade above.
 grant select on public.images to authenticated;
-grant insert (id, user_id, key, bytes, created_at, wanted_at) on public.images to authenticated;
-grant update (key, wanted_at) on public.images to authenticated;
+grant insert (id, user_id, key, bytes, created_at, wanted_at, saved_at) on public.images to authenticated;
+grant update (key, wanted_at, saved_at) on public.images to authenticated;
 grant select, update on public.images to service_role;
 
 alter publication powersync add table public.images;

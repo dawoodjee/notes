@@ -371,14 +371,14 @@ async function uploadSettingsEntry(database: AbstractPowerSyncDatabase, entry: C
  *
  * `sent_at` is never sent: the server writes it, and refuses it from here. That
  * is also why this isn't one upsert. Postgres checks an upsert's columns against
- * what this app may UPDATE, and it may update only the two below.
+ * what this app may UPDATE, and it may update only the three below.
  */
 async function uploadImageEntry(database: AbstractPowerSyncDatabase, entry: RowUpload<CrudEntry>) {
   if (entry.op === UpdateType.DELETE) return; // only ever removed by the server
   const row = await database.getOptional<Record<string, any>>('SELECT * FROM images WHERE id = ?', [entry.id]);
   if (!row) return;
 
-  const changeable = { key: row.key, wanted_at: row.wanted_at };
+  const changeable = { key: row.key, wanted_at: row.wanted_at, saved_at: row.saved_at };
   const changed = columnsToSend(changeable, entry.columns);
   if (Object.keys(changed).length > 0) {
     const { data, error } = await supabase.from(IMAGES_TABLE).update(changed).eq('id', entry.id).select('id');

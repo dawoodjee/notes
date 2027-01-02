@@ -27,7 +27,7 @@ test('add, undo, redo, describe, reload offline and remove', async ({ page, cont
   await add(page);
   const image = editor(page).locator('img[src^="blob:"]');
   await expect(image).toBeVisible();
-  await expect(page.getByText('Only in this browser')).toBeVisible();
+  await expect(page.getByText('Only in your browser')).toBeVisible();
   await page.keyboard.press('ControlOrMeta+z');
   await expect(image).toHaveCount(0);
   await page.keyboard.press('ControlOrMeta+Shift+z');
@@ -77,6 +77,24 @@ test('unsupported file, paste and drop', async ({ page }) => {
       return ctx.getImageData(0, 0, 1, 1).data[3];
     })).toBe(0);
   }
+});
+
+test('text copied with a picture of itself, as spreadsheets do, pastes as text', async ({ page }) => {
+  await openNotes(page);
+  await write(page, 'Numbers');
+  await page.keyboard.press('Enter');
+  await editor(page).evaluate((root) => {
+    const data = new DataTransfer();
+    data.setData('text/plain', 'copied cells');
+    data.setData('text/html', '<p>copied cells</p>');
+    data.items.add(new File([new Uint8Array([1])], 'cells.png', { type: 'image/png' }));
+    const event = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'clipboardData', { value: data });
+    root.dispatchEvent(event);
+  });
+  await expect(editor(page)).toContainText('copied cells');
+  await expect(editor(page).locator('img')).toHaveCount(0);
+  await expect(page.getByText('This browser can’t open that image.')).toBeHidden();
 });
 
 async function data(page: Page) {

@@ -78,6 +78,7 @@ export const imagesTable = new Table({
   created_at: column.text,
   sent_at: column.text, // server-written: when the file last reached the store
   wanted_at: column.text, // a device needs it sent again
+  saved_at: column.text, // when a phone or tablet first held the file
 });
 
 export const uiStateTable = new Table(

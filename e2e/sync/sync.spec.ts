@@ -386,6 +386,11 @@ test('pictures cross devices, expired or damaged copies are requested again, quo
     await expect(editor(tab).locator('img[src^="blob:"]')).toHaveCount(5, { timeout: 45000 });
     expect(store.puts).toHaveLength(8);
     await tab.close();
+    // Taken away by itself once a phone or tablet says it has them all.
+    await expect(editor(page).getByText('Only in your browser')).toHaveCount(5);
+    sql(`update images set saved_at=now() where user_id=${owner}`);
+    await expect(editor(page).getByText('Only in your browser')).toHaveCount(0, { timeout: 30000 });
+    await expect(editor(page).locator('img[src^="blob:"]')).toHaveCount(5);
     const foreign = sql(`with u as (insert into auth.users(id,email) values(gen_random_uuid(),'e2e-${run}-foreign@example.test') returning id)
       insert into images(id,user_id,key,bytes,sent_at) select gen_random_uuid(),id,'enc:v1:test',1,now() from u returning id`);
     const token = await firstRequest;

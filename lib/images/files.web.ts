@@ -2,8 +2,10 @@ import type { ImageFiles } from './transfer';
 
 // Separate metadata so listing files never pulls megabytes into JS. Each
 // pair of changes commits together, including in a private browsing session.
-type Info = { unused: number | null; local: boolean; sentFor?: string };
+type Info = { unused: number | null; sentFor?: string };
 const name = 'notes-images';
+/** Posted before erasing, so that no tab keeps a transfer going and the erase waiting. */
+export const ERASING = 'erasing';
 async function transaction<T>(mode: IDBTransactionMode,
   run: (info: IDBObjectStore, files: IDBObjectStore, result: (value: T) => void) => void): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -35,7 +37,7 @@ export const updateInfo = (id: string, change: Partial<Info>) => transaction<voi
   req.onsuccess = () => { if (req.result) info.put({ ...req.result, ...change }, id); };
 });
 
-export function storeFile(id: string, bytes: Uint8Array, local: boolean) {
+export function storeFile(id: string, bytes: Uint8Array) {
   try {
     if (!localStorage.getItem('notes-image-persist')) {
       localStorage.setItem('notes-image-persist', '1');
@@ -44,7 +46,7 @@ export function storeFile(id: string, bytes: Uint8Array, local: boolean) {
   } catch { /* Storage policy may deny persistence. The file can still be stored. */ }
   return transaction<void>('readwrite', (info, files) => {
     files.put(bytes, id);
-    info.put({ unused: null, local }, id);
+    info.put({ unused: null }, id);
   });
 }
 
@@ -63,7 +65,7 @@ export const imageFiles: ImageFiles = {
     const req = files.get(id);
     req.onsuccess = () => done(req.result ?? null);
   }),
-  write: (id, bytes) => storeFile(id, bytes, false),
+  write: storeFile,
   setUnused: (id, unused) => updateInfo(id, { unused }),
   remove: id => transaction('readwrite', (info, files) => { info.delete(id); files.delete(id); }),
 };
@@ -73,5 +75,8 @@ export function withFiles<T>(run: () => Promise<T>) {
 }
 
 export async function eraseImages() {
+  const channel = new BroadcastChannel(name);
+  channel.postMessage(ERASING);
+  channel.close();
   await navigator.locks.request(name, () => transaction<void>('readwrite', (info, files) => { info.clear(); files.clear(); }));
 }
