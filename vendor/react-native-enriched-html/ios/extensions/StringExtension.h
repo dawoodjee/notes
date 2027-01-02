@@ -1,5 +1,5 @@
 #include "string"
-#import <UIKit/UIKit.h>
+#import <Foundation/Foundation.h>
 #pragma once
 
 @interface NSString (StringExtension)

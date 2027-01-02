@@ -1,3 +1,7 @@
+import { Platform } from 'react-native';
+import { Image as PictureIcon } from 'lucide-react-native';
+import { pickImage } from './NotePictures';
+import { imageText } from '@/lib/images/strings';
 import React, { useRef } from 'react';
 import type { View } from 'react-native';
 
@@ -50,8 +54,9 @@ export function FormatCentre({
   return (
     <IconButtonGroup>
       <FormatButton onPress={onTextStyles} disabled={!canFormat} />
+      {(Platform.OS === 'web' || Platform.OS === 'ios') && <IconButton icon={PictureIcon} label={imageText.add} onPress={pickImage} disabled={!canFormat} />}
       {besideAa(last)
-        .slice(0, shown)
+        .slice(0, (Platform.OS === 'web' || Platform.OS === 'ios') && shown === 1 ? 0 : shown)
         .map((key) => (
           <BesideAa
             key={key}

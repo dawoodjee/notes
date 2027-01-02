@@ -1,4 +1,6 @@
 import { describe, expect, it } from './harness';
+import privateHosts from './fixtures/privateHosts.json';
+import publicHosts from './fixtures/publicHosts.json';
 import { address } from '../lib/notes/address';
 
 describe('public links', () => {
@@ -21,11 +23,10 @@ describe('public links', () => {
     }
   });
   it('a picture never loads from the reader\'s own network', () => {
-    for (const host of ['localhost','localHost.','a.local','a.localhost','10.1.0.2',
-      '0.0.0.0','127.1','0x7f000001','2130706433','100.64.0.1','100.127.255.255','169.254.1.2',
-      '172.31.0.2','192.168.0.1','[::]','[::1]','[fc00::1]','[fe80::2]',
-      '[::ffff:192.168.1.2]','[::ffff:7f00:1]','router','intranet'])
+    for (const host of privateHosts)
       expect(address('https://' + host + '/a.png', true)).toBe(null);
-    expect(address('https://images.example.org/a.png?x=1', true)).toBe('https://images.example.org/a.png?x=1');
+    // 192.0.66.x is WordPress's host, next to two reserved blocks.
+    for (const host of publicHosts)
+      expect(address('https://' + host + '/a.png?x=1', true)).toBe('https://' + host + '/a.png?x=1');
   });
 });

@@ -26,6 +26,7 @@ import com.adawoodjee.notes.data.db.SyncMetaEntity
 import com.adawoodjee.notes.data.db.SyncState
 import com.adawoodjee.notes.data.db.UserSettingDao
 import com.adawoodjee.notes.data.db.UserSettingEntity
+import com.adawoodjee.notes.data.images.ImageSync
 import com.adawoodjee.notes.data.security.Vault
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,6 +51,7 @@ class SyncEngine(
     private val folderDao: FolderDao? = null,
     private val userSettingDao: UserSettingDao? = null,
     private val accountDeletionDao: AccountDeletionDao? = null,
+    private val images: ImageSync? = null,
 ) {
     private val syncMutex = Mutex()
     private val _syncStatus = MutableStateFlow<SyncStatus>(SyncStatus.Idle)
@@ -85,6 +87,7 @@ class SyncEngine(
                     pushDirtySettings(userSettingDao, session.userId)
                 }
                 purgeExpiredTrash(DEFAULT_TRASH_RETENTION_DAYS)
+                images?.start()
                 syncDao.clearIssue(APP_SYNC_ISSUE_KEY)
                 if (_syncStatus.value != SyncStatus.Offline) {
                     _syncStatus.value = SyncStatus.Synced(nowIsoProvider())

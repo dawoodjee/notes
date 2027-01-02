@@ -16,7 +16,7 @@ import EnrichedTextInputNativeComponent, {
   type OnSetValueResultEvent,
 } from '../spec/EnrichedTextInputNativeComponent';
 import {
-  processColor,
+  Platform, processColor,
   type ColorValue,
   type HostComponent,
   type HostInstance,
@@ -83,6 +83,7 @@ export const EnrichedTextInput = ({
   onChangeText,
   onChangeHtml,
   onChangeState,
+  iosLinks,
   onLinkDetected,
   onMentionDetected,
   onStartMention,
@@ -104,6 +105,12 @@ export const EnrichedTextInput = ({
   ...rest
 }: EnrichedTextInputProps) => {
   const nativeRef = useRef<ComponentType | null>(null);
+
+  const linkStyle = iosLinks?.style;
+  useEffect(() => {
+    if (linkStyle && nativeRef.current)
+      Commands.notesLink(nativeRef.current, JSON.stringify({ defaultStyle: linkStyle }));
+  }, [linkStyle]);
 
   const nextHtmlRequestId = useRef(1);
   const pendingHtmlRequests = useRef(new Map<number, HtmlRequest>());
@@ -306,6 +313,9 @@ export const EnrichedTextInput = ({
     removeLink: (start: number, end: number) => {
       Commands.removeLink(nullthrows(nativeRef.current), start, end);
     },
+    pickImages: () => {
+      if (Platform.OS === 'ios') Commands.notesLink(nullthrows(nativeRef.current), '{"pickImages":true}');
+    },
     setImage: (uri: string, width: number, height: number) => {
       Commands.addImage(nullthrows(nativeRef.current), uri, width, height);
     },
@@ -461,6 +471,20 @@ export const EnrichedTextInput = ({
       isOnChangeTextSet={onChangeText !== undefined}
       isOnScrollSet={onScroll !== undefined}
       onChangeState={onChangeState}
+      onNotesLink={iosLinks && (({ nativeEvent }) => {
+        const event = JSON.parse(nativeEvent.payload);
+        const target = nativeRef.current;
+        iosLinks.show({
+          ...event,
+          focus: () => {
+            if (target && nativeRef.current === target) Commands.focus(target);
+          },
+          apply: (change) => {
+            if (target && nativeRef.current === target)
+              Commands.notesLink(target, JSON.stringify({ id: event.id, change }));
+          },
+        });
+      })}
       onLinkDetected={handleLinkDetected}
       onMentionDetected={handleMentionDetected}
       onMention={handleMentionEvent}

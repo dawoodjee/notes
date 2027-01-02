@@ -18,7 +18,9 @@ export const StripMarksInCodeBlockPlugin = Extension.create({
           newState.doc.descendants((node, pos) => {
             if (node.type.name === 'codeBlock') {
               allMarks.forEach((markType) => {
-                if (markType.name === 'customStyle') {
+                // A stored link carries a destination, even inside code.
+                // Typing anywhere else in the note must not discard it.
+                if (markType.name === 'customStyle' || markType.name === 'link') {
                   return;
                 }
                 tr.removeMark(pos + 1, pos + node.nodeSize - 1, markType);

@@ -1,3 +1,4 @@
+import { eraseImages } from '@/lib/images/files';
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { AppState, AppStateStatus } from 'react-native';
 import { Session } from '@supabase/supabase-js';
@@ -10,6 +11,7 @@ import {
 } from '@/lib/account/deletion';
 import { getPowerSync, connectPowerSync, claimUnownedNotes } from '@/lib/powersync/db';
 import { claimUnownedFolders } from '@/lib/powersync/folders';
+import { claimUnownedImages } from '@/lib/powersync/images';
 import { getCurrentSession, setCurrentSession } from '@/lib/auth/currentUser';
 import { runSerialized } from '@/lib/auth/serializeAuthWork';
 import { connectRetryDelayMs } from '@/lib/auth/connectRetry';
@@ -149,6 +151,7 @@ async function claimAndConnect(userId: string): Promise<void> {
   // and erased at the first checkpoint -- taking the user's folder structure
   // with it. Claimed here, before connecting, on every path that connects.
   await claimUnownedFolders(userId);
+  await claimUnownedImages(userId);
   await connectPowerSync();
 }
 
@@ -316,6 +319,7 @@ async function becomeAuthenticatedLocally(
       setPendingAdoption(null);
       clearUndoStore();
       await getPowerSync().disconnectAndClear();
+      await eraseImages();
     }
 
     setCurrentSession(newSession);

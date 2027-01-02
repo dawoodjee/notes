@@ -166,5 +166,69 @@
   {
     "name": "Quoted card",
     "html": "<html>\n<h1>Quoted card</h1>\n<blockquote>\n<p><a href=\"https://alps.test/square\" data-notes-layout=\"square\" data-notes-title=\"High &amp; low\" data-notes-image=\"https://images.test/peak.png\">Peak</a></p>\n</blockquote>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "Pill positions",
+    "html": "<html>\n<h1>Pill positions</h1>\n<p><a href=\"https://www.example.test/?x=1&amp;y=2\" data-notes-layout=\"pill\">Map</a> starts</p>\n<p>In <a href=\"https://www.example.test/?x=1&amp;y=2\" data-notes-layout=\"pill\">Map</a> between</p>\n<p>Ends <a href=\"https://www.example.test/?x=1&amp;y=2\" data-notes-layout=\"pill\">Map</a></p>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "Pill neighbours",
+    "html": "<html>\n<h1>Pill neighbours</h1>\n<p><a href=\"https://www.example.test/?x=1&amp;y=2\" data-notes-layout=\"pill\">Map</a><a href=\"https://www.example.test/?x=1&amp;y=2\" data-notes-layout=\"pill\">Map</a><a href=\"https://www.example.test/?x=1&amp;y=2\" data-notes-layout=\"pill\">Other</a></p>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "Pill marks",
+    "html": "<html>\n<h1>Pill marks</h1>\n<p><b>Before </b><a href=\"https://www.example.test/?x=1&amp;y=2\" data-notes-layout=\"pill\"><b>One <i>two</i> &amp; <u>three</u></b></a><b> after</b></p>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "Pill Unicode",
+    "html": "<html>\n<h1>Pill Unicode</h1>\n<p><a href=\"https://www.example.test/?x=1&amp;y=2\" data-notes-layout=\"pill\" data-notes-title=\"A &amp; &quot;B&quot;\" data-notes-next=\"&lt;x&gt; &amp; 🚀\">عربي 👩🏿‍💻 &amp; \"Zürich\"</a></p>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "Pill blocks",
+    "html": "<html>\n<h1>Pill blocks</h1>\n<h2><a href=\"https://www.example.test/?x=1&amp;y=2\" data-notes-layout=\"pill\">Map</a></h2>\n<blockquote>\n<p><a href=\"https://www.example.test/?x=1&amp;y=2\" data-notes-layout=\"pill\">Map</a></p>\n</blockquote>\n<ol>\n<li><a href=\"https://www.example.test/?x=1&amp;y=2\" data-notes-layout=\"pill\">Map</a></li>\n</ol>\n<ul data-type=\"checkbox\">\n<li checked><a href=\"https://www.example.test/?x=1&amp;y=2\" data-notes-layout=\"pill\">Map</a></li>\n<li>Next</li>\n</ul>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "Pill in code",
+    "html": "<html>\n<h1>Pill in code</h1>\n<codeblock>\n<p>See <a href=\"https://www.example.test/?x=1&amp;y=2\" data-notes-layout=\"pill\">Map</a></p>\n</codeblock>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "Pill and divider",
+    "html": "<html>\n<h1>Pill and divider</h1>\n<p><a href=\"https://www.example.test/?x=1&amp;y=2\" data-notes-layout=\"pill\">Map</a><hr><a href=\"https://www.example.test/?x=1&amp;y=2\" data-notes-layout=\"pill\">Map</a></p>\n<hr>\n<p><a href=\"https://www.example.test/?x=1&amp;y=2\" data-notes-layout=\"pill\">Map</a></p>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "Lists around quotes",
+    "html": "<html>\n<h1>Lists around quotes</h1>\n<blockquote>\n<p>t</p>\n</blockquote>\n<ol>\n<li>t</li>\n</ol>\n<blockquote>\n<p>t</p>\n</blockquote>\n<ul>\n<li>t</li>\n</ul>\n<blockquote>\n<p>t</p>\n</blockquote>\n<ul data-type=\"dash\">\n<li>t</li>\n</ul>\n<blockquote>\n<p>t</p>\n</blockquote>\n<ul data-type=\"checkbox\">\n<li checked>t</li>\n</ul>\n<blockquote>\n<p>t</p>\n</blockquote>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "Lists around code",
+    "html": "<html>\n<h1>Lists around code</h1>\n<codeblock>\n<p>t</p>\n</codeblock>\n<ol>\n<li>t</li>\n</ol>\n<codeblock>\n<p>t</p>\n</codeblock>\n<ul>\n<li>t</li>\n</ul>\n<codeblock>\n<p>t</p>\n</codeblock>\n<ul data-type=\"dash\">\n<li>t</li>\n</ul>\n<codeblock>\n<p>t</p>\n</codeblock>\n<ul data-type=\"checkbox\">\n<li checked>t</li>\n</ul>\n<codeblock>\n<p>t</p>\n</codeblock>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "square positions",
+    "html": "<html>\n<h1>square positions</h1>\n<p><a href=\"https://alps.test/square\" data-notes-layout=\"square\" data-notes-title=\"Mountain &amp; lake\">Lake 👩🏿‍💻</a> starts</p>\n<p>In <a href=\"https://alps.test/square\" data-notes-layout=\"square\" data-notes-title=\"Mountain &amp; lake\">Lake 👩🏿‍💻</a> between</p>\n<p>Ends <a href=\"https://alps.test/square\" data-notes-layout=\"square\" data-notes-title=\"Mountain &amp; lake\">Lake 👩🏿‍💻</a></p>\n<p><a href=\"https://alps.test\" data-notes-layout=\"pill\">Map</a><a href=\"https://alps.test/square\" data-notes-layout=\"square\" data-notes-title=\"Mountain &amp; lake\">Lake 👩🏿‍💻</a><a href=\"https://alps.test\" data-notes-layout=\"pill\">Map</a></p>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "url positions",
+    "html": "<html>\n<h1>url positions</h1>\n<p><a href=\"https://alps.test/url\" data-notes-layout=\"url\" data-notes-title=\"Mountain &amp; lake\">Lake 👩🏿‍💻</a> starts</p>\n<p>In <a href=\"https://alps.test/url\" data-notes-layout=\"url\" data-notes-title=\"Mountain &amp; lake\">Lake 👩🏿‍💻</a> between</p>\n<p>Ends <a href=\"https://alps.test/url\" data-notes-layout=\"url\" data-notes-title=\"Mountain &amp; lake\">Lake 👩🏿‍💻</a></p>\n<p><a href=\"https://alps.test\" data-notes-layout=\"pill\">Map</a><a href=\"https://alps.test/url\" data-notes-layout=\"url\" data-notes-title=\"Mountain &amp; lake\">Lake 👩🏿‍💻</a><a href=\"https://alps.test\" data-notes-layout=\"pill\">Map</a></p>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "title positions",
+    "html": "<html>\n<h1>title positions</h1>\n<p><a href=\"https://alps.test/title\" data-notes-layout=\"title\" data-notes-title=\"Mountain &amp; lake\">alps.test/title</a> starts</p>\n<p>In <a href=\"https://alps.test/title\" data-notes-layout=\"title\" data-notes-title=\"Mountain &amp; lake\">alps.test/title</a> between</p>\n<p>Ends <a href=\"https://alps.test/title\" data-notes-layout=\"title\" data-notes-title=\"Mountain &amp; lake\">alps.test/title</a></p>\n<p><a href=\"https://alps.test\" data-notes-layout=\"pill\">Map</a><a href=\"https://alps.test/title\" data-notes-layout=\"title\" data-notes-title=\"Mountain &amp; lake\">alps.test/title</a><a href=\"https://alps.test\" data-notes-layout=\"pill\">Map</a></p>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "Image alone",
+    "html": "<html>\n<h1>Image alone</h1>\n<p><img src=\"notes-image:3f0c9a52-6a1e-4c0b-9a57-0d6a1a2b3c4d\" alt=\"\" width=\"320\" height=\"240\"/></p>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "Image between",
+    "html": "<html>\n<h1>Image between</h1>\n<p>Before <img src=\"notes-image:3f0c9a52-6a1e-4c0b-9a57-0d6a1a2b3c4d\" alt=\"\" width=\"320\" height=\"240\"/> after</p>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "Images together",
+    "html": "<html>\n<h1>Images together</h1>\n<p><img src=\"notes-image:3f0c9a52-6a1e-4c0b-9a57-0d6a1a2b3c4d\" alt=\"\" width=\"320\" height=\"240\"/><img src=\"notes-image:4f0c9a52-6a1e-4c0b-9a57-0d6a1a2b3c4d\" alt=\"\" width=\"320\" height=\"240\"/></p>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "Image description",
+    "html": "<html>\n<h1>Image description</h1>\n<p><img src=\"notes-image:3f0c9a52-6a1e-4c0b-9a57-0d6a1a2b3c4d\" alt=\"&lt;Tea&gt; &amp; &quot;水&quot;\" width=\"320\" height=\"240\"/></p>\n<p>Type here</p>\n</html>"
   }
 ]

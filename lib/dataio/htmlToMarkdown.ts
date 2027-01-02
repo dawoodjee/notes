@@ -50,13 +50,14 @@ export interface MarkdownResult {
 
 interface Ctx {
   unmapped: Set<string>;
+  imagePath?: (src: string) => string;
 }
 
 /** Tags that are formatting-free wrappers: descend into them without comment. */
 const TRANSPARENT = new Set(['html', 'body', 'div', 'span', 'section', 'article', 'main', 'label']);
 
-export function htmlToMarkdown(body: string): MarkdownResult {
-  const ctx: Ctx = { unmapped: new Set() };
+export function htmlToMarkdown(body: string, imagePath?: Ctx['imagePath']): MarkdownResult {
+  const ctx: Ctx = { unmapped: new Set(), imagePath };
   const blocks = renderBlocks(parseHtml(body), ctx);
   const markdown = blocks.join('\n\n').trim();
   return {
@@ -287,7 +288,7 @@ function renderInlineElement(node: HtmlElement, ctx: Ctx): string {
     case 'img': {
       const src = node.attrs.src ?? '';
       if (!src) return '';
-      return `![${escapeInline(node.attrs.alt ?? '')}](${linkTarget(src)})`;
+      return `![${escapeInline(node.attrs.alt ?? '')}](${linkTarget(ctx.imagePath?.(src) ?? src)})`;
     }
     case 'br':
       // CommonMark's hard line break.

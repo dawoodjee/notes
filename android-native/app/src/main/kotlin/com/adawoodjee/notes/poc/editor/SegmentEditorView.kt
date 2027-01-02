@@ -132,6 +132,19 @@ class SegmentEditorController {
         }
     }
 
+    internal var onPictureTapped: ((TappedPicture) -> Unit)? = null
+    internal var onPicturesReceived: ((NotesEditText, List<android.net.Uri>, Any) -> Unit)? = null
+
+    internal fun redrawPictures() {
+        for (ref in segmentEditors.values) ref.get()?.redrawPictures()
+    }
+
+    /** A new description, or null to take it out. */
+    internal fun changePicture(picture: TappedPicture, alt: String?) {
+        val editor = segmentEditors[picture.segmentId]?.get() ?: return
+        editor.changePicture(picture.at, picture.image.id, alt)
+    }
+
     private var activeEditorRef: WeakReference<NotesEditText>? = null
     private val segmentEditors = LinkedHashMap<String, WeakReference<NotesEditText>>()
     private var pendingDocument: NoteDocument? = null
@@ -161,6 +174,8 @@ class SegmentEditorController {
         segmentEditors[segmentId] = WeakReference(editText)
         editText.editorSegmentId = segmentId
         editText.showSoftInputOnFocus = !softKeyboardHidden
+        editText.onPictureTapped = { onPictureTapped?.invoke(it) }
+        editText.onPicturesReceived = { pictures, permission -> onPicturesReceived?.invoke(editText, pictures, permission) }
         editText.onSelectionStyleChanged = { state ->
             if (activeEditorRef?.get() === editText) {
                 _styleState.value = state

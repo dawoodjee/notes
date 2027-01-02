@@ -27,5 +27,6 @@ typedef NS_ENUM(NSInteger, StyleType) {
   Underline,
   Strikethrough,
   Divider,
+  Card,
   None,
 };

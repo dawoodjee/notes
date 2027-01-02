@@ -43,7 +43,8 @@ void EnrichedTextInputViewEventEmitter::onChangeText(OnChangeText event) const {
 void EnrichedTextInputViewEventEmitter::onChangeHtml(OnChangeHtml event) const {
   dispatchEvent("changeHtml", [event=std::move(event)](jsi::Runtime &runtime) {
     auto payload = jsi::Object(runtime);
-    payload.setProperty(runtime, "value", event.value);
+    payload.setProperty(runtime, "notesChange", event.notesChange);
+payload.setProperty(runtime, "value", event.value);
     return payload;
   });
 }
@@ -205,6 +206,15 @@ payload.setProperty(runtime, "alignment", event.alignment);
   customStyle.setProperty(runtime, "fontFamily", event.customStyle.fontFamily);
   payload.setProperty(runtime, "customStyle", customStyle);
 }
+    return payload;
+  });
+}
+
+
+void EnrichedTextInputViewEventEmitter::onNotesLink(OnNotesLink event) const {
+  dispatchEvent("notesLink", [event=std::move(event)](jsi::Runtime &runtime) {
+    auto payload = jsi::Object(runtime);
+    payload.setProperty(runtime, "payload", event.payload);
     return payload;
   });
 }

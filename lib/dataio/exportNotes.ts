@@ -1,3 +1,6 @@
+import { imageIdOf, imageIdsIn } from '../images/imageTag';
+import { imageText } from '../images/strings';
+import { loadPicture, supportsPictures } from './archivePictures';
 import { strToU8, zipSync } from 'fflate';
 
 import { markUsed } from '@/lib/counts/store';
@@ -61,7 +64,8 @@ export function startExport(scope: ExportScope): Promise<void> {
     }
 
     const exportedAt = new Date().toISOString();
-    const plan = planExport(layoutFolders, layoutNotes, scope, exportedAt, converted);
+    const paths = new Map<string, string>();
+    const plan = planExport(layoutFolders, layoutNotes, scope, exportedAt, converted, paths);
     const total = plan.noteCount + plan.trashedCount;
 
     const report: JobReport = { lines: [], problems: [] };
@@ -75,7 +79,31 @@ export function startExport(scope: ExportScope): Promise<void> {
     progress('Compressing', 0, 1);
     await yieldToUi();
     const files: Record<string, Uint8Array> = {};
-    for (const entry of plan.entries) files[entry.path] = strToU8(entry.content);
+    const bodies = new Map(layoutNotes.map(n => [n.id, n.body]));
+    const media = new Map<string, string>();
+    for (const entry of plan.entries) {
+      let text = entry.content;
+      const body = bodies.get(paths.get(entry.path) ?? '');
+      if (supportsPictures && body && imageIdsIn(body).length) {
+        const root = '../'.repeat(entry.path.split('/').length - 1);
+        for (const id of imageIdsIn(body)) {
+          if (media.has(id)) continue;
+          const blob = await loadPicture(id).catch(() => null);
+          if (!blob) {
+            if (!report.problems.includes(imageText.missing)) report.problems.push(imageText.missing);
+            continue;
+          }
+          const path = 'Images/' + id + '.' + blob.type.split('/')[1];
+          media.set(id, path);
+          files[path] = new Uint8Array(await blob.arrayBuffer());
+        }
+        text = htmlToMarkdown(body, src => {
+          const path = media.get(imageIdOf(src) ?? '');
+          return path ? root + path : src;
+        }).markdown;
+      }
+      files[entry.path] = strToU8(text);
+    }
     const zipped = zipSync(files, { level: 6 });
 
     progress('Saving', 1, 1);

@@ -30,6 +30,7 @@ class SyncRetryWorker(
 
         return try {
             app.syncEngine.syncNow()
+            ImageWorker.enqueue(app)
             when (app.syncEngine.syncStatus.value) {
                 SyncStatus.Offline, is SyncStatus.Error -> Result.retry()
                 else -> Result.success()
@@ -63,6 +64,7 @@ class SyncRetryWorker(
 
         fun cancel(context: Context) {
             WorkManager.getInstance(context.applicationContext).cancelUniqueWork(UNIQUE_WORK_NAME)
+            ImageWorker.cancel(context)
         }
     }
 }

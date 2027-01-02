@@ -131,18 +131,6 @@ const SHARED: { id: string; body: string }[] = __DEV__
 const MARK = 'Type here';
 const typed = (body: string) => body.replace(MARK, `${MARK}x`);
 
-/** The caret just after MARK. The editor leaves out its own invisible characters. */
-function caretIn(body: string): number {
-  let at = 0;
-  for (const line of readLines(body) ?? []) {
-    const text = line.units.map((u) => (u.atom ? '\uFFFC' : u.ch)).join('');
-    const found = text.indexOf(MARK);
-    if (found >= 0) return at + found + MARK.length;
-    at += text.length + 1;
-  }
-  return 0;
-}
-
 function keeps(rendered: string, wanted: string): boolean {
   const [a, b] = [readLines(rendered), readLines(wanted)];
   return !!a && !!b && sameLines(a, b);
@@ -155,6 +143,8 @@ export default function DevRoundtrip() {
   const [results, setResults] = useState<Result[]>([]);
   const [error, setError] = useState<string | null>(null);
   const ref = useRef<EnrichedTextInputInstance>(null);
+  // The editor's own text, which positions count in: a link can show other words than it stores.
+  const shown = useRef('');
 
   // The database opens after unlock; wait for it rather than assume it.
   useEffect(() => {
@@ -202,7 +192,8 @@ export default function DevRoundtrip() {
       let rendered = '';
       if (typing) {
         ref.current?.focus();
-        ref.current?.setSelection(caretIn(current.body), caretIn(current.body));
+        const caret = shown.current.indexOf(MARK) + MARK.length;
+        ref.current?.setSelection(caret, caret);
         // As long as the key takes: it comes from outside the app.
         while (!over && !rendered.includes(`${MARK}x`)) {
           await new Promise((r) => setTimeout(r, 200));
@@ -255,6 +246,7 @@ export default function DevRoundtrip() {
             key={current.id}
             ref={ref}
             defaultValue={toEnrichedHtml(current.body)}
+            onChangeText={(e) => (shown.current = e.nativeEvent.value)}
             style={{ flex: 1, fontSize: 17 }}
           />
         </View>

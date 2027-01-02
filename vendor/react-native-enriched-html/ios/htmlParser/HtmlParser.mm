@@ -6,6 +6,7 @@
 #import "interfaces/CustomStyleData.h"
 #import "interfaces/ImageData.h"
 #import "interfaces/LinkData.h"
+#import "interfaces/LinkCard.h"
 #import "interfaces/MentionParams.h"
 #import "interfaces/StyleHeaders.h"
 #import "interfaces/StylePair.h"
@@ -587,6 +588,11 @@
 + (NSArray *_Nonnull)getTextAndStylesFromHtml:(NSString *_Nonnull)fixedHtml
                                        config:
                                            (EnrichedConfig *_Nullable)config {
+  return [self getTextAndStylesFromHtml:fixedHtml cardsFrom:NSNotFound];
+}
+
++ (NSArray *)getTextAndStylesFromHtml:(NSString *)fixedHtml
+                             cardsFrom:(NSUInteger)firstCard {
   NSMutableString *plainText = [[NSMutableString alloc] initWithString:@""];
   NSMutableDictionary *ongoingTags = [[NSMutableDictionary alloc] init];
   NSMutableArray *initiallyProcessedTags = [[NSMutableArray alloc] init];
@@ -617,6 +623,30 @@
     unichar currentCharacterChar = [fixedHtml characterAtIndex:i];
 
     if (currentCharacterChar == '<') {
+      // Count a card in plainText immediately, so all enclosing styles,
+      // list states and alignments use the same offsets as TextKit. Images
+      // and dividers are still inserted later by applyProcessedStyles.
+      if (!insideTag && firstCard != NSNotFound &&
+          !ongoingTags[@"mention"] && !ongoingTags[@"a"] && !ongoingTags[@"code"] &&
+          i + 1 < fixedHtml.length && [fixedHtml characterAtIndex:i + 1] == 'a') {
+        LinkCard *card = [LinkCard cardInHTML:fixedHtml atIndex:i];
+        // Identical Title/URL labels take the ordinary inline path so all
+        // their marks remain editable. Projected words retain their anchor.
+        BOOL projected = card && !card.attachment &&
+            [card.display compare:card.link.text options:NSLiteralSearch] != NSOrderedSame;
+        if (card && (card.attachment || projected || ongoingTags[@"codeblock"])) {
+          BOOL asText = ongoingTags[@"codeblock"] || (NSUInteger)i < firstCard;
+          BOOL project = projected && !asText;
+          asText |= project;
+          NSString *display = project ? card.display : asText ? card.link.text : @"\uFFFC";
+          NSRange position = NSMakeRange(plainText.length + precedingImageCount, display.length);
+          [initiallyProcessedTags addObject:@[card, [NSValue valueWithRange:position], @(asText), @(project)]];
+          [plainText appendString:display];
+          lastTagWasBr = NO;
+          i += card.html.length - 1;
+          continue;
+        }
+      }
       // opening the tag, mark that we are inside and getting its name
       insideTag = YES;
       gettingTagName = YES;
@@ -637,7 +667,17 @@
         isSelfClosing = YES;
       }
 
-      if ([currentTagName isEqualToString:@"br"]) {
+      // Count note pictures now, like a card. Selection, marks and the next
+      // paragraph then see one UTF-16 character even during paste.
+      if (!closingTag && firstCard != NSNotFound && [currentTagName isEqual:@"img"]) {
+        ImageData *picture = [ImageData fromAttributes:currentTagParams];
+        if (picture.html) {
+          NSRange position = NSMakeRange(plainText.length + precedingImageCount, 1);
+          [initiallyProcessedTags addObject:@[picture, [NSValue valueWithRange:position]]];
+          [plainText appendString:@"\uFFFC"];
+          lastTagWasBr = NO;
+        }
+      } else if ([currentTagName isEqualToString:@"br"]) {
         lastTagWasBr = YES;
         // do nothing, we don't include these tags in styles
       } else if ([currentTagName isEqualToString:@"li"]) {
@@ -841,6 +881,22 @@
   NSMutableArray *processedStyles = [[NSMutableArray alloc] init];
 
   for (NSArray *arr in initiallyProcessedTags) {
+    if ([arr[0] isKindOfClass:ImageData.class]) {
+      StylePair *pair = [StylePair new];
+      pair.rangeValue = arr[1];
+      pair.styleValue = arr[0];
+      [processedStyles addObject:@[@(Image), pair]];
+      continue;
+    }
+    if ([arr[0] isKindOfClass:LinkCard.class]) {
+      StylePair *pair = [StylePair new];
+      pair.rangeValue = arr[1];
+      BOOL asText = [arr[2] boolValue];
+      pair.styleValue = asText ? [arr[0] fallbackLink] : arr[0];
+      if ([arr[3] boolValue]) ((LinkData *)pair.styleValue).projection = ((LinkCard *)arr[0]).display;
+      [processedStyles addObject:@[@(asText ? Link : Card), pair]];
+      continue;
+    }
     NSString *tagName = (NSString *)arr[0];
     NSValue *tagRangeValue = (NSValue *)arr[1];
     NSMutableString *params = [[NSMutableString alloc] initWithString:@""];
@@ -858,69 +914,8 @@
     } else if ([tagName isEqualToString:@"hr"]) {
       [styleArr addObject:@([DividerStyle getType])];
     } else if ([tagName isEqualToString:@"img"]) {
-      NSRegularExpression *srcRegex =
-          [NSRegularExpression regularExpressionWithPattern:@"src=\"([^\"]*)\""
-                                                    options:0
-                                                      error:nullptr];
-      NSTextCheckingResult *match =
-          [srcRegex firstMatchInString:params
-                               options:0
-                                 range:NSMakeRange(0, params.length)];
-
-      if (match == nullptr) {
-        continue;
-      }
-
-      NSRange srcRange = match.range;
       [styleArr addObject:@([ImageStyle getType])];
-      // cut only the uri from the src="..." string
-      NSString *uri =
-          [params substringWithRange:NSMakeRange(srcRange.location + 5,
-                                                 srcRange.length - 6)];
-      ImageData *imageData = [[ImageData alloc] init];
-      imageData.uri = [NSString stringByUnescapingHtmlAttribute:uri];
-      NSRegularExpression *altRegex = [NSRegularExpression
-          regularExpressionWithPattern:@"(?:^|\\s)alt=\"([^\"]*)\""
-                               options:NSRegularExpressionCaseInsensitive
-                                 error:nil];
-      NSTextCheckingResult *alt = [altRegex firstMatchInString:params
-          options:0 range:NSMakeRange(0, params.length)];
-      if (alt) {
-        imageData.alt = [NSString stringByUnescapingHtmlAttribute:
-            [params substringWithRange:[alt rangeAtIndex:1]]];
-      }
-
-      NSRegularExpression *widthRegex = [NSRegularExpression
-          regularExpressionWithPattern:@"width=\"([0-9.]+)\""
-                               options:0
-                                 error:nil];
-      NSTextCheckingResult *widthMatch =
-          [widthRegex firstMatchInString:params
-                                 options:0
-                                   range:NSMakeRange(0, params.length)];
-
-      if (widthMatch) {
-        NSString *widthString =
-            [params substringWithRange:[widthMatch rangeAtIndex:1]];
-        imageData.width = [widthString floatValue];
-      }
-
-      NSRegularExpression *heightRegex = [NSRegularExpression
-          regularExpressionWithPattern:@"height=\"([0-9.]+)\""
-                               options:0
-                                 error:nil];
-      NSTextCheckingResult *heightMatch =
-          [heightRegex firstMatchInString:params
-                                  options:0
-                                    range:NSMakeRange(0, params.length)];
-
-      if (heightMatch) {
-        NSString *heightString =
-            [params substringWithRange:[heightMatch rangeAtIndex:1]];
-        imageData.height = [heightString floatValue];
-      }
-
-      stylePair.styleValue = imageData;
+      stylePair.styleValue = [ImageData fromAttributes:params];
     } else if ([tagName isEqualToString:@"u"]) {
       [styleArr addObject:@([UnderlineStyle getType])];
     } else if ([tagName isEqualToString:@"s"]) {
@@ -952,6 +947,7 @@
       [styleArr addObject:@([LinkStyle getType])];
 
       LinkData *linkData = [[LinkData alloc] init];
+      if (notes.count) linkData.occurrence = [NSObject new];
       linkData.notes = notes;
       linkData.url = url;
       linkData.text = arr[3];
@@ -1133,7 +1129,7 @@
     for (NSNumber *type in host.stylesDict) {
       StyleBase *style = host.stylesDict[type];
       // we do not want to add <></> tags for alignment
-      if ([style isKindOfClass:[AlignmentStyle class]]) {
+      if (type.integerValue == Card || [style isKindOfClass:[AlignmentStyle class]]) {
         continue;
       }
       if ([style detect:currentRange]) {
@@ -1144,6 +1140,27 @@
         }
       } else if ([previousActiveStyles member:type]) {
         [currentActiveStylesBeginning removeObjectForKey:type];
+      }
+    }
+
+    // Only an intact, wholly selected fallback can reuse the original
+    // marks. Partial copies and changed words use the normal link writer.
+    NSString *fallbackHTML = nil;
+    NSUInteger consumed = 1;
+    if ([currentActiveStyles containsObject:@(Link)]) {
+      LinkStyle *links = host.stylesDict[@(Link)];
+      LinkData *data = [host.textView.textStorage attribute:links.getKey
+          atIndex:currentRange.location effectiveRange:nil];
+      if (data.sourceCard) {
+        NSRange whole = [links getFullLinkRangeAt:currentRange.location];
+        if (whole.location == currentRange.location && NSMaxRange(whole) <= NSMaxRange(range)) {
+          fallbackHTML = [data originalHTMLForLabel:
+              [host.textView.textStorage.string substringWithRange:whole]];
+          if (fallbackHTML) {
+            [currentActiveStyles removeObject:@(Link)];
+            consumed = whole.length;
+          }
+        }
       }
     }
 
@@ -1302,17 +1319,7 @@
       if (newLine) {
         newLine = NO;
 
-        // handle ending and starting lists
-        NSArray<NSNumber *> *targetChain =
-            [self listChainStyleTypesAtLocation:currentRange.location
-                                           host:host];
-        [self syncListStackTo:targetChain
-                       result:result
-                        stack:openListStack
-                         host:host
-                     location:currentRange.location];
-
-        // handle ending blockquotes
+        // Vendored: a quote or code block closes before a list opens under it.
         if (inBlockQuote && ![currentActiveStyles
                                 containsObject:@([BlockQuoteStyle getType])]) {
           inBlockQuote = NO;
@@ -1324,6 +1331,16 @@
           inCodeBlock = NO;
           [result appendString:@"\n</codeblock>"];
         }
+
+        // handle ending and starting lists
+        NSArray<NSNumber *> *targetChain =
+            [self listChainStyleTypesAtLocation:currentRange.location
+                                           host:host];
+        [self syncListStackTo:targetChain
+                       result:result
+                        stack:openListStack
+                         host:host
+                     location:currentRange.location];
 
         // handle starting blockquotes
         if (!inBlockQuote &&
@@ -1506,16 +1523,21 @@
                                                location:currentRange.location
                                                    host:host];
         if ([style isEqualToNumber:@([ImageStyle getType])]) {
-          [result
-              appendString:[NSString stringWithFormat:@"<%@/>", tagContent]];
+          [result appendString:tagContent];
           [currentActiveStyles removeObject:@([ImageStyle getType])];
         } else {
           [result appendString:[NSString stringWithFormat:@"<%@>", tagContent]];
         }
       }
 
-      // append the letter and escape it if needed
-      [result appendString:[NSString stringByEscapingHtml:currentCharacterStr]];
+      // Outer marks belong to the normal style stack. Inner marks belong to
+      // the card, including where two identical anchors touch.
+      LinkCard *card = currentCharacterChar == 0xFFFC
+          ? [host.textView.textStorage attribute:LinkCardKey
+                                         atIndex:currentRange.location effectiveRange:nil] : nil;
+      [result appendString:card.html ?: fallbackHTML ?:
+          [NSString stringByEscapingHtml:currentCharacterStr]];
+      i += consumed - 1;
 
       // track CustomStyleData for the next character's data-change check
       lastCustomStyleData =
@@ -1635,21 +1657,10 @@
           (ImageStyle *)host.stylesDict[@([ImageStyle getType])];
       if (imageStyle != nullptr) {
         ImageData *data = [imageStyle getImageDataAt:location];
-        if (data != nullptr && data.uri != nullptr) {
-          NSString *escapedUri =
-              [NSString stringByEscapingHtmlAttribute:data.uri];
-          NSString *alt = data.alt == nil ? @"" : [NSString
-              stringWithFormat:@" alt=\"%@\"", [NSString stringByEscapingHtmlAttribute:data.alt]];
-          return [NSString
-              stringWithFormat:@"img src=\"%@\"%@ width=\"%d\" height=\"%d\"",
-                               escapedUri, alt, (int)floor(data.width),
-                               (int)floor(data.height)];
-        }
+        return data.html ?: @"";
       }
-      return @"img";
-    } else {
-      return @"";
     }
+    return @"";
   } else if ([style isEqualToNumber:@([UnderlineStyle getType])]) {
     return @"u";
   } else if ([style isEqualToNumber:@([StrikethroughStyle getType])]) {

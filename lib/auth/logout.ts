@@ -1,4 +1,8 @@
-import { getPowerSync } from '@/lib/powersync/db';
+import { eraseImages } from '@/lib/images/files';
+import { usedImages } from '@/lib/images/checks';
+import { lostBySigningOut } from '@/lib/images/plan';
+import { getPowerSync, listAllNotes } from '@/lib/powersync/db';
+import { Platform } from 'react-native';
 import * as SecureStore from '@/lib/crypto/secureStorage';
 import { LAST_USER_KEY } from '@/lib/account/suspension';
 import { supabase } from '@/lib/supabase/client';
@@ -66,6 +70,13 @@ export async function getPendingWriteCount(): Promise<number> {
   return row.count;
 }
 
+/** Images this device may be the last to have. The server keeps them for 7 days at most. */
+export async function getImagesAtRisk(): Promise<number> {
+  const rows = await getPowerSync().getAll<{ id: string; saved_at: string | null }>('SELECT id, saved_at FROM images');
+  if (!rows.length) return 0;
+  return lostBySigningOut(rows, usedImages(true, await listAllNotes()), Platform.OS !== 'web');
+}
+
 /**
  * disconnectAndClear() before signOut() -- that order specifically, matching
  * PowerSync's own documented pattern: the local database must be wiped
@@ -91,6 +102,7 @@ export async function logout(): Promise<void> {
   // still waiting, before the table goes with the rest of the device's data.
   clearUndoStore();
   await getPowerSync().disconnectAndClear();
+  await eraseImages();
 
   // The decrypted-plaintext cache outlives the rows it came from, so it has
   // to be dropped explicitly. Otherwise the next account signing in on this

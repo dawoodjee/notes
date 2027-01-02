@@ -25,6 +25,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.res.stringResource
+import com.adawoodjee.notes.poc.R
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -79,6 +82,7 @@ fun AccountSheet(
     onOpenIssues: () -> Unit,
     onExportNotes: () -> Unit,
     onLogOutAndWipe: () -> Unit,
+    imagesAtStake: suspend () -> Int = { 0 },
     onDismiss: () -> Unit,
 ) {
     val colors = NotesThemeTokens.colors
@@ -556,6 +560,8 @@ fun AccountSheet(
     }
 
     if (showLogOutConfirm) {
+        // Null until it is known. The server only keeps images for days, unlike notes.
+        val atStake by produceState<Int?>(null) { value = imagesAtStake() }
         AlertDialog(
             onDismissRequest = { showLogOutConfirm = false },
             containerColor = colors.popover,
@@ -563,11 +569,21 @@ fun AccountSheet(
             textContentColor = colors.mutedForeground,
             title = { Text("Log out of Notes?", fontWeight = FontWeight.SemiBold) },
             text = {
-                Text(
-                    "Logging out removes your local notes, folders, and encryption key from this device. Synced notes stay safe in your account.",
-                    fontSize = 13.5.sp,
-                    lineHeight = 19.sp,
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if ((atStake ?: 0) > 0) {
+                        Text(
+                            stringResource(R.string.picture_log_out),
+                            color = colors.foreground,
+                            fontSize = 13.5.sp,
+                            lineHeight = 19.sp,
+                        )
+                    }
+                    Text(
+                        "Logging out removes your local notes, folders, and encryption key from this device. Synced notes stay safe in your account.",
+                        fontSize = 13.5.sp,
+                        lineHeight = 19.sp,
+                    )
+                }
             },
             dismissButton = {
                 Row {
@@ -586,12 +602,13 @@ fun AccountSheet(
             },
             confirmButton = {
                 TextButton(
+                    enabled = atStake != null,
                     onClick = {
                         showLogOutConfirm = false
                         onLogOutAndWipe()
                     },
                 ) {
-                    Text("Log out & wipe", color = colors.destructive, fontWeight = FontWeight.SemiBold)
+                    Text("Log out & wipe", color = colors.destructive.copy(alpha = if (atStake == null) .4f else 1f), fontWeight = FontWeight.SemiBold)
                 }
             },
         )

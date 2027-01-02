@@ -1,0 +1,313 @@
+diff --git a/src/types.ts b/src/types.ts
+index d81abed..0ee6a68 100644
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -762,6 +762,15 @@ export interface EnrichedTextInputProps extends Omit<ViewProps, 'children'> {
+       focus: () => void;
+     }) => void;
+   };
++  webImages?: {
++    add: (files: File[]) => Promise<{ src: string; alt: string; width: number; height: number }[]>;
++    active: () => boolean;
++    edited: () => void;
++    render: (props: {
++      src: string; alt: string; width: number; height: number; editable: boolean; selected: boolean;
++      apply: (alt: string | null) => void;
++    }) => import('react').ReactNode;
++  };
+   webLinks?: {
+     style: string;
+     address: (raw: string, picture?: boolean) => string | null;
+diff --git a/src/web/EnrichedTextInput.tsx b/src/web/EnrichedTextInput.tsx
+index 2bc65d9..d878e68 100644
+--- a/src/web/EnrichedTextInput.tsx
++++ b/src/web/EnrichedTextInput.tsx
+@@ -76,6 +76,7 @@ import { StrictMarksPlugin } from './pmPlugins/StrictMarksPlugin';
+ import { MergeAdjacentSameKindBlocksPlugin } from './pmPlugins/MergeAdjacentSameKindBlocksPlugin';
+ import { OrderedListMarkerWidthPlugin } from './pmPlugins/OrderedListMarkerWidthPlugin';
+ import { StripMarksInCodeBlockPlugin } from './pmPlugins/StripMarksInCodeBlockPlugin';
++import { pick, receive } from './noteImages';
+ import { handleClipboardPasteImages } from './utils/pasteImages';
+ import {
+   inlineClassRules,
+@@ -161,6 +162,7 @@ export const EnrichedTextInput = ({
+   onChangeHtml,
+   onChangeState,
+   webLinks,
++  webImages,
+   onLinkDetected,
+   onLinkPress,
+   onSubmitEditing,
+@@ -228,6 +230,7 @@ export const EnrichedTextInput = ({
+   const submitBehaviorRef = useStableRef(submitBehavior);
+   const onSubmitEditingRef = useStableRef(onSubmitEditing);
+   const onKeyPressRef = useStableRef(onKeyPress);
++  const pictures = useStableRef(webImages);
+   const links = useStableRef(webLinks);
+   const onLinkPressRef = useStableRef(onLinkPress);
+   const useHtmlNormalizerRef = useStableRef(useHtmlNormalizer);
+@@ -295,7 +298,9 @@ export const EnrichedTextInput = ({
+           return ({ mark }) => linkView(mark, links.current);
+         },
+       }),
+-      EnrichedImage,
++      EnrichedImage.extend({
++        addStorage: () => ({ pictures }),
++      }),
+       EnrichedDivider,
+       EnrichedMention,
+       EnrichedHeading,
+@@ -388,6 +393,22 @@ export const EnrichedTextInput = ({
+           return handleKeyDown(view.state.doc, event);
+         },
+         handleDOMEvents: {
++          paste: (_, event) => {
++            // Word and spreadsheets add a picture of the copied text. The text is what was meant.
++            if (event.clipboardData?.getData('text/plain').trim()) return false;
++            const files = Array.from(event.clipboardData?.files ?? []).filter(f => f.type.startsWith('image/'));
++            if (!receive(editorInstanceRef.current, pictures.current, files)) return false;
++            event.preventDefault();
++            return true;
++          },
++          drop: (view, event) => {
++            const files = Array.from(event.dataTransfer?.files ?? []);
++            if (!files.length || !pictures.current) return false;
++            event.preventDefault();
++            const pos = Number.isFinite(event.clientX)
++              ? view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos : undefined;
++            return receive(editorInstanceRef.current, pictures.current, files, pos);
++          },
+           dblclick: (_, event) => {
+             if (!links.current || !(event.target as HTMLElement).closest('a')) return false;
+             event.preventDefault();
+@@ -435,6 +456,11 @@ export const EnrichedTextInput = ({
+ 
+   useEffect(() => {
+     editorInstanceRef.current = editor ?? null;
++    if (!editor) return;
++    const dom = editor.view.dom;
++    const choose = () => { if (pictures.current && editor.isEditable) pick(editor, pictures.current); };
++    dom.addEventListener('notes-pick-image', choose);
++    return () => dom.removeEventListener('notes-pick-image', choose);
+   }, [editor]);
+ 
+   useEffect(() => {
+diff --git a/src/web/formats/EnrichedImage.ts b/src/web/formats/EnrichedImage.ts
+index 9826a46..1efad77 100644
+--- a/src/web/formats/EnrichedImage.ts
++++ b/src/web/formats/EnrichedImage.ts
+@@ -17,11 +17,28 @@ export const EnrichedImage = Image.extend({
+     };
+   },
+ 
++  parseHTML() {
++    return [
++      { tag: 'img[data-notes-src]', getAttrs: el => {
++        const src = el.getAttribute('data-notes-src') ?? '';
++        return /^notes-image:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(src) ? { src } : false;
++      } },
++      { tag: 'img[src]:not([data-notes-src])', getAttrs: el => /^https?:\/\//i.test(el.getAttribute('src') ?? '') ? {} : false },
++    ];
++  },
++
++  addAttributes() {
++    return {
++      ...this.parent?.(),
++      src: { default: null, parseHTML: el => el.getAttribute('data-notes-src') ?? el.getAttribute('src') },
++    };
++  },
++
+   renderHTML({ node }) {
+     return [
+       'img',
+       {
+-        src: node.attrs.src,
++        [/^notes-image:/i.test(node.attrs.src) ? 'data-notes-src' : 'src']: node.attrs.src,
+         alt: node.attrs.alt,
+         width: node.attrs.width,
+         height: node.attrs.height,
+diff --git a/src/web/formats/EnrichedImageNodeView.tsx b/src/web/formats/EnrichedImageNodeView.tsx
+index 932696b..8e3ef9b 100644
+--- a/src/web/formats/EnrichedImageNodeView.tsx
++++ b/src/web/formats/EnrichedImageNodeView.tsx
+@@ -1,3 +1,5 @@
++import { closeHistory } from '@tiptap/pm/history';
++import type { EnrichedTextInputProps } from '../../types';
+ import { NodeViewWrapper, type ReactNodeViewProps } from '@tiptap/react';
+ import type { CSSProperties } from 'react';
+ import { useState } from 'react';
+@@ -28,7 +30,7 @@ function dim(value: unknown): number | undefined {
+   return Number.isNaN(n) ? undefined : n;
+ }
+ 
+-export function EnrichedImageNodeView({ node }: ReactNodeViewProps) {
++export function EnrichedImageNodeView({ node, editor, getPos, selected, extension }: ReactNodeViewProps) {
+   const src = ((node.attrs.src as string | null | undefined) ?? '').trim();
+   const rawW = dim(node.attrs.width);
+   const rawH = dim(node.attrs.height);
+@@ -43,6 +45,31 @@ export function EnrichedImageNodeView({ node }: ReactNodeViewProps) {
+     height: placeholderH,
+   };
+ 
++  const options: EnrichedTextInputProps['webImages'] = extension.storage.pictures?.current;
++  if (options && /^notes-image:/i.test(src)) {
++    return <NodeViewWrapper as="span" contentEditable={false}>
++      {options.render({
++        src, alt: node.attrs.alt ?? '', width: placeholderW, height: placeholderH,
++        editable: editor.isEditable, selected,
++        apply(alt) {
++          if (editor.isDestroyed || !editor.isEditable) return;
++          const pos = getPos();
++          if (pos == null || editor.state.doc.nodeAt(pos) !== node) return;
++          const tr = closeHistory(editor.state.tr);
++          const point = tr.doc.resolve(pos);
++          if (alt !== null) tr.setNodeMarkup(pos, undefined, { ...node.attrs, alt });
++          else if (point.depth === 1 && point.parent.childCount === 1 && tr.doc.childCount > 1)
++            tr.delete(point.before(), point.after());
++          else tr.delete(pos, pos + node.nodeSize);
++          options.edited();
++          editor.view.dispatch(tr);
++          editor.view.dispatch(closeHistory(editor.state.tr));
++          editor.view.focus();
++        },
++      })}
++    </NodeViewWrapper>;
++  }
++
+   if (showPlaceholder) {
+     return (
+       <NodeViewWrapper
+diff --git a/src/web/normalization/htmlNormalizer.ts b/src/web/normalization/htmlNormalizer.ts
+index 995fe52..7a82d31 100644
+--- a/src/web/normalization/htmlNormalizer.ts
++++ b/src/web/normalization/htmlNormalizer.ts
+@@ -338,7 +338,8 @@ function emitAttributes(el: Element, name: string): string {
+         .join('');
+     case 'img':
+       return (
+-        (el.getAttribute('src') ? emitOneAttr(el, 'src') : ' src=""') +
++        (el.hasAttribute('data-notes-src') ? emitOneAttr(el, 'data-notes-src') :
++          el.getAttribute('src') ? emitOneAttr(el, 'src') : ' src=""') +
+         emitOneAttr(el, 'alt') +
+         emitOneAttr(el, 'width') +
+         emitOneAttr(el, 'height')
+diff --git a/src/web/normalization/tiptapHtmlNormalizer.ts b/src/web/normalization/tiptapHtmlNormalizer.ts
+index 5c4db61..836a847 100644
+--- a/src/web/normalization/tiptapHtmlNormalizer.ts
++++ b/src/web/normalization/tiptapHtmlNormalizer.ts
+@@ -12,6 +12,8 @@ export function prepareHtmlForTiptap(
+   useHtmlNormalizer: boolean | undefined,
+   sanitizationConfig?: SanitizationConfig
+ ): string {
++  // Never let WebKit attempt to load a private address during DOM parsing.
++  html = html.replace(/(<img\b[^>]*?\s)src=(["']notes-image:[a-f0-9-]+["'])/gi, '$1data-notes-src=$2');
+   return sanitizeHtml(protectDividers(html), sanitizationConfig, (clean) =>
+     prepareCleanHtml(clean, useHtmlNormalizer)
+   );
+@@ -33,7 +35,8 @@ export function normalizeHtmlFromTiptap(
+   getSanitizationConfig: () => SanitizationConfig | undefined
+ ): string {
+   const sanitizationConfig = getSanitizationConfig();
+-  return sanitizeHtml(protectDividers(html), sanitizationConfig, normalizeCleanHtml);
++  return sanitizeHtml(protectDividers(html), sanitizationConfig, normalizeCleanHtml)
++    .replace(/(<img\b[^>]*?\s)data-notes-src=/gi, '$1src=');
+ }
+ 
+ function normalizeCleanHtml(html: string) {
+diff --git a/src/web/noteImages.ts b/src/web/noteImages.ts
+new file mode 100644
+index 0000000..c7ae985
+--- /dev/null
++++ b/src/web/noteImages.ts
+@@ -0,0 +1,52 @@
++import type { Editor } from '@tiptap/react';
++import { closeHistory } from '@tiptap/pm/history';
++import { TextSelection, type Transaction } from '@tiptap/pm/state';
++import type { EnrichedTextInputProps } from '../types';
++
++type Options = NonNullable<EnrichedTextInputProps['webImages']>;
++
++export function receive(editor: Editor | null, options: Options | undefined, files: File[], pos?: number) {
++  if (!editor?.isEditable || !options || !files.length) return false;
++  // Follow edits while decoding. The active note can also change underneath a picker.
++  let at = pos ?? editor.state.selection.from;
++  const map = ({ transaction }: { transaction: Transaction }) => { at = transaction.mapping.map(at); };
++  editor.on('transaction', map);
++  void options.add(files).then(pictures => {
++    if (editor.isDestroyed || !editor.isEditable || !options.active() || !pictures.length) return;
++    const { schema, doc, tr } = editor.state;
++    const point = doc.resolve(at);
++    const lines = pictures.map(attrs => schema.nodes.paragraph!.create(null, schema.nodes.image!.create(attrs)));
++    let insert = point.depth ? point.after(1) : at;
++    // Split a paragraph at the caret, preserving styled text on both sides.
++    // Nested structures (especially code blocks) get a sibling after the block.
++    if (point.depth === 1 && point.parent.type.name === 'paragraph') {
++      if (!point.parent.content.size) {
++        insert = point.before();
++        tr.delete(insert, point.after());
++      } else if (!point.parentOffset) insert = point.before();
++      else if (point.parentOffset < point.parent.content.size) {
++        tr.split(at);
++        insert = at + 1;
++      }
++    }
++    const after = insert + lines.reduce((n, line) => n + line.nodeSize, 0);
++    if (insert === tr.doc.content.size || tr.doc.nodeAt(insert)?.type.name !== 'paragraph')
++      lines.push(schema.nodes.paragraph!.create());
++    tr.insert(insert, lines);
++    tr.setSelection(TextSelection.create(tr.doc, after + 1));
++    options.edited();
++    editor.view.dispatch(closeHistory(tr).scrollIntoView());
++    editor.view.dispatch(closeHistory(editor.state.tr));
++    editor.view.focus();
++  }).finally(() => editor.off('transaction', map));
++  return true;
++}
++
++export function pick(editor: Editor, options: Options) {
++  const input = document.createElement('input');
++  input.type = 'file';
++  input.multiple = true;
++  input.accept = 'image/*';
++  input.onchange = () => receive(editor, options, Array.from(input.files ?? []));
++  input.click();
++}
+diff --git a/src/web/pmPlugins/StripMarksInCodeBlockPlugin.ts b/src/web/pmPlugins/StripMarksInCodeBlockPlugin.ts
+index 66836e1..a76d740 100644
+--- a/src/web/pmPlugins/StripMarksInCodeBlockPlugin.ts
++++ b/src/web/pmPlugins/StripMarksInCodeBlockPlugin.ts
+@@ -18,7 +18,9 @@ export const StripMarksInCodeBlockPlugin = Extension.create({
+           newState.doc.descendants((node, pos) => {
+             if (node.type.name === 'codeBlock') {
+               allMarks.forEach((markType) => {
+-                if (markType.name === 'customStyle') {
++                // A stored link carries a destination, even inside code.
++                // Typing anywhere else in the note must not discard it.
++                if (markType.name === 'customStyle' || markType.name === 'link') {
+                   return;
+                 }
+                 tr.removeMark(pos + 1, pos + node.nodeSize - 1, markType);
+diff --git a/src/web/sanitization/htmlSanitizer.ts b/src/web/sanitization/htmlSanitizer.ts
+index c1adff6..e0d3351 100644
+--- a/src/web/sanitization/htmlSanitizer.ts
++++ b/src/web/sanitization/htmlSanitizer.ts
+@@ -21,10 +21,18 @@ export function sanitizeHtml(
+   // link metadata, leaving attribute names and URLs subject to every check.
+   // Keep tokens through DOM serialization (older engines emit raw < and >).
+   const values: string[] = [];
+-  const prefix = /data-notes-/i.test(html) ? crypto.randomUUID() : '';
++  const prefix = /data-notes-|<img\b/i.test(html) ? crypto.randomUUID() : '';
+   const purifier = prefix ? DOMPurify(window) : DOMPurify;
+   if (prefix) {
+     purifier.addHook('uponSanitizeAttribute', (node, attr) => {
++      if (node.nodeName === 'IMG') {
++        if (attr.attrName === 'src' && !/^https?:\/\//i.test(attr.attrValue)) attr.keepAttr = false;
++        if (attr.attrName === 'alt') {
++          attr.attrValue = prefix + values.length;
++          values.push(escapeText(node.getAttribute('alt') ?? ''));
++        }
++        return;
++      }
+       if (node.nodeName !== 'A' || !/^data-notes-[a-z0-9-]+$/.test(attr.attrName)) return;
+       const raw = node.getAttribute(attr.attrName);
+       if (raw !== null) {

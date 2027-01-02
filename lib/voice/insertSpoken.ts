@@ -6,7 +6,7 @@
  * since. A changed guess is then a fresh insert, not a repair of the last one.
  */
 import { escapeHtml } from '../dataio/htmlTree';
-import { isList, readLines, writeLines, type Line, type Mark, type Unit } from '../sync/noteLines';
+import { isList, linkAttrs, readLines, writeLines, type Line, type Mark, type Unit } from '../sync/noteLines';
 import type { VoiceLine } from './tidy';
 
 export interface Place {
@@ -85,10 +85,20 @@ export function insertSpoken(
     from.unit = to.unit = 0;
   }
   const here = lines[from.line];
+  // The editor reports offsets in the label, but the edges of a Pill are
+  // word boundaries. Never advance into a card or add a space to its label.
+  const pill = (unit?: Unit) => {
+    const link = unit?.marks.find((m) => m.tag === 'a');
+    return link && linkAttrs(link).get('data-notes-layout') === 'pill' ? link : undefined;
+  };
   if (place.start === place.end) {
     // Inside a word: after it, not through it.
     const letter = (u?: Unit) => !!u && !u.atom && /[\p{L}\p{N}'’]/u.test(u.ch);
-    if (letter(here.units[from.unit - 1])) while (letter(here.units[from.unit])) from.unit++;
+    const previous = here.units[from.unit - 1];
+    if (letter(previous)) {
+      const card = pill(previous);
+      while (letter(here.units[from.unit]) && pill(here.units[from.unit]) === card) from.unit++;
+    }
     to.unit = from.unit;
   }
   const before = here.units.slice(0, from.unit);
@@ -102,7 +112,8 @@ export function insertSpoken(
   }
 
   const last = before[before.length - 1];
-  const marks = (last ?? after[0])?.marks.filter((m) => m.tag !== 'a' && m.tag !== 'code') ?? [];
+  const adjacent = last ?? after[0];
+  const marks = pill(adjacent) ? [] : adjacent?.marks.filter((m) => m.tag !== 'a' && m.tag !== 'code') ?? [];
   const nextLike: Line = { ...here, kind: isList(here) || here.kind === 'p' ? here.kind : 'p', checked: false, units: [] };
 
   const out: Line[] = [];
@@ -137,7 +148,7 @@ export function insertSpoken(
     1;
   if (after.length) {
     const gap = end.units.length > 0 && !after[0].atom && /[\p{L}\p{N}]/u.test(after[0].ch);
-    end.units = [...end.units, ...(gap ? units(' ', after[0].marks) : []), ...after];
+    end.units = [...end.units, ...(gap ? units(' ', pill(after[0]) ? [] : after[0].marks) : []), ...after];
   }
   const all = [...lines.slice(0, from.line), ...out, ...lines.slice(to.line + 1)];
   const html = writeLines(all);

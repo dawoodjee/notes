@@ -1,5 +1,7 @@
 package com.adawoodjee.notes.core.document
 
+import java.io.File
+import kotlinx.serialization.json.*
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -8,6 +10,19 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class HtmlCodecTest {
+    @Test
+    fun `repair only crossed iOS lists on read`() {
+        val path = "tests/fixtures/crossedLists.json"
+        val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, path).exists() }
+        for (case in Json.parseToJsonElement(File(root, path).readText()).jsonArray) {
+            val input = case.jsonArray[0].jsonPrimitive.content
+            val fixed = case.jsonArray[1].jsonPrimitive.contentOrNull
+            if (fixed != null) assertNotNull(readLines(input))
+            assertEquals(fixed ?: input, toEnrichedHtml(input))
+            assertEquals(fixed ?: input, toEnrichedHtml(toEnrichedHtml(input)))
+        }
+    }
+
 
     @Test
     fun `toEnrichedHtml seeds empty note and migrates TenTap strong and em tags`() {
@@ -184,5 +199,17 @@ class HtmlCodecTest {
         val parsed = NoteDocument.fromHtml(html)
         assertTrue(parsed.segments.any { it is ImageSegment && it.attachmentId == "att-123" && it.alt == "A \"quoted\" & <escaped> caption" })
         assertEquals(html, parsed.toHtml())
+    }
+
+    // Leaving a blank note deletes it, so a picture has to count as content.
+    @Test
+    fun `a picture is content, and is named in the list`() {
+        val img = "<img src=\"notes-image:3f0c9a52-6a1e-4c0b-9a57-0d6a1a2b3c4d\" alt=\"\" width=\"3\" height=\"2\"/>"
+        val note = "<html>\n<h1></h1>\n<p>$img</p>\n</html>"
+        assertFalse(HtmlCodec.isBlankNote(note))
+        assertEquals("Image", HtmlCodec.parseTitleAndSnippet(note).title)
+        val described = note.replace("alt=\"\"", "alt=\"Tea &amp; cake\"")
+        assertEquals("Tea & cake", HtmlCodec.parseTitleAndSnippet(described).title)
+        assertEquals("Tea & cake", HtmlCodec.toPlainText(described))
     }
 }

@@ -101,7 +101,8 @@ export function planExport(
    * it passes the results here rather than having them converted again in one
    * uninterrupted block. Absent (as in the tests), notes are converted inline.
    */
-  converted?: Map<string, MarkdownResult>
+  converted?: Map<string, MarkdownResult>,
+  notePaths?: Map<string, string>
 ): ExportPlan {
   const byId = new Map(folders.map((f) => [f.id, f]));
   const childrenOf = new Map<string | null, LayoutFolder[]>();
@@ -186,6 +187,7 @@ export function planExport(
     const file = uniqueName(safeName(note.title, 'Untitled'), taken, '.md');
 
     if (dir) addDir(dir);
+    notePaths?.set(dir + file, note.id);
     plan.entries.push({ path: dir + file, content: markdown });
     if (unmappedTags.length) plan.simplified.push({ title: note.title, tags: unmappedTags });
     if (note.isTrashed) plan.trashedCount++;

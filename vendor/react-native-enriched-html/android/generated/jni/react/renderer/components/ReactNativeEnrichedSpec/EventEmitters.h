@@ -30,7 +30,8 @@ class EnrichedTextInputViewEventEmitter : public ViewEventEmitter {
     };
 
   struct OnChangeHtml {
-      std::string value;
+      std::string notesChange;
+    std::string value;
     };
 
   struct OnChangeStateBold {
@@ -187,6 +188,10 @@ class EnrichedTextInputViewEventEmitter : public ViewEventEmitter {
     OnChangeStateCheckboxList checkboxList;
     std::string alignment;
     OnChangeStateCustomStyle customStyle;
+    };
+
+  struct OnNotesLink {
+      std::string payload;
     };
 
   struct OnLinkDetected {
@@ -423,6 +428,8 @@ class EnrichedTextInputViewEventEmitter : public ViewEventEmitter {
   void onChangeHtml(OnChangeHtml value) const;
 
   void onChangeState(OnChangeState value) const;
+
+  void onNotesLink(OnNotesLink value) const;
 
   void onLinkDetected(OnLinkDetected value) const;
 

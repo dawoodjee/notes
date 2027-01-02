@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/settings-group';
 import { saveWriting, useWriting } from '@/lib/settings/useWriting';
 
-const IS_WEB = Platform.OS === 'web';
+const HAS_LINK_STYLES = Platform.OS === "web" || Platform.OS === "ios";
 
 /** Only paragraph spacing is synced. */
 export function WritingView({ onBack }: { onBack: () => void }) {
@@ -40,8 +40,7 @@ export function WritingView({ onBack }: { onBack: () => void }) {
           <SettingsRow label={editorCopy.date} right={
             <SettingsToggle label={editorCopy.date} value={date} onChange={next => saveEditor({ date: next })} />
           } />
-          {/* Only the web draws link styles so far. The iPad's turn is stage 4. */}
-          {IS_WEB ? (
+          {HAS_LINK_STYLES ? (
             <SettingsRow label={editorCopy.style} value={styles[style as keyof typeof styles]}
               onPress={() => choose(!choosing)} />
           ) : null}

@@ -8,6 +8,9 @@
 #import "generated/ReactCodegen/ReactNativeEnrichedSpec/RCTComponentViewHelpers.h"
 #import "htmlParser/HtmlParser.h"
 #import "interfaces/ImageAttachment.h"
+#import "interfaces/LinkCard.h"
+#import "interfaces/NotesLinks.h"
+#import "interfaces/CodePanel.h"
 #import "interfaces/StyleHeaders.h"
 #import "internals/EnrichedTextInputViewComponentDescriptor.h"
 #import "utils/AlignmentUtils.h"
@@ -64,9 +67,12 @@ using namespace facebook::react;
   int _componentViewHeightUpdateCounter;
   NSMutableSet<NSNumber *> *_activeStyles;
   NSMutableSet<NSNumber *> *_blockedStyles;
+  NotesLinks *_notesLinks;
+  BOOL _pictureEdit;
   LinkData *_recentlyActiveLinkData;
   NSRange _recentlyActiveLinkRange;
   NSString *_recentInputString;
+  NSString *_recentNotesText;
   MentionParams *_recentlyActiveMentionParams;
   NSRange _recentlyActiveMentionRange;
   NSString *_recentlyEmittedHtml;
@@ -150,6 +156,8 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
     _props = defaultProps;
     [self setDefaults];
     [self setupTextView];
+    _notesLinks = [[NotesLinks alloc] initWithInput:self];
+    _notesPictures = [[NotesPictures alloc] initWithInput:self];
     [self setupPlaceholderLabel];
     self.contentView = textView;
   }
@@ -165,6 +173,7 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
   _recentlyEmittedAlignment = @"left";
   _recentlyEmittedListDepths = [[NSMutableDictionary alloc] init];
   _recentInputString = @"";
+  _recentNotesText = @"";
   _recentlyEmittedHtml = @"<html>\n<p></p>\n</html>";
   _freshRule = nil;
   _ruleStart = NSNotFound;
@@ -196,6 +205,10 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
   textView.textContainer.lineFragmentPadding = 0;
   textView.delegate = self;
   textView.input = self;
+  // Keep the editable UIKit element available to VoiceOver, including its
+  // attributed attachments. The Fabric wrapper has no text of its own.
+  self.isAccessibilityElement = NO;
+  textView.isAccessibilityElement = YES;
   textView.layoutManager.input = self;
   textView.layoutManager.delegate = self;
   textView.textStorage.delegate = self;
@@ -1163,6 +1176,7 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
                     [(NSParagraphStyle *)value mutableCopy];
                 if (pStyle == nil)
                   return;
+                if ([CodePanel contains:textView.textStorage at:range.location]) return;
                 pStyle.minimumLineHeight = [config scaledPrimaryLineHeight];
                 [textView.textStorage addAttribute:NSParagraphStyleAttributeName
                                              value:pStyle
@@ -1217,6 +1231,8 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
 
 + (CGSize)measureSnapshot:(NSAttributedString *)snapshot
                  maxWidth:(CGFloat)maxWidth {
+  if (maxWidth > 0 && [CodePanel presentIn:snapshot])
+    return CGSizeMake(maxWidth, [CodePanel heightOf:snapshot width:maxWidth]);
   CGRect boundingBox =
       [snapshot boundingRectWithSize:CGSizeMake(maxWidth, CGFLOAT_MAX)
                              options:NSStringDrawingUsesLineFragmentOrigin |
@@ -1549,7 +1565,9 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
 // MARK: - Native commands and events
 
 - (void)handleCommand:(const NSString *)commandName args:(const NSArray *)args {
-  if ([commandName isEqualToString:@"focus"]) {
+  if ([commandName isEqualToString:@"notesLink"]) {
+    [self notesLink:args[0]];
+  } else if ([commandName isEqualToString:@"focus"]) {
     [self focus];
   } else if ([commandName isEqualToString:@"blur"]) {
     [self blur];
@@ -1694,8 +1712,7 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
 - (void)setValueIfText:(NSString *)value
               expected:(NSString *)expected
              requestId:(NSInteger)requestId {
-  NSString *current = [ZeroWidthSpaceUtils
-      stringByRemovingZeroWidthSpaces:textView.textStorage.string];
+  NSString *current = textView.textStorage.notesText;
   BOOL applied = [current isEqualToString:expected];
 
   auto emitter = [self getEventEmitter];
@@ -1717,12 +1734,8 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
 // Places are compared in the visible text: the hidden zero-width spaces are
 // added later.
 - (void)replaceKeepingPlace:(NSString *)value {
-  NSString *before = [[ZeroWidthSpaceUtils
-      stringByRemovingZeroWidthSpaces:textView.textStorage.string] copy];
-  NSRange caret =
-      [ZeroWidthSpaceUtils visibleRangeFromActualRange:textView.selectedRange
-                                                inText:textView.textStorage
-                                                           .string];
+  NSString *before = [textView.textStorage.notesText copy];
+  NSRange caret = [textView.textStorage notesRange:textView.selectedRange];
   _holdScrollUntil = 0;
   NSUInteger topLine = 0;
   CGFloat gap = 0;
@@ -1743,8 +1756,7 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
     [self anyTextMayHaveBeenModified];
     return;
   }
-  NSString *after = [[ZeroWidthSpaceUtils
-      stringByRemovingZeroWidthSpaces:textView.textStorage.string] copy];
+  NSString *after = [textView.textStorage.notesText copy];
   NSUInteger start = [self placeOf:caret.location from:before in:after];
   NSUInteger end = [self placeOf:NSMaxRange(caret) from:before in:after];
   [self setCustomSelection:start end:MAX(start, end)];
@@ -1814,10 +1826,7 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
   CGRect line = [layout lineFragmentRectForGlyphAtIndex:glyph
                                          effectiveRange:&glyphs];
   NSUInteger first = [layout characterIndexForGlyphAtIndex:glyphs.location];
-  *character = [ZeroWidthSpaceUtils
-                   visibleRangeFromActualRange:NSMakeRange(first, 0)
-                                        inText:textView.textStorage.string]
-                   .location;
+  *character = [textView.textStorage notesRange:NSMakeRange(first, 0)].location;
   *gap = line.origin.y - offset;
 }
 
@@ -1828,12 +1837,7 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
   }
   NSLayoutManager *layout = textView.layoutManager;
   [layout ensureLayoutForTextContainer:textView.textContainer];
-  NSUInteger place =
-      [ZeroWidthSpaceUtils actualRangeFromVisibleStart:character
-                                                   end:character
-                                                inText:textView.textStorage
-                                                           .string]
-          .location;
+  NSUInteger place = [textView.textStorage storageRangeFrom:character to:character].location;
   NSUInteger glyph =
       [layout glyphIndexForCharacterAtIndex:MIN(place, length - 1)];
   CGRect line = [layout lineFragmentRectForGlyphAtIndex:glyph
@@ -1902,11 +1906,35 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
   return nearest != NSNotFound ? nearest + into : MIN(index, after.length);
 }
 
+// Only the attachment's pixels and line metrics changed. Do not touch the
+// storage, selection, undo manager or HTML event stream.
+- (void)redrawPicture:(NSTextAttachment *)attachment {
+  NSTextStorage *storage = textView.textStorage;
+  [storage enumerateAttribute:NSAttachmentAttributeName inRange:NSMakeRange(0, storage.length)
+      options:0 usingBlock:^(id value, NSRange range, BOOL *stop) {
+    if (value != attachment) return;
+    *stop = YES;
+    NSUInteger top = 0;
+    CGFloat gap = 0;
+    [self findTopLine:&top gap:&gap];
+    NSLayoutManager *layout = self->textView.layoutManager;
+    [layout invalidateLayoutForCharacterRange:range actualCharacterRange:nil];
+    [layout invalidateDisplayForCharacterRange:range];
+    [self tryUpdatingHeight];
+    [self scheduleRelayoutIfNeeded];
+    if (!self->textView.dragging && !self->textView.decelerating) {
+      [self scrollLine:top toGap:gap];
+      [self holdScroll];
+    }
+  }];
+}
+
 - (void)setValue:(NSString *)value {
   [self replaceKeepingPlace:value];
 }
 
 - (void)replaceContent:(NSString *)value {
+  [_notesLinks dismiss];
   NSString *initiallyProcessedHtml = [parser initiallyProcessHtml:value];
   if (initiallyProcessedHtml == nullptr) {
     // reset the text first and reset typing attributes
@@ -1921,10 +1949,7 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
 }
 
 - (void)setCustomSelection:(NSInteger)visibleStart end:(NSInteger)visibleEnd {
-  textView.selectedRange = [ZeroWidthSpaceUtils
-      actualRangeFromVisibleStart:visibleStart
-                              end:visibleEnd
-                           inText:textView.textStorage.string];
+  textView.selectedRange = [textView.textStorage storageRangeFrom:visibleStart to:visibleEnd];
 }
 
 /**
@@ -1944,9 +1969,7 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
   _holdScrollUntil = 0;
   [self clearFindMatch];
   NSString *text = textView.textStorage.string;
-  NSRange range = [ZeroWidthSpaceUtils actualRangeFromVisibleStart:visibleStart
-                                                               end:visibleEnd
-                                                            inText:text];
+  NSRange range = [textView.textStorage storageRangeFrom:visibleStart to:visibleEnd];
   if (range.location == NSNotFound || range.length == 0 ||
       NSMaxRange(range) > text.length) {
     return;
@@ -1983,8 +2006,7 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
 - (void)emitOnSubmitEdittingEvent {
   auto emitter = [self getEventEmitter];
   if (emitter != nullptr) {
-    NSString *stringToBeEmitted = [ZeroWidthSpaceUtils
-        stringByRemovingZeroWidthSpaces:textView.textStorage.string];
+    NSString *stringToBeEmitted = textView.textStorage.notesText;
 
     emitter->onSubmitEditing({
         .text = [stringToBeEmitted toCppString],
@@ -1999,9 +2021,7 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
     _recentlyActiveLinkData = linkData;
     _recentlyActiveLinkRange = range;
 
-    NSString *text = textView.textStorage.string;
-    NSRange visibleRange =
-        [ZeroWidthSpaceUtils visibleRangeFromActualRange:range inText:text];
+    NSRange visibleRange = [textView.textStorage notesRange:range];
 
     emitter->onLinkDetected({
         .text = [[ZeroWidthSpaceUtils
@@ -2075,7 +2095,8 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
     // make sure html really changed
     if (![htmlOutput isEqualToString:_recentlyEmittedHtml]) {
       _recentlyEmittedHtml = htmlOutput;
-      emitter->onChangeHtml({.value = [htmlOutput toCppString]});
+      emitter->onChangeHtml({.notesChange = [(_pictureEdit ? @"image" : _notesLinks.changeKind ?: @"") toCppString],
+                             .value = [htmlOutput toCppString]});
     }
   }
 }
@@ -2142,6 +2163,10 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
   if ([style isParagraph]) {
     range = [textView.textStorage.string paragraphRangeForRange:range];
   }
+  // Code normally clears links on both transitions. Remember only the
+  // imported Pill fallbacks, so leaving code can display the card again.
+  LinkStyle *links = stylesDict[@(Link)];
+  NSArray<StylePair *> *beforeCode = type == CodeBlock ? [links all:range] : nil;
   BOOL conflictPresent = [StyleUtils conflictPresent:type
                                                range:range
                                              forHost:self];
@@ -2149,6 +2174,21 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
                                           range:range
                                         forHost:self]) {
     [style toggle:range withConflictReplaced:conflictPresent];
+    BOOL redraw = type == CodeBlock && [stylesDict[@(Card)] any:range];
+    for (StylePair *pair in beforeCode) {
+      LinkData *link = pair.styleValue;
+      if (link.sourceCard) {
+        [links reapplyFromStylePair:pair];
+        redraw = YES;
+      }
+    }
+    if (redraw) {
+      // Reparse through the code fallback. Preserve selection in label
+      // offsets because a single attachment becomes several characters.
+      [self replaceKeepingPlace:[HtmlParser parseToHtmlFromRange:
+          NSMakeRange(0, textView.textStorage.length) host:self]];
+      return;
+    }
     [self anyTextMayHaveBeenModified];
   }
 }
@@ -2355,59 +2395,37 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
   [self anyTextMayHaveBeenModified];
 }
 
-- (void)addLinkAt:(NSInteger)start
-              end:(NSInteger)end
-             text:(NSString *)text
-              url:(NSString *)url {
-  LinkStyle *linkStyleClass = (LinkStyle *)stylesDict[@([LinkStyle getType])];
-  if (linkStyleClass == nullptr) {
-    return;
-  }
+- (void)emitNotesLink:(NSDictionary *)event {
+  auto emitter = [self getEventEmitter];
+  if (!emitter) return;
+  NSData *json = [NSJSONSerialization dataWithJSONObject:event options:0 error:nil];
+  NSString *payload = [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding];
+  if (payload) emitter->onNotesLink({.payload = [payload toCppString]});
+}
 
-  // translate the visible start-end notation to the actual range
-  NSRange linkRange = [ZeroWidthSpaceUtils
-      actualRangeFromVisibleStart:start
-                              end:end
-                           inText:textView.textStorage.string];
-  // Conflict handling removes the previous link before addLink runs.
+- (void)notesLink:(NSString *)payload {
+  if ([payload isEqual:@"{\"pickImages\":true}"]) [_notesPictures pick];
+  else [_notesLinks command:payload];
+}
+
+- (void)pictureEdited {
+  _pictureEdit = YES;
+  [self emitCurrentSelection];
+  [self anyTextMayHaveBeenModified];
+  _pictureEdit = NO;
+}
+- (void)editSelectedLink { [_notesLinks editSelection]; }
+- (void)dismissLink { [_notesLinks dismiss]; }
+
+- (void)addLinkAt:(NSInteger)start end:(NSInteger)end text:(NSString *)text url:(NSString *)url {
   if (![LinkData allowsURL:url]) return;
-  LinkData *existing =
-      linkRange.length ? [linkStyleClass getLinkDataAt:linkRange.location] : nil;
-  if ([StyleUtils handleStyleBlocksAndConflicts:[LinkStyle getType]
-                                          range:linkRange
-                                        forHost:self]) {
-    LinkData *linkData = [[LinkData alloc] init];
-    linkData.notes = existing.notes;
-    linkData.text = text;
-    linkData.url = url;
-    linkData.isManual = YES;
-    [linkStyleClass addLink:linkData range:linkRange withSelection:YES];
-    [self anyTextMayHaveBeenModified];
-  }
+  NSRange range = [textView.textStorage storageRangeFrom:start to:end];
+  [_notesLinks changeRange:range to:@{@"url":url, @"words":text.length ? text : url}];
 }
 
 - (void)removeLinkAt:(NSInteger)start end:(NSInteger)end {
-  LinkStyle *linkStyleClass = (LinkStyle *)stylesDict[@([LinkStyle getType])];
-  if (linkStyleClass == nullptr) {
-    return;
-  }
-
-  if (start < 0) {
-    start = 0;
-  }
-  if (end < 0) {
-    end = 0;
-  }
-
-  // translate the visible start-end notation to the actual range
-  // (indices past the end of the text are clamped by the conversion)
-  NSRange linkRange = [ZeroWidthSpaceUtils
-      actualRangeFromVisibleStart:start
-                              end:end
-                           inText:textView.textStorage.string];
-
-  [linkStyleClass remove:linkRange withDirtyRange:YES];
-  [self anyTextMayHaveBeenModified];
+  NSRange range = [textView.textStorage storageRangeFrom:start to:end];
+  [_notesLinks changeRange:range to:nil];
 }
 
 - (void)addMention:(NSString *)indicator
@@ -2569,22 +2587,16 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
     }
   }
 
-  if (![textView.textStorage.string isEqualToString:_recentInputString]) {
-    auto emitter = [self getEventEmitter];
-    if (emitter != nullptr) {
-      // set the recent input string only if the emitter is defined
-      // to properly emit the initial onChangeText event
-      // as anyTextMayHaveBeenModified also runs before the emitter's
-      // initialization
-      _recentInputString = [textView.textStorage.string copy];
-
-      // emit onChangeText event
-      if (_emitTextChange) {
-        // emit string without zero width spaces
-        NSString *stringToBeEmitted = [ZeroWidthSpaceUtils
-            stringByRemovingZeroWidthSpaces:textView.textStorage.string];
-
-        emitter->onChangeText({.value = [stringToBeEmitted toCppString]});
+  // Different labels can have identical TextKit storage (one U+FFFC).
+  // Keep the raw snapshot for local mention and typing decisions only.
+  auto emitter = [self getEventEmitter];
+  if (emitter != nullptr) {
+    _recentInputString = [textView.textStorage.string copy];
+    if (_emitTextChange) {
+      NSString *plain = textView.textStorage.notesText;
+      if (![plain isEqualToString:_recentNotesText]) {
+        _recentNotesText = plain;
+        emitter->onChangeText({.value = [plain toCppString]});
       }
     }
   }
@@ -2717,13 +2729,9 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
     NSRange selectedRange = textView.selectedRange;
     NSString *selectedText = @"";
     if (selectedRange.length > 0) {
-      selectedText = [ZeroWidthSpaceUtils
-          stringByRemovingZeroWidthSpaces:
-              [textView.textStorage.string substringWithRange:selectedRange]];
+      selectedText = [textView.textStorage notesTextInRange:selectedRange];
     }
-    NSRange visibleSelectedRange = [ZeroWidthSpaceUtils
-        visibleRangeFromActualRange:selectedRange
-                             inText:textView.textStorage.string];
+    NSRange visibleSelectedRange = [textView.textStorage notesRange:selectedRange];
 
     AlignmentStyle *alignmentStyle = stylesDict[@([AlignmentStyle getType])];
     NSString *currentAlignment = [alignmentStyle getStyleState];
@@ -2900,7 +2908,10 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
     }
   }
 
+  [_notesLinks dismiss];
+  if (textView.typingAttributes[@"EnrichedImage"]) [stylesDict[@(Image)] removeTyping];
   [self handleKeyPressInRange:text range:range];
+  if ([text isEqual:@" "] && [_notesLinks typedSpaceAt:range]) return NO;
 
   if ([self tryTypedDivider:range text:text]) {
     [self anyTextMayHaveBeenModified];
@@ -3044,14 +3055,15 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
 }
 
 - (void)textViewDidChangeSelection:(UITextView *)textView {
-  // emit the event
-  NSString *text = textView.textStorage.string;
-  NSString *textAtSelection = [ZeroWidthSpaceUtils
-      stringByRemovingZeroWidthSpaces:
-          [text substringWithRange:textView.selectedRange]];
-  NSRange visibleRange =
-      [ZeroWidthSpaceUtils visibleRangeFromActualRange:textView.selectedRange
-                                                inText:text];
+  [self emitCurrentSelection];
+  [self manageSelectionBasedChanges];
+}
+
+// Also called once after a link transaction. Delegate callbacks inside
+// the transaction run with events blocked until storage and marks agree.
+- (void)emitCurrentSelection {
+  NSString *textAtSelection = [textView.textStorage notesTextInRange:textView.selectedRange];
+  NSRange visibleRange = [textView.textStorage notesRange:textView.selectedRange];
 
   auto emitter = [self getEventEmitter];
   if (emitter != nullptr) {
@@ -3063,9 +3075,6 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
          .end = static_cast<int>(NSMaxRange(visibleRange)),
          .text = [textAtSelection toCppString]});
   }
-
-  // manage selection changes
-  [self manageSelectionBasedChanges];
 }
 
 // this function isn't called always when some text changes (for example setting
@@ -3089,6 +3098,9 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
 - (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
   [super traitCollectionDidChange:previousTraitCollection];
 
+  if ([self.traitCollection hasDifferentColorAppearanceComparedToTraitCollection:previousTraitCollection]) {
+    [textView.layoutManager invalidateDisplayForCharacterRange:NSMakeRange(0, textView.textStorage.length)];
+  }
   if (!config.allowFontScaling) {
     return;
   }
@@ -3243,6 +3255,14 @@ static BOOL ParagraphEndsBlock(NSAttributedString *text, NSRange paragraph) {
   return [format hasPrefix:@"EnrichedH"];
 }
 
+- (BOOL)layoutManager:(NSLayoutManager *)layout
+    shouldSetLineFragmentRect:(inout CGRect *)rect lineFragmentUsedRect:(inout CGRect *)used
+    baselineOffset:(inout CGFloat *)baseline inTextContainer:(NSTextContainer *)container
+    forGlyphRange:(NSRange)glyphs {
+  return [CodePanel.shared layoutManager:layout shouldSetLineFragmentRect:rect
+      lineFragmentUsedRect:used baselineOffset:baseline inTextContainer:container forGlyphRange:glyphs];
+}
+
 - (CGFloat)layoutManager:(NSLayoutManager *)layoutManager
     paragraphSpacingAfterGlyphAtIndex:(NSUInteger)glyphIndex
          withProposedLineFragmentRect:(CGRect)rect {
@@ -3261,6 +3281,20 @@ static BOOL ParagraphEndsBlock(NSAttributedString *text, NSRange paragraph) {
 
 - (CGRect)caretRect:(CGRect)rect withoutSpaceBelowAt:(NSUInteger)index {
   NSTextStorage *text = textView.textStorage;
+  if (text.length && index <= text.length) {
+    NSUInteger at = MIN(index, text.length - 1);
+    if ([CodePanel contains:text at:at] &&
+        !(index == text.length && [text.string characterAtIndex:at] == '\n')) {
+      NSLayoutManager *layout = textView.layoutManager;
+      NSUInteger glyph = [layout glyphIndexForCharacterAtIndex:at];
+      CGRect line = [layout lineFragmentRectForGlyphAtIndex:glyph effectiveRange:nil];
+      UIFont *font = [text attribute:NSFontAttributeName atIndex:at effectiveRange:nil];
+      rect.origin.y = line.origin.y + textView.textContainerInset.top +
+          [layout locationForGlyphAtIndex:glyph].y - font.ascender;
+      rect.size.height = ceil(font.lineHeight);
+      return rect;
+    }
+  }
   if (_blockSpacing <= 0 || index > text.length) {
     return rect;
   }
@@ -3289,9 +3323,6 @@ static BOOL ParagraphEndsBlock(NSAttributedString *text, NSRange paragraph) {
 // edited paragraph is laid out again by itself. The debounced full relayout
 // would catch up a moment later, which showed as a small jump.
 - (void)relayoutParagraphsBefore:(NSArray<NSValue *> *)ranges {
-  if (_blockSpacing <= 0) {
-    return;
-  }
   NSString *string = textView.textStorage.string;
   for (NSValue *value in ranges) {
     NSUInteger at = value.rangeValue.location;
@@ -3300,9 +3331,13 @@ static BOOL ParagraphEndsBlock(NSAttributedString *text, NSRange paragraph) {
     }
     NSUInteger start =
         [string paragraphRangeForRange:NSMakeRange(at, 0)].location;
-    if (start == 0) {
-      continue;
+    NSUInteger next = NSMaxRange([string paragraphRangeForRange:NSMakeRange(at, 0)]);
+    if (next < string.length && [CodePanel contains:textView.textStorage at:next]) {
+      [textView.layoutManager invalidateLayoutForCharacterRange:
+          [string paragraphRangeForRange:NSMakeRange(next,0)] actualCharacterRange:nil];
     }
+    if (start == 0 || (_blockSpacing <= 0 &&
+        (start < 2 || ![CodePanel contains:textView.textStorage at:start-2]))) continue;
     NSRange before =
         [string paragraphRangeForRange:NSMakeRange(start - 1, 0)];
     [textView.layoutManager invalidateLayoutForCharacterRange:before

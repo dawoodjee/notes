@@ -1,0 +1,1150 @@
+diff --git a/ios/EnrichedTextInputView.mm b/ios/EnrichedTextInputView.mm
+index e31f275..1e29c7d 100644
+--- a/ios/EnrichedTextInputView.mm
++++ b/ios/EnrichedTextInputView.mm
+@@ -8,6 +8,7 @@
+ #import "generated/ReactCodegen/ReactNativeEnrichedSpec/RCTComponentViewHelpers.h"
+ #import "htmlParser/HtmlParser.h"
+ #import "interfaces/ImageAttachment.h"
++#import "interfaces/LinkCard.h"
+ #import "interfaces/StyleHeaders.h"
+ #import "internals/EnrichedTextInputViewComponentDescriptor.h"
+ #import "utils/AlignmentUtils.h"
+@@ -67,6 +68,7 @@ @implementation EnrichedTextInputView {
+   LinkData *_recentlyActiveLinkData;
+   NSRange _recentlyActiveLinkRange;
+   NSString *_recentInputString;
++  NSString *_recentNotesText;
+   MentionParams *_recentlyActiveMentionParams;
+   NSRange _recentlyActiveMentionRange;
+   NSString *_recentlyEmittedHtml;
+@@ -165,6 +167,7 @@ - (void)setDefaults {
+   _recentlyEmittedAlignment = @"left";
+   _recentlyEmittedListDepths = [[NSMutableDictionary alloc] init];
+   _recentInputString = @"";
++  _recentNotesText = @"";
+   _recentlyEmittedHtml = @"<html>\n<p></p>\n</html>";
+   _freshRule = nil;
+   _ruleStart = NSNotFound;
+@@ -1694,8 +1697,7 @@ - (void)focus {
+ - (void)setValueIfText:(NSString *)value
+               expected:(NSString *)expected
+              requestId:(NSInteger)requestId {
+-  NSString *current = [ZeroWidthSpaceUtils
+-      stringByRemovingZeroWidthSpaces:textView.textStorage.string];
++  NSString *current = textView.textStorage.notesText;
+   BOOL applied = [current isEqualToString:expected];
+
+   auto emitter = [self getEventEmitter];
+@@ -1717,12 +1719,8 @@ - (void)setValueIfText:(NSString *)value
+ // Places are compared in the visible text: the hidden zero-width spaces are
+ // added later.
+ - (void)replaceKeepingPlace:(NSString *)value {
+-  NSString *before = [[ZeroWidthSpaceUtils
+-      stringByRemovingZeroWidthSpaces:textView.textStorage.string] copy];
+-  NSRange caret =
+-      [ZeroWidthSpaceUtils visibleRangeFromActualRange:textView.selectedRange
+-                                                inText:textView.textStorage
+-                                                           .string];
++  NSString *before = [textView.textStorage.notesText copy];
++  NSRange caret = [textView.textStorage notesRange:textView.selectedRange];
+   _holdScrollUntil = 0;
+   NSUInteger topLine = 0;
+   CGFloat gap = 0;
+@@ -1743,8 +1741,7 @@ - (void)replaceKeepingPlace:(NSString *)value {
+     [self anyTextMayHaveBeenModified];
+     return;
+   }
+-  NSString *after = [[ZeroWidthSpaceUtils
+-      stringByRemovingZeroWidthSpaces:textView.textStorage.string] copy];
++  NSString *after = [textView.textStorage.notesText copy];
+   NSUInteger start = [self placeOf:caret.location from:before in:after];
+   NSUInteger end = [self placeOf:NSMaxRange(caret) from:before in:after];
+   [self setCustomSelection:start end:MAX(start, end)];
+@@ -1814,10 +1811,7 @@ - (void)findTopLine:(NSUInteger *)character gap:(CGFloat *)gap {
+   CGRect line = [layout lineFragmentRectForGlyphAtIndex:glyph
+                                          effectiveRange:&glyphs];
+   NSUInteger first = [layout characterIndexForGlyphAtIndex:glyphs.location];
+-  *character = [ZeroWidthSpaceUtils
+-                   visibleRangeFromActualRange:NSMakeRange(first, 0)
+-                                        inText:textView.textStorage.string]
+-                   .location;
++  *character = [textView.textStorage notesRange:NSMakeRange(first, 0)].location;
+   *gap = line.origin.y - offset;
+ }
+
+@@ -1828,12 +1822,7 @@ - (void)scrollLine:(NSUInteger)character toGap:(CGFloat)gap {
+   }
+   NSLayoutManager *layout = textView.layoutManager;
+   [layout ensureLayoutForTextContainer:textView.textContainer];
+-  NSUInteger place =
+-      [ZeroWidthSpaceUtils actualRangeFromVisibleStart:character
+-                                                   end:character
+-                                                inText:textView.textStorage
+-                                                           .string]
+-          .location;
++  NSUInteger place = [textView.textStorage storageRangeFrom:character to:character].location;
+   NSUInteger glyph =
+       [layout glyphIndexForCharacterAtIndex:MIN(place, length - 1)];
+   CGRect line = [layout lineFragmentRectForGlyphAtIndex:glyph
+@@ -1921,10 +1910,7 @@ - (void)replaceContent:(NSString *)value {
+ }
+
+ - (void)setCustomSelection:(NSInteger)visibleStart end:(NSInteger)visibleEnd {
+-  textView.selectedRange = [ZeroWidthSpaceUtils
+-      actualRangeFromVisibleStart:visibleStart
+-                              end:visibleEnd
+-                           inText:textView.textStorage.string];
++  textView.selectedRange = [textView.textStorage storageRangeFrom:visibleStart to:visibleEnd];
+ }
+
+ /**
+@@ -1944,9 +1930,7 @@ - (void)showFindMatch:(NSInteger)visibleStart end:(NSInteger)visibleEnd {
+   _holdScrollUntil = 0;
+   [self clearFindMatch];
+   NSString *text = textView.textStorage.string;
+-  NSRange range = [ZeroWidthSpaceUtils actualRangeFromVisibleStart:visibleStart
+-                                                               end:visibleEnd
+-                                                            inText:text];
++  NSRange range = [textView.textStorage storageRangeFrom:visibleStart to:visibleEnd];
+   if (range.location == NSNotFound || range.length == 0 ||
+       NSMaxRange(range) > text.length) {
+     return;
+@@ -1983,8 +1967,7 @@ - (void)clearFindMatch {
+ - (void)emitOnSubmitEdittingEvent {
+   auto emitter = [self getEventEmitter];
+   if (emitter != nullptr) {
+-    NSString *stringToBeEmitted = [ZeroWidthSpaceUtils
+-        stringByRemovingZeroWidthSpaces:textView.textStorage.string];
++    NSString *stringToBeEmitted = textView.textStorage.notesText;
+
+     emitter->onSubmitEditing({
+         .text = [stringToBeEmitted toCppString],
+@@ -1999,9 +1982,7 @@ - (void)emitOnLinkDetectedEvent:(LinkData *)linkData range:(NSRange)range {
+     _recentlyActiveLinkData = linkData;
+     _recentlyActiveLinkRange = range;
+
+-    NSString *text = textView.textStorage.string;
+-    NSRange visibleRange =
+-        [ZeroWidthSpaceUtils visibleRangeFromActualRange:range inText:text];
++    NSRange visibleRange = [textView.textStorage notesRange:range];
+
+     emitter->onLinkDetected({
+         .text = [[ZeroWidthSpaceUtils
+@@ -2142,6 +2123,10 @@ - (void)toggleRegularStyle:(StyleType)type {
+   if ([style isParagraph]) {
+     range = [textView.textStorage.string paragraphRangeForRange:range];
+   }
++  // Code normally clears links on both transitions. Remember only the
++  // imported Pill fallbacks, so leaving code can display the card again.
++  LinkStyle *links = stylesDict[@(Link)];
++  NSArray<StylePair *> *beforeCode = type == CodeBlock ? [links all:range] : nil;
+   BOOL conflictPresent = [StyleUtils conflictPresent:type
+                                                range:range
+                                              forHost:self];
+@@ -2149,6 +2134,21 @@ - (void)toggleRegularStyle:(StyleType)type {
+                                           range:range
+                                         forHost:self]) {
+     [style toggle:range withConflictReplaced:conflictPresent];
++    BOOL redraw = type == CodeBlock && [stylesDict[@(Card)] any:range];
++    for (StylePair *pair in beforeCode) {
++      LinkData *link = pair.styleValue;
++      if (link.sourceCard) {
++        [links reapplyFromStylePair:pair];
++        redraw = YES;
++      }
++    }
++    if (redraw) {
++      // Reparse through the code fallback. Preserve selection in label
++      // offsets because a single attachment becomes several characters.
++      [self replaceKeepingPlace:[HtmlParser parseToHtmlFromRange:
++          NSMakeRange(0, textView.textStorage.length) host:self]];
++      return;
++    }
+     [self anyTextMayHaveBeenModified];
+   }
+ }
+@@ -2365,10 +2365,7 @@ - (void)addLinkAt:(NSInteger)start
+   }
+
+   // translate the visible start-end notation to the actual range
+-  NSRange linkRange = [ZeroWidthSpaceUtils
+-      actualRangeFromVisibleStart:start
+-                              end:end
+-                           inText:textView.textStorage.string];
++  NSRange linkRange = [textView.textStorage storageRangeFrom:start to:end];
+   // Conflict handling removes the previous link before addLink runs.
+   if (![LinkData allowsURL:url]) return;
+   LinkData *existing =
+@@ -2401,10 +2398,7 @@ - (void)removeLinkAt:(NSInteger)start end:(NSInteger)end {
+
+   // translate the visible start-end notation to the actual range
+   // (indices past the end of the text are clamped by the conversion)
+-  NSRange linkRange = [ZeroWidthSpaceUtils
+-      actualRangeFromVisibleStart:start
+-                              end:end
+-                           inText:textView.textStorage.string];
++  NSRange linkRange = [textView.textStorage storageRangeFrom:start to:end];
+
+   [linkStyleClass remove:linkRange withDirtyRange:YES];
+   [self anyTextMayHaveBeenModified];
+@@ -2569,22 +2563,16 @@ - (void)anyTextMayHaveBeenModified {
+     }
+   }
+
+-  if (![textView.textStorage.string isEqualToString:_recentInputString]) {
+-    auto emitter = [self getEventEmitter];
+-    if (emitter != nullptr) {
+-      // set the recent input string only if the emitter is defined
+-      // to properly emit the initial onChangeText event
+-      // as anyTextMayHaveBeenModified also runs before the emitter's
+-      // initialization
+-      _recentInputString = [textView.textStorage.string copy];
+-
+-      // emit onChangeText event
+-      if (_emitTextChange) {
+-        // emit string without zero width spaces
+-        NSString *stringToBeEmitted = [ZeroWidthSpaceUtils
+-            stringByRemovingZeroWidthSpaces:textView.textStorage.string];
+-
+-        emitter->onChangeText({.value = [stringToBeEmitted toCppString]});
++  // Different labels can have identical TextKit storage (one U+FFFC).
++  // Keep the raw snapshot for local mention and typing decisions only.
++  auto emitter = [self getEventEmitter];
++  if (emitter != nullptr) {
++    _recentInputString = [textView.textStorage.string copy];
++    if (_emitTextChange) {
++      NSString *plain = textView.textStorage.notesText;
++      if (![plain isEqualToString:_recentNotesText]) {
++        _recentNotesText = plain;
++        emitter->onChangeText({.value = [plain toCppString]});
+       }
+     }
+   }
+@@ -2717,13 +2705,9 @@ - (void)emitOnContextMenuItemPressEvent:(NSString *)itemText {
+     NSRange selectedRange = textView.selectedRange;
+     NSString *selectedText = @"";
+     if (selectedRange.length > 0) {
+-      selectedText = [ZeroWidthSpaceUtils
+-          stringByRemovingZeroWidthSpaces:
+-              [textView.textStorage.string substringWithRange:selectedRange]];
++      selectedText = [textView.textStorage notesTextInRange:selectedRange];
+     }
+-    NSRange visibleSelectedRange = [ZeroWidthSpaceUtils
+-        visibleRangeFromActualRange:selectedRange
+-                             inText:textView.textStorage.string];
++    NSRange visibleSelectedRange = [textView.textStorage notesRange:selectedRange];
+
+     AlignmentStyle *alignmentStyle = stylesDict[@([AlignmentStyle getType])];
+     NSString *currentAlignment = [alignmentStyle getStyleState];
+@@ -3045,13 +3029,8 @@ - (BOOL)wrapSelectionInRange:(NSRange)range replacementText:(NSString *)text {
+
+ - (void)textViewDidChangeSelection:(UITextView *)textView {
+   // emit the event
+-  NSString *text = textView.textStorage.string;
+-  NSString *textAtSelection = [ZeroWidthSpaceUtils
+-      stringByRemovingZeroWidthSpaces:
+-          [text substringWithRange:textView.selectedRange]];
+-  NSRange visibleRange =
+-      [ZeroWidthSpaceUtils visibleRangeFromActualRange:textView.selectedRange
+-                                                inText:text];
++  NSString *textAtSelection = [textView.textStorage notesTextInRange:textView.selectedRange];
++  NSRange visibleRange = [textView.textStorage notesRange:textView.selectedRange];
+
+   auto emitter = [self getEventEmitter];
+   if (emitter != nullptr) {
+@@ -3089,6 +3068,9 @@ - (void)textViewDidChange:(UITextView *)textView {
+ - (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
+   [super traitCollectionDidChange:previousTraitCollection];
+
++  if ([self.traitCollection hasDifferentColorAppearanceComparedToTraitCollection:previousTraitCollection]) {
++    [textView.layoutManager invalidateDisplayForCharacterRange:NSMakeRange(0, textView.textStorage.length)];
++  }
+   if (!config.allowFontScaling) {
+     return;
+   }
+diff --git a/ios/enrichedInputTextView/EnrichedInputTextView.mm b/ios/enrichedInputTextView/EnrichedInputTextView.mm
+index 71ecb61..9c3d8aa 100644
+--- a/ios/enrichedInputTextView/EnrichedInputTextView.mm
++++ b/ios/enrichedInputTextView/EnrichedInputTextView.mm
+@@ -3,6 +3,7 @@
+ #import "extensions/StringExtension.h"
+ #import "htmlParser/HtmlParser.h"
+ #import "interfaces/StyleHeaders.h"
++#import "interfaces/LinkCard.h"
+ #import "utils/AlignmentUtils.h"
+ #import "utils/TextInsertionUtils.h"
+ #import "utils/TextListsUtils.h"
+@@ -106,11 +107,7 @@ - (void)copy:(id)sender {
+     return;
+   }
+
+-  // remove zero width spaces before copying the text
+-  NSString *plainText = [typedInput->textView.textStorage.string
+-      substringWithRange:typedInput->textView.selectedRange];
+-  NSString *fixedPlainText =
+-      [plainText stringByReplacingOccurrencesOfString:@"\u200B" withString:@""];
++  NSString *fixedPlainText = [self.textStorage notesTextInRange:self.selectedRange];
+
+   NSString *parsedHtml =
+       [HtmlParser parseToHtmlFromRange:typedInput->textView.selectedRange
+@@ -119,6 +116,16 @@ - (void)copy:(id)sender {
+   NSMutableAttributedString *attrStr = [[typedInput->textView.textStorage
+       attributedSubstringFromRange:typedInput->textView.selectedRange]
+       mutableCopy];
++  // RTF consumers should also get text and a destination, never a
++  // serialized application-specific attachment. HTML carries all the marks.
++  [attrStr enumerateAttribute:LinkCardKey inRange:NSMakeRange(0, attrStr.length)
++      options:NSAttributedStringEnumerationReverse
++      usingBlock:^(LinkCard *card, NSRange range, BOOL *stop) {
++    if (!card) return;
++    NSAttributedString *words = [[NSAttributedString alloc] initWithString:card.link.text
++        attributes:@{NSLinkAttributeName:card.link.url}];
++    [attrStr replaceCharactersInRange:range withAttributedString:words];
++  }];
+   NSRange fullAttrStrRange = NSMakeRange(0, attrStr.length);
+   [attrStr.mutableString replaceOccurrencesOfString:@"\u200B"
+                                          withString:@""
+@@ -252,11 +259,21 @@ - (void)paste:(id)sender {
+           initiallyProcessedHtml = [@"\n" stringByAppendingString:initiallyProcessedHtml];
+         }
+       }
+-      currentRange.length > 0
+-          ? [typedInput->parser replaceFromHtml:initiallyProcessedHtml
+-                                          range:currentRange]
+-          : [typedInput->parser insertFromHtml:initiallyProcessedHtml
+-                                      location:currentRange.location];
++      // Inserting plain characters moves the caret before styles have
++      // landed. Never publish that intermediate U+FFFC or its offsets.
++      BOOL wasBlocking = typedInput->blockEmitting;
++      typedInput->blockEmitting = YES;
++      @try {
++        if (currentRange.length) {
++          [typedInput->parser replaceFromHtml:initiallyProcessedHtml range:currentRange];
++        } else {
++          [typedInput->parser insertFromHtml:initiallyProcessedHtml location:currentRange.location];
++        }
++      } @finally {
++        typedInput->blockEmitting = wasBlocking;
++      }
++      [typedInput anyTextMayHaveBeenModified];
++      [self.delegate textViewDidChangeSelection:self];
+       if (beforeRule && self.textStorage.length > oldLength) {
+         NSUInteger inserted = self.textStorage.length - oldLength;
+         self.selectedRange = NSMakeRange(currentRange.location + inserted - 1, 0);
+diff --git a/ios/extensions/StringExtension.h b/ios/extensions/StringExtension.h
+index 366a95c..41dc516 100644
+--- a/ios/extensions/StringExtension.h
++++ b/ios/extensions/StringExtension.h
+@@ -1,5 +1,5 @@
+ #include "string"
+-#import <UIKit/UIKit.h>
++#import <Foundation/Foundation.h>
+ #pragma once
+
+ @interface NSString (StringExtension)
+diff --git a/ios/htmlParser/HtmlParser.h b/ios/htmlParser/HtmlParser.h
+index 50daacb..ab7da79 100644
+--- a/ios/htmlParser/HtmlParser.h
++++ b/ios/htmlParser/HtmlParser.h
+@@ -14,6 +14,9 @@
+                                      pasted:(BOOL)pasted;
+ + (NSArray *_Nonnull)getTextAndStylesFromHtml:(NSString *_Nonnull)fixedHtml
+                                        config:(EnrichedConfig *_Nullable)config;
++// NSNotFound leaves the read-only viewer on the ordinary link path.
+++ (NSArray *_Nonnull)getTextAndStylesFromHtml:(NSString *_Nonnull)fixedHtml
++                                     cardsFrom:(NSUInteger)firstCard;
+ + (NSString *_Nonnull)parseToHtmlFromRange:(NSRange)range
+                                       host:(id<EnrichedViewHost>)host;
+ @end
+diff --git a/ios/htmlParser/HtmlParser.mm b/ios/htmlParser/HtmlParser.mm
+index 3fd507e..6d0ab4b 100644
+--- a/ios/htmlParser/HtmlParser.mm
++++ b/ios/htmlParser/HtmlParser.mm
+@@ -6,6 +6,7 @@
+ #import "interfaces/CustomStyleData.h"
+ #import "interfaces/ImageData.h"
+ #import "interfaces/LinkData.h"
++#import "interfaces/LinkCard.h"
+ #import "interfaces/MentionParams.h"
+ #import "interfaces/StyleHeaders.h"
+ #import "interfaces/StylePair.h"
+@@ -587,6 +588,11 @@ + (NSString *_Nullable)initiallyProcessHtml:(NSString *_Nonnull)html
+ + (NSArray *_Nonnull)getTextAndStylesFromHtml:(NSString *_Nonnull)fixedHtml
+                                        config:
+                                            (EnrichedConfig *_Nullable)config {
++  return [self getTextAndStylesFromHtml:fixedHtml cardsFrom:NSNotFound];
++}
++
+++ (NSArray *)getTextAndStylesFromHtml:(NSString *)fixedHtml
++                             cardsFrom:(NSUInteger)firstCard {
+   NSMutableString *plainText = [[NSMutableString alloc] initWithString:@""];
+   NSMutableDictionary *ongoingTags = [[NSMutableDictionary alloc] init];
+   NSMutableArray *initiallyProcessedTags = [[NSMutableArray alloc] init];
+@@ -617,6 +623,24 @@ + (NSArray *_Nonnull)getTextAndStylesFromHtml:(NSString *_Nonnull)fixedHtml
+     unichar currentCharacterChar = [fixedHtml characterAtIndex:i];
+
+     if (currentCharacterChar == '<') {
++      // Count a card in plainText immediately, so all enclosing styles,
++      // list states and alignments use the same offsets as TextKit. Images
++      // and dividers are still inserted later by applyProcessedStyles.
++      if (!insideTag && firstCard != NSNotFound &&
++          !ongoingTags[@"mention"] && !ongoingTags[@"a"] && !ongoingTags[@"code"] &&
++          i + 1 < fixedHtml.length && [fixedHtml characterAtIndex:i + 1] == 'a') {
++        LinkCard *card = [LinkCard cardInHTML:fixedHtml atIndex:i];
++        if (card) {
++          BOOL asText = ongoingTags[@"codeblock"] || (NSUInteger)i < firstCard;
++          NSString *display = asText ? card.link.text : @"\uFFFC";
++          NSRange position = NSMakeRange(plainText.length + precedingImageCount, display.length);
++          [initiallyProcessedTags addObject:@[card, [NSValue valueWithRange:position], @(asText)]];
++          [plainText appendString:display];
++          lastTagWasBr = NO;
++          i += card.html.length - 1;
++          continue;
++        }
++      }
+       // opening the tag, mark that we are inside and getting its name
+       insideTag = YES;
+       gettingTagName = YES;
+@@ -841,6 +865,14 @@ + (NSArray *_Nonnull)getTextAndStylesFromHtml:(NSString *_Nonnull)fixedHtml
+   NSMutableArray *processedStyles = [[NSMutableArray alloc] init];
+
+   for (NSArray *arr in initiallyProcessedTags) {
++    if ([arr[0] isKindOfClass:LinkCard.class]) {
++      StylePair *pair = [StylePair new];
++      pair.rangeValue = arr[1];
++      BOOL asText = [arr[2] boolValue];
++      pair.styleValue = asText ? [arr[0] fallbackLink] : arr[0];
++      [processedStyles addObject:@[@(asText ? Link : Card), pair]];
++      continue;
++    }
+     NSString *tagName = (NSString *)arr[0];
+     NSValue *tagRangeValue = (NSValue *)arr[1];
+     NSMutableString *params = [[NSMutableString alloc] initWithString:@""];
+@@ -1133,7 +1165,7 @@ + (NSString *)parseToHtmlFromRange:(NSRange)range
+     for (NSNumber *type in host.stylesDict) {
+       StyleBase *style = host.stylesDict[type];
+       // we do not want to add <></> tags for alignment
+-      if ([style isKindOfClass:[AlignmentStyle class]]) {
++      if (type.integerValue == Card || [style isKindOfClass:[AlignmentStyle class]]) {
+         continue;
+       }
+       if ([style detect:currentRange]) {
+@@ -1147,6 +1179,27 @@ + (NSString *)parseToHtmlFromRange:(NSRange)range
+       }
+     }
+
++    // Only an intact, wholly selected fallback can reuse the original
++    // marks. Partial copies and changed words use the normal link writer.
++    NSString *fallbackHTML = nil;
++    NSUInteger consumed = 1;
++    if ([currentActiveStyles containsObject:@(Link)]) {
++      LinkStyle *links = host.stylesDict[@(Link)];
++      LinkData *data = [host.textView.textStorage attribute:links.getKey
++          atIndex:currentRange.location effectiveRange:nil];
++      if (data.sourceCard) {
++        NSRange whole = [links getFullLinkRangeAt:currentRange.location];
++        if (whole.location == currentRange.location && NSMaxRange(whole) <= NSMaxRange(range)) {
++          fallbackHTML = [data originalHTMLForLabel:
++              [host.textView.textStorage.string substringWithRange:whole]];
++          if (fallbackHTML) {
++            [currentActiveStyles removeObject:@(Link)];
++            consumed = whole.length;
++          }
++        }
++      }
++    }
++
+     // Inline formatting across a selection never wraps the rule itself.
+     if ([currentActiveStyles containsObject:@(Divider)]) {
+       for (NSNumber *type in currentActiveStyles.allObjects) {
+@@ -1514,8 +1567,14 @@ + (NSString *)parseToHtmlFromRange:(NSRange)range
+         }
+       }
+
+-      // append the letter and escape it if needed
+-      [result appendString:[NSString stringByEscapingHtml:currentCharacterStr]];
++      // Outer marks belong to the normal style stack. Inner marks belong to
++      // the card, including where two identical anchors touch.
++      LinkCard *card = currentCharacterChar == 0xFFFC
++          ? [host.textView.textStorage attribute:LinkCardKey
++                                         atIndex:currentRange.location effectiveRange:nil] : nil;
++      [result appendString:card.html ?: fallbackHTML ?:
++          [NSString stringByEscapingHtml:currentCharacterStr]];
++      i += consumed - 1;
+
+       // track CustomStyleData for the next character's data-change check
+       lastCustomStyleData =
+diff --git a/ios/inputAttributesManager/InputAttributesManager.mm b/ios/inputAttributesManager/InputAttributesManager.mm
+index b174df0..bcc26a7 100644
+--- a/ios/inputAttributesManager/InputAttributesManager.mm
++++ b/ios/inputAttributesManager/InputAttributesManager.mm
+@@ -26,8 +26,8 @@ - (instancetype)initWithInput:(EnrichedTextInputView *)input {
+   // setup customAttributes
+   NSMutableSet *_customAttrsSet = [[NSMutableSet alloc] init];
+   for (StyleBase *style in _input->stylesDict.allValues) {
+-    // A divider belongs only to its attachment, never the next keystroke.
+-    if (![style isKindOfClass:DividerStyle.class])
++    // Divider and card metadata must never reach the next keystroke.
++    if (![style isKindOfClass:DividerStyle.class] && ![style isKindOfClass:LinkCardStyle.class])
+       [_customAttrsSet addObject:[style getKey]];
+   }
+   _customAttributesKeys = _customAttrsSet;
+diff --git a/ios/inputHtmlParser/InputHtmlParser.mm b/ios/inputHtmlParser/InputHtmlParser.mm
+index a547ab7..0c77bd0 100644
+--- a/ios/inputHtmlParser/InputHtmlParser.mm
++++ b/ios/inputHtmlParser/InputHtmlParser.mm
+@@ -35,7 +35,7 @@ - (void)replaceWholeFromHtml:(NSString *_Nonnull)html {
+
+   @try {
+     NSArray *processingResult =
+-        [HtmlParser getTextAndStylesFromHtml:html config:_input.config];
++        [HtmlParser getTextAndStylesFromHtml:html cardsFrom:0];
+     NSString *plainText = (NSString *)processingResult[0];
+     NSArray *stylesInfo = (NSArray *)processingResult[1];
+     NSArray *alignments = (NSArray *)processingResult[2];
+@@ -93,10 +93,19 @@ - (void)clearParagraphStylesAfterFirstLineOf:(NSString *)plainText
+   }
+ }
+
++// A pasted first paragraph joins the current line. Pasting into code must
++// leave its links editable, even if the clipboard has no codeblock wrapper.
++- (NSUInteger)cardsFrom:(NSString *)html at:(NSUInteger)location {
++  CodeBlockStyle *code = _input.stylesDict[@(CodeBlock)];
++  if (![code detect:NSMakeRange(location, 0)]) return 0;
++  NSRange newline = [html rangeOfString:@"\n"];
++  return newline.length ? NSMaxRange(newline) : html.length;
++}
++
+ - (void)replaceFromHtml:(NSString *_Nonnull)html range:(NSRange)range {
+   @try {
+     NSArray *processingResult =
+-        [HtmlParser getTextAndStylesFromHtml:html config:_input.config];
++        [HtmlParser getTextAndStylesFromHtml:html cardsFrom:[self cardsFrom:html at:range.location]];
+     NSString *plainText = (NSString *)processingResult[0];
+     NSArray *stylesInfo = (NSArray *)processingResult[1];
+     NSArray *alignments = (NSArray *)processingResult[2];
+@@ -113,7 +122,6 @@ - (void)replaceFromHtml:(NSString *_Nonnull)html range:(NSRange)range {
+            offsetFromBeginning:range.location
+                plainTextLength:plainText.length];
+     [self applyProcessedAlignments:alignments offset:range.location];
+-    [_input anyTextMayHaveBeenModified];
+   } @catch (NSException *exception) {
+     RCTLogWarn(@"[EnrichedTextInput]: Failed to parse HTML: (%@), falling back "
+                @"to raw input.",
+@@ -129,7 +137,7 @@ - (void)replaceFromHtml:(NSString *_Nonnull)html range:(NSRange)range {
+ - (void)insertFromHtml:(NSString *_Nonnull)html location:(NSInteger)location {
+   @try {
+     NSArray *processingResult =
+-        [HtmlParser getTextAndStylesFromHtml:html config:_input.config];
++        [HtmlParser getTextAndStylesFromHtml:html cardsFrom:[self cardsFrom:html at:location]];
+     NSString *plainText = (NSString *)processingResult[0];
+     NSArray *stylesInfo = (NSArray *)processingResult[1];
+     NSArray *alignments = (NSArray *)processingResult[2];
+@@ -146,7 +154,6 @@ - (void)insertFromHtml:(NSString *_Nonnull)html location:(NSInteger)location {
+            offsetFromBeginning:location
+                plainTextLength:plainText.length];
+     [self applyProcessedAlignments:alignments offset:location];
+-    [_input anyTextMayHaveBeenModified];
+   } @catch (NSException *exception) {
+     RCTLogWarn(@"[EnrichedTextInput]: Failed to parse HTML: (%@), falling back "
+                @"to raw input.",
+@@ -166,6 +173,7 @@ - (void)applyProcessedStyles:(NSArray *)processedStyles
+   // into empty lines, mutating NSTextStorage length. We need to
+   // shift subsequent ranges by this offset.
+   NSInteger zeroWidthSpaceOffset = 0;
++  NSMutableArray<StylePair *> *fallbackLinks = [NSMutableArray array];
+
+   for (NSArray *arr in processedStyles) {
+     // unwrap all info from processed style
+@@ -182,6 +190,25 @@ - (void)applyProcessedStyles:(NSArray *)processedStyles
+         NSMakeRange(offset + zeroWidthSpaceOffset + parsedRange.location,
+                     parsedRange.length);
+
++    if (styleType.integerValue == Card) {
++      // A paste over an ordinary link may have inherited its metadata.
++      NSTextStorage *storage = _input.textView.textStorage;
++      LinkStyle *links = _input.stylesDict[@(Link)];
++      [storage removeAttribute:links.getKey range:styleRange];
++      [storage removeAttribute:@"EnrichedAutomaticLink" range:styleRange];
++      [(LinkCardStyle *)baseStyle applyCard:stylePair.styleValue range:styleRange];
++      [_input.attributesManager addDirtyRange:styleRange];
++      continue;
++    }
++    if (styleType.integerValue == Link &&
++        [((LinkData *)stylePair.styleValue).notes[@"data-notes-layout"] isEqual:@"pill"]) {
++      // A code block normally removes Link. Restore only imported fallback
++      // links after applying the paragraph, without replacing its characters.
++      stylePair.rangeValue = [NSValue valueWithRange:styleRange];
++      [fallbackLinks addObject:stylePair];
++      continue;
++    }
++
+     // we save the textLists data to restore it, as removing a conflicting
+     // style annihilates it. We need to persist it to correctly build the
+     // nested list data
+@@ -281,6 +308,12 @@ - (void)applyProcessedStyles:(NSArray *)processedStyles
+       zeroWidthSpaceOffset += delta;
+     }
+   }
++  LinkStyle *links = _input.stylesDict[@(Link)];
++  for (StylePair *pair in fallbackLinks) {
++    NSRange range = pair.rangeValue.rangeValue;
++    [links applyLinkMetaWithData:pair.styleValue range:range];
++    [_input.attributesManager addDirtyRange:range];
++  }
+ }
+
+ - (void)applyProcessedAlignments:(NSArray<AlignmentEntry *> *)alignments
+diff --git a/ios/interfaces/LinkCard.h b/ios/interfaces/LinkCard.h
+new file mode 100644
+index 0000000..006a98c
+--- /dev/null
++++ b/ios/interfaces/LinkCard.h
+@@ -0,0 +1,23 @@
++#pragma once
++#import "LinkData.h"
++
++FOUNDATION_EXPORT NSAttributedStringKey const LinkCardKey;
++
++// Immutable after parsing. The attachment is disposable, the model is not.
++@interface LinkCard : NSObject
++@property(nonatomic, readonly) LinkData *link;
++- (LinkData *)fallbackLink;
++@property(nonatomic, readonly) NSString *html;
++@property(nonatomic, readonly) NSString *caption;
++@property(nonatomic, readonly) NSString *site;
+++ (instancetype)cardInHTML:(NSString *)html atIndex:(NSUInteger)start;
++@end
++
++// TextKit indexes one placeholder, JS indexes the original UTF-16 label.
++// Images and rules continue to count as one and empty-line spacers as zero.
++@interface NSAttributedString (NotesText)
++- (NSString *)notesText;
++- (NSString *)notesTextInRange:(NSRange)range;
++- (NSRange)notesRange:(NSRange)range;
++- (NSRange)storageRangeFrom:(NSInteger)start to:(NSInteger)end;
++@end
+diff --git a/ios/interfaces/LinkCard.mm b/ios/interfaces/LinkCard.mm
+new file mode 100644
+index 0000000..f505daa
+--- /dev/null
++++ b/ios/interfaces/LinkCard.mm
+@@ -0,0 +1,156 @@
++#import "LinkCard.h"
++#import "extensions/StringExtension.h"
++
++NSAttributedStringKey const LinkCardKey = @"EnrichedLinkCard";
++
++@implementation LinkCard
++
++- (LinkData *)fallbackLink {
++  // Keep an independent copy to avoid a reference cycle through link.
++  LinkData *fallback = [self.link copy];
++  fallback.sourceCard = self;
++  return fallback;
++}
++
++// Preserve the exact spelling/order of escaped attributes and marks. Even
++// <html>-wrapped clipboard data is untrusted. Accept only a complete Notes
++// anchor, with balanced inline tags and no events, media or arbitrary CSS.
++// Anything else goes through the editor's ordinary link parser.
+++ (instancetype)cardInHTML:(NSString *)html atIndex:(NSUInteger)start {
++  static NSRegularExpression *attribute, *mark;
++  static dispatch_once_t once;
++  dispatch_once(&once, ^{
++    attribute = [NSRegularExpression regularExpressionWithPattern:
++        @" +(href|data-notes-[a-z0-9-]+)=\"([^\"<>]*)\"" options:0 error:nil];
++    mark = [NSRegularExpression regularExpressionWithPattern:
++        @"<(/?)(b|i|u|s|code|span)( style=\"(?: *(?:color|background-color): *#[a-fA-F0-9]{3,8} *;?)+\")?>"
++        options:0 error:nil];
++  });
++  if (start + 3 > html.length ||
++      [html compare:@"<a " options:0 range:NSMakeRange(start, 3)] != NSOrderedSame) return nil;
++  NSUInteger at = start + 2;
++  NSMutableDictionary *fields = [NSMutableDictionary dictionary];
++  while (at < html.length && [html characterAtIndex:at] != '>') {
++    NSTextCheckingResult *attr = [attribute firstMatchInString:html options:NSMatchingAnchored
++        range:NSMakeRange(at, html.length - at)];
++    if (!attr) return nil;
++    NSString *name = [html substringWithRange:[attr rangeAtIndex:1]];
++    if (fields[name]) return nil;
++    fields[name] = [NSString stringByUnescapingHtmlAttribute:
++        [html substringWithRange:[attr rangeAtIndex:2]]];
++    at = NSMaxRange(attr.range);
++  }
++  NSString *url = fields[@"href"];
++  if (![fields[@"data-notes-layout"] isEqual:@"pill"] || ![LinkData allowsURL:url] ||
++      at >= html.length) return nil;
++  [fields removeObjectForKey:@"href"];
++  at++;
++  NSMutableArray *stack = [NSMutableArray array];
++  NSMutableString *label = [NSMutableString string];
++  while (at < html.length) {
++    NSRange tag = [html rangeOfString:@"<" options:0 range:NSMakeRange(at, html.length - at)];
++    if (tag.location == NSNotFound) return nil;
++    [label appendString:[NSString stringByUnescapingHtmlAttribute:
++        [html substringWithRange:NSMakeRange(at, tag.location - at)]]];
++    at = tag.location;
++    if (at + 4 <= html.length &&
++        [html compare:@"</a>" options:0 range:NSMakeRange(at, 4)] == NSOrderedSame) break;
++    NSTextCheckingResult *token = [mark firstMatchInString:html options:NSMatchingAnchored
++        range:NSMakeRange(at, html.length - at)];
++    if (!token) return nil;
++    NSString *name = [html substringWithRange:[token rangeAtIndex:2]];
++    BOOL closing = [token rangeAtIndex:1].length > 0;
++    if ([token rangeAtIndex:3].length && (closing || ![name isEqual:@"span"])) return nil;
++    if (closing) {
++      if (![stack.lastObject isEqual:name]) return nil;
++      [stack removeLastObject];
++    } else {
++      [stack addObject:name];
++    }
++    at = NSMaxRange(token.range);
++  }
++  if (at >= html.length || stack.count || !label.length ||
++      [label rangeOfCharacterFromSet:NSCharacterSet.newlineCharacterSet].length ||
++      [label containsString:@"\u200B"] || [label containsString:@"\uFFFC"]) return nil;
++
++  LinkCard *card = [LinkCard new];
++  card->_html = [html substringWithRange:NSMakeRange(start, at + 4 - start)];
++  card->_link = [LinkData new];
++  card.link.isManual = YES;
++  card.link.url = url;
++  card.link.notes = fields;
++  card.link.text = label;
++  NSString *host = [NSURLComponents componentsWithString:url].host;
++  if ([host.lowercaseString hasPrefix:@"www."]) host = [host substringFromIndex:4];
++  card->_site = host.length ? host : [url stringByReplacingOccurrencesOfString:@"^(mailto:|tel:)"
++      withString:@"" options:NSRegularExpressionSearch | NSCaseInsensitiveSearch range:NSMakeRange(0, url.length)];
++  NSString *bare = [url stringByReplacingOccurrencesOfString:@"^https?://" withString:@""
++      options:NSRegularExpressionSearch | NSCaseInsensitiveSearch range:NSMakeRange(0, url.length)];
++  NSString *title = fields[@"data-notes-title"];
++  card->_caption = [label isEqual:url] || [label isEqual:bare]
++      ? (title.length ? title : card.site) : card.link.text;
++  return card;
++}
++@end
++
++@implementation NSAttributedString (NotesText)
++
++- (NSString *)notesText {
++  return [self notesTextInRange:NSMakeRange(0, self.length)];
++}
++
++- (NSString *)notesTextInRange:(NSRange)range {
++  NSString *s = self.string;
++  NSMutableString *text = [NSMutableString string];
++  NSUInteger at = range.location, end = NSMaxRange(range);
++  while (at < end) {
++    NSRange next = [s rangeOfString:@"\uFFFC" options:NSLiteralSearch range:NSMakeRange(at, end - at)];
++    if (!next.length) break;
++    [text appendString:[s substringWithRange:NSMakeRange(at, next.location - at)]];
++    LinkCard *card = [self attribute:LinkCardKey atIndex:next.location effectiveRange:nil];
++    [text appendString:card.link.text ?: @"\uFFFC"];
++    at = NSMaxRange(next);
++  }
++  [text appendString:[s substringWithRange:NSMakeRange(at, end - at)]];
++  return [text stringByReplacingOccurrencesOfString:@"\u200B" withString:@""];
++}
++
++// Cache the string for each walk. Calling NSTextStorage.string per UTF-16
++// unit would put a storage lookup on every character of every caret move.
++static NSUInteger notesWidth(NSAttributedString *storage, NSString *string, NSUInteger i) {
++  unichar c = [string characterAtIndex:i];
++  if (c == 0x200B) return 0;
++  if (c != 0xFFFC) return 1;
++  LinkCard *card = [storage attribute:LinkCardKey atIndex:i effectiveRange:nil];
++  return card ? card.link.text.length : 1;
++}
++
++- (NSRange)notesRange:(NSRange)range {
++  NSString *string = self.string;
++  NSUInteger start = 0, end = 0, limit = MIN(string.length, NSMaxRange(range));
++  for (NSUInteger i = 0; i < limit; i++) {
++    end += notesWidth(self, string, i);
++    if (i < range.location) start = end;
++  }
++  return NSMakeRange(start, end - start);
++}
++
++- (NSRange)storageRangeFrom:(NSInteger)start to:(NSInteger)end {
++  NSUInteger left = MAX(0, MIN(start, end)), right = MAX(0, MAX(start, end));
++  NSString *string = self.string;
++  NSUInteger i = 0, offset = 0, length = string.length;
++  // A partial Find match covers the whole card. A caret inside its label
++  // snaps to the leading edge and never becomes a destructive selection.
++  while (i < length && offset < left) {
++    NSUInteger next = offset + notesWidth(self, string, i);
++    if (next > left) break;
++    offset = next;
++    i++;
++  }
++  NSUInteger first = i;
++  if (left != right) {
++    while (i < length && offset < right) offset += notesWidth(self, string, i++);
++  }
++  return NSMakeRange(first, i - first);
++}
++@end
+diff --git a/ios/interfaces/LinkCardAttachment.h b/ios/interfaces/LinkCardAttachment.h
+new file mode 100644
+index 0000000..4b62603
+--- /dev/null
++++ b/ios/interfaces/LinkCardAttachment.h
+@@ -0,0 +1,12 @@
++#pragma once
++#import "LinkCard.h"
++#import <UIKit/UIKit.h>
++
++@interface LinkCardAttachment : NSTextAttachment
++- (instancetype)initWithCard:(LinkCard *)card
++                         ink:(UIColor *)ink
++                        tint:(UIColor *)tint
++                        fill:(UIColor *)fill
++                      traits:(UITraitCollection *)traits
++                     scaling:(BOOL)scaling;
++@end
+diff --git a/ios/interfaces/LinkCardAttachment.mm b/ios/interfaces/LinkCardAttachment.mm
+new file mode 100644
+index 0000000..5b865df
+--- /dev/null
++++ b/ios/interfaces/LinkCardAttachment.mm
+@@ -0,0 +1,90 @@
++#import "LinkCardAttachment.h"
++
++@implementation LinkCardAttachment {
++  LinkCard *_card;
++  UIColor *_ink, *_tint, *_fill;
++  UIFont *_title, *_detail;
++  CGFloat _scale, _width;
++  BOOL _rtl;
++}
++
++- (instancetype)initWithCard:(LinkCard *)card
++                         ink:(UIColor *)ink
++                        tint:(UIColor *)tint
++                        fill:(UIColor *)fill
++                      traits:(UITraitCollection *)traits
++                     scaling:(BOOL)scaling {
++  if ((self = [super initWithData:nil ofType:nil])) {
++    _card = card;
++    _ink = ink ?: UIColor.labelColor;
++    _tint = tint ?: UIColor.linkColor;
++    _fill = fill ?: UIColor.secondarySystemBackgroundColor;
++    _rtl = traits.layoutDirection == UITraitEnvironmentLayoutDirectionRightToLeft;
++    _scale = scaling ? [UIFontMetrics.defaultMetrics scaledValueForValue:54
++                                           compatibleWithTraitCollection:traits] / 54 : 1;
++    _title = [UIFont boldSystemFontOfSize:14 * _scale];
++    _detail = [UIFont systemFontOfSize:12 * _scale];
++    CGFloat title = [card.caption sizeWithAttributes:@{NSFontAttributeName:_title}].width;
++    CGFloat detail = [card.site sizeWithAttributes:@{NSFontAttributeName:_detail}].width;
++    _width = ceil(MAX(200, 72 + MAX(title, detail))) + 8;
++    self.accessibilityLabel = [NSString localizedStringWithFormat:
++        NSLocalizedString(@"Link, %@", @"Link preview followed by its title"), card.caption];
++    self.accessibilityTraits = UIAccessibilityTraitLink;
++  }
++  return self;
++}
++
++- (CGRect)attachmentBoundsForTextContainer:(NSTextContainer *)container
++                      proposedLineFragment:(CGRect)line
++                             glyphPosition:(CGPoint)position
++                            characterIndex:(NSUInteger)index {
++  CGFloat available = MAX(1, line.size.width - 2 * container.lineFragmentPadding);
++  return CGRectMake(0, 0, MIN(_width, available), ceil(59 * _scale));
++}
++
++- (UIImage *)imageForBounds:(CGRect)bounds
++              textContainer:(NSTextContainer *)container
++             characterIndex:(NSUInteger)index {
++  if (CGRectIsEmpty(bounds)) return nil;
++  UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:bounds.size];
++  return [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
++    CGFloat width = MAX(1, bounds.size.width - 8);
++    CGRect box = CGRectMake(4, 5 * self->_scale, width, 54 * self->_scale);
++    UIBezierPath *border = [UIBezierPath bezierPathWithRoundedRect:CGRectInset(box, 1, 1)
++                                                     cornerRadius:16];
++    [[self->_ink colorWithAlphaComponent:0.16] setStroke];
++    border.lineWidth = 2;
++    [border stroke];
++
++    CGFloat side = MIN(44, MAX(0, width - 10));
++    CGRect art = CGRectMake(self->_rtl ? CGRectGetMaxX(box) - 5 - side : 9,
++                            CGRectGetMidY(box) - side / 2, side, side);
++    [self->_fill setFill];
++    [[UIBezierPath bezierPathWithRoundedRect:art cornerRadius:12] fill];
++    NSString *site = self->_card.site;
++    if (site.length && side > 0) {
++      NSString *initial = [site substringWithRange:[site rangeOfComposedCharacterSequenceAtIndex:0]]
++                              .localizedUppercaseString;
++      NSDictionary *attrs = @{NSFontAttributeName:[UIFont boldSystemFontOfSize:18],
++                              NSForegroundColorAttributeName:[self->_tint colorWithAlphaComponent:0.6]};
++      CGSize size = [initial sizeWithAttributes:attrs];
++      [initial drawAtPoint:CGPointMake(CGRectGetMidX(art) - size.width / 2,
++                                      CGRectGetMidY(art) - size.height / 2) withAttributes:attrs];
++    }
++    if (width <= 69) return;
++    NSMutableParagraphStyle *paragraph = [NSMutableParagraphStyle new];
++    paragraph.lineBreakMode = NSLineBreakByTruncatingTail;
++    paragraph.alignment = self->_rtl ? NSTextAlignmentRight : NSTextAlignmentLeft;
++    CGFloat x = box.origin.x + (self->_rtl ? 10 : 59);
++    void (^draw)(NSString *, UIFont *, UIColor *, CGFloat) =
++        ^(NSString *text, UIFont *font, UIColor *color, CGFloat baseline) {
++      [text drawInRect:CGRectMake(x, box.origin.y + baseline * self->_scale - font.ascender,
++                                  width - 69, ceil(font.lineHeight))
++        withAttributes:@{NSFontAttributeName:font, NSForegroundColorAttributeName:color,
++                         NSParagraphStyleAttributeName:paragraph}];
++    };
++    draw(self->_card.caption, self->_title, self->_ink, 24);
++    draw(site, self->_detail, [self->_ink colorWithAlphaComponent:0.6], 40);
++  }];
++}
++@end
+diff --git a/ios/interfaces/LinkData.h b/ios/interfaces/LinkData.h
+index f3ca4c0..106aa28 100644
+--- a/ios/interfaces/LinkData.h
++++ b/ios/interfaces/LinkData.h
+@@ -1,11 +1,16 @@
+ #pragma once
+-#import <UIKit/UIKit.h>
++#import <Foundation/Foundation.h>
+
++@class LinkCard;
+ @interface LinkData : NSObject <NSCopying>
+
+ @property(nonatomic, copy) NSString *text;
+ @property(nonatomic, copy) NSString *url;
+ @property(nonatomic, copy) NSDictionary<NSString *, NSString *> *notes;
++// Only set for an editable text fallback. Code blocks have no inline
++// formatting of their own, but must round-trip the label's original marks.
++@property(nonatomic, strong) LinkCard *sourceCard;
++- (NSString *)originalHTMLForLabel:(NSString *)label;
+ + (BOOL)allowsURL:(NSString *)url;
+ @property(nonatomic, assign) BOOL isManual;
+ - (BOOL)isEqualToLinkData:(LinkData *)linkData;
+diff --git a/ios/interfaces/LinkData.mm b/ios/interfaces/LinkData.mm
+index c0a883d..cf7dc8e 100644
+--- a/ios/interfaces/LinkData.mm
++++ b/ios/interfaces/LinkData.mm
+@@ -1,4 +1,5 @@
+ #import "LinkData.h"
++#import "LinkCard.h"
+
+ @implementation LinkData
+
+@@ -16,6 +17,7 @@ - (id)copyWithZone:(NSZone *)zone {
+     copy.text = [self.text copyWithZone:zone];
+     copy.url = [self.url copyWithZone:zone];
+     copy.notes = self.notes;
++    copy.sourceCard = self.sourceCard;
+     copy.isManual = self.isManual;
+   }
+   return copy;
+@@ -32,10 +34,17 @@ - (BOOL)isEqualToLinkData:(LinkData *)linkData {
+       (!self.url && !linkData.url) || [self.url isEqualToString:linkData.url];
+   BOOL equalIsManual = (self.isManual == linkData.isManual);
+
+-  return equalText && equalUrl && equalIsManual &&
++  return equalText && equalUrl && equalIsManual && self.sourceCard == linkData.sourceCard &&
+          (self.notes == linkData.notes || [self.notes isEqual:linkData.notes]);
+ }
+
++- (NSString *)originalHTMLForLabel:(NSString *)label {
++  LinkData *original = self.sourceCard.link;
++  if (!original || ![original.url isEqual:self.url] || ![original.notes isEqual:self.notes] ||
++      [original.text compare:label options:NSLiteralSearch] != NSOrderedSame) return nil;
++  return self.sourceCard.html;
++}
++
+ - (BOOL)isEqual:(id)other {
+   if (other == self) {
+     return YES;
+diff --git a/ios/interfaces/StyleHeaders.h b/ios/interfaces/StyleHeaders.h
+index a5764cc..e1afc8a 100644
+--- a/ios/interfaces/StyleHeaders.h
++++ b/ios/interfaces/StyleHeaders.h
+@@ -32,6 +32,11 @@
+ @interface InlineCodeStyle : StyleBase
+ @end
+
++@class LinkCard;
++@interface LinkCardStyle : StyleBase
++- (void)applyCard:(LinkCard *)card range:(NSRange)range;
++@end
++
+ @interface LinkStyle : StyleBase
+ - (void)addLink:(LinkData *)linkData
+             range:(NSRange)range
+diff --git a/ios/interfaces/StyleTypeEnum.h b/ios/interfaces/StyleTypeEnum.h
+index b33b5d3..6eda0f6 100644
+--- a/ios/interfaces/StyleTypeEnum.h
++++ b/ios/interfaces/StyleTypeEnum.h
+@@ -27,5 +27,6 @@ typedef NS_ENUM(NSInteger, StyleType) {
+   Underline,
+   Strikethrough,
+   Divider,
++  Card,
+   None,
+ };
+diff --git a/ios/styles/LinkCardStyle.mm b/ios/styles/LinkCardStyle.mm
+new file mode 100644
+index 0000000..d2c3992
+--- /dev/null
++++ b/ios/styles/LinkCardStyle.mm
+@@ -0,0 +1,31 @@
++#import "interfaces/LinkCardAttachment.h"
++#import "interfaces/StyleHeaders.h"
++
++// Like a divider, a card participates in dirty-range restoration but never
++// extends to the next keystroke. It has no automatic/manual link attributes.
++@implementation LinkCardStyle
+++ (StyleType)getType { return Card; }
++- (NSString *)getKey { return LinkCardKey; }
++- (AttributeEntry *)getEntryIfPresent:(NSRange)range { return nil; }
++
++- (BOOL)styleCondition:(id)value range:(NSRange)range {
++  return [value isKindOfClass:LinkCard.class] && range.length == 1 &&
++      [self.host.textView.textStorage.string characterAtIndex:range.location] == 0xFFFC;
++}
++
++- (void)reapplyFromStylePair:(StylePair *)pair {
++  [self applyCard:pair.styleValue range:pair.rangeValue.rangeValue];
++}
++
++- (void)applyCard:(LinkCard *)card range:(NSRange)range {
++  if (![self styleCondition:card range:range]) return;
++  EnrichedConfig *config = self.host.config;
++  UITextView *view = self.host.textView;
++  LinkCardAttachment *attachment = [[LinkCardAttachment alloc]
++      initWithCard:card ink:config.primaryColor tint:config.linkColor
++              fill:config.codeBlockBgColor traits:view.traitCollection
++           scaling:config.allowFontScaling];
++  [view.textStorage addAttributes:@{LinkCardKey:card, NSAttachmentAttributeName:attachment}
++                           range:range];
++}
++@end
+diff --git a/ios/utils/StyleUtils.mm b/ios/utils/StyleUtils.mm
+index f1425dd..5fae12f 100644
+--- a/ios/utils/StyleUtils.mm
++++ b/ios/utils/StyleUtils.mm
+@@ -217,6 +217,7 @@ + (NSDictionary *)stylesDictForHost:(id<EnrichedViewHost>)host
+     dict[@([baseClasses[i] getType])] = instance;
+   }
+
++  if (isInput) dict[@(Card)] = [[LinkCardStyle alloc] initWithHost:host];
+   return [dict copy];
+ }
+
+diff --git a/ios/utils/TextInsertionUtils.mm b/ios/utils/TextInsertionUtils.mm
+index 3dd304d..28cc31c 100644
+--- a/ios/utils/TextInsertionUtils.mm
++++ b/ios/utils/TextInsertionUtils.mm
+@@ -1,4 +1,5 @@
+ #import "TextInsertionUtils.h"
++#import "interfaces/LinkCard.h"
+ #import <React/UIView+React.h>
+
+ @implementation TextInsertionUtils
+@@ -16,6 +17,8 @@ + (void)insertText:(NSString *)text
+
+   NSMutableDictionary<NSAttributedStringKey, id> *copiedAttrs =
+       [textView.typingAttributes mutableCopy];
++  [copiedAttrs removeObjectForKey:LinkCardKey];
++  [copiedAttrs removeObjectForKey:NSAttachmentAttributeName];
+   if (additionalAttrs != nullptr) {
+     [copiedAttrs addEntriesFromDictionary:additionalAttrs];
+   }
+@@ -48,7 +51,7 @@ + (void)replaceText:(NSString *)text
+   // list, quote and code lines rely on that, but a divider or image must not
+   // spread to the letters that replace it.
+   NSRange newRange = NSMakeRange(range.location, text.length);
+-  for (NSString *key in @[ @"EnrichedDivider", @"EnrichedImage", NSAttachmentAttributeName ]) {
++  for (NSString *key in @[ @"EnrichedDivider", @"EnrichedImage", LinkCardKey, NSAttachmentAttributeName ]) {
+     [textView.textStorage removeAttribute:key range:newRange];
+   }
+   if (additionalAttrs != nullptr) {
+diff --git a/ios/utils/ZeroWidthSpaceUtils.h b/ios/utils/ZeroWidthSpaceUtils.h
+index 7cb8233..2cacdb2 100644
+--- a/ios/utils/ZeroWidthSpaceUtils.h
++++ b/ios/utils/ZeroWidthSpaceUtils.h
+@@ -12,13 +12,4 @@
+                replacementText:(NSString *)text
+                           host:(id<EnrichedViewHost>)host;
+ + (NSString *)stringByRemovingZeroWidthSpaces:(NSString *)text;
+-+ (NSUInteger)visibleIndexFromActualIndex:(NSUInteger)actualIndex
+-                                   inText:(NSString *)text;
+-+ (NSRange)visibleRangeFromActualRange:(NSRange)actualRange
+-                                inText:(NSString *)text;
+-+ (NSUInteger)actualIndexFromVisibleIndex:(NSInteger)visibleIndex
+-                                   inText:(NSString *)text;
+-+ (NSRange)actualRangeFromVisibleStart:(NSInteger)visibleStart
+-                                   end:(NSInteger)visibleEnd
+-                                inText:(NSString *)text;
+ @end
+diff --git a/ios/utils/ZeroWidthSpaceUtils.mm b/ios/utils/ZeroWidthSpaceUtils.mm
+index 2e94ae4..596b727 100644
+--- a/ios/utils/ZeroWidthSpaceUtils.mm
++++ b/ios/utils/ZeroWidthSpaceUtils.mm
+@@ -362,61 +362,4 @@ + (void)applyKernForZeroWidthSpacesInRange:(NSRange)range
+ + (NSString *)stringByRemovingZeroWidthSpaces:(NSString *)text {
+   return [text stringByReplacingOccurrencesOfString:@"\u200B" withString:@""];
+ }
+-
+-+ (NSUInteger)visibleIndexFromActualIndex:(NSUInteger)actualIndex
+-                                   inText:(NSString *)text {
+-  NSUInteger limit = MIN(actualIndex, text.length);
+-  NSUInteger zeroWidthSpacesCount = 0;
+-  for (NSUInteger i = 0; i < limit; i++) {
+-    if ([text characterAtIndex:i] == 0x200B) {
+-      zeroWidthSpacesCount++;
+-    }
+-  }
+-  return actualIndex - zeroWidthSpacesCount;
+-}
+-
+-+ (NSRange)visibleRangeFromActualRange:(NSRange)actualRange
+-                                inText:(NSString *)text {
+-  NSUInteger visibleStart =
+-      [self visibleIndexFromActualIndex:actualRange.location inText:text];
+-  NSUInteger visibleEnd =
+-      [self visibleIndexFromActualIndex:NSMaxRange(actualRange) inText:text];
+-  return NSMakeRange(visibleStart, visibleEnd - visibleStart);
+-}
+-
+-// Walks through the string skipping zero width spaces to find the Nth visible
+-// character. Indices outside of the text map to its end.
+-+ (NSUInteger)actualIndexFromVisibleIndex:(NSInteger)visibleIndex
+-                                   inText:(NSString *)text {
+-  NSInteger currentVisibleCount = 0;
+-  NSUInteger actualIndex = 0;
+-
+-  while (actualIndex < text.length) {
+-    if (currentVisibleCount == visibleIndex) {
+-      return actualIndex;
+-    }
+-
+-    // If the current char is not a hidden space, it counts towards our visible
+-    // index.
+-    if ([text characterAtIndex:actualIndex] != 0x200B) {
+-      currentVisibleCount++;
+-    }
+-
+-    actualIndex++;
+-  }
+-
+-  return actualIndex;
+-}
+-
+-+ (NSRange)actualRangeFromVisibleStart:(NSInteger)visibleStart
+-                                   end:(NSInteger)visibleEnd
+-                                inText:(NSString *)text {
+-  NSUInteger actualStart = [self actualIndexFromVisibleIndex:visibleStart
+-                                                      inText:text];
+-  NSUInteger actualEnd = [self actualIndexFromVisibleIndex:visibleEnd
+-                                                    inText:text];
+-  NSUInteger rangeStart = MIN(actualStart, actualEnd);
+-  return NSMakeRange(rangeStart, MAX(actualStart, actualEnd) - rangeStart);
+-}
+-
+ @end

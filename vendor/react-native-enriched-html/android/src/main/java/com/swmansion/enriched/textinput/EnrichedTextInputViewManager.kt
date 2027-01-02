@@ -520,6 +520,9 @@ class EnrichedTextInputViewManager :
     view?.nestListAt(x, y, increasing)
   }
 
+  // The shared generated interface includes the iOS popup command.
+  override fun notesLink(view: EnrichedTextInputView?, payload: String) = Unit
+
   override fun addLink(
     view: EnrichedTextInputView?,
     start: Int,

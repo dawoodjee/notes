@@ -265,13 +265,12 @@ services:
   # ---------------------------------------------------------------------------
   # functions -- Supabase's Edge Runtime, for account deletion (Stage 15b).
   #
-  # The one piece of server code this app has: the `account-deletion` function,
-  # which needs the service role to delete an auth user -- a key the app itself
+  # The `account-deletion` function, which needs the service role to delete an auth user -- a key the app itself
   # must never hold. Reached through Kong at /functions/v1/account-deletion.
   #
-  # It is the MAIN service, not one of several behind a router: this app has a
-  # single function, and it answers on any path. A second function would mean
-  # switching to Supabase's router-style `main` service.
+  # It is the MAIN service, not one of several behind a router: it answers on
+  # any path. `images` below is a container of its own for the same reason: each
+  # holds only its own secrets, and Kong picks between them by address.
   #
   # Same image version the Supabase CLI dev stack runs, so what is tested there
   # is what runs here.
@@ -290,6 +289,31 @@ services:
     volumes:
       - ../supabase/functions:/home/deno/functions:ro
     command: ['start', '--main-service', '/home/deno/functions/account-deletion']
+
+  # ---------------------------------------------------------------------------
+  # images -- hands out short-lived links to send or fetch one encrypted image.
+  #
+  # Files wait in S3-style storage you bring yourself (IMAGES_S3_* in .env).
+  # Left empty, it answers "not set up" and each image stays on the device that
+  # added it. Reached through Kong at /functions/v1/images.
+  # ---------------------------------------------------------------------------
+  images:
+    image: public.ecr.aws/supabase/edge-runtime:v1.74.2
+    restart: unless-stopped
+    depends_on:
+      kong:
+        condition: service_started
+    environment:
+      SUPABASE_URL: http://kong:8000
+      SUPABASE_SERVICE_ROLE_KEY: ${SERVICE_ROLE_KEY:?set SERVICE_ROLE_KEY in .env}
+      IMAGES_S3_ENDPOINT: ${IMAGES_S3_ENDPOINT:-}
+      IMAGES_S3_BUCKET: ${IMAGES_S3_BUCKET:-}
+      IMAGES_S3_REGION: ${IMAGES_S3_REGION:-auto}
+      IMAGES_S3_ACCESS_KEY: ${IMAGES_S3_ACCESS_KEY:-}
+      IMAGES_S3_SECRET_KEY: ${IMAGES_S3_SECRET_KEY:-}
+    volumes:
+      - ../supabase/functions:/home/deno/functions:ro
+    command: ['start', '--main-service', '/home/deno/functions/images']
 
   # ---------------------------------------------------------------------------
   # migrator -- one-shot. Applies this repo's schema, then exits.

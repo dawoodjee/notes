@@ -1,0 +1,40 @@
+diff --git a/ios/htmlParser/HtmlParser.mm b/ios/htmlParser/HtmlParser.mm
+index 6d0ab4b..2a30b9b 100644
+--- a/ios/htmlParser/HtmlParser.mm
++++ b/ios/htmlParser/HtmlParser.mm
+@@ -1355,17 +1355,7 @@ + (NSString *)parseToHtmlFromRange:(NSRange)range
+       if (newLine) {
+         newLine = NO;
+ 
+-        // handle ending and starting lists
+-        NSArray<NSNumber *> *targetChain =
+-            [self listChainStyleTypesAtLocation:currentRange.location
+-                                           host:host];
+-        [self syncListStackTo:targetChain
+-                       result:result
+-                        stack:openListStack
+-                         host:host
+-                     location:currentRange.location];
+-
+-        // handle ending blockquotes
++        // Vendored: a quote or code block closes before a list opens under it.
+         if (inBlockQuote && ![currentActiveStyles
+                                 containsObject:@([BlockQuoteStyle getType])]) {
+           inBlockQuote = NO;
+@@ -1378,6 +1368,16 @@ + (NSString *)parseToHtmlFromRange:(NSRange)range
+           [result appendString:@"\n</codeblock>"];
+         }
+ 
++        // handle ending and starting lists
++        NSArray<NSNumber *> *targetChain =
++            [self listChainStyleTypesAtLocation:currentRange.location
++                                           host:host];
++        [self syncListStackTo:targetChain
++                       result:result
++                        stack:openListStack
++                         host:host
++                     location:currentRange.location];
++
+         // handle starting blockquotes
+         if (!inBlockQuote &&
+             [currentActiveStyles containsObject:@([BlockQuoteStyle getType])]) {

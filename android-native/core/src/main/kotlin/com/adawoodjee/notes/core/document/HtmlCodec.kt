@@ -70,16 +70,29 @@ private val ANY_TAG_RE: Regex = Regex("<[^>]+>")
 
 private val SENTENCE_TERMINATOR_RE: Regex = Regex("[.?!]+\\s+")
 private val WORD_SPLIT_RE: Regex = Regex("[\\s(]+")
+private val IMG_RE: Regex = Regex("<img\\b[^>]*>", RegexOption.IGNORE_CASE)
+private val IMG_ALT_RE: Regex = Regex("\\salt=\"([^\"]+)\"", RegexOption.IGNORE_CASE)
+// Without words, but nothing to throw away. As in types/note.ts.
+private val CONTENT_TAG_RE: Regex = Regex("<(?:hr\\s*/?|img\\b[^>]*)>", RegexOption.IGNORE_CASE)
 private val SINGLE_UPPER_RE: Regex = Regex("^[A-Z]$")
 private val NON_ALPHA_RE: Regex = Regex("[^A-Za-z]")
+
+// Same narrow repair as htmlMigrate.ts. A possessive repeat keeps long
+// runs of paragraphs off the JVM regex backtracking stack.
+private val CROSSED_LIST = Regex(
+    """^(<(blockquote|codeblock)>\n(?:<p(?: style="[^"\n]*")?>[^\n]*</p>\n|<br>\n)++)(<(?:(?:ol|ul)(?: data-indent="\d+")?|ul (?:data-indent="\d+" data-type="(?:dash|checkbox)"|data-type="(?:dash|checkbox)"(?: data-indent="\d+")?))(?: style="text-align: [a-z]+")?>)\n(</\2>)(?=\n<li(?: |>))""",
+    RegexOption.MULTILINE,
+)
 
 object HtmlCodec {
     fun isEnrichedHtml(body: String): Boolean =
         body.trimStart().startsWith(ENRICHED_PREFIX)
 
     fun toEnrichedHtml(body: String): String {
-        if (isEnrichedHtml(body)) return body
-        val trimmed = body.trim()
+        val repaired = if ("</blockquote>" in body || "</codeblock>" in body)
+            CROSSED_LIST.replace(body, "$1$4\n$3") else body
+        if (isEnrichedHtml(repaired)) return repaired
+        val trimmed = repaired.trim()
         if (trimmed.isEmpty()) return EMPTY_ENRICHED_NOTE
 
         var html = trimmed
@@ -372,7 +385,8 @@ object HtmlCodec {
 
     fun wrapBody(body: String): String = "$ENRICHED_PREFIX\n$body$ENRICHED_SUFFIX"
 
-    fun isBlankNote(body: String): Boolean = !body.contains("<hr>", ignoreCase = true) && toVisibleLines(body).isEmpty()
+    fun isBlankNote(body: String): Boolean =
+        !CONTENT_TAG_RE.containsMatchIn(body) && toVisibleLines(body).isEmpty()
 
     fun toPlainText(body: String): String =
         decodeEntities(toVisibleLines(body).joinToString("\n\n"))
@@ -592,6 +606,7 @@ private fun writeUnits(units: List<DocUnit>): String {
 
 private fun toVisibleLines(body: String): List<String> =
     body
+        .replace(IMG_RE) { tag -> IMG_ALT_RE.find(tag.value)?.groupValues?.get(1)?.trim()?.ifEmpty { null } ?: "Image" }
         .replace(NBSP_ENTITY_RE, " ")
         .replace(BR_TAG_RE, "\n")
         .replace(CLOSE_P_RE, "\n")

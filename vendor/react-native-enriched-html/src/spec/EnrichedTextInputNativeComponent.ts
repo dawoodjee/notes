@@ -21,7 +21,12 @@ export interface OnChangeTextEvent {
   value: string;
 }
 
+export interface OnNotesLinkEvent {
+  payload: string;
+}
+
 export interface OnChangeHtmlEvent {
+  notesChange: string;
   value: string;
 }
 
@@ -434,6 +439,7 @@ export interface NativeProps extends ViewProps {
   onChangeText?: CodegenTypes.DirectEventHandler<OnChangeTextEvent>;
   onChangeHtml?: CodegenTypes.DirectEventHandler<OnChangeHtmlEvent>;
   onChangeState?: CodegenTypes.DirectEventHandler<OnChangeStateEvent>;
+  onNotesLink?: CodegenTypes.DirectEventHandler<OnNotesLinkEvent>;
   onLinkDetected?: CodegenTypes.DirectEventHandler<OnLinkDetected>;
   onMentionDetected?: CodegenTypes.DirectEventHandler<OnMentionDetectedInternal>;
   onMention?: CodegenTypes.DirectEventHandler<OnMentionEvent>;
@@ -526,6 +532,7 @@ interface NativeCommands {
     y: CodegenTypes.Float,
     increasing: boolean
   ) => void;
+  notesLink: (viewRef: React.ElementRef<ComponentType>, payload: string) => void;
   addLink: (
     viewRef: React.ElementRef<ComponentType>,
     start: CodegenTypes.Int32,
@@ -601,6 +608,7 @@ export const Commands: NativeCommands = codegenNativeCommands<NativeCommands>({
     'outdentList',
     'toggleChecked',
     'nestListAt',
+    'notesLink',
     'addLink',
     'removeLink',
     'addImage',

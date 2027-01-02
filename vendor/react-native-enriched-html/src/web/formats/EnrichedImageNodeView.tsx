@@ -1,3 +1,5 @@
+import { closeHistory } from '@tiptap/pm/history';
+import type { EnrichedTextInputProps } from '../../types';
 import { NodeViewWrapper, type ReactNodeViewProps } from '@tiptap/react';
 import type { CSSProperties } from 'react';
 import { useState } from 'react';
@@ -28,7 +30,7 @@ function dim(value: unknown): number | undefined {
   return Number.isNaN(n) ? undefined : n;
 }
 
-export function EnrichedImageNodeView({ node }: ReactNodeViewProps) {
+export function EnrichedImageNodeView({ node, editor, getPos, selected, extension }: ReactNodeViewProps) {
   const src = ((node.attrs.src as string | null | undefined) ?? '').trim();
   const rawW = dim(node.attrs.width);
   const rawH = dim(node.attrs.height);
@@ -42,6 +44,31 @@ export function EnrichedImageNodeView({ node }: ReactNodeViewProps) {
     width: placeholderW,
     height: placeholderH,
   };
+
+  const options: EnrichedTextInputProps['webImages'] = extension.storage.pictures?.current;
+  if (options && /^notes-image:/i.test(src)) {
+    return <NodeViewWrapper as="span" contentEditable={false}>
+      {options.render({
+        src, alt: node.attrs.alt ?? '', width: placeholderW, height: placeholderH,
+        editable: editor.isEditable, selected,
+        apply(alt) {
+          if (editor.isDestroyed || !editor.isEditable) return;
+          const pos = getPos();
+          if (pos == null || editor.state.doc.nodeAt(pos) !== node) return;
+          const tr = closeHistory(editor.state.tr);
+          const point = tr.doc.resolve(pos);
+          if (alt !== null) tr.setNodeMarkup(pos, undefined, { ...node.attrs, alt });
+          else if (point.depth === 1 && point.parent.childCount === 1 && tr.doc.childCount > 1)
+            tr.delete(point.before(), point.after());
+          else tr.delete(pos, pos + node.nodeSize);
+          options.edited();
+          editor.view.dispatch(tr);
+          editor.view.dispatch(closeHistory(editor.state.tr));
+          editor.view.focus();
+        },
+      })}
+    </NodeViewWrapper>;
+  }
 
   if (showPlaceholder) {
     return (

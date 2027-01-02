@@ -174,6 +174,7 @@ class MainActivity : AppCompatActivity() {
                 val skippedPart = if (summary.skippedCount > 0) " (${summary.skippedCount} skipped)" else ""
                 dataMessage = "Exported ${summary.noteCount} note${if (summary.noteCount == 1) "" else "s"}" +
                     if (summary.trashedCount > 0) " and ${summary.trashedCount} in Recently Deleted$skippedPart." else "$skippedPart."
+                if (summary.missingImages > 0) dataMessage += " " + getString(R.string.picture_missing)
                 recordDiaryFeature("files")
             } catch (e: CancellationException) {
                 throw e
@@ -735,6 +736,7 @@ class MainActivity : AppCompatActivity() {
                             launchExportZip(ExportScope.Everything)
                         },
                         onLogOutAndWipe = ::logOutAndWipe,
+                        imagesAtStake = { withContext(Dispatchers.IO) { app.images.lostBySigningOut() } },
                         onDismiss = { showAccountSheet = false },
                     )
                 }
@@ -1333,6 +1335,8 @@ class MainActivity : AppCompatActivity() {
         app.vault.setSession(session)
         app.appLockStorage.lastSignedInUserId = session.userId
         lastAppliedSettingTimes.clear()
+        com.adawoodjee.notes.poc.editor.NotePictures.clear()
+        lifecycleScope.launch(Dispatchers.IO) { com.adawoodjee.notes.poc.ui.editor.forgetShared(this@MainActivity) }
         updateSession(session)
         refreshProfileIfSignedIn()
         val state = withContext(Dispatchers.IO) {

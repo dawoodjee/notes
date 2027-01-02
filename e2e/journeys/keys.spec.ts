@@ -49,6 +49,21 @@ async function damageKeys(page: Page) {
 test('damaged keys: nothing is deleted until the person chooses it', async ({ page }) => {
   await openNotes(page);
   await write(page, 'Only copy');
+  const picker = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Add image' }).click();
+  await (await picker).setFiles({ name: 'only.png', mimeType: 'image/png', buffer: await editor(page).screenshot() });
+  await expect(row(page, 'Only copy')).toContainText('Image');
+  const stored = () => page.evaluate(async () => {
+    const wait = <T>(r: IDBRequest<T>) => new Promise<T>((resolve, reject) => {
+      r.onsuccess = () => resolve(r.result);
+      r.onerror = () => reject(r.error);
+    });
+    const db = await wait(indexedDB.open('notes-images'));
+    const files: Uint8Array[] = await wait(db.transaction('files').objectStore('files').getAll());
+    db.close();
+    return files.map(bytes => new TextDecoder().decode(bytes.slice(0, 4)));
+  });
+  expect(await stored()).toEqual(['NIM1']);
   await damageKeys(page);
   await page.reload();
   await expect(couldNotStart(page)).toBeVisible({ timeout: 30_000 });
@@ -65,6 +80,7 @@ test('damaged keys: nothing is deleted until the person chooses it', async ({ pa
   await page.getByText('Delete local data and restart').click();
   await expect(editor(page)).toBeVisible({ timeout: 30_000 });
   await expect(row(page, 'Only copy')).toBeHidden();
+  expect(await stored()).toEqual([]);
 
   // And it is a working app again, not just an open one.
   await write(page, 'Fresh start');

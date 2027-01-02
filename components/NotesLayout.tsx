@@ -1,3 +1,4 @@
+import { watchImages } from '@/lib/images/sync';
 import * as Clipboard from 'expo-clipboard';
 import { logRender, logSpan } from '@/lib/perf/keyTiming';
 import React, { useReducer, useState, useRef, useEffect, useCallback, useMemo, useSyncExternalStore } from 'react';
@@ -343,6 +344,9 @@ export default function NotesLayout() {
   // auto-create effect below has to re-run the moment it flips -- getPowerSync()
   // throws until then, and the effect can otherwise land on either side of it.
   const [dbReady, setDbReady] = useState(false);
+  useEffect(() => {
+    if (dbReady && !authLoading) return watchImages(session?.user.id ?? null);
+  }, [dbReady, authLoading, session?.user.id]);
 
   /** `asked` is false when the app makes the first note by itself. */
   const handleCreateNote = useCallback(async (asked = false) => {
@@ -625,8 +629,9 @@ export default function NotesLayout() {
   // is lib/notes/saveQueue.ts.
   const openId = selectedNote?.id;
   const handleNoteChange = useCallback(
-    (html: string) => {
+    (html: string, immediate = false) => {
       if (openId) noteSaves.put(openId, html);
+      if (immediate) void noteSaves.flush();
     },
     [openId]
   );

@@ -79,6 +79,7 @@ public interface EnrichedTextInputViewManagerInterface<T extends View> extends V
   void outdentList(T view);
   void toggleChecked(T view);
   void nestListAt(T view, float x, float y, boolean increasing);
+  void notesLink(T view, String payload);
   void addLink(T view, int start, int end, String text, String url);
   void removeLink(T view, int start, int end);
   void addImage(T view, String uri, float width, float height);

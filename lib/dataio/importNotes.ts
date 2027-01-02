@@ -1,3 +1,5 @@
+import { imageIdOf } from '../images/imageTag';
+import { restorePicture, supportsPictures } from './archivePictures';
 import { strFromU8, unzipSync } from 'fflate';
 
 import { markUsed } from '@/lib/counts/store';
@@ -103,6 +105,7 @@ async function importZip(
   }
 
   const entries: { path: string; text: string | null }[] = [];
+  const pictures = new Map<string, { id: string; type: string }>();
   let totalBytes = 0;
   for (const item of listing) {
     if (item.name.endsWith('/')) {
@@ -116,6 +119,12 @@ async function importZip(
     totalBytes += item.originalSize;
     if (totalBytes > MAX_TOTAL_BYTES) {
       throw new Error(`the zip expands to more than ${MAX_TOTAL_BYTES / 1024 / 1024} MB`);
+    }
+    const media = /(?:^|\/)Images\/([\da-f-]+)\.(png|webp|jpeg)$/i.exec(item.name);
+    const id = media && imageIdOf('notes-image:' + media[1]);
+    if (supportsPictures && media && id) {
+      pictures.set(item.name, { id, type: 'image/' + media[2].toLowerCase() });
+      continue;
     }
     // Only notes are worth inflating. Everything else is reported by
     // buildImportTree from its name alone.
@@ -224,16 +233,36 @@ async function importZip(
     await yieldToUi();
   };
 
-  const toHtml = (file: ImportFile): string => {
+  type Stored = Awaited<ReturnType<typeof restorePicture>>;
+  const restored = new Map<string, Stored>();
+  const toHtml = async (file: ImportFile) => {
     const markdown = tree.fromThisApp ? file.text : withTitleHeading(file.text, file.stem);
-    const { html, degraded: lost } = markdownToHtml(markdown);
+    // Resolve only actual image nodes, never code samples or arbitrary URLs.
+    const refs = new Map<string, string>();
+    if (pictures.size) markdownToHtml(markdown, src => {
+      const parts = file.path.split('/').slice(0, -1);
+      for (const part of src.split('/')) {
+        if (part === '..') { if (!parts.pop()) return; }
+        else if (part !== '.') parts.push(part);
+      }
+      const path = parts.join('/');
+      if (pictures.has(path)) refs.set(src, path);
+      return undefined;
+    });
+    for (const path of refs.values()) {
+      if (restored.has(path)) continue;
+      const { id, type } = pictures.get(path)!;
+      const bytes = unzipSync(zip, { filter: f => f.name === path })[path];
+      restored.set(path, await restorePicture(id, bytes, type));
+    }
+    const { html, degraded: lost } = markdownToHtml(markdown, src => restored.get(refs.get(src) ?? ''));
     lost.forEach((d) => degraded.add(d));
     return html;
   };
 
   const importFile = async (file: ImportFile, folder: Folder | null) => {
     try {
-      const html = toHtml(file);
+      const html = await toHtml(file);
       if (!html) return skipEmpty(file);
       const { title } = parseNoteContent(html);
       const key = slotKey(folder?.id ?? null, title);
@@ -322,7 +351,7 @@ async function importZip(
   // Recently Deleted goes back into the trash -- see the Decisions Log.
   for (const file of tree.trash) {
     try {
-      const html = toHtml(file);
+      const html = await toHtml(file);
       // Reported like any other empty file. This branch used to do nothing at
       // all with one -- no count, no line -- which is how a note went
       // unaccounted for in the first native run: three files in, two reported.

@@ -223,6 +223,9 @@ public class EnrichedTextInputViewManagerDelegate<T extends View, U extends Base
       case "nestListAt":
         mViewManager.nestListAt(view, (float) args.getDouble(0), (float) args.getDouble(1), args.getBoolean(2));
         break;
+      case "notesLink":
+        mViewManager.notesLink(view, args.getString(0));
+        break;
       case "addLink":
         mViewManager.addLink(view, args.getInt(0), args.getInt(1), args.getString(2), args.getString(3));
         break;

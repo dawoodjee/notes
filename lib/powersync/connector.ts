@@ -23,6 +23,7 @@ setIssueIdFactory(() => Crypto.randomUUID());
 const NOTES_TABLE = 'notes';
 const FOLDERS_TABLE = 'folders';
 const SETTINGS_TABLE = 'user_settings';
+const IMAGES_TABLE = 'images';
 
 /**
  * Queued changes taken per upload pass. Large on purpose: coalescing makes the
@@ -241,6 +242,8 @@ async function uploadEntry(database: AbstractPowerSyncDatabase, entry: RowUpload
       return uploadFolderEntry(database, entry);
     case SETTINGS_TABLE:
       return uploadSettingsEntry(database, entry);
+    case IMAGES_TABLE:
+      return uploadImageEntry(database, entry);
     default:
       if (__DEV__) {
         console.warn(
@@ -361,6 +364,32 @@ async function uploadSettingsEntry(database: AbstractPowerSyncDatabase, entry: C
       break;
     }
   }
+}
+
+/**
+ * An image's row (stage 4b). The file itself goes another way (lib/images/).
+ *
+ * `sent_at` is never sent: the server writes it, and refuses it from here. That
+ * is also why this isn't one upsert. Postgres checks an upsert's columns against
+ * what this app may UPDATE, and it may update only the three below.
+ */
+async function uploadImageEntry(database: AbstractPowerSyncDatabase, entry: RowUpload<CrudEntry>) {
+  if (entry.op === UpdateType.DELETE) return; // only ever removed by the server
+  const row = await database.getOptional<Record<string, any>>('SELECT * FROM images WHERE id = ?', [entry.id]);
+  if (!row) return;
+
+  const changeable = { key: row.key, wanted_at: row.wanted_at, saved_at: row.saved_at };
+  const changed = columnsToSend(changeable, entry.columns);
+  if (Object.keys(changed).length > 0) {
+    const { data, error } = await supabase.from(IMAGES_TABLE).update(changed).eq('id', entry.id).select('id');
+    if (error) throw error;
+    if (data.length > 0) return;
+  }
+  const { user_id, bytes, created_at } = row;
+  const { error } = await supabase
+    .from(IMAGES_TABLE)
+    .upsert({ id: entry.id, user_id, bytes, created_at, ...changeable }, { ignoreDuplicates: true });
+  if (error) throw error;
 }
 
 /** Conflicting writes in a row before an upload gives up and lets PowerSync retry. */

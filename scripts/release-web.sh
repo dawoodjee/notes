@@ -51,7 +51,8 @@ REL=$(date -u +%Y%m%d)-$(git rev-parse --short HEAD)
 IN=incoming-$REL-$$
 remote "[ ! -e $REL ]" || { echo "$REL is already on the server." >&2; exit 1; }
 for try in 1 2 3 4 5 6 7 8 9 10 11 12; do
-  rsync -rt --partial-dir=.partial --timeout=90 --chmod=D755,F644 -e "${SSH[*]}" dist/ "$HOST:$DIR/$IN/" && break
+  # Only what the live release doesn't have yet, and compressed: 7 MB of app is about 2.
+  rsync -rtz --checksum --copy-dest=../current/ --partial-dir=.partial --timeout=90 --chmod=D755,F644 -e "${SSH[*]}" dist/ "$HOST:$DIR/$IN/" && break
   [[ $try == 12 ]] && { echo "The upload kept failing. Nothing changed." >&2; exit 1; }
   sleep 15
 done

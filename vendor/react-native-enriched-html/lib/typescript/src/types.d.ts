@@ -239,6 +239,7 @@ export interface OnChangeTextEvent {
     value: string;
 }
 export interface OnChangeHtmlEvent {
+    notesChange?: string;
     value: string;
 }
 export interface OnChangeStateEvent {
@@ -426,7 +427,11 @@ export interface EnrichedTextInputInstance {
     setSelection: (start: number, end: number) => void;
     /** Web (patch 0024), iOS (0025) and Android (0026): select and paint a Find match without focusing. */
     showFindMatch?: (start: number, end: number) => void;
-    /** Vendored (patch 0030): one Undo step from `before` to `value`. Web only. */
+    /**
+     * Vendored (patch 0030). Shows `value` as ONE step from `before`: a single
+     * Undo goes back to it. For text that was drawn in many small versions first.
+     * @platform web
+     */
     replaceAsStep?: (before: string, value: string) => void;
     /** Web (0024), iOS (0025) and Android (0026): remove the painted Find match. */
     clearFindMatch?: () => void;
@@ -549,7 +554,8 @@ export interface EnrichedTextInputInstance {
      * @param width  - Width of the image.
      * @param height - Height of the image.
      */
-    setImage: (src: string, width: number, height: number) => void;
+    pickImages?: () => void;
+  setImage: (src: string, width: number, height: number) => void;
     /**
      * Opens a mention flow by inserting the given `indicator` character (e.g.
      * `"@"` or `"#"`) at the current cursor position and firing
@@ -626,17 +632,60 @@ export interface SanitizationConfig {
  * Props for the `<EnrichedTextInput />` rich-text editor component.
  */
 export interface EnrichedTextInputProps extends Omit<ViewProps, 'children'> {
-  webLinks?: {
-    style: string;
-    address: (raw: string, picture?: boolean) => string | null;
-    show: (link: {
-      action: 'popup' | 'menu' | 'edit' | 'open';
-      from: number; to: number; rect: DOMRect;
-      url: string; words: string; style: string; editable: boolean;
-      apply: (change: { style?: string; words?: string; url?: string } | null) => void;
-      focus: () => void;
-    }) => void;
-  };
+    iosLinks?: {
+        style: string;
+        show: (link: {
+            action: 'popup' | 'menu' | 'edit' | 'open' | 'next' | 'previous' | 'dismiss';
+            from: number;
+            to: number;
+            rect: {
+                left: number;
+                top: number;
+                bottom: number;
+                right: number;
+            };
+            fields: Record<string, string>;
+            url: string;
+            words: string;
+            style: string;
+            editable: boolean;
+            apply: (change: {
+                style?: string;
+                words?: string;
+                url?: string;
+            } | null) => void;
+            focus: () => void;
+        }) => void;
+    };
+    webImages?: {
+        add: (files: File[]) => Promise<{ src: string; alt: string; width: number; height: number }[]>;
+        active: () => boolean;
+        edited: () => void;
+        render: (props: {
+          src: string; alt: string; width: number; height: number; editable: boolean; selected: boolean;
+          apply: (alt: string | null) => void;
+        }) => import('react').ReactNode;
+    };
+    webLinks?: {
+        style: string;
+        address: (raw: string, picture?: boolean) => string | null;
+        show: (link: {
+            action: 'popup' | 'menu' | 'edit' | 'open';
+            from: number;
+            to: number;
+            rect: DOMRect;
+            url: string;
+            words: string;
+            style: string;
+            editable: boolean;
+            apply: (change: {
+                style?: string;
+                words?: string;
+                url?: string;
+            } | null) => void;
+            focus: () => void;
+        }) => void;
+    };
     /**
      * Ref to the imperative handle that exposes editor commands.
      * Create with `useRef<EnrichedTextInputInstance>(null)`.

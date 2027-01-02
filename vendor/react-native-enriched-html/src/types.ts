@@ -291,6 +291,7 @@ export interface OnChangeTextEvent {
 }
 
 export interface OnChangeHtmlEvent {
+  notesChange?: string;
   value: string;
 }
 
@@ -657,6 +658,7 @@ export interface EnrichedTextInputInstance {
    * @param width  - Width of the image.
    * @param height - Height of the image.
    */
+  pickImages?: () => void;
   setImage: (src: string, width: number, height: number) => void;
 
   /**
@@ -749,6 +751,27 @@ export interface SanitizationConfig {
  * Props for the `<EnrichedTextInput />` rich-text editor component.
  */
 export interface EnrichedTextInputProps extends Omit<ViewProps, 'children'> {
+  iosLinks?: {
+    style: string;
+    show: (link: {
+      action: 'popup' | 'menu' | 'edit' | 'open' | 'next' | 'previous' | 'dismiss';
+      from: number; to: number;
+      rect: { left: number; top: number; bottom: number; right: number };
+      fields: Record<string, string>;
+      url: string; words: string; style: string; editable: boolean;
+      apply: (change: { style?: string; words?: string; url?: string } | null) => void;
+      focus: () => void;
+    }) => void;
+  };
+  webImages?: {
+    add: (files: File[]) => Promise<{ src: string; alt: string; width: number; height: number }[]>;
+    active: () => boolean;
+    edited: () => void;
+    render: (props: {
+      src: string; alt: string; width: number; height: number; editable: boolean; selected: boolean;
+      apply: (alt: string | null) => void;
+    }) => import('react').ReactNode;
+  };
   webLinks?: {
     style: string;
     address: (raw: string, picture?: boolean) => string | null;

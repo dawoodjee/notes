@@ -35,7 +35,7 @@
 
   @try {
     NSArray *processingResult =
-        [HtmlParser getTextAndStylesFromHtml:html config:_input.config];
+        [HtmlParser getTextAndStylesFromHtml:html cardsFrom:0];
     NSString *plainText = (NSString *)processingResult[0];
     NSArray *stylesInfo = (NSArray *)processingResult[1];
     NSArray *alignments = (NSArray *)processingResult[2];
@@ -93,10 +93,19 @@
   }
 }
 
+// A pasted first paragraph joins the current line. Pasting into code must
+// leave its links editable, even if the clipboard has no codeblock wrapper.
+- (NSUInteger)cardsFrom:(NSString *)html at:(NSUInteger)location {
+  CodeBlockStyle *code = _input.stylesDict[@(CodeBlock)];
+  if (![code detect:NSMakeRange(location, 0)]) return 0;
+  NSRange newline = [html rangeOfString:@"\n"];
+  return newline.length ? NSMaxRange(newline) : html.length;
+}
+
 - (void)replaceFromHtml:(NSString *_Nonnull)html range:(NSRange)range {
   @try {
     NSArray *processingResult =
-        [HtmlParser getTextAndStylesFromHtml:html config:_input.config];
+        [HtmlParser getTextAndStylesFromHtml:html cardsFrom:[self cardsFrom:html at:range.location]];
     NSString *plainText = (NSString *)processingResult[0];
     NSArray *stylesInfo = (NSArray *)processingResult[1];
     NSArray *alignments = (NSArray *)processingResult[2];
@@ -113,7 +122,6 @@
            offsetFromBeginning:range.location
                plainTextLength:plainText.length];
     [self applyProcessedAlignments:alignments offset:range.location];
-    [_input anyTextMayHaveBeenModified];
   } @catch (NSException *exception) {
     RCTLogWarn(@"[EnrichedTextInput]: Failed to parse HTML: (%@), falling back "
                @"to raw input.",
@@ -129,7 +137,7 @@
 - (void)insertFromHtml:(NSString *_Nonnull)html location:(NSInteger)location {
   @try {
     NSArray *processingResult =
-        [HtmlParser getTextAndStylesFromHtml:html config:_input.config];
+        [HtmlParser getTextAndStylesFromHtml:html cardsFrom:[self cardsFrom:html at:location]];
     NSString *plainText = (NSString *)processingResult[0];
     NSArray *stylesInfo = (NSArray *)processingResult[1];
     NSArray *alignments = (NSArray *)processingResult[2];
@@ -146,7 +154,6 @@
            offsetFromBeginning:location
                plainTextLength:plainText.length];
     [self applyProcessedAlignments:alignments offset:location];
-    [_input anyTextMayHaveBeenModified];
   } @catch (NSException *exception) {
     RCTLogWarn(@"[EnrichedTextInput]: Failed to parse HTML: (%@), falling back "
                @"to raw input.",
@@ -166,6 +173,7 @@
   // into empty lines, mutating NSTextStorage length. We need to
   // shift subsequent ranges by this offset.
   NSInteger zeroWidthSpaceOffset = 0;
+  NSMutableArray<StylePair *> *fallbackLinks = [NSMutableArray array];
 
   for (NSArray *arr in processedStyles) {
     // unwrap all info from processed style
@@ -181,6 +189,31 @@
     NSRange styleRange =
         NSMakeRange(offset + zeroWidthSpaceOffset + parsedRange.location,
                     parsedRange.length);
+
+    if (styleType.integerValue == Image && styleRange.length == 1) {
+      stylePair.rangeValue = [NSValue valueWithRange:styleRange];
+      [baseStyle reapplyFromStylePair:stylePair];
+      [_input.attributesManager addDirtyRange:styleRange];
+      continue;
+    }
+    if (styleType.integerValue == Card) {
+      // A paste over an ordinary link may have inherited its metadata.
+      NSTextStorage *storage = _input.textView.textStorage;
+      LinkStyle *links = _input.stylesDict[@(Link)];
+      [storage removeAttribute:links.getKey range:styleRange];
+      [storage removeAttribute:@"EnrichedAutomaticLink" range:styleRange];
+      [(LinkCardStyle *)baseStyle applyCard:stylePair.styleValue range:styleRange];
+      [_input.attributesManager addDirtyRange:styleRange];
+      continue;
+    }
+    if (styleType.integerValue == Link &&
+        ((LinkData *)stylePair.styleValue).sourceCard) {
+      // A code block normally removes Link. Restore only imported fallback
+      // links after applying the paragraph, without replacing its characters.
+      stylePair.rangeValue = [NSValue valueWithRange:styleRange];
+      [fallbackLinks addObject:stylePair];
+      continue;
+    }
 
     // we save the textLists data to restore it, as removing a conflicting
     // style annihilates it. We need to persist it to correctly build the
@@ -280,6 +313,12 @@
         ![styleType isEqualToNumber:@([DividerStyle getType])]) {
       zeroWidthSpaceOffset += delta;
     }
+  }
+  LinkStyle *links = _input.stylesDict[@(Link)];
+  for (StylePair *pair in fallbackLinks) {
+    NSRange range = pair.rangeValue.rangeValue;
+    [links applyLinkMetaWithData:pair.styleValue range:range];
+    [_input.attributesManager addDirtyRange:range];
   }
 }
 

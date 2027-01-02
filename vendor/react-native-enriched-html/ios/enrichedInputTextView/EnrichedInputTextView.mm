@@ -3,6 +3,7 @@
 #import "extensions/StringExtension.h"
 #import "htmlParser/HtmlParser.h"
 #import "interfaces/StyleHeaders.h"
+#import "interfaces/LinkCard.h"
 #import "utils/AlignmentUtils.h"
 #import "utils/TextInsertionUtils.h"
 #import "utils/TextListsUtils.h"
@@ -21,7 +22,25 @@
                                  action:@selector(enrichedOutdentLines:)];
   outdent.wantsPriorityOverSystemBehavior = YES;
   NSArray<UIKeyCommand *> *base = [super keyCommands] ?: @[];
-  return [base arrayByAddingObject:outdent];
+  NSMutableArray *commands = [base mutableCopy];
+  [commands addObject:outdent];
+  for (NSNumber *mask in @[@(UIKeyModifierCommand), @(UIKeyModifierControl)]) {
+    UIKeyCommand *link = [UIKeyCommand keyCommandWithInput:@"k" modifierFlags:mask.unsignedIntegerValue
+                                                    action:@selector(editSelectedLink:)];
+    link.wantsPriorityOverSystemBehavior = YES;
+    [commands addObject:link];
+  }
+  [commands addObject:[UIKeyCommand keyCommandWithInput:UIKeyInputEscape modifierFlags:0
+                                                 action:@selector(dismissLink:)]];
+  return commands;
+}
+
+- (void)editSelectedLink:(UIKeyCommand *)sender {
+  [(EnrichedTextInputView *)_input editSelectedLink];
+}
+
+- (void)dismissLink:(UIKeyCommand *)sender {
+  [(EnrichedTextInputView *)_input dismissLink];
 }
 
 - (void)enrichedOutdentLines:(UIKeyCommand *)sender {
@@ -106,11 +125,7 @@
     return;
   }
 
-  // remove zero width spaces before copying the text
-  NSString *plainText = [typedInput->textView.textStorage.string
-      substringWithRange:typedInput->textView.selectedRange];
-  NSString *fixedPlainText =
-      [plainText stringByReplacingOccurrencesOfString:@"\u200B" withString:@""];
+  NSString *fixedPlainText = [self.textStorage notesTextInRange:self.selectedRange];
 
   NSString *parsedHtml =
       [HtmlParser parseToHtmlFromRange:typedInput->textView.selectedRange
@@ -119,6 +134,16 @@
   NSMutableAttributedString *attrStr = [[typedInput->textView.textStorage
       attributedSubstringFromRange:typedInput->textView.selectedRange]
       mutableCopy];
+  // RTF consumers should also get text and a destination, never a
+  // serialized application-specific attachment. HTML carries all the marks.
+  [attrStr enumerateAttribute:LinkCardKey inRange:NSMakeRange(0, attrStr.length)
+      options:NSAttributedStringEnumerationReverse
+      usingBlock:^(LinkCard *card, NSRange range, BOOL *stop) {
+    if (!card) return;
+    NSAttributedString *words = [[NSAttributedString alloc] initWithString:card.link.text
+        attributes:@{NSLinkAttributeName:card.link.url}];
+    [attrStr replaceCharactersInRange:range withAttributedString:words];
+  }];
   NSRange fullAttrStrRange = NSMakeRange(0, attrStr.length);
   [attrStr.mutableString replaceOccurrencesOfString:@"\u200B"
                                          withString:@""
@@ -151,72 +176,8 @@
   NSArray<NSString *> *pasteboardTypes = pasteboard.pasteboardTypes;
   NSRange currentRange = typedInput->textView.selectedRange;
 
-  // Check the pasteboard for supported image formats. If found, save them to
-  // temporary storage then emit the 'onPasteImages' event and stop processing
-  // further (ignoring any HTML/Text).
-  NSMutableArray<NSDictionary *> *foundImages = [NSMutableArray new];
-
-  for (NSDictionary<NSString *, id> *item in pasteboard.items) {
-    NSData *imageData = nil;
-    BOOL added = NO;
-    NSString *ext = nil;
-    NSString *mimeType = nil;
-
-    for (int j = 0; j < item.allKeys.count; j++) {
-      if (added) {
-        break;
-      }
-
-      NSString *type = item.allKeys[j];
-      if ([type isEqual:UTTypeJPEG.identifier] ||
-          [type isEqual:UTTypePNG.identifier] ||
-          [type isEqual:UTTypeHEIC.identifier] ||
-          [type isEqual:UTTypeTIFF.identifier]) {
-        id value = item[type];
-        if ([value isKindOfClass:[NSData class]]) {
-          // raw bytes available — no re-encoding needed
-          imageData = (NSData *)value;
-        } else if ([value isKindOfClass:[UIImage class]]) {
-          imageData = [self getDataForImageItem:(UIImage *)value type:type];
-        }
-      } else if ([type isEqual:UTTypeWebP.identifier] ||
-                 [type isEqual:UTTypeGIF.identifier]) {
-        // webp and gifs: read raw bytes directly — no re-encoding needed
-        imageData = [pasteboard dataForPasteboardType:type];
-      }
-      if (!imageData) {
-        continue;
-      }
-
-      NSDictionary *info = [self detectImageFormat:type];
-      if (!info) {
-        continue;
-      }
-      ext = info[@"ext"];
-      mimeType = info[@"mime"];
-
-      UIImage *imageInfo = [UIImage imageWithData:imageData];
-
-      if (imageInfo) {
-        NSString *path = [self saveToTempFile:imageData extension:ext];
-
-        if (path) {
-          added = YES;
-          [foundImages addObject:@{
-            @"uri" : path,
-            @"type" : mimeType,
-            @"width" : @(imageInfo.size.width),
-            @"height" : @(imageInfo.size.height)
-          }];
-        }
-      }
-    }
-  }
-
-  if (foundImages.count > 0) {
-    [typedInput emitOnPasteImagesEvent:foundImages];
-    return;
-  }
+  // Vendored (patch 0045): pictures are encrypted before the note gets them, never written to temporary files.
+  if ([typedInput.notesPictures paste:pasteboard]) return;
 
   if ([pasteboardTypes containsObject:UTTypeHTML.identifier]) {
     // we try processing the html contents
@@ -252,11 +213,21 @@
           initiallyProcessedHtml = [@"\n" stringByAppendingString:initiallyProcessedHtml];
         }
       }
-      currentRange.length > 0
-          ? [typedInput->parser replaceFromHtml:initiallyProcessedHtml
-                                          range:currentRange]
-          : [typedInput->parser insertFromHtml:initiallyProcessedHtml
-                                      location:currentRange.location];
+      // Inserting plain characters moves the caret before styles have
+      // landed. Never publish that intermediate U+FFFC or its offsets.
+      BOOL wasBlocking = typedInput->blockEmitting;
+      typedInput->blockEmitting = YES;
+      @try {
+        if (currentRange.length) {
+          [typedInput->parser replaceFromHtml:initiallyProcessedHtml range:currentRange];
+        } else {
+          [typedInput->parser insertFromHtml:initiallyProcessedHtml location:currentRange.location];
+        }
+      } @finally {
+        typedInput->blockEmitting = wasBlocking;
+      }
+      [typedInput anyTextMayHaveBeenModified];
+      [self.delegate textViewDidChangeSelection:self];
       if (beforeRule && self.textStorage.length > oldLength) {
         NSUInteger inserted = self.textStorage.length - oldLength;
         self.selectedRange = NSMakeRange(currentRange.location + inserted - 1, 0);
@@ -274,50 +245,6 @@
   }
 
   [typedInput anyTextMayHaveBeenModified];
-}
-
-- (NSDictionary *)detectImageFormat:(NSString *)type {
-  if ([type isEqual:UTTypeJPEG.identifier]) {
-    return @{@"ext" : @"jpg", @"mime" : @"image/jpeg"};
-  } else if ([type isEqual:UTTypePNG.identifier]) {
-    return @{@"ext" : @"png", @"mime" : @"image/png"};
-  } else if ([type isEqual:UTTypeGIF.identifier]) {
-    return @{@"ext" : @"gif", @"mime" : @"image/gif"};
-  } else if ([type isEqual:UTTypeHEIC.identifier]) {
-    return @{@"ext" : @"heic", @"mime" : @"image/heic"};
-  } else if ([type isEqual:UTTypeWebP.identifier]) {
-    return @{@"ext" : @"webp", @"mime" : @"image/webp"};
-  } else if ([type isEqual:UTTypeTIFF.identifier]) {
-    return @{@"ext" : @"tiff", @"mime" : @"image/tiff"};
-  } else {
-    return nil;
-  }
-}
-
-- (NSData *)getDataForImageItem:(UIImage *)image type:(NSString *)type {
-  if ([type isEqual:UTTypePNG.identifier]) {
-    return UIImagePNGRepresentation(image);
-  } else if ([type isEqual:UTTypeHEIC.identifier]) {
-    return UIImageHEICRepresentation(image);
-  } else {
-    return UIImageJPEGRepresentation(image, 1.0);
-  }
-}
-
-- (NSString *)saveToTempFile:(NSData *)data extension:(NSString *)ext {
-  if (!data)
-    return nil;
-  NSString *fileName =
-      [NSString stringWithFormat:@"%@.%@", [NSUUID UUID].UUIDString, ext];
-
-  NSString *filePath =
-      [NSTemporaryDirectory() stringByAppendingPathComponent:fileName];
-
-  if ([data writeToFile:filePath atomically:YES]) {
-    return [NSURL fileURLWithPath:filePath].absoluteString;
-  }
-
-  return nil;
 }
 
 - (void)tryHandlingPlainTextItemsIn:(UIPasteboard *)pasteboard

@@ -98,6 +98,11 @@ class UiPreferences(context: Context) {
             prefs.edit().putString(KEY_LAST_HIGHLIGHT_HUE, value).apply()
         }
 
+    /** Where pictures are kept is told once, with the first one. */
+    var pictureNoticeShown: Boolean
+        get() = prefs.getBoolean("picture_notice_shown", false)
+        set(value) { prefs.edit().putBoolean("picture_notice_shown", value).apply() }
+
     var showEditDate: Boolean
         get() = prefs.getBoolean("show_edit_date", false)
         set(value) { prefs.edit().putBoolean("show_edit_date", value).apply() }

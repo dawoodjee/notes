@@ -1,44 +1,23 @@
 package com.adawoodjee.notes.poc.editor
 
 import android.graphics.*
+import android.text.Spanned
 import android.text.TextPaint
 import android.text.TextUtils
+import android.text.style.LineHeightSpan
 import android.text.style.ReplacementSpan
 import com.adawoodjee.notes.poc.ui.theme.LinkStyle
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
-/** Presentation only. The editable label, URL and marks remain available for undo and export. */
-internal class LinkInk(
-    private val style: LinkStyle,
-    private val label: String,
-    private val host: String,
-    private val picture: Bitmap?,
-    private val colors: EditorStyleColors,
-    private val available: Int,
-    internal val subtitle: String = "",
-    private val warn: Boolean = false,
-) : ReplacementSpan(), android.text.style.LineHeightSpan {
-    private val d = colors.density
-    private val pill = style == LinkStyle.PILL
-    private val wide = style == LinkStyle.SQUARE
-    // Keep the existing SQUARE wire value so older clients can still render the link.
-    private val gutter = if (wide || pill) 4*d else 0f
-    private val cardWidth = minOf(available - 2*gutter - 8*d, 480*d)
-    private val height = if (wide) cardWidth * 9/16 else 54*d
-    private val picturePaint = picture?.let { Paint(Paint.FILTER_BITMAP_FLAG) }
-    private val pictureBounds = picture?.let {
-        val w = if (wide) cardWidth else 44*d
-        val h = if (wide) height else 44*d
-        val cx = if (wide) w/2 else 27*d
-        val cy = if (wide) h/2 else 27*d
-        val scale = maxOf(w/it.width, h/it.height)
-        val halfW = it.width * scale / 2
-        val halfH = it.height * scale / 2
-        RectF(cx - halfW, cy - halfH, cx + halfW, cy + halfH)
-    }
-    private val gap = (5*d).roundToInt()
+/** Something taller than the text, standing on its line. */
+internal abstract class TallInk(private val d: Float) : ReplacementSpan(), LineHeightSpan {
+    abstract val height: Float
+    /** False when it is no taller than the text after all. */
+    abstract val tall: Boolean
+    private val gap = (5 * d).roundToInt()
 
-    private val cardAscent = -kotlin.math.ceil(height).toInt() - gap
+    private val cardAscent get() = -ceil(height).toInt() - gap
     private var cardDescent = 0
     private val textMetrics = Paint.FontMetricsInt()
 
@@ -60,16 +39,16 @@ internal class LinkInk(
     // space on the actual visual line, never on its wrapped neighbours.
     override fun chooseHeight(text: CharSequence, start: Int, end: Int, spanstartv: Int,
                               lineHeight: Int, fm: Paint.FontMetricsInt) {
-        val spanned = text as? android.text.Spanned ?: return
-        if (!wide && !pill) return
+        val spanned = text as? Spanned ?: return
+        if (!tall) return
         val anchor = spanned.getSpanStart(this)
         if (anchor in start until end) {
             reserveHeight(fm, EditorType.isLastLine(text, start, end))
         } else if (anchor < start && fm.ascent == cardAscent && textMetrics.ascent < 0) {
             // StaticLayout carries the last metrics across a wrap inside a run
             // (e.g. a space after a card). Undo only this card's metrics.
-            if (spanned.getSpans(start, end, LinkInk::class.java).any {
-                (it.wide || it.pill) && it.cardAscent == cardAscent
+            if (spanned.getSpans(start, end, TallInk::class.java).any {
+                it.tall && it.cardAscent == cardAscent
             }) return
             fm.ascent = textMetrics.ascent
             if (fm.top == cardAscent) fm.top = textMetrics.top
@@ -77,7 +56,38 @@ internal class LinkInk(
             if (fm.bottom == cardDescent) fm.bottom = textMetrics.bottom
         }
     }
+}
 
+/** Presentation only. The editable label, URL and marks remain available for undo and export. */
+internal class LinkInk(
+    private val style: LinkStyle,
+    private val label: String,
+    private val host: String,
+    private val picture: Bitmap?,
+    private val colors: EditorStyleColors,
+    private val available: Int,
+    internal val subtitle: String = "",
+    private val warn: Boolean = false,
+) : TallInk(colors.density) {
+    private val d = colors.density
+    private val pill = style == LinkStyle.PILL
+    private val wide = style == LinkStyle.SQUARE
+    override val tall get() = wide || pill
+    // Keep the existing SQUARE wire value so older clients can still render the link.
+    private val gutter = if (wide || pill) 4*d else 0f
+    private val cardWidth = minOf(available - 2*gutter - 8*d, 480*d)
+    override val height = if (wide) cardWidth * 9/16 else 54*d
+    private val picturePaint = picture?.let { Paint(Paint.FILTER_BITMAP_FLAG) }
+    private val pictureBounds = picture?.let {
+        val w = if (wide) cardWidth else 44*d
+        val h = if (wide) height else 44*d
+        val cx = if (wide) w/2 else 27*d
+        val cy = if (wide) h/2 else 27*d
+        val scale = maxOf(w/it.width, h/it.height)
+        val halfW = it.width * scale / 2
+        val halfH = it.height * scale / 2
+        RectF(cx - halfW, cy - halfH, cx + halfW, cy + halfH)
+    }
     private fun caption(p: Paint) = TextPaint(p).apply {
         isUnderlineText = false
         isAntiAlias = true

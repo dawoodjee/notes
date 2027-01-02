@@ -76,6 +76,7 @@ import { StrictMarksPlugin } from './pmPlugins/StrictMarksPlugin';
 import { MergeAdjacentSameKindBlocksPlugin } from './pmPlugins/MergeAdjacentSameKindBlocksPlugin';
 import { OrderedListMarkerWidthPlugin } from './pmPlugins/OrderedListMarkerWidthPlugin';
 import { StripMarksInCodeBlockPlugin } from './pmPlugins/StripMarksInCodeBlockPlugin';
+import { pick, receive } from './noteImages';
 import { handleClipboardPasteImages } from './utils/pasteImages';
 import {
   inlineClassRules,
@@ -161,6 +162,7 @@ export const EnrichedTextInput = ({
   onChangeHtml,
   onChangeState,
   webLinks,
+  webImages,
   onLinkDetected,
   onLinkPress,
   onSubmitEditing,
@@ -228,6 +230,7 @@ export const EnrichedTextInput = ({
   const submitBehaviorRef = useStableRef(submitBehavior);
   const onSubmitEditingRef = useStableRef(onSubmitEditing);
   const onKeyPressRef = useStableRef(onKeyPress);
+  const pictures = useStableRef(webImages);
   const links = useStableRef(webLinks);
   const onLinkPressRef = useStableRef(onLinkPress);
   const useHtmlNormalizerRef = useStableRef(useHtmlNormalizer);
@@ -295,7 +298,9 @@ export const EnrichedTextInput = ({
           return ({ mark }) => linkView(mark, links.current);
         },
       }),
-      EnrichedImage,
+      EnrichedImage.extend({
+        addStorage: () => ({ pictures }),
+      }),
       EnrichedDivider,
       EnrichedMention,
       EnrichedHeading,
@@ -388,6 +393,22 @@ export const EnrichedTextInput = ({
           return handleKeyDown(view.state.doc, event);
         },
         handleDOMEvents: {
+          paste: (_, event) => {
+            // Word and spreadsheets add a picture of the copied text. The text is what was meant.
+            if (event.clipboardData?.getData('text/plain').trim()) return false;
+            const files = Array.from(event.clipboardData?.files ?? []).filter(f => f.type.startsWith('image/'));
+            if (!receive(editorInstanceRef.current, pictures.current, files)) return false;
+            event.preventDefault();
+            return true;
+          },
+          drop: (view, event) => {
+            const files = Array.from(event.dataTransfer?.files ?? []);
+            if (!files.length || !pictures.current) return false;
+            event.preventDefault();
+            const pos = Number.isFinite(event.clientX)
+              ? view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos : undefined;
+            return receive(editorInstanceRef.current, pictures.current, files, pos);
+          },
           dblclick: (_, event) => {
             if (!links.current || !(event.target as HTMLElement).closest('a')) return false;
             event.preventDefault();
@@ -435,6 +456,11 @@ export const EnrichedTextInput = ({
 
   useEffect(() => {
     editorInstanceRef.current = editor ?? null;
+    if (!editor) return;
+    const dom = editor.view.dom;
+    const choose = () => { if (pictures.current && editor.isEditable) pick(editor, pictures.current); };
+    dom.addEventListener('notes-pick-image', choose);
+    return () => dom.removeEventListener('notes-pick-image', choose);
   }, [editor]);
 
   useEffect(() => {

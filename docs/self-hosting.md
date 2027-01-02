@@ -244,6 +244,26 @@ Then:
   Devices keep their own encrypted copies, so a wipe is survivable while one
   still has the data — but do not rely on that.
 
+### Images
+
+Optional. Notes sync without this; a picture then stays on the device that added
+it. To share pictures between devices, bring any S3-style storage, such as
+Cloudflare R2, Backblaze B2 or your own MinIO.
+
+1. Make a private bucket, and a key that can read and write only that bucket.
+2. Have the bucket delete files after **7 days**. Every device keeps its own
+   copy, so the bucket is a waiting room. Without this rule it only grows: the
+   server's limits (200 MB waiting per account, 8 GB in all) assume it.
+3. If you use the web app, allow its address in the bucket's CORS rules: methods
+   `GET` and `PUT`, header `content-type`.
+4. Fill in the five `IMAGES_S3_*` lines in `.env`, then
+   `docker compose --env-file ../.env up -d`. On its first start the `images`
+   container downloads a library, so give it a minute or two.
+
+Devices talk to the storage directly, so its address must be one a phone can
+reach. Pictures are encrypted before they leave the device: whoever runs the
+storage sees sizes and times, never a picture.
+
 ### Google sign-in
 
 Optional, and needs the real domain: Google will not accept an IP address as a
@@ -263,15 +283,16 @@ then set `GOOGLE_ENABLED=true`, `SUPABASE_AUTH_GOOGLE_CLIENT_ID` and
 | **rest** | PostgREST. Accounts, usernames, wrapped keys. **Notes do not go through here** — they go through PowerSync. |
 | **kong** | The gateway. One port, routed by URL prefix, `apikey` header checked first. |
 | **powersync** | Sync. Reads Postgres's write-ahead log and hands each device only the rows its token allows. Never sees plaintext. |
-| **functions** | Supabase's Edge Runtime, running one function: `account-deletion`. It holds the service-role key, because deleting an account means deleting an auth user — something the app must never be able to do directly. The repo's other function, `product-totals`, only feeds our own website's numbers page and isn't run here. |
+| **functions** | Supabase's Edge Runtime, running `account-deletion`. It holds the service-role key, because deleting an account means deleting an auth user — something the app must never be able to do directly. The repo's `product-totals` function only feeds our own website's numbers page and isn't run here. |
+| **images** | The same runtime, running `images`. Hands out a link, good for 10 minutes, to send or fetch one encrypted image. Without storage set up it says so, and images stay on the device that added them. |
 | **migrator** | Runs once, applies any migrations not yet applied, arms the daily account purge, exits. Stopped is correct. |
 | **templates** | Serves the sign-in email template to GoTrue. A whole container for one HTML file, because GoTrue fetches templates over HTTP and cannot read them off disk. |
 | **studio** | Admin dashboard. Optional. |
 | **meta** | Schema introspection for Studio. Optional, with it. |
 | **mailpit** | Fake inbox. Delete it for real use. |
 
-**Deliberately absent:** file storage and image proxying (nothing uploads
-files), realtime (nothing subscribes), Logflare analytics and its log shipper,
+**Deliberately absent:** Supabase's own file storage (images go to storage you
+choose, see [Images](#images)), realtime (nothing subscribes), Logflare analytics and its log shipper,
 and connection pooling. All are in Supabase's own compose file if you want them.
 Logflare in particular is the most common reason a self-hosted Supabase will not
 boot, and nothing here needs it.

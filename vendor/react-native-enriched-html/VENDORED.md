@@ -178,6 +178,20 @@ Ours, in order:
 - **`0034-typed-dividers`** (ours). On web and iOS, typing four hyphens or underscores alone, or three followed by Space or Enter, makes a divider with a plain line below it. Backspace or Undo restores the literal line. iOS counts smart dashes without changing punctuation elsewhere. WebKit gets the empty heading before focus so the title stays a heading.
 - **`0035-web-links`** (ours). Web link gestures and undoable commands, presentation-only mark views for Title, URL, Pill and Wide, card navigation, scoped automatic linking and code panel spacing. Web and iOS keep image descriptions. Public web link options also appear in the checked-in TypeScript declarations.
 
+- **`0036-ios-pill-card`** (ours, trial on `parity-4-trial-card`). The iOS input draws a Pill as one attachment. Its attribute keeps the label, address, Notes fields and validated original anchor, including inline marks. Copy and save use that anchor. Plain text and JS selections use the expanded label in UTF-16. A partial Find match selects the whole card. In code the link stays text. No preview images are fetched. The app's macOS harness is `tests/iosLinkCard.mm`.
+- **`0037-ios-close-blocks-before-lists`** (ours). On iOS, a quote or code block directly above a list was saved as `<blockquote>…<ol></blockquote><li>`. The block now closes before the list opens.
+
+- **`0038-ios-link-labels`** (ours). Wide (`square`) joins Pill as an attachment. Title and URL are ordinary editable runs. When the displayed text differs from the stored label, a literal match lets the HTML writer reuse the validated original anchor and its marks.
+- **`0039-ios-link-pictures`** (ours). LinkPreview checks HTTPS, public addresses and DNS at each hop, streams bounded data and uses Gumbo and ImageIO off the main thread. Pictures are cached under Caches with iOS file protection. The attachment invalidates layout and drawing only. Wide uses Pill geometry until a picture decodes.
+- **`0040-ios-link-commands`** (ours). NotesLinks passes visible ranges, fields and window coordinates through a Fabric event. The app owns the menu. Commands use a per-popup ticket and check the selected run again. Only explicit actions and typed addresses followed by Space initiate page lookup. A transient occurrence object guards the reply. The HTML event distinguishes a link action from a preview completing it for the app's undo history. The Android manager implements the shared command as a no-op.
+- **`0041-ios-code-panel`** (ours). The input and its measurement snapshot use the same TextKit line fragment geometry for 13-point code, 1.42 line height, 12-point side insets and 13 points above the capitals and below the baseline.
+- **`0042-ios-link-selection`** (ours). Emit selection once after a complete link command, keep a preview's caret on a composed character boundary and match Android's finger swipe timing, distance and angle. Swiping a list item still nests it.
+- **`0043-ios-link-touch`** (ours). Found on the simulator. A swipe across a card makes iPadOS's swipe back wait, or it left the note too, and is measured from where the finger landed. A double-tap opens a link without also selecting it. A picture already in memory shows from the first layout. Borders are grey, not the last colour used. Only 192.0.0.0/24 and 192.0.2.0/24 are private, not all of 192.0: WordPress hosts pictures there.
+
+- **`0044-web-note-images`** (ours). Web keeps private image addresses inert during DOM parsing. The app stores files before insertion and renders a temporary URL through the node view. The editor inserts whole paragraphs, maps the caret across decoding, and separates undo steps. The shared sample for a pill in code exposed a lost link on any edit elsewhere, so the code-block plugin preserves the destination.
+
+- **`0045-ios-note-images`** (ours). A note's picture is one U+FFFC that holds only its id, size and description, drawn by `NotePictureAttachment`. `NotesPictures` picks (Apple's picker, so no access to the library), pastes, drops and opens; `NoteImageCodec` makes smaller and strips location and other metadata; `NotePictureViewer` is the full-screen view. **JavaScript never sees a picture**: it gives ids and keys and writes the row, while `NoteImageFile` encrypts with the OpenSSL that SQLCipher brings, because the same work in JavaScript takes a second for each megabyte with the app standing still. Pasted pictures are no longer written to temporary files. `tests/iosPictures.mm` runs on a Mac.
+
 - **Code:** `package.json` points `main` and `exports` at `src/`, so Metro compiles the TypeScript like the app's own code, with no JS build step.
 - **Types:** they come from `lib/typescript/`, declaration files generated in the clone with `npx tsc -p tsconfig.build.json --noEmit false --declaration --emitDeclarationOnly --outDir <dir>`.
   - Why not from `src/`: the app's `tsc` would then typecheck the library's source against the app's React Native types. NativeWind widens `style.cursor` to `string` there, which fails three library files that are correct on their own terms.
@@ -198,7 +212,7 @@ Ours, in order:
 
 1. Clone upstream and check out the new tag.
 2. `git fetch origin pull/836/head:pr836 && git merge pr836`. Resolve conflicts with `0000` as the guide.
-3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply` the plain diffs `0007` to `0035` in order.
+3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply` the plain diffs `0007` to `0045` in order.
 4. Run the tests above, then copy `src android ios cpp Package.swift *.podspec react-native.config.js package.json LICENSE README.md` over this folder. Regenerate `lib/typescript` and the codegen output, and re-apply the `package.json` edits described above.
 
 ## Going back to npm

@@ -1,6 +1,8 @@
 package com.adawoodjee.notes.core.dataio
 
 import com.adawoodjee.notes.core.document.HtmlCodec
+import com.adawoodjee.notes.core.images.NoteImage
+import com.adawoodjee.notes.core.images.imageTag
 
 data class MarkdownResult(
     val markdown: String,
@@ -32,7 +34,7 @@ object MarkdownCodec {
     )
 
     private val IMPORT_INLINE_TAGS: Set<String> = setOf(
-        "b", "strong", "i", "em", "u", "ins", "s", "del", "strike", "code", "a", "img", "br", "span",
+        "b", "strong", "i", "em", "u", "ins", "s", "del", "strike", "code", "a", PICTURE, "img", "br", "span",
     )
 
     private val SAFE_HREF_SCHEMES: Set<String> = setOf("http", "https", "mailto", "tel")
@@ -72,9 +74,13 @@ object MarkdownCodec {
     private val MD_RAW_HTML_TAG_RE: Regex =
         Regex("^<(?:!--[\\s\\S]*?-->|/?[a-zA-Z][a-zA-Z0-9-]*(?:\\s+(?:\"[^\"]*\"|'[^']*'|[^'\">])*)?/?)>")
 
-    fun htmlToMarkdown(bodyHtml: String): MarkdownResult {
+    /** @param imagePath where the archive keeps an image, or null to leave its address as it is */
+    fun htmlToMarkdown(bodyHtml: String, imagePath: (src: String) -> String? = { null }): MarkdownResult {
         val unmapped = LinkedHashSet<String>()
-        val blocks = renderBlocks(parseHtml(bodyHtml), unmapped)
+        val nodes = eachImage(parseHtml(bodyHtml)) { img ->
+            imagePath(img.attrs["src"].orEmpty())?.let { img.copy(attrs = img.attrs + ("src" to it)) } ?: img
+        }
+        val blocks = renderBlocks(nodes, unmapped)
         val joined = blocks.joinToString("\n\n").trim()
         return MarkdownResult(
             markdown = if (joined.isNotEmpty()) "$joined\n" else "",
@@ -85,10 +91,17 @@ object MarkdownCodec {
     fun markdownToHtml(markdown: String): String =
         markdownToHtmlDetailed(markdown).html
 
-    fun markdownToHtmlDetailed(markdown: String): HtmlImportResult {
+    /** @param picture the image an address in the file stands for, when the archive has it */
+    fun markdownToHtmlDetailed(markdown: String, picture: (src: String) -> NoteImage? = { null }): HtmlImportResult {
         val intermediateHtml = renderMarkdownToRawHtml(markdown)
         val degraded = LinkedHashSet<String>()
-        val blocks = normaliseBlocks(parseHtml(intermediateHtml), degraded)
+        val nodes = eachImage(parseHtml(intermediateHtml)) { img ->
+            picture(img.attrs["src"].orEmpty())?.let { found ->
+                // No tag in a file can have this name, so a note can't claim an image itself.
+                HtmlNode.Element(PICTURE, mapOf("html" to imageTag(found.copy(alt = img.attrs["alt"].orEmpty()))))
+            } ?: img
+        }
+        val blocks = normaliseBlocks(nodes, degraded)
         val html = if (blocks.isNotEmpty()) {
             "<html>\n${blocks.joinToString("\n")}\n</html>"
         } else {
@@ -126,6 +139,17 @@ object MarkdownCodec {
             val children: MutableList<HtmlNode> = ArrayList(),
         ) : HtmlNode
     }
+
+    private const val PICTURE = "#picture"
+
+    private fun eachImage(nodes: List<HtmlNode>, change: (HtmlNode.Element) -> HtmlNode): List<HtmlNode> =
+        nodes.map { node ->
+            when {
+                node !is HtmlNode.Element -> node
+                node.tag == "img" -> change(node)
+                else -> node.copy(children = eachImage(node.children, change).toMutableList())
+            }
+        }
 
     private fun parseHtml(html: String): List<HtmlNode> {
         val root = HtmlNode.Element(tag = "#root", attrs = emptyMap())
@@ -1565,6 +1589,7 @@ object MarkdownCodec {
                     if (body.isNotEmpty()) "<a href=\"${HtmlCodec.escapeAttr(href)}\">$body</a>" else ""
                 }
             }
+            PICTURE -> el.attrs.getValue("html")
             "img" -> {
                 val src = safeImageSrc(el.attrs["src"])
                 if (src == null) {

@@ -15,7 +15,7 @@ import { EditorLeftGroup } from './EditorLeftGroup';
 import { ChromeScrim } from './ChromeScrim';
 import { useTheme } from '@/contexts/ThemeContext';
 import type { PaneChrome } from '@/lib/layout/paneChrome';
-import { TOP_BAR_HEIGHT } from '@/lib/layout/chromeMetrics';
+import { SLOT, TOP_BAR_HEIGHT } from '@/lib/layout/chromeMetrics';
 import { BAR_PADDING, topBarLayout } from '@/lib/layout/desktopTopBar';
 import { useWindowButtons, windowBar } from '@/lib/layout/WindowPane';
 import { clearOf } from '@/lib/layout/windowStrip';
@@ -103,7 +103,7 @@ export function DesktopTopBar({
   // rule). Empty and blurred, it shrinks back.
   const [searchFocused, setSearchFocused] = useState(false);
   const { form, searchWidth, gap, formatShown } = topBarLayout(
-    barWidth === null ? null : barWidth - (padLeft + padRight - 2 * BAR_PADDING),
+    barWidth === null ? null : barWidth - SLOT - (padLeft + padRight - 2 * BAR_PADDING),
     searchFocused || searchQuery !== ''
   );
   // Right-aligned, so a wider field grows leftwards. 200 ms, eased out;

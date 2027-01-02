@@ -132,11 +132,11 @@ folly::dynamic EnrichedTextInputViewProps::getDiffProps(
     result["softKeyboardHidden"] = softKeyboardHidden;
   }
     
-  if ((scrollInsetBottom != oldProps->scrollInsetBottom)) {
+  if ((scrollInsetBottom != oldProps->scrollInsetBottom) && !(std::isnan(scrollInsetBottom) && std::isnan(oldProps->scrollInsetBottom))) {
     result["scrollInsetBottom"] = scrollInsetBottom;
   }
     
-  if ((blockSpacing != oldProps->blockSpacing)) {
+  if ((blockSpacing != oldProps->blockSpacing) && !(std::isnan(blockSpacing) && std::isnan(oldProps->blockSpacing))) {
     result["blockSpacing"] = blockSpacing;
   }
     
