@@ -1355,17 +1355,7 @@
       if (newLine) {
         newLine = NO;
 
-        // handle ending and starting lists
-        NSArray<NSNumber *> *targetChain =
-            [self listChainStyleTypesAtLocation:currentRange.location
-                                           host:host];
-        [self syncListStackTo:targetChain
-                       result:result
-                        stack:openListStack
-                         host:host
-                     location:currentRange.location];
-
-        // handle ending blockquotes
+        // Vendored: a quote or code block closes before a list opens under it.
         if (inBlockQuote && ![currentActiveStyles
                                 containsObject:@([BlockQuoteStyle getType])]) {
           inBlockQuote = NO;
@@ -1377,6 +1367,16 @@
           inCodeBlock = NO;
           [result appendString:@"\n</codeblock>"];
         }
+
+        // handle ending and starting lists
+        NSArray<NSNumber *> *targetChain =
+            [self listChainStyleTypesAtLocation:currentRange.location
+                                           host:host];
+        [self syncListStackTo:targetChain
+                       result:result
+                        stack:openListStack
+                         host:host
+                     location:currentRange.location];
 
         // handle starting blockquotes
         if (!inBlockQuote &&

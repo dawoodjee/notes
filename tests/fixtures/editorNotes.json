@@ -194,5 +194,13 @@
   {
     "name": "Pill and divider",
     "html": "<html>\n<h1>Pill and divider</h1>\n<p><a href=\"https://www.example.test/?x=1&amp;y=2\" data-notes-layout=\"pill\">Map</a><hr><a href=\"https://www.example.test/?x=1&amp;y=2\" data-notes-layout=\"pill\">Map</a></p>\n<hr>\n<p><a href=\"https://www.example.test/?x=1&amp;y=2\" data-notes-layout=\"pill\">Map</a></p>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "Lists around quotes",
+    "html": "<html>\n<h1>Lists around quotes</h1>\n<blockquote>\n<p>t</p>\n</blockquote>\n<ol>\n<li>t</li>\n</ol>\n<blockquote>\n<p>t</p>\n</blockquote>\n<ul>\n<li>t</li>\n</ul>\n<blockquote>\n<p>t</p>\n</blockquote>\n<ul data-type=\"dash\">\n<li>t</li>\n</ul>\n<blockquote>\n<p>t</p>\n</blockquote>\n<ul data-type=\"checkbox\">\n<li checked>t</li>\n</ul>\n<blockquote>\n<p>t</p>\n</blockquote>\n<p>Type here</p>\n</html>"
+  },
+  {
+    "name": "Lists around code",
+    "html": "<html>\n<h1>Lists around code</h1>\n<codeblock>\n<p>t</p>\n</codeblock>\n<ol>\n<li>t</li>\n</ol>\n<codeblock>\n<p>t</p>\n</codeblock>\n<ul>\n<li>t</li>\n</ul>\n<codeblock>\n<p>t</p>\n</codeblock>\n<ul data-type=\"dash\">\n<li>t</li>\n</ul>\n<codeblock>\n<p>t</p>\n</codeblock>\n<ul data-type=\"checkbox\">\n<li checked>t</li>\n</ul>\n<codeblock>\n<p>t</p>\n</codeblock>\n<p>Type here</p>\n</html>"
   }
 ]
