@@ -1,20 +1,15 @@
-import { base64ToBytes, bytesToBase64 } from '../crypto/base64';
+import { bytesToBase64 } from '../crypto/base64';
 import { getCurrentUserId } from '@/lib/auth/currentUser';
-import { encryptField, tryDecryptField } from '@/lib/crypto/noteCrypto';
+import { encryptField } from '@/lib/crypto/noteCrypto';
 import { getPowerSync } from '@/lib/powersync/db';
 import { imageFiles, storeFile, withFiles } from './files.web';
 import { newImageKey, openImage, sealImage } from './imageFile';
+import { readKey } from './key';
 import { resize } from './resize.web';
 import { imageText } from './strings';
 
 export const changes = new EventTarget();
 export const notify = (message: string) => changes.dispatchEvent(new CustomEvent('message', { detail: message }));
-
-export function readKey(value: string) {
-  const key = tryDecryptField(value);
-  // The same 32-byte key spelling as tests/fixtures/imageFiles.json.
-  return key.ok && /^[A-Za-z0-9+/]{43}=$/.test(key.text) ? base64ToBytes(key.text) : null;
-}
 
 /** True until a phone or tablet has the image: a browser may clear its storage. */
 export async function onlyInBrowsers(id: string) {

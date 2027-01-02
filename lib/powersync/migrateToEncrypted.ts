@@ -1,3 +1,4 @@
+import { eraseImages } from '@/lib/images/files';
 import { isSQLCipher, open } from '@op-engineering/op-sqlite';
 
 /**
@@ -52,6 +53,7 @@ export async function wipeLocalDatabase(): Promise<void> {
       // Already absent, which is the desired end state anyway.
     }
   }
+  await eraseImages();
 }
 
 /**

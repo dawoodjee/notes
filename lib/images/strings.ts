@@ -1,5 +1,6 @@
 // English resources alongside the shared note projection and web editor.
 export const imageText = {
+  share: 'Share', unsupportedDevice: 'This device can’t open that image.',
   image: 'Image', open: 'Open image', add: 'Add image', waiting: 'Waiting for your other device',
   local: 'Only in your browser', close: 'Close', description: 'Description',
   save: 'Save', remove: 'Remove', larger: 'Zoom in', smaller: 'Zoom out',

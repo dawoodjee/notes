@@ -146,3 +146,38 @@ describe('asking after a local write failure', () => {
     expect(attempts).toBe(2);
   });
 });
+
+describe('phone and tablet receipts', () => {
+  it('marks a verified download only after storage, and recovers a missed receipt on restart', async () => {
+    const d = device([A]);
+    const c = cloud();
+    c.store.set(B, file(B));
+    const saved: string[] = [];
+    const rows = [A, B].map(id => ({ id, sent_at: sent, wanted_at: null, saved_at: null as string | null }));
+    const pass: MoveInput = input({
+      files: d.files, api: c.api, rows, used: new Set([A, B]),
+      saved: async id => {
+        expect(d.kept.has(id)).toBe(true);
+        saved.push(id);
+        rows.find(row => row.id === id)!.saved_at = sent;
+      },
+    });
+    await moveImages(pass);
+    await moveImages(pass);
+    expect(saved).toEqual([A, B]);
+  });
+
+  it('never marks a corrupt or unwritable download', async () => {
+    const d = device();
+    const c = cloud();
+    c.store.set(A, file(B));
+    c.store.set(B, file(B));
+    d.files.write = async () => { throw new Error('disk full'); };
+    const saved: string[] = [];
+    await moveImages(input({ files: d.files, api: c.api, used: new Set([A, B]),
+      rows: [A, B].map(id => ({ id, sent_at: sent, wanted_at: null, saved_at: null })),
+      saved: async id => { saved.push(id); },
+    }));
+    expect(saved).toEqual([]);
+  });
+});

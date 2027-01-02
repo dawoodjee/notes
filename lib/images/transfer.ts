@@ -32,7 +32,9 @@ export interface ImageApi {
 export interface MoveInput {
   files: ImageFiles;
   api: ImageApi;
-  rows: ImageRow[];
+  rows: (ImageRow & { saved_at?: string | null })[];
+  /** Durable devices only. Also repair a crash between rename and UPDATE. */
+  saved?(id: string): Promise<void>;
   used: ReadonlySet<string> | null;
   now: number;
   /** The image's own key, or null when its row can't be decrypted yet. */
@@ -48,12 +50,18 @@ export type Waiting = 'connection' | 'full' | 'not set up' | null;
 
 export async function moveImages(input: MoveInput): Promise<{ sent: string[]; got: string[]; waiting: Waiting }> {
   const { files, api, session, now } = input;
-  const plan = planImages({ rows: input.rows, held: await files.list(), used: input.used, now });
+  const held = await files.list();
+  const plan = planImages({ rows: input.rows, held, used: input.used, now });
   const out = { sent: [] as string[], got: [] as string[], waiting: null as Waiting };
 
   for (const id of plan.nowUnused) await files.setUnused(id, now);
   for (const id of plan.usedAgain) await files.setUnused(id, null);
   for (const id of plan.remove) await files.remove(id);
+
+  const receipts = new Set(input.saved ? input.rows.filter(r => r.saved_at === null).map(r => r.id) : []);
+  for (const id of receipts) {
+    if (held.has(id) && !plan.remove.includes(id)) await input.saved!(id);
+  }
 
   const askAgain = async (id: string) => {
     // Once while the app is open: a file that is bad where it came from would
@@ -102,6 +110,7 @@ export async function moveImages(input: MoveInput): Promise<{ sent: string[]; go
     if (!bytes || !opens(bytes, id, key)) return askAgain(id);
     await files.write(id, bytes);
     out.got.push(id);
+    if (receipts.has(id)) await input.saved!(id);
   });
 
   if (session.off) out.waiting = 'not set up';
