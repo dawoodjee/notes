@@ -59,8 +59,8 @@ export async function moveImages(input: MoveInput): Promise<{ sent: string[]; go
     // Once while the app is open: a file that is bad where it came from would
     // otherwise be sent and refused forever.
     if (session.asked.has(id)) return;
-    session.asked.add(id);
     await input.askAgain(id);
+    session.asked.add(id);
   };
   for (const id of plan.ask) await askAgain(id);
 

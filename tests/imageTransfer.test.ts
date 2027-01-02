@@ -132,3 +132,17 @@ describe('moving image files between devices', () => {
     expect(d.kept.get(A)!.unused).toBe(null);
   });
 });
+
+describe('asking after a local write failure', () => {
+  it('a failed wanted_at write does not count as a delivered request', async () => {
+    let attempts = 0;
+    const run = input({
+      files: device().files, api: cloud().api,
+      rows: [{ id: A, sent_at: sent, wanted_at: null }],
+      askAgain: async () => { if (++attempts === 1) throw new Error('busy'); },
+    });
+    await moveImages(run);
+    await moveImages(run);
+    expect(attempts).toBe(2);
+  });
+});
