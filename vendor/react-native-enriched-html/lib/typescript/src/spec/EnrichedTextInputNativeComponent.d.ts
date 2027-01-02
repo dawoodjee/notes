@@ -10,7 +10,11 @@ export interface LinkNativeRegex {
 export interface OnChangeTextEvent {
     value: string;
 }
+export interface OnNotesLinkEvent {
+    payload: string;
+}
 export interface OnChangeHtmlEvent {
+    notesChange: string;
     value: string;
 }
 export interface OnChangeStateEvent {
@@ -394,6 +398,7 @@ export interface NativeProps extends ViewProps {
     onChangeText?: CodegenTypes.DirectEventHandler<OnChangeTextEvent>;
     onChangeHtml?: CodegenTypes.DirectEventHandler<OnChangeHtmlEvent>;
     onChangeState?: CodegenTypes.DirectEventHandler<OnChangeStateEvent>;
+    onNotesLink?: CodegenTypes.DirectEventHandler<OnNotesLinkEvent>;
     onLinkDetected?: CodegenTypes.DirectEventHandler<OnLinkDetected>;
     onMentionDetected?: CodegenTypes.DirectEventHandler<OnMentionDetectedInternal>;
     onMention?: CodegenTypes.DirectEventHandler<OnMentionEvent>;
@@ -447,6 +452,7 @@ interface NativeCommands {
     outdentList: (viewRef: React.ElementRef<ComponentType>) => void;
     toggleChecked: (viewRef: React.ElementRef<ComponentType>) => void;
     nestListAt: (viewRef: React.ElementRef<ComponentType>, x: CodegenTypes.Float, y: CodegenTypes.Float, increasing: boolean) => void;
+    notesLink: (viewRef: React.ElementRef<ComponentType>, payload: string) => void;
     addLink: (viewRef: React.ElementRef<ComponentType>, start: CodegenTypes.Int32, end: CodegenTypes.Int32, text: string, url: string) => void;
     removeLink: (viewRef: React.ElementRef<ComponentType>, start: CodegenTypes.Int32, end: CodegenTypes.Int32) => void;
     addImage: (viewRef: React.ElementRef<ComponentType>, uri: string, width: CodegenTypes.Float, height: CodegenTypes.Float) => void;

@@ -1,6 +1,7 @@
 #import "LayoutManagerExtension.h"
 #import "ColorExtension.h"
 #import "interfaces/EnrichedViewHost.h"
+#import "interfaces/CodePanel.h"
 #import "interfaces/MentionStyleProps.h"
 #import "interfaces/StyleHeaders.h"
 #import "utils/RangeUtils.h"
@@ -366,18 +367,12 @@ static void const *kFindMatchKey = &kFindMatchKey;
     if (paragraphs.count == 0)
       continue;
 
-    NSRange firstParagraphRange =
-        [((NSValue *)[paragraphs firstObject]) rangeValue];
-    NSRange lastParagraphRange =
-        [((NSValue *)[paragraphs lastObject]) rangeValue];
-
     for (NSValue *paragraphValue in paragraphs) {
       NSRange paragraphCharacterRange = [paragraphValue rangeValue];
-
-      BOOL isFirstParagraph =
-          NSEqualRanges(paragraphCharacterRange, firstParagraphRange);
-      BOOL isLastParagraph =
-          NSEqualRanges(paragraphCharacterRange, lastParagraphRange);
+      // A redraw may cover only the middle of a longer panel.
+      NSUInteger start = paragraphCharacterRange.location;
+      BOOL isFirstParagraph = start < 2 || ![CodePanel contains:self.textStorage at:start-2];
+      BOOL isLastParagraph = ![CodePanel contains:self.textStorage at:NSMaxRange(paragraphCharacterRange)];
 
       NSRange paragraphGlyphRange =
           [self glyphRangeForCharacterRange:paragraphCharacterRange

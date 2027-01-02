@@ -55,6 +55,7 @@ import {
   canUndo,
   markBoundary,
   recordEdit,
+  recordLinkChange,
   recordSelection,
   redo as redoStep,
   resumeOrReset,
@@ -410,7 +411,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
   handle
 ) {
   logRender('RichEditor');
-  const { webLinks, popup } = useLinkPopup();
+  const { webLinks, iosLinks, popup } = useLinkPopup();
   const ref = useRef<EnrichedTextInputInstance>(null);
 
   /**
@@ -1036,7 +1037,12 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
   );
 
   const handleChangeHtml = useCallback(
-    (event: { nativeEvent: { value: string } }) => {
+    (event: { nativeEvent: { value: string; notesChange?: string } }) => {
+      const kind = event.nativeEvent.notesChange;
+      if (kind === 'link') {
+        personActedRef.current = userActedRef.current = true;
+        renditionUntilRef.current = restoringUntilRef.current = 0;
+      }
       let html = event.nativeEvent.value;
       const eventsSoFar = changeEventsRef.current++;
       reportWebFlags();
@@ -1115,7 +1121,9 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       const now = Date.now();
       const opening = !personActedRef.current && now - openedAtRef.current < OPENING_ADOPT_MS;
       setHistory(
-        now < restoringUntilRef.current || opening
+        kind === 'link' || kind === 'preview'
+          ? recordLinkChange(historyRef.current, html, now, kind)
+          : now < restoringUntilRef.current || opening
           ? adoptRendition(historyRef.current, html)
           : recordEdit(historyRef.current, html, now)
       );
@@ -1533,6 +1541,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
           ref={ref}
           onScroll={event => { dateScroll.value = event.nativeEvent.contentOffset.y; }}
           editable={!readOnly}
+          {...(iosLinks && { iosLinks, linkRegex: null })}
           {...(webLinks && { webLinks, linkRegex: /^https?:\/\/[a-z0-9.-]+\.[a-z]{2,63}(?:[/?#]\S*)?$/i })}
           defaultValue={seedRef.current}
           autoFocus={autoFocus}

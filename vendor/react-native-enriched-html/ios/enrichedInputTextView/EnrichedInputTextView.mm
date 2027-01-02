@@ -22,7 +22,25 @@
                                  action:@selector(enrichedOutdentLines:)];
   outdent.wantsPriorityOverSystemBehavior = YES;
   NSArray<UIKeyCommand *> *base = [super keyCommands] ?: @[];
-  return [base arrayByAddingObject:outdent];
+  NSMutableArray *commands = [base mutableCopy];
+  [commands addObject:outdent];
+  for (NSNumber *mask in @[@(UIKeyModifierCommand), @(UIKeyModifierControl)]) {
+    UIKeyCommand *link = [UIKeyCommand keyCommandWithInput:@"k" modifierFlags:mask.unsignedIntegerValue
+                                                    action:@selector(editSelectedLink:)];
+    link.wantsPriorityOverSystemBehavior = YES;
+    [commands addObject:link];
+  }
+  [commands addObject:[UIKeyCommand keyCommandWithInput:UIKeyInputEscape modifierFlags:0
+                                                 action:@selector(dismissLink:)]];
+  return commands;
+}
+
+- (void)editSelectedLink:(UIKeyCommand *)sender {
+  [(EnrichedTextInputView *)_input editSelectedLink];
+}
+
+- (void)dismissLink:(UIKeyCommand *)sender {
+  [(EnrichedTextInputView *)_input dismissLink];
 }
 
 - (void)enrichedOutdentLines:(UIKeyCommand *)sender {

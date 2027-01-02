@@ -3,7 +3,13 @@
 #import "interfaces/StyleHeaders.h"
 
 // Vendored: the text's distance from the block's edge, so it doesn't touch it.
-static const CGFloat kCodeBlockInset = 10;
+static const CGFloat kCodeBlockInset = 12;
+
+static void configureCode(NSMutableParagraphStyle *style, EnrichedConfig *config) {
+  style.headIndent = style.firstLineHeadIndent = kCodeBlockInset;
+  style.tailIndent = -kCodeBlockInset;
+  style.minimumLineHeight = round([config scaledFontSizeForValue:13] * 1.42);
+}
 
 @implementation CodeBlockStyle
 
@@ -32,8 +38,7 @@ static const CGFloat kCodeBlockInset = 10;
                            BOOL *_Nonnull stop) {
                 NSMutableParagraphStyle *pStyle =
                     [(NSParagraphStyle *)value mutableCopy];
-                pStyle.headIndent = kCodeBlockInset;
-                pStyle.firstLineHeadIndent = kCodeBlockInset;
+                configureCode(pStyle, self.host.config);
                 [self.host.textView.textStorage
                     addAttribute:NSParagraphStyleAttributeName
                            value:pStyle
@@ -50,7 +55,7 @@ static const CGFloat kCodeBlockInset = 10;
                 if (currentFont == nullptr)
                   return;
                 UIFont *monoFont = [[[self.host.config monospacedFont]
-                    withFontTraits:currentFont] setSize:currentFont.pointSize];
+                    withFontTraits:currentFont] setSize:[self.host.config scaledFontSizeForValue:13]];
                 if (monoFont != nullptr) {
                   [self.host.textView.textStorage
                       addAttribute:NSFontAttributeName
@@ -73,14 +78,13 @@ static const CGFloat kCodeBlockInset = 10;
   NSMutableParagraphStyle *pStyle =
       [attributes[NSParagraphStyleAttributeName] mutableCopy];
   if (pStyle != nil) {
-    pStyle.headIndent = kCodeBlockInset;
-    pStyle.firstLineHeadIndent = kCodeBlockInset;
+    configureCode(pStyle, self.host.config);
     attributes[NSParagraphStyleAttributeName] = pStyle;
   }
   UIFont *currentFont =
       attributes[NSFontAttributeName] ?: [self.host.config primaryFont];
   UIFont *monoFont = [[[self.host.config monospacedFont]
-      withFontTraits:currentFont] setSize:currentFont.pointSize];
+      withFontTraits:currentFont] setSize:[self.host.config scaledFontSizeForValue:13]];
   if (monoFont != nil) {
     attributes[NSFontAttributeName] = monoFont;
   }

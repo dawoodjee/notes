@@ -7,6 +7,11 @@ FOUNDATION_EXPORT NSAttributedStringKey const LinkCardKey;
 @interface LinkCard : NSObject
 @property(nonatomic, readonly) LinkData *link;
 - (LinkData *)fallbackLink;
+@property(nonatomic, readonly) BOOL attachment;
+@property(nonatomic, readonly) NSString *display;
+@property(nonatomic, readonly) NSString *innerHTML;
++ (instancetype)cardWithLink:(LinkData *)link innerHTML:(NSString *)inner;
+
 @property(nonatomic, readonly) NSString *html;
 @property(nonatomic, readonly) NSString *caption;
 @property(nonatomic, readonly) NSString *site;

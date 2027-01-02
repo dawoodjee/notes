@@ -199,3 +199,11 @@ export function adoptRendition(h: UndoHistory, html: string): UndoHistory {
   if (h.current === null) return h;
   return { ...h, current: { ...h.current, html } };
 }
+
+/** The command is its own step. A delayed title belongs to the current
+ * rendition, so it cannot create a step or clear the redo stack. */
+export function recordLinkChange(h: UndoHistory, html: string, now: number, kind: 'link' | 'preview') {
+  return kind === 'preview'
+    ? adoptRendition(h, html)
+    : markBoundary(recordEdit(markBoundary(h), html, now));
+}

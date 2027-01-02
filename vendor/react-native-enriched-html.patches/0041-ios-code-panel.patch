@@ -1,0 +1,271 @@
+diff --git a/ios/EnrichedTextInputView.mm b/ios/EnrichedTextInputView.mm
+index 2d5f67e..c340354 100644
+--- a/ios/EnrichedTextInputView.mm
++++ b/ios/EnrichedTextInputView.mm
+@@ -10,6 +10,7 @@
+ #import "interfaces/ImageAttachment.h"
+ #import "interfaces/LinkCard.h"
+ #import "interfaces/NotesLinks.h"
++#import "interfaces/CodePanel.h"
+ #import "interfaces/StyleHeaders.h"
+ #import "internals/EnrichedTextInputViewComponentDescriptor.h"
+ #import "utils/AlignmentUtils.h"
+@@ -1173,6 +1174,7 @@ - (void)refreshLineHeight {
+                     [(NSParagraphStyle *)value mutableCopy];
+                 if (pStyle == nil)
+                   return;
++                if ([CodePanel contains:textView.textStorage at:range.location]) return;
+                 pStyle.minimumLineHeight = [config scaledPrimaryLineHeight];
+                 [textView.textStorage addAttribute:NSParagraphStyleAttributeName
+                                              value:pStyle
+@@ -1227,6 +1229,8 @@ - (NSAttributedString *)measurementSnapshot {
+ 
+ + (CGSize)measureSnapshot:(NSAttributedString *)snapshot
+                  maxWidth:(CGFloat)maxWidth {
++  if (maxWidth > 0 && [CodePanel presentIn:snapshot])
++    return CGSizeMake(maxWidth, [CodePanel heightOf:snapshot width:maxWidth]);
+   CGRect boundingBox =
+       [snapshot boundingRectWithSize:CGSizeMake(maxWidth, CGFLOAT_MAX)
+                              options:NSStringDrawingUsesLineFragmentOrigin |
+@@ -3235,6 +3239,14 @@ static BOOL ParagraphEndsBlock(NSAttributedString *text, NSRange paragraph) {
+   return [format hasPrefix:@"EnrichedH"];
+ }
+ 
++- (BOOL)layoutManager:(NSLayoutManager *)layout
++    shouldSetLineFragmentRect:(inout CGRect *)rect lineFragmentUsedRect:(inout CGRect *)used
++    baselineOffset:(inout CGFloat *)baseline inTextContainer:(NSTextContainer *)container
++    forGlyphRange:(NSRange)glyphs {
++  return [CodePanel.shared layoutManager:layout shouldSetLineFragmentRect:rect
++      lineFragmentUsedRect:used baselineOffset:baseline inTextContainer:container forGlyphRange:glyphs];
++}
++
+ - (CGFloat)layoutManager:(NSLayoutManager *)layoutManager
+     paragraphSpacingAfterGlyphAtIndex:(NSUInteger)glyphIndex
+          withProposedLineFragmentRect:(CGRect)rect {
+@@ -3253,6 +3265,20 @@ - (CGFloat)layoutManager:(NSLayoutManager *)layoutManager
+ 
+ - (CGRect)caretRect:(CGRect)rect withoutSpaceBelowAt:(NSUInteger)index {
+   NSTextStorage *text = textView.textStorage;
++  if (text.length && index <= text.length) {
++    NSUInteger at = MIN(index, text.length - 1);
++    if ([CodePanel contains:text at:at] &&
++        !(index == text.length && [text.string characterAtIndex:at] == '\n')) {
++      NSLayoutManager *layout = textView.layoutManager;
++      NSUInteger glyph = [layout glyphIndexForCharacterAtIndex:at];
++      CGRect line = [layout lineFragmentRectForGlyphAtIndex:glyph effectiveRange:nil];
++      UIFont *font = [text attribute:NSFontAttributeName atIndex:at effectiveRange:nil];
++      rect.origin.y = line.origin.y + textView.textContainerInset.top +
++          [layout locationForGlyphAtIndex:glyph].y - font.ascender;
++      rect.size.height = ceil(font.lineHeight);
++      return rect;
++    }
++  }
+   if (_blockSpacing <= 0 || index > text.length) {
+     return rect;
+   }
+@@ -3281,9 +3307,6 @@ - (CGRect)caretRect:(CGRect)rect withoutSpaceBelowAt:(NSUInteger)index {
+ // edited paragraph is laid out again by itself. The debounced full relayout
+ // would catch up a moment later, which showed as a small jump.
+ - (void)relayoutParagraphsBefore:(NSArray<NSValue *> *)ranges {
+-  if (_blockSpacing <= 0) {
+-    return;
+-  }
+   NSString *string = textView.textStorage.string;
+   for (NSValue *value in ranges) {
+     NSUInteger at = value.rangeValue.location;
+@@ -3292,9 +3315,13 @@ - (void)relayoutParagraphsBefore:(NSArray<NSValue *> *)ranges {
+     }
+     NSUInteger start =
+         [string paragraphRangeForRange:NSMakeRange(at, 0)].location;
+-    if (start == 0) {
+-      continue;
++    NSUInteger next = NSMaxRange([string paragraphRangeForRange:NSMakeRange(at, 0)]);
++    if (next < string.length && [CodePanel contains:textView.textStorage at:next]) {
++      [textView.layoutManager invalidateLayoutForCharacterRange:
++          [string paragraphRangeForRange:NSMakeRange(next,0)] actualCharacterRange:nil];
+     }
++    if (start == 0 || (_blockSpacing <= 0 &&
++        (start < 2 || ![CodePanel contains:textView.textStorage at:start-2]))) continue;
+     NSRange before =
+         [string paragraphRangeForRange:NSMakeRange(start - 1, 0)];
+     [textView.layoutManager invalidateLayoutForCharacterRange:before
+diff --git a/ios/extensions/LayoutManagerExtension.mm b/ios/extensions/LayoutManagerExtension.mm
+index bc52fe0..cb0f562 100644
+--- a/ios/extensions/LayoutManagerExtension.mm
++++ b/ios/extensions/LayoutManagerExtension.mm
+@@ -1,6 +1,7 @@
+ #import "LayoutManagerExtension.h"
+ #import "ColorExtension.h"
+ #import "interfaces/EnrichedViewHost.h"
++#import "interfaces/CodePanel.h"
+ #import "interfaces/MentionStyleProps.h"
+ #import "interfaces/StyleHeaders.h"
+ #import "utils/RangeUtils.h"
+@@ -366,18 +367,12 @@ - (void)drawCodeBlocks:(id<EnrichedViewHost>)host
+     if (paragraphs.count == 0)
+       continue;
+ 
+-    NSRange firstParagraphRange =
+-        [((NSValue *)[paragraphs firstObject]) rangeValue];
+-    NSRange lastParagraphRange =
+-        [((NSValue *)[paragraphs lastObject]) rangeValue];
+-
+     for (NSValue *paragraphValue in paragraphs) {
+       NSRange paragraphCharacterRange = [paragraphValue rangeValue];
+-
+-      BOOL isFirstParagraph =
+-          NSEqualRanges(paragraphCharacterRange, firstParagraphRange);
+-      BOOL isLastParagraph =
+-          NSEqualRanges(paragraphCharacterRange, lastParagraphRange);
++      // A redraw may cover only the middle of a longer panel.
++      NSUInteger start = paragraphCharacterRange.location;
++      BOOL isFirstParagraph = start < 2 || ![CodePanel contains:self.textStorage at:start-2];
++      BOOL isLastParagraph = ![CodePanel contains:self.textStorage at:NSMaxRange(paragraphCharacterRange)];
+ 
+       NSRange paragraphGlyphRange =
+           [self glyphRangeForCharacterRange:paragraphCharacterRange
+diff --git a/ios/interfaces/CodePanel.h b/ios/interfaces/CodePanel.h
+new file mode 100644
+index 0000000..96f481b
+--- /dev/null
++++ b/ios/interfaces/CodePanel.h
+@@ -0,0 +1,12 @@
++#pragma once
++#import <UIKit/UIKit.h>
++
++// TextKit must reserve the panel's padding even at the start and end of
++// the document, where paragraph spacing is ignored. The sizing snapshot
++// uses the same line fragment delegate as the live editor.
++@interface CodePanel : NSObject <NSLayoutManagerDelegate>
+++ (instancetype)shared;
+++ (BOOL)contains:(NSAttributedString *)text at:(NSUInteger)index;
+++ (BOOL)presentIn:(NSAttributedString *)text;
+++ (CGFloat)heightOf:(NSAttributedString *)text width:(CGFloat)width;
++@end
+diff --git a/ios/interfaces/CodePanel.mm b/ios/interfaces/CodePanel.mm
+new file mode 100644
+index 0000000..59ebd61
+--- /dev/null
++++ b/ios/interfaces/CodePanel.mm
+@@ -0,0 +1,66 @@
++#import "CodePanel.h"
++#import "utils/TextListsUtils.h"
++
++@implementation CodePanel
+++ (instancetype)shared {
++  static CodePanel *panel;
++  static dispatch_once_t once;
++  dispatch_once(&once, ^{ panel = [CodePanel new]; });
++  return panel;
++}
++
++static BOOL isCode(NSParagraphStyle *paragraph) {
++  return [TextListsUtils textLists:paragraph.textLists containsValue:@"EnrichedCodeBlock"];
++}
++
+++ (BOOL)contains:(NSAttributedString *)text at:(NSUInteger)index {
++  return index < text.length && isCode([text attribute:NSParagraphStyleAttributeName atIndex:index effectiveRange:nil]);
++}
++
+++ (BOOL)presentIn:(NSAttributedString *)text {
++  __block BOOL found = NO;
++  [text enumerateAttribute:NSParagraphStyleAttributeName inRange:NSMakeRange(0,text.length)
++      options:NSAttributedStringEnumerationLongestEffectiveRangeNotRequired
++      usingBlock:^(id value, NSRange range, BOOL *stop) {
++    if (isCode(value)) found = *stop = YES;
++  }];
++  return found;
++}
++
+++ (CGFloat)heightOf:(NSAttributedString *)text width:(CGFloat)width {
++  NSTextStorage *storage = [[NSTextStorage alloc] initWithAttributedString:text];
++  NSLayoutManager *layout = [NSLayoutManager new];
++  layout.delegate = self.shared;
++  NSTextContainer *container = [[NSTextContainer alloc] initWithSize:CGSizeMake(width, CGFLOAT_MAX)];
++  container.lineFragmentPadding = 0;
++  [layout addTextContainer:container];
++  [storage addLayoutManager:layout];
++  [layout ensureLayoutForTextContainer:container];
++  CGFloat height = CGRectGetMaxY([layout usedRectForTextContainer:container]);
++  [storage removeLayoutManager:layout];
++  return ceil(height);
++}
++
++- (BOOL)layoutManager:(NSLayoutManager *)layout
++    shouldSetLineFragmentRect:(inout CGRect *)rect lineFragmentUsedRect:(inout CGRect *)used
++    baselineOffset:(inout CGFloat *)baseline inTextContainer:(NSTextContainer *)container
++    forGlyphRange:(NSRange)glyphs {
++  NSTextStorage *text = layout.textStorage;
++  if (!glyphs.length) return NO;
++  NSUInteger first = [layout characterIndexForGlyphAtIndex:glyphs.location];
++  if (![CodePanel contains:text at:first]) return NO;
++  NSRange chars = [layout characterRangeForGlyphRange:glyphs actualGlyphRange:nil];
++  NSUInteger end = NSMaxRange(chars);
++  BOOL top = first == 0 || (first > 0 && [text.string characterAtIndex:first-1] == '\n' &&
++      (first == 1 || ![CodePanel contains:text at:first-2]));
++  BOOL bottom = end >= text.length || (end && [text.string characterAtIndex:end-1] == '\n' &&
++      ![CodePanel contains:text at:end]);
++  UIFont *font = [text attribute:NSFontAttributeName atIndex:first effectiveRange:nil];
++  if (!font || [text.string rangeOfString:@"\uFFFC" options:0 range:chars].length) return NO;
++  CGFloat line = round(font.pointSize * 1.42);
++  CGFloat above = round(font.pointSize * 0.84);
++  *baseline = top ? ceil(font.capHeight) + 13 : above;
++  rect->size.height = used->size.height = *baseline + (bottom ? 13 : line - above);
++  return YES;
++}
++@end
+diff --git a/ios/styles/CodeBlockStyle.mm b/ios/styles/CodeBlockStyle.mm
+index 4d9b5b1..b0ed457 100644
+--- a/ios/styles/CodeBlockStyle.mm
++++ b/ios/styles/CodeBlockStyle.mm
+@@ -3,7 +3,13 @@
+ #import "interfaces/StyleHeaders.h"
+ 
+ // Vendored: the text's distance from the block's edge, so it doesn't touch it.
+-static const CGFloat kCodeBlockInset = 10;
++static const CGFloat kCodeBlockInset = 12;
++
++static void configureCode(NSMutableParagraphStyle *style, EnrichedConfig *config) {
++  style.headIndent = style.firstLineHeadIndent = kCodeBlockInset;
++  style.tailIndent = -kCodeBlockInset;
++  style.minimumLineHeight = round([config scaledFontSizeForValue:13] * 1.42);
++}
+ 
+ @implementation CodeBlockStyle
+ 
+@@ -32,8 +38,7 @@ - (void)applyStyling:(NSRange)range {
+                            BOOL *_Nonnull stop) {
+                 NSMutableParagraphStyle *pStyle =
+                     [(NSParagraphStyle *)value mutableCopy];
+-                pStyle.headIndent = kCodeBlockInset;
+-                pStyle.firstLineHeadIndent = kCodeBlockInset;
++                configureCode(pStyle, self.host.config);
+                 [self.host.textView.textStorage
+                     addAttribute:NSParagraphStyleAttributeName
+                            value:pStyle
+@@ -50,7 +55,7 @@ - (void)applyStyling:(NSRange)range {
+                 if (currentFont == nullptr)
+                   return;
+                 UIFont *monoFont = [[[self.host.config monospacedFont]
+-                    withFontTraits:currentFont] setSize:currentFont.pointSize];
++                    withFontTraits:currentFont] setSize:[self.host.config scaledFontSizeForValue:13]];
+                 if (monoFont != nullptr) {
+                   [self.host.textView.textStorage
+                       addAttribute:NSFontAttributeName
+@@ -73,14 +78,13 @@ - (void)applyStylingToTypingAttrs:(NSMutableDictionary *)attributes {
+   NSMutableParagraphStyle *pStyle =
+       [attributes[NSParagraphStyleAttributeName] mutableCopy];
+   if (pStyle != nil) {
+-    pStyle.headIndent = kCodeBlockInset;
+-    pStyle.firstLineHeadIndent = kCodeBlockInset;
++    configureCode(pStyle, self.host.config);
+     attributes[NSParagraphStyleAttributeName] = pStyle;
+   }
+   UIFont *currentFont =
+       attributes[NSFontAttributeName] ?: [self.host.config primaryFont];
+   UIFont *monoFont = [[[self.host.config monospacedFont]
+-      withFontTraits:currentFont] setSize:currentFont.pointSize];
++      withFontTraits:currentFont] setSize:[self.host.config scaledFontSizeForValue:13]];
+   if (monoFont != nil) {
+     attributes[NSFontAttributeName] = monoFont;
+   }

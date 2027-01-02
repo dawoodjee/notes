@@ -1,0 +1,66 @@
+[
+  [
+    "<html>\n<blockquote>\n<p>q</p>\n<p>é</p>\n<ul data-indent=\"1\" data-type=\"dash\" style=\"text-align: right\">\n</blockquote>\n<li>t</li>\n</ul>\n</html>",
+    "<html>\n<blockquote>\n<p>q</p>\n<p>é</p>\n</blockquote>\n<ul data-indent=\"1\" data-type=\"dash\" style=\"text-align: right\">\n<li>t</li>\n</ul>\n</html>"
+  ],
+  [
+    "<html>\n<blockquote>\n<p>q</p>\n<p>é</p>\n<ol>\n</blockquote>\n<li>t</li>\n</ol>\n</html>",
+    "<html>\n<blockquote>\n<p>q</p>\n<p>é</p>\n</blockquote>\n<ol>\n<li>t</li>\n</ol>\n</html>"
+  ],
+  [
+    "<html>\n<blockquote>\n<p>q</p>\n<p>é</p>\n<ul>\n</blockquote>\n<li>t</li>\n</ul>\n</html>",
+    "<html>\n<blockquote>\n<p>q</p>\n<p>é</p>\n</blockquote>\n<ul>\n<li>t</li>\n</ul>\n</html>"
+  ],
+  [
+    "<html>\n<blockquote>\n<p>q</p>\n<p>é</p>\n<ul data-type=\"checkbox\">\n</blockquote>\n<li>t</li>\n</ul>\n</html>",
+    "<html>\n<blockquote>\n<p>q</p>\n<p>é</p>\n</blockquote>\n<ul data-type=\"checkbox\">\n<li>t</li>\n</ul>\n</html>"
+  ],
+  [
+    "<html>\n<blockquote>\n<p>q</p>\n<p>é</p>\n<ul data-type=\"dash\" data-indent=\"1\">\n</blockquote>\n<li>t</li>\n</ul>\n</html>",
+    "<html>\n<blockquote>\n<p>q</p>\n<p>é</p>\n</blockquote>\n<ul data-type=\"dash\" data-indent=\"1\">\n<li>t</li>\n</ul>\n</html>"
+  ],
+  [
+    "<html>\n<blockquote>\n<p>q</p>\n<p>é</p>\n<ol data-indent=\"2\">\n</blockquote>\n<li>t</li>\n</ol>\n</html>",
+    "<html>\n<blockquote>\n<p>q</p>\n<p>é</p>\n</blockquote>\n<ol data-indent=\"2\">\n<li>t</li>\n</ol>\n</html>"
+  ],
+  [
+    "<html>\n<codeblock>\n<p>q</p>\n<p>é</p>\n<ol>\n</codeblock>\n<li>t</li>\n</ol>\n</html>",
+    "<html>\n<codeblock>\n<p>q</p>\n<p>é</p>\n</codeblock>\n<ol>\n<li>t</li>\n</ol>\n</html>"
+  ],
+  [
+    "<html>\n<codeblock>\n<p>q</p>\n<p>é</p>\n<ul>\n</codeblock>\n<li>t</li>\n</ul>\n</html>",
+    "<html>\n<codeblock>\n<p>q</p>\n<p>é</p>\n</codeblock>\n<ul>\n<li>t</li>\n</ul>\n</html>"
+  ],
+  [
+    "<html>\n<codeblock>\n<p>q</p>\n<p>é</p>\n<ul data-type=\"checkbox\">\n</codeblock>\n<li>t</li>\n</ul>\n</html>",
+    "<html>\n<codeblock>\n<p>q</p>\n<p>é</p>\n</codeblock>\n<ul data-type=\"checkbox\">\n<li>t</li>\n</ul>\n</html>"
+  ],
+  [
+    "<html>\n<codeblock>\n<p>q</p>\n<p>é</p>\n<ul data-type=\"dash\" data-indent=\"1\">\n</codeblock>\n<li>t</li>\n</ul>\n</html>",
+    "<html>\n<codeblock>\n<p>q</p>\n<p>é</p>\n</codeblock>\n<ul data-type=\"dash\" data-indent=\"1\">\n<li>t</li>\n</ul>\n</html>"
+  ],
+  [
+    "<html>\n<codeblock>\n<p>q</p>\n<p>é</p>\n<ol data-indent=\"2\">\n</codeblock>\n<li>t</li>\n</ol>\n</html>",
+    "<html>\n<codeblock>\n<p>q</p>\n<p>é</p>\n</codeblock>\n<ol data-indent=\"2\">\n<li>t</li>\n</ol>\n</html>"
+  ],
+  [
+    "<html>\n<blockquote>\n<p>q</p>\n<p>é</p>\n<ol>\n</codeblock>\n<li>t</li>\n</ol>\n</html>",
+    null
+  ],
+  [
+    "<html>\n<blockquote>\n<p>q</p>\n<p>é</p>\n<ol>\n</blockquote>\n<p>t</li>\n</ol>\n</html>",
+    null
+  ],
+  [
+    "<html>\n<blockquote>\n<p>q</p>\n<p>é</p>\n<ol>\n\n</blockquote>\n<li>t</li>\n</ol>\n</html>",
+    null
+  ],
+  [
+    "<html>\n<blockquote>\n<p>q</p>\n<p>é</p>\n<ol class=\"other\">\n</blockquote>\n<li>t</li>\n</ol>\n</html>",
+    null
+  ],
+  [
+    "<blockquote>\n<p>q</p>\n<ol>\n</blockquote>\n<li>t</li>\n</ol>",
+    "<html>\n<blockquote>\n<p>q</p>\n</blockquote>\n<ol>\n<li>t</li>\n</ol>\n</html>"
+  ]
+]
