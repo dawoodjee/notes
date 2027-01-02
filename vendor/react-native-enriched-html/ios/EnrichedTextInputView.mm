@@ -10,6 +10,7 @@
 #import "interfaces/ImageAttachment.h"
 #import "interfaces/LinkCard.h"
 #import "interfaces/NotesLinks.h"
+#import "interfaces/CodePanel.h"
 #import "interfaces/StyleHeaders.h"
 #import "internals/EnrichedTextInputViewComponentDescriptor.h"
 #import "utils/AlignmentUtils.h"
@@ -1173,6 +1174,7 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
                     [(NSParagraphStyle *)value mutableCopy];
                 if (pStyle == nil)
                   return;
+                if ([CodePanel contains:textView.textStorage at:range.location]) return;
                 pStyle.minimumLineHeight = [config scaledPrimaryLineHeight];
                 [textView.textStorage addAttribute:NSParagraphStyleAttributeName
                                              value:pStyle
@@ -1227,6 +1229,8 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
 
 + (CGSize)measureSnapshot:(NSAttributedString *)snapshot
                  maxWidth:(CGFloat)maxWidth {
+  if (maxWidth > 0 && [CodePanel presentIn:snapshot])
+    return CGSizeMake(maxWidth, [CodePanel heightOf:snapshot width:maxWidth]);
   CGRect boundingBox =
       [snapshot boundingRectWithSize:CGSizeMake(maxWidth, CGFLOAT_MAX)
                              options:NSStringDrawingUsesLineFragmentOrigin |
@@ -3235,6 +3239,14 @@ static BOOL ParagraphEndsBlock(NSAttributedString *text, NSRange paragraph) {
   return [format hasPrefix:@"EnrichedH"];
 }
 
+- (BOOL)layoutManager:(NSLayoutManager *)layout
+    shouldSetLineFragmentRect:(inout CGRect *)rect lineFragmentUsedRect:(inout CGRect *)used
+    baselineOffset:(inout CGFloat *)baseline inTextContainer:(NSTextContainer *)container
+    forGlyphRange:(NSRange)glyphs {
+  return [CodePanel.shared layoutManager:layout shouldSetLineFragmentRect:rect
+      lineFragmentUsedRect:used baselineOffset:baseline inTextContainer:container forGlyphRange:glyphs];
+}
+
 - (CGFloat)layoutManager:(NSLayoutManager *)layoutManager
     paragraphSpacingAfterGlyphAtIndex:(NSUInteger)glyphIndex
          withProposedLineFragmentRect:(CGRect)rect {
@@ -3253,6 +3265,20 @@ static BOOL ParagraphEndsBlock(NSAttributedString *text, NSRange paragraph) {
 
 - (CGRect)caretRect:(CGRect)rect withoutSpaceBelowAt:(NSUInteger)index {
   NSTextStorage *text = textView.textStorage;
+  if (text.length && index <= text.length) {
+    NSUInteger at = MIN(index, text.length - 1);
+    if ([CodePanel contains:text at:at] &&
+        !(index == text.length && [text.string characterAtIndex:at] == '\n')) {
+      NSLayoutManager *layout = textView.layoutManager;
+      NSUInteger glyph = [layout glyphIndexForCharacterAtIndex:at];
+      CGRect line = [layout lineFragmentRectForGlyphAtIndex:glyph effectiveRange:nil];
+      UIFont *font = [text attribute:NSFontAttributeName atIndex:at effectiveRange:nil];
+      rect.origin.y = line.origin.y + textView.textContainerInset.top +
+          [layout locationForGlyphAtIndex:glyph].y - font.ascender;
+      rect.size.height = ceil(font.lineHeight);
+      return rect;
+    }
+  }
   if (_blockSpacing <= 0 || index > text.length) {
     return rect;
   }
@@ -3281,9 +3307,6 @@ static BOOL ParagraphEndsBlock(NSAttributedString *text, NSRange paragraph) {
 // edited paragraph is laid out again by itself. The debounced full relayout
 // would catch up a moment later, which showed as a small jump.
 - (void)relayoutParagraphsBefore:(NSArray<NSValue *> *)ranges {
-  if (_blockSpacing <= 0) {
-    return;
-  }
   NSString *string = textView.textStorage.string;
   for (NSValue *value in ranges) {
     NSUInteger at = value.rangeValue.location;
@@ -3292,9 +3315,13 @@ static BOOL ParagraphEndsBlock(NSAttributedString *text, NSRange paragraph) {
     }
     NSUInteger start =
         [string paragraphRangeForRange:NSMakeRange(at, 0)].location;
-    if (start == 0) {
-      continue;
+    NSUInteger next = NSMaxRange([string paragraphRangeForRange:NSMakeRange(at, 0)]);
+    if (next < string.length && [CodePanel contains:textView.textStorage at:next]) {
+      [textView.layoutManager invalidateLayoutForCharacterRange:
+          [string paragraphRangeForRange:NSMakeRange(next,0)] actualCharacterRange:nil];
     }
+    if (start == 0 || (_blockSpacing <= 0 &&
+        (start < 2 || ![CodePanel contains:textView.textStorage at:start-2]))) continue;
     NSRange before =
         [string paragraphRangeForRange:NSMakeRange(start - 1, 0)];
     [textView.layoutManager invalidateLayoutForCharacterRange:before
