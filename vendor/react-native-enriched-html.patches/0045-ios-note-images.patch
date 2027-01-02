@@ -1,0 +1,1658 @@
+diff --git a/ReactNativeEnrichedHtml.podspec b/ReactNativeEnrichedHtml.podspec
+index 5b8776f..040bcc0 100644
+--- a/ReactNativeEnrichedHtml.podspec
++++ b/ReactNativeEnrichedHtml.podspec
+@@ -17,7 +17,9 @@ Pod::Spec.new do |s|
+   s.exclude_files = ["cpp/tests/**"]
+   s.private_header_files = "ios/**/*.h"
+   s.header_mappings_dir = "."
+-  s.frameworks = "UniformTypeIdentifiers"
++  s.frameworks = "UniformTypeIdentifiers", "PhotosUI", "ImageIO", "Security"
++  # The app's database (op-sqlite with SQLCipher) already brings it.
++  s.dependency "OpenSSL-Universal"
+   s.pod_target_xcconfig = {
+     'HEADER_SEARCH_PATHS' => '"${PODS_TARGET_SRCROOT}/ios" "${PODS_TARGET_SRCROOT}/cpp/parser" "${PODS_TARGET_SRCROOT}/cpp/GumboParser"',
+     'USE_HEADERMAP' => 'NO'
+diff --git a/ios/EnrichedTextInputView.h b/ios/EnrichedTextInputView.h
+index 40c9075..27857cc 100644
+--- a/ios/EnrichedTextInputView.h
++++ b/ios/EnrichedTextInputView.h
+@@ -7,6 +7,7 @@
+ #import "interfaces/EnrichedViewHost.h"
+ #import "interfaces/LinkData.h"
+ #import "interfaces/MediaAttachment.h"
++#import "interfaces/NotesPictures.h"
+ #import <React/RCTViewComponentView.h>
+ #import <UIKit/UIKit.h>
+ 
+@@ -50,6 +51,8 @@ NS_ASSUME_NONNULL_BEGIN
+ - (void)emitOnMentionEvent:(NSString *)indicator text:(nullable NSString *)text;
+ - (void)emitOnPasteImagesEvent:(NSArray<NSDictionary *> *)images;
+ - (void)emitNotesLink:(NSDictionary *)event;
++@property(nonatomic, readonly) NotesPictures *notesPictures;
++- (void)pictureEdited;
+ - (void)emitCurrentSelection;
+ - (void)editSelectedLink;
+ - (void)dismissLink;
+diff --git a/ios/EnrichedTextInputView.mm b/ios/EnrichedTextInputView.mm
+index c5b8bc3..84d43dc 100644
+--- a/ios/EnrichedTextInputView.mm
++++ b/ios/EnrichedTextInputView.mm
+@@ -68,6 +68,7 @@ @implementation EnrichedTextInputView {
+   NSMutableSet<NSNumber *> *_activeStyles;
+   NSMutableSet<NSNumber *> *_blockedStyles;
+   NotesLinks *_notesLinks;
++  BOOL _pictureEdit;
+   LinkData *_recentlyActiveLinkData;
+   NSRange _recentlyActiveLinkRange;
+   NSString *_recentInputString;
+@@ -156,6 +157,7 @@ - (instancetype)initWithFrame:(CGRect)frame {
+     [self setDefaults];
+     [self setupTextView];
+     _notesLinks = [[NotesLinks alloc] initWithInput:self];
++    _notesPictures = [[NotesPictures alloc] initWithInput:self];
+     [self setupPlaceholderLabel];
+     self.contentView = textView;
+   }
+@@ -2093,7 +2095,7 @@ - (void)tryEmittingOnChangeHtmlEvent {
+     // make sure html really changed
+     if (![htmlOutput isEqualToString:_recentlyEmittedHtml]) {
+       _recentlyEmittedHtml = htmlOutput;
+-      emitter->onChangeHtml({.notesChange = [(_notesLinks.changeKind ?: @"") toCppString],
++      emitter->onChangeHtml({.notesChange = [(_pictureEdit ? @"image" : _notesLinks.changeKind ?: @"") toCppString],
+                              .value = [htmlOutput toCppString]});
+     }
+   }
+@@ -2401,7 +2403,17 @@ - (void)emitNotesLink:(NSDictionary *)event {
+   if (payload) emitter->onNotesLink({.payload = [payload toCppString]});
+ }
+ 
+-- (void)notesLink:(NSString *)payload { [_notesLinks command:payload]; }
++- (void)notesLink:(NSString *)payload {
++  if ([payload isEqual:@"{\"pickImages\":true}"]) [_notesPictures pick];
++  else [_notesLinks command:payload];
++}
++
++- (void)pictureEdited {
++  _pictureEdit = YES;
++  [self emitCurrentSelection];
++  [self anyTextMayHaveBeenModified];
++  _pictureEdit = NO;
++}
+ - (void)editSelectedLink { [_notesLinks editSelection]; }
+ - (void)dismissLink { [_notesLinks dismiss]; }
+ 
+@@ -2897,6 +2909,7 @@ - (bool)textView:(UITextView *)textView
+   }
+ 
+   [_notesLinks dismiss];
++  if (textView.typingAttributes[@"EnrichedImage"]) [stylesDict[@(Image)] removeTyping];
+   [self handleKeyPressInRange:text range:range];
+   if ([text isEqual:@" "] && [_notesLinks typedSpaceAt:range]) return NO;
+ 
+diff --git a/ios/enrichedInputTextView/EnrichedInputTextView.mm b/ios/enrichedInputTextView/EnrichedInputTextView.mm
+index 26af67d..da029ab 100644
+--- a/ios/enrichedInputTextView/EnrichedInputTextView.mm
++++ b/ios/enrichedInputTextView/EnrichedInputTextView.mm
+@@ -176,72 +176,8 @@ - (void)paste:(id)sender {
+   NSArray<NSString *> *pasteboardTypes = pasteboard.pasteboardTypes;
+   NSRange currentRange = typedInput->textView.selectedRange;
+ 
+-  // Check the pasteboard for supported image formats. If found, save them to
+-  // temporary storage then emit the 'onPasteImages' event and stop processing
+-  // further (ignoring any HTML/Text).
+-  NSMutableArray<NSDictionary *> *foundImages = [NSMutableArray new];
+-
+-  for (NSDictionary<NSString *, id> *item in pasteboard.items) {
+-    NSData *imageData = nil;
+-    BOOL added = NO;
+-    NSString *ext = nil;
+-    NSString *mimeType = nil;
+-
+-    for (int j = 0; j < item.allKeys.count; j++) {
+-      if (added) {
+-        break;
+-      }
+-
+-      NSString *type = item.allKeys[j];
+-      if ([type isEqual:UTTypeJPEG.identifier] ||
+-          [type isEqual:UTTypePNG.identifier] ||
+-          [type isEqual:UTTypeHEIC.identifier] ||
+-          [type isEqual:UTTypeTIFF.identifier]) {
+-        id value = item[type];
+-        if ([value isKindOfClass:[NSData class]]) {
+-          // raw bytes available — no re-encoding needed
+-          imageData = (NSData *)value;
+-        } else if ([value isKindOfClass:[UIImage class]]) {
+-          imageData = [self getDataForImageItem:(UIImage *)value type:type];
+-        }
+-      } else if ([type isEqual:UTTypeWebP.identifier] ||
+-                 [type isEqual:UTTypeGIF.identifier]) {
+-        // webp and gifs: read raw bytes directly — no re-encoding needed
+-        imageData = [pasteboard dataForPasteboardType:type];
+-      }
+-      if (!imageData) {
+-        continue;
+-      }
+-
+-      NSDictionary *info = [self detectImageFormat:type];
+-      if (!info) {
+-        continue;
+-      }
+-      ext = info[@"ext"];
+-      mimeType = info[@"mime"];
+-
+-      UIImage *imageInfo = [UIImage imageWithData:imageData];
+-
+-      if (imageInfo) {
+-        NSString *path = [self saveToTempFile:imageData extension:ext];
+-
+-        if (path) {
+-          added = YES;
+-          [foundImages addObject:@{
+-            @"uri" : path,
+-            @"type" : mimeType,
+-            @"width" : @(imageInfo.size.width),
+-            @"height" : @(imageInfo.size.height)
+-          }];
+-        }
+-      }
+-    }
+-  }
+-
+-  if (foundImages.count > 0) {
+-    [typedInput emitOnPasteImagesEvent:foundImages];
+-    return;
+-  }
++  // Vendored (patch 0045): pictures are encrypted before the note gets them, never written to temporary files.
++  if ([typedInput.notesPictures paste:pasteboard]) return;
+ 
+   if ([pasteboardTypes containsObject:UTTypeHTML.identifier]) {
+     // we try processing the html contents
+@@ -311,50 +247,6 @@ - (void)paste:(id)sender {
+   [typedInput anyTextMayHaveBeenModified];
+ }
+ 
+-- (NSDictionary *)detectImageFormat:(NSString *)type {
+-  if ([type isEqual:UTTypeJPEG.identifier]) {
+-    return @{@"ext" : @"jpg", @"mime" : @"image/jpeg"};
+-  } else if ([type isEqual:UTTypePNG.identifier]) {
+-    return @{@"ext" : @"png", @"mime" : @"image/png"};
+-  } else if ([type isEqual:UTTypeGIF.identifier]) {
+-    return @{@"ext" : @"gif", @"mime" : @"image/gif"};
+-  } else if ([type isEqual:UTTypeHEIC.identifier]) {
+-    return @{@"ext" : @"heic", @"mime" : @"image/heic"};
+-  } else if ([type isEqual:UTTypeWebP.identifier]) {
+-    return @{@"ext" : @"webp", @"mime" : @"image/webp"};
+-  } else if ([type isEqual:UTTypeTIFF.identifier]) {
+-    return @{@"ext" : @"tiff", @"mime" : @"image/tiff"};
+-  } else {
+-    return nil;
+-  }
+-}
+-
+-- (NSData *)getDataForImageItem:(UIImage *)image type:(NSString *)type {
+-  if ([type isEqual:UTTypePNG.identifier]) {
+-    return UIImagePNGRepresentation(image);
+-  } else if ([type isEqual:UTTypeHEIC.identifier]) {
+-    return UIImageHEICRepresentation(image);
+-  } else {
+-    return UIImageJPEGRepresentation(image, 1.0);
+-  }
+-}
+-
+-- (NSString *)saveToTempFile:(NSData *)data extension:(NSString *)ext {
+-  if (!data)
+-    return nil;
+-  NSString *fileName =
+-      [NSString stringWithFormat:@"%@.%@", [NSUUID UUID].UUIDString, ext];
+-
+-  NSString *filePath =
+-      [NSTemporaryDirectory() stringByAppendingPathComponent:fileName];
+-
+-  if ([data writeToFile:filePath atomically:YES]) {
+-    return [NSURL fileURLWithPath:filePath].absoluteString;
+-  }
+-
+-  return nil;
+-}
+-
+ - (void)tryHandlingPlainTextItemsIn:(UIPasteboard *)pasteboard
+                               range:(NSRange)range
+                               input:(EnrichedTextInputView *)input {
+diff --git a/ios/htmlParser/HtmlParser.mm b/ios/htmlParser/HtmlParser.mm
+index af5abd3..67993d6 100644
+--- a/ios/htmlParser/HtmlParser.mm
++++ b/ios/htmlParser/HtmlParser.mm
+@@ -667,7 +667,17 @@ + (NSArray *)getTextAndStylesFromHtml:(NSString *)fixedHtml
+         isSelfClosing = YES;
+       }
+ 
+-      if ([currentTagName isEqualToString:@"br"]) {
++      // Count note pictures now, like a card. Selection, marks and the next
++      // paragraph then see one UTF-16 character even during paste.
++      if (!closingTag && firstCard != NSNotFound && [currentTagName isEqual:@"img"]) {
++        ImageData *picture = [ImageData fromAttributes:currentTagParams];
++        if (picture.html) {
++          NSRange position = NSMakeRange(plainText.length + precedingImageCount, 1);
++          [initiallyProcessedTags addObject:@[picture, [NSValue valueWithRange:position]]];
++          [plainText appendString:@"\uFFFC"];
++          lastTagWasBr = NO;
++        }
++      } else if ([currentTagName isEqualToString:@"br"]) {
+         lastTagWasBr = YES;
+         // do nothing, we don't include these tags in styles
+       } else if ([currentTagName isEqualToString:@"li"]) {
+@@ -871,6 +881,13 @@ + (NSArray *)getTextAndStylesFromHtml:(NSString *)fixedHtml
+   NSMutableArray *processedStyles = [[NSMutableArray alloc] init];
+ 
+   for (NSArray *arr in initiallyProcessedTags) {
++    if ([arr[0] isKindOfClass:ImageData.class]) {
++      StylePair *pair = [StylePair new];
++      pair.rangeValue = arr[1];
++      pair.styleValue = arr[0];
++      [processedStyles addObject:@[@(Image), pair]];
++      continue;
++    }
+     if ([arr[0] isKindOfClass:LinkCard.class]) {
+       StylePair *pair = [StylePair new];
+       pair.rangeValue = arr[1];
+@@ -897,69 +914,8 @@ + (NSArray *)getTextAndStylesFromHtml:(NSString *)fixedHtml
+     } else if ([tagName isEqualToString:@"hr"]) {
+       [styleArr addObject:@([DividerStyle getType])];
+     } else if ([tagName isEqualToString:@"img"]) {
+-      NSRegularExpression *srcRegex =
+-          [NSRegularExpression regularExpressionWithPattern:@"src=\"([^\"]*)\""
+-                                                    options:0
+-                                                      error:nullptr];
+-      NSTextCheckingResult *match =
+-          [srcRegex firstMatchInString:params
+-                               options:0
+-                                 range:NSMakeRange(0, params.length)];
+-
+-      if (match == nullptr) {
+-        continue;
+-      }
+-
+-      NSRange srcRange = match.range;
+       [styleArr addObject:@([ImageStyle getType])];
+-      // cut only the uri from the src="..." string
+-      NSString *uri =
+-          [params substringWithRange:NSMakeRange(srcRange.location + 5,
+-                                                 srcRange.length - 6)];
+-      ImageData *imageData = [[ImageData alloc] init];
+-      imageData.uri = [NSString stringByUnescapingHtmlAttribute:uri];
+-      NSRegularExpression *altRegex = [NSRegularExpression
+-          regularExpressionWithPattern:@"(?:^|\\s)alt=\"([^\"]*)\""
+-                               options:NSRegularExpressionCaseInsensitive
+-                                 error:nil];
+-      NSTextCheckingResult *alt = [altRegex firstMatchInString:params
+-          options:0 range:NSMakeRange(0, params.length)];
+-      if (alt) {
+-        imageData.alt = [NSString stringByUnescapingHtmlAttribute:
+-            [params substringWithRange:[alt rangeAtIndex:1]]];
+-      }
+-
+-      NSRegularExpression *widthRegex = [NSRegularExpression
+-          regularExpressionWithPattern:@"width=\"([0-9.]+)\""
+-                               options:0
+-                                 error:nil];
+-      NSTextCheckingResult *widthMatch =
+-          [widthRegex firstMatchInString:params
+-                                 options:0
+-                                   range:NSMakeRange(0, params.length)];
+-
+-      if (widthMatch) {
+-        NSString *widthString =
+-            [params substringWithRange:[widthMatch rangeAtIndex:1]];
+-        imageData.width = [widthString floatValue];
+-      }
+-
+-      NSRegularExpression *heightRegex = [NSRegularExpression
+-          regularExpressionWithPattern:@"height=\"([0-9.]+)\""
+-                               options:0
+-                                 error:nil];
+-      NSTextCheckingResult *heightMatch =
+-          [heightRegex firstMatchInString:params
+-                                  options:0
+-                                    range:NSMakeRange(0, params.length)];
+-
+-      if (heightMatch) {
+-        NSString *heightString =
+-            [params substringWithRange:[heightMatch rangeAtIndex:1]];
+-        imageData.height = [heightString floatValue];
+-      }
+-
+-      stylePair.styleValue = imageData;
++      stylePair.styleValue = [ImageData fromAttributes:params];
+     } else if ([tagName isEqualToString:@"u"]) {
+       [styleArr addObject:@([UnderlineStyle getType])];
+     } else if ([tagName isEqualToString:@"s"]) {
+@@ -1567,8 +1523,7 @@ + (NSString *)parseToHtmlFromRange:(NSRange)range
+                                                location:currentRange.location
+                                                    host:host];
+         if ([style isEqualToNumber:@([ImageStyle getType])]) {
+-          [result
+-              appendString:[NSString stringWithFormat:@"<%@/>", tagContent]];
++          [result appendString:tagContent];
+           [currentActiveStyles removeObject:@([ImageStyle getType])];
+         } else {
+           [result appendString:[NSString stringWithFormat:@"<%@>", tagContent]];
+@@ -1702,21 +1657,10 @@ + (NSString *)tagContentForStyle:(NSNumber *)style
+           (ImageStyle *)host.stylesDict[@([ImageStyle getType])];
+       if (imageStyle != nullptr) {
+         ImageData *data = [imageStyle getImageDataAt:location];
+-        if (data != nullptr && data.uri != nullptr) {
+-          NSString *escapedUri =
+-              [NSString stringByEscapingHtmlAttribute:data.uri];
+-          NSString *alt = data.alt == nil ? @"" : [NSString
+-              stringWithFormat:@" alt=\"%@\"", [NSString stringByEscapingHtmlAttribute:data.alt]];
+-          return [NSString
+-              stringWithFormat:@"img src=\"%@\"%@ width=\"%d\" height=\"%d\"",
+-                               escapedUri, alt, (int)floor(data.width),
+-                               (int)floor(data.height)];
+-        }
++        return data.html ?: @"";
+       }
+-      return @"img";
+-    } else {
+-      return @"";
+     }
++    return @"";
+   } else if ([style isEqualToNumber:@([UnderlineStyle getType])]) {
+     return @"u";
+   } else if ([style isEqualToNumber:@([StrikethroughStyle getType])]) {
+diff --git a/ios/inputHtmlParser/InputHtmlParser.mm b/ios/inputHtmlParser/InputHtmlParser.mm
+index 015a563..6124a0f 100644
+--- a/ios/inputHtmlParser/InputHtmlParser.mm
++++ b/ios/inputHtmlParser/InputHtmlParser.mm
+@@ -190,6 +190,12 @@ - (void)applyProcessedStyles:(NSArray *)processedStyles
+         NSMakeRange(offset + zeroWidthSpaceOffset + parsedRange.location,
+                     parsedRange.length);
+ 
++    if (styleType.integerValue == Image && styleRange.length == 1) {
++      stylePair.rangeValue = [NSValue valueWithRange:styleRange];
++      [baseStyle reapplyFromStylePair:stylePair];
++      [_input.attributesManager addDirtyRange:styleRange];
++      continue;
++    }
+     if (styleType.integerValue == Card) {
+       // A paste over an ordinary link may have inherited its metadata.
+       NSTextStorage *storage = _input.textView.textStorage;
+diff --git a/ios/interfaces/ImageData.h b/ios/interfaces/ImageData.h
+index 0073f9b..c9f84eb 100644
+--- a/ios/interfaces/ImageData.h
++++ b/ios/interfaces/ImageData.h
+@@ -1,5 +1,5 @@
+ #pragma once
+-#import <UIKit/UIKit.h>
++#import <Foundation/Foundation.h>
+ 
+ @interface ImageData : NSObject
+ 
+@@ -8,4 +8,8 @@
+ @property CGFloat width;
+ @property CGFloat height;
+ 
+++ (instancetype)fromAttributes:(NSString *)attributes;
++@property(nonatomic, readonly) NSString *identifier;
++@property(nonatomic, readonly) NSString *html;
+++ (NSString *)linesIn:(NSString *)text at:(NSUInteger *)at after:(NSUInteger)end count:(NSUInteger)count caret:(NSUInteger *)caret;
+ @end
+diff --git a/ios/interfaces/ImageData.mm b/ios/interfaces/ImageData.mm
+index e5a6d61..9ea819f 100644
+--- a/ios/interfaces/ImageData.mm
++++ b/ios/interfaces/ImageData.mm
+@@ -1,4 +1,54 @@
+ #import "ImageData.h"
++#import "extensions/StringExtension.h"
+ 
+ @implementation ImageData
+++ (instancetype)fromAttributes:(NSString *)attributes {
++  static NSRegularExpression *pattern;
++  static dispatch_once_t once;
++  dispatch_once(&once, ^{
++    pattern = [NSRegularExpression regularExpressionWithPattern:@"(?:^|\\s)([\\w:-]+)\\s*=\\s*\"([^\"]*)\""
++        options:0 error:nil];
++  });
++  NSMutableDictionary *fields = [NSMutableDictionary dictionary];
++  for (NSTextCheckingResult *match in [pattern matchesInString:attributes options:0 range:NSMakeRange(0,attributes.length)]) {
++    NSString *name = [attributes substringWithRange:[match rangeAtIndex:1]].lowercaseString;
++    fields[name] = [NSString stringByUnescapingHtmlAttribute:[attributes substringWithRange:[match rangeAtIndex:2]]];
++  }
++  ImageData *image = [ImageData new];
++  image.uri = fields[@"src"];
++  image.alt = fields[@"alt"];
++  image.width = [fields[@"width"] integerValue];
++  image.height = [fields[@"height"] integerValue];
++  return image;
++}
++
++- (NSString *)identifier {
++  if (self.uri.length != 48 || ![self.uri.lowercaseString hasPrefix:@"notes-image:"]) return nil;
++  NSString *value = [self.uri substringFromIndex:12];
++  return [[NSUUID alloc] initWithUUIDString:value].UUIDString.lowercaseString;
++}
++
++- (NSString *)html {
++  // Older notes can contain remote pictures. Never serialize local, blob or data URLs.
++  if (!self.identifier && ![self.uri.lowercaseString hasPrefix:@"https://"] &&
++      ![self.uri.lowercaseString hasPrefix:@"http://"]) return nil;
++  NSString *alt = !self.alt && !self.identifier ? @"" : [NSString stringWithFormat:@" alt=\"%@\"",
++      [NSString stringByEscapingHtmlAttribute:self.alt ?: @""]];
++  return [NSString stringWithFormat:@"<img src=\"%@\"%@ width=\"%ld\" height=\"%ld\"/>",
++      [NSString stringByEscapingHtmlAttribute:self.uri], alt, (long)self.width, (long)self.height];
++}
++// Where pictures go for a caret at `at`: their own lines, never cutting a structure in two.
+++ (NSString *)linesIn:(NSString *)text at:(NSUInteger *)at after:(NSUInteger)end count:(NSUInteger)count caret:(NSUInteger *)caret {
++  BOOL block = end != NSNotFound;
++  if (block) *at = end;
++  BOOL before = block || (*at && [text characterAtIndex:*at-1] != '\n');
++  BOOL stop = *at < text.length && [text characterAtIndex:*at] == '\n';
++  // Past a break that is there already, which keeps the style of the line it ends.
++  if (before && stop) { ++*at; before = stop = NO; }
++  else if (before) stop = NO;
++  NSMutableString *lines = [NSMutableString stringWithString:before ? @"\n" : @""];
++  for (NSUInteger i = 0; i < count; i++) [lines appendString:i+1 == count && stop ? @"\uFFFC" : @"\uFFFC\n"];
++  *caret = *at + lines.length + (stop ? 1 : 0);
++  return lines;
++}
+ @end
+diff --git a/ios/interfaces/NoteImageCodec.h b/ios/interfaces/NoteImageCodec.h
+new file mode 100644
+index 0000000..83abc29
+--- /dev/null
++++ b/ios/interfaces/NoteImageCodec.h
+@@ -0,0 +1,8 @@
++#pragma once
++#import <Foundation/Foundation.h>
++#import <CoreGraphics/CoreGraphics.h>
++
++@interface NoteImageCodec : NSObject
+++ (CGImageRef)thumbnail:(NSData *)bytes longest:(NSUInteger)longest CF_RETURNS_RETAINED;
+++ (NSDictionary *)prepare:(NSData *)bytes;
++@end
+diff --git a/ios/interfaces/NoteImageCodec.mm b/ios/interfaces/NoteImageCodec.mm
+new file mode 100644
+index 0000000..d1d1dfd
+--- /dev/null
++++ b/ios/interfaces/NoteImageCodec.mm
+@@ -0,0 +1,95 @@
++#import "NoteImageCodec.h"
++#import <ImageIO/ImageIO.h>
++
++@implementation NoteImageCodec
+++ (CGImageRef)thumbnail:(NSData *)bytes longest:(NSUInteger)longest {
++  if (!bytes.length || bytes.length > 50*1024*1024) return nil;
++  CGImageSourceRef source = CGImageSourceCreateWithData((__bridge CFDataRef)bytes, NULL);
++  if (!source) return nil;
++  NSDictionary *props = CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(source, 0, NULL));
++  double w = [props[(id)kCGImagePropertyPixelWidth] doubleValue];
++  double h = [props[(id)kCGImagePropertyPixelHeight] doubleValue];
++  CGImageRef result = NULL;
++  if (w >= 1 && h >= 1 && w*h <= 80000000) {
++    NSDictionary *options = @{(id)kCGImageSourceCreateThumbnailFromImageAlways:@YES,
++        (id)kCGImageSourceCreateThumbnailWithTransform:@YES, (id)kCGImageSourceShouldCacheImmediately:@YES,
++        (id)kCGImageSourceThumbnailMaxPixelSize:@(MIN(longest,MAX(w,h)))};
++    result = CGImageSourceCreateThumbnailAtIndex(source, 0, (__bridge CFDictionaryRef)options);
++  }
++  CFRelease(source);
++  return result;
++}
++
++// As in lib/images/metadata.ts, strip even metadata added by the encoder.
++// Only for new, baseline JPEG or RGBA PNG output, never the source file.
++static NSData *clean(NSData *data, BOOL png) {
++  const uint8_t *p = (const uint8_t *)data.bytes;
++  NSUInteger offset = png ? 8 : 2;
++  if (data.length < offset) return nil;
++  NSMutableData *result = [NSMutableData dataWithBytes:p length:offset];
++  while (offset < data.length) {
++    const uint8_t *chunk = p + offset;
++    if (data.length-offset < (png ? 12 : 4)) return nil;
++    if (!png && chunk[1] == 0xda) {
++      [result appendBytes:chunk length:data.length-offset];
++      break;
++    }
++    NSUInteger length = png ? 12UL + CFSwapInt32BigToHost(*(const uint32_t *)chunk)
++                            : 2 + chunk[2]*256 + chunk[3];
++    if (length > data.length-offset) return nil;
++    BOOL skip = png ? (chunk[4] & 32) && memcmp(chunk+4, "tRNS", 4)
++                    : (chunk[1] >= 0xe0 && chunk[1] <= 0xef) || chunk[1] == 0xfe;
++    if (!skip) [result appendBytes:chunk length:length];
++    offset += length;
++  }
++  return result;
++}
++
++static NSData *encode(CGImageRef image, NSString *type, float quality) {
++  NSMutableData *data = [NSMutableData data];
++  CGImageDestinationRef dest = CGImageDestinationCreateWithData((__bridge CFMutableDataRef)data,
++      (__bridge CFStringRef)type, 1, NULL);
++  if (!dest) return nil;
++  NSDictionary *options = @{(id)kCGImageDestinationLossyCompressionQuality:@(quality)};
++  CGImageDestinationAddImage(dest, image, (__bridge CFDictionaryRef)options);
++  BOOL ok = CGImageDestinationFinalize(dest);
++  CFRelease(dest);
++  if (!ok) return nil;
++  return [type isEqual:@"org.webmproject.webp"] ? data : clean(data, [type isEqual:@"public.png"]);
++}
++
+++ (NSDictionary *)prepare:(NSData *)bytes {
++  NSArray *formats = CFBridgingRelease(CGImageDestinationCopyTypeIdentifiers());
++  BOOL webp = [formats containsObject:@"org.webmproject.webp"];
++  for (NSUInteger longest = 2048; longest; longest = longest*4/5) @autoreleasepool {
++    CGImageRef thumb = [self thumbnail:bytes longest:longest];
++    if (!thumb) return nil;
++    size_t w = CGImageGetWidth(thumb), h = CGImageGetHeight(thumb);
++    CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
++    CGContextRef ctx = CGBitmapContextCreate(NULL,w,h,8,w*4,space,kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
++    CGColorSpaceRelease(space);
++    if (!ctx) { CGImageRelease(thumb); return nil; }
++    CGContextDrawImage(ctx, CGRectMake(0,0,w,h), thumb);
++    CGImageRelease(thumb);
++    const uint8_t *pixels = (const uint8_t *)CGBitmapContextGetData(ctx);
++    BOOL alpha = NO;
++    for (NSUInteger i=3; i<w*h*4; i+=4) if (pixels[i] != 255) { alpha = YES; break; }
++    CGImageRef image = CGBitmapContextCreateImage(ctx);
++    CGContextRelease(ctx);
++    if (!image) return nil;
++    NSData *png = encode(image, @"public.png", 1);
++    NSData *other = webp ? encode(image, @"org.webmproject.webp", .85) : nil;
++    NSString *type = @"image/webp";
++    if (!other && !alpha) {
++      other = encode(image, @"public.jpeg", .7);
++      type = @"image/jpeg";
++    }
++    CGImageRelease(image);
++    if (!other || (png && png.length <= other.length)) { other = png; type = @"image/png"; }
++    if (!other) return nil;
++    if (other.length + 45 <= 5*1024*1024)
++      return @{@"type":type, @"bytes":other, @"width":@(w), @"height":@(h)};
++  }
++  return nil;
++}
++@end
+diff --git a/ios/interfaces/NoteImageFile.h b/ios/interfaces/NoteImageFile.h
+new file mode 100644
+index 0000000..33f08dc
+--- /dev/null
++++ b/ios/interfaces/NoteImageFile.h
+@@ -0,0 +1,10 @@
++#pragma once
++#import <Foundation/Foundation.h>
++
++/// The file in lib/images/imageFile.ts, byte for byte: tests/fixtures/imageFiles.json.
++/// Here because JavaScript needs a second for each megabyte, with the app standing still.
++@interface NoteImageFile : NSObject
+++ (NSData *)seal:(NSData *)picture type:(NSString *)type identifier:(NSString *)identifier key:(NSData *)key;
++/// {type, bytes}. Nil when it is cut off, changed, for another image, or under another key.
+++ (NSDictionary *)open:(NSData *)file identifier:(NSString *)identifier key:(NSData *)key;
++@end
+diff --git a/ios/interfaces/NoteImageFile.mm b/ios/interfaces/NoteImageFile.mm
+new file mode 100644
+index 0000000..da9507e
+--- /dev/null
++++ b/ios/interfaces/NoteImageFile.mm
+@@ -0,0 +1,79 @@
++#import "NoteImageFile.h"
++#import <Security/Security.h>
++#if __has_include(<OpenSSL/evp.h>)
++#import <OpenSSL/evp.h>
++#else
++#import <openssl/evp.h>
++#endif
++
++static const NSUInteger Start = 28, Tag = 16;
++static NSArray *types() { return @[@"image/webp", @"image/jpeg", @"image/png"]; }
++
++// OpenSSL has ChaCha20-Poly1305 with a 12 byte nonce. HChaCha20 makes XChaCha20 of it: a key for this
++// nonce's first 16 bytes, then the other 8 as the nonce (draft-irtf-cfrg-xchacha, 2.2 and 2.3).
++static void hchacha(const uint8_t *key, const uint8_t *nonce, uint8_t *out) {
++  uint32_t s[16] = {0x61707865, 0x3320646e, 0x79622d32, 0x6b206574};
++  memcpy(s+4, key, 32);
++  memcpy(s+12, nonce, 16);
++  auto quarter = [&](int a, int b, int c, int d) {
++    auto turn = [](uint32_t v, int n) { return (v << n) | (v >> (32-n)); };
++    s[a] += s[b]; s[d] = turn(s[d]^s[a], 16);
++    s[c] += s[d]; s[b] = turn(s[b]^s[c], 12);
++    s[a] += s[b]; s[d] = turn(s[d]^s[a], 8);
++    s[c] += s[d]; s[b] = turn(s[b]^s[c], 7);
++  };
++  for (int i = 0; i < 10; i++) {
++    quarter(0,4,8,12); quarter(1,5,9,13); quarter(2,6,10,14); quarter(3,7,11,15);
++    quarter(0,5,10,15); quarter(1,6,11,12); quarter(2,7,8,13); quarter(3,4,9,14);
++  }
++  memcpy(out, s, 16);
++  memcpy(out+16, s+12, 16);
++}
++
++// `tag` is written when encrypting and checked when decrypting.
++static BOOL run(BOOL encrypt, NSData *key, const uint8_t *nonce, NSString *identifier,
++                const uint8_t *in, NSUInteger length, uint8_t *out, uint8_t *tag) {
++  uint8_t sub[32], short_nonce[12] = {0};
++  hchacha((const uint8_t *)key.bytes, nonce, sub);
++  memcpy(short_nonce+4, nonce+16, 8);
++  NSData *bound = [[@"notes-image:v1:" stringByAppendingString:identifier.lowercaseString] dataUsingEncoding:NSUTF8StringEncoding];
++  EVP_CIPHER_CTX *ctx = EVP_CIPHER_CTX_new();
++  int n = 0;
++  BOOL ok = ctx && EVP_CipherInit_ex(ctx, EVP_chacha20_poly1305(), NULL, sub, short_nonce, encrypt) == 1 &&
++      (encrypt || EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_AEAD_SET_TAG, Tag, tag) == 1) &&
++      EVP_CipherUpdate(ctx, NULL, &n, (const uint8_t *)bound.bytes, (int)bound.length) == 1 &&
++      EVP_CipherUpdate(ctx, out, &n, in, (int)length) == 1 && n == (int)length &&
++      EVP_CipherFinal_ex(ctx, out+n, &n) == 1 &&
++      (!encrypt || EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_AEAD_GET_TAG, Tag, tag) == 1);
++  EVP_CIPHER_CTX_free(ctx);
++  OPENSSL_cleanse(sub, sizeof sub);
++  return ok;
++}
++
++@implementation NoteImageFile
+++ (NSData *)seal:(NSData *)picture type:(NSString *)type identifier:(NSString *)identifier key:(NSData *)key {
++  NSUInteger kind = [types() indexOfObject:type];
++  if (kind == NSNotFound || key.length != 32 || !identifier || picture.length > INT_MAX-64) return nil;
++  NSMutableData *plain = [NSMutableData dataWithCapacity:picture.length+1];
++  uint8_t first = kind;
++  [plain appendBytes:&first length:1];
++  [plain appendData:picture];
++  NSMutableData *file = [NSMutableData dataWithLength:Start+plain.length+Tag];
++  uint8_t *out = (uint8_t *)file.mutableBytes;
++  memcpy(out, "NIM1", 4);
++  if (SecRandomCopyBytes(kSecRandomDefault, 24, out+4) != errSecSuccess) return nil;
++  return run(YES, key, out+4, identifier, (const uint8_t *)plain.bytes, plain.length, out+Start, out+Start+plain.length) ? file : nil;
++}
++
+++ (NSDictionary *)open:(NSData *)file identifier:(NSString *)identifier key:(NSData *)key {
++  const uint8_t *in = (const uint8_t *)file.bytes;
++  if (file.length <= Start+Tag || file.length > INT_MAX || key.length != 32 || !identifier || memcmp(in, "NIM1", 4)) return nil;
++  NSUInteger length = file.length-Start-Tag;
++  NSMutableData *plain = [NSMutableData dataWithLength:length];
++  uint8_t *out = (uint8_t *)plain.mutableBytes;
++  uint8_t tag[Tag];
++  memcpy(tag, in+Start+length, Tag);
++  if (!run(NO, key, in+4, identifier, in+Start, length, out, tag) || out[0] >= types().count) return nil;
++  return @{@"type":types()[out[0]], @"bytes":[plain subdataWithRange:NSMakeRange(1,length-1)]};
++}
++@end
+diff --git a/ios/interfaces/NotePictureViewer.h b/ios/interfaces/NotePictureViewer.h
+new file mode 100644
+index 0000000..2b9605b
+--- /dev/null
++++ b/ios/interfaces/NotePictureViewer.h
+@@ -0,0 +1,9 @@
++#pragma once
++#import <UIKit/UIKit.h>
++
++/// A note's picture over the whole screen. `finish` gets a changed description, or nil to remove the picture.
++@interface NotePictureViewer : UIViewController
++- (instancetype)initWithPicture:(UIImage *)image bytes:(NSData *)bytes type:(NSString *)type
++                    description:(NSString *)alt editable:(BOOL)editable
++                           text:(NSDictionary *)text finish:(void (^)(NSString *))finish;
++@end
+diff --git a/ios/interfaces/NotePictureViewer.mm b/ios/interfaces/NotePictureViewer.mm
+new file mode 100644
+index 0000000..54510b9
+--- /dev/null
++++ b/ios/interfaces/NotePictureViewer.mm
+@@ -0,0 +1,212 @@
++#import "NotePictureViewer.h"
++#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
++
++@interface NotePictureViewer () <UIScrollViewDelegate, UITextFieldDelegate, UIActivityItemSource>
++@end
++
++@implementation NotePictureViewer {
++  NSData *_bytes;
++  NSString *_type, *_alt;
++  NSDictionary *_text;
++  BOOL _editable;
++  void (^_finish)(NSString *);
++  UIScrollView *_scroll;
++  UIImageView *_picture;
++  UITextField *_field;
++  UIButton *_share;
++  NSURL *_shared;
++  CGSize _laidOut;
++}
++
++- (instancetype)initWithPicture:(UIImage *)image bytes:(NSData *)bytes type:(NSString *)type
++                    description:(NSString *)alt editable:(BOOL)editable
++                           text:(NSDictionary *)text finish:(void (^)(NSString *))finish {
++  if ((self = [super init])) {
++    _picture = [[UIImageView alloc] initWithImage:image];
++    _bytes = bytes;
++    _type = type;
++    _alt = alt ?: @"";
++    _editable = editable;
++    _text = text;
++    _finish = finish;
++    self.modalPresentationStyle = UIModalPresentationFullScreen;
++    self.modalTransitionStyle = UIModalTransitionStyleCrossDissolve;
++    self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
++  }
++  return self;
++}
++
++- (void)dealloc { [self forgetShared]; }
++
++- (UIButton *)button:(NSString *)word action:(SEL)action {
++  UIButtonConfiguration *look = UIButtonConfiguration.grayButtonConfiguration;
++  look.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
++  look.title = word;
++  look.baseForegroundColor = UIColor.whiteColor;
++  look.contentInsets = NSDirectionalEdgeInsetsMake(11, 16, 11, 16);
++  UIButton *button = [UIButton buttonWithConfiguration:look primaryAction:nil];
++  [button addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
++  [button setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
++  [button setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
++  return button;
++}
++
++- (UIStackView *)row:(NSArray<UIView *> *)views {
++  UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:views];
++  row.spacing = 8;
++  row.alignment = UIStackViewAlignmentCenter;
++  row.translatesAutoresizingMaskIntoConstraints = NO;
++  [self.view addSubview:row];
++  return row;
++}
++
++- (void)viewDidLoad {
++  [super viewDidLoad];
++  self.view.backgroundColor = [UIColor colorWithRed:0.08 green:0.08 blue:0.086 alpha:1];
++  self.view.accessibilityViewIsModal = YES;
++  _scroll = [UIScrollView new];
++  _scroll.delegate = self;
++  _scroll.maximumZoomScale = 6;
++  _scroll.showsVerticalScrollIndicator = _scroll.showsHorizontalScrollIndicator = NO;
++  _scroll.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
++  _scroll.translatesAutoresizingMaskIntoConstraints = NO;
++  _picture.contentMode = UIViewContentModeScaleAspectFit;
++  _picture.isAccessibilityElement = YES;
++  _picture.accessibilityTraits = UIAccessibilityTraitImage;
++  _picture.accessibilityLabel = _alt.length ? _alt : _text[@"image"];
++  [_scroll addSubview:_picture];
++  [self.view addSubview:_scroll];
++
++  UITapGestureRecognizer *twice = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(zoom:)];
++  twice.numberOfTapsRequired = 2;
++  [_scroll addGestureRecognizer:twice];
++  UISwipeGestureRecognizer *down = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(swiped)];
++  down.direction = UISwipeGestureRecognizerDirectionDown;
++  [_scroll addGestureRecognizer:down];
++
++  _share = [self button:_text[@"share"] action:@selector(share)];
++  UIStackView *top = [self row:@[[self button:_text[@"close"] action:@selector(close)], [UIView new], _share]];
++
++  _field = [UITextField new];
++  _field.text = _alt;
++  _field.delegate = self;
++  _field.enabled = _editable;
++  _field.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
++  _field.adjustsFontForContentSizeCategory = YES;
++  _field.returnKeyType = UIReturnKeyDone;
++  _field.accessibilityLabel = _text[@"description"];
++  _field.attributedPlaceholder = [[NSAttributedString alloc] initWithString:_text[@"description"] ?: @""
++      attributes:@{NSForegroundColorAttributeName:[UIColor colorWithWhite:1 alpha:0.6]}];
++  _field.backgroundColor = [UIColor colorWithWhite:1 alpha:0.1];
++  _field.layer.cornerRadius = 22;
++  _field.leftView = [[UIView alloc] initWithFrame:CGRectMake(0,0,16,1)];
++  _field.leftViewMode = UITextFieldViewModeAlways;
++  _field.rightView = [[UIView alloc] initWithFrame:CGRectMake(0,0,16,1)];
++  _field.rightViewMode = UITextFieldViewModeAlways;
++  [_field.heightAnchor constraintGreaterThanOrEqualToConstant:44].active = YES;
++  NSMutableArray *last = [NSMutableArray array];
++  if (_editable || _alt.length) [last addObject:_field];
++  if (_editable) {
++    UIButton *remove = [self button:_text[@"remove"] action:@selector(remove)];
++    UIButtonConfiguration *look = remove.configuration;
++    look.baseForegroundColor = [UIColor colorWithRed:1 green:0.675 blue:0.66 alpha:1];
++    remove.configuration = look;
++    [last addObject:remove];
++  }
++  UIStackView *bottom = [self row:last];
++
++  UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
++  NSLayoutConstraint *rest = [bottom.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-16];
++  rest.priority = UILayoutPriorityDefaultHigh;
++  [NSLayoutConstraint activateConstraints:@[
++    [top.topAnchor constraintEqualToAnchor:safe.topAnchor constant:12],
++    [top.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:16],
++    [top.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-16],
++    [bottom.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:16],
++    [bottom.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-16],
++    rest,
++    [bottom.bottomAnchor constraintLessThanOrEqualToAnchor:self.view.keyboardLayoutGuide.topAnchor constant:-8],
++    [_scroll.topAnchor constraintEqualToAnchor:top.bottomAnchor constant:12],
++    [_scroll.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
++    [_scroll.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
++    [_scroll.bottomAnchor constraintEqualToAnchor:bottom.topAnchor constant:-12],
++  ]];
++  // Signing out takes the pictures with it.
++  [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(erased)
++                                             name:@"NotesPicturesErased" object:nil];
++}
++
++- (void)viewDidLayoutSubviews {
++  [super viewDidLayoutSubviews];
++  CGSize size = _scroll.bounds.size;
++  if (CGSizeEqualToSize(size, _laidOut)) return;
++  _laidOut = size;
++  _scroll.zoomScale = 1;
++  _picture.frame = _scroll.bounds = CGRectMake(0, 0, size.width, size.height);
++  _scroll.contentSize = size;
++}
++
++- (UIView *)viewForZoomingInScrollView:(UIScrollView *)scrollView { return _picture; }
++- (UIStatusBarStyle)preferredStatusBarStyle { return UIStatusBarStyleLightContent; }
++
++- (void)zoom:(UITapGestureRecognizer *)tap {
++  if (_scroll.zoomScale > 1) { [_scroll setZoomScale:1 animated:YES]; return; }
++  CGPoint p = [tap locationInView:_picture];
++  CGSize size = CGSizeMake(_laidOut.width/3, _laidOut.height/3);
++  [_scroll zoomToRect:CGRectMake(p.x-size.width/2, p.y-size.height/2, size.width, size.height) animated:YES];
++}
++
++- (void)swiped { if (_scroll.zoomScale <= 1) [self close]; }
++- (BOOL)accessibilityPerformEscape { [self close]; return YES; }
++- (BOOL)textFieldShouldReturn:(UITextField *)field { [field resignFirstResponder]; return YES; }
++
++- (NSArray<UIKeyCommand *> *)keyCommands {
++  return @[[UIKeyCommand keyCommandWithInput:UIKeyInputEscape modifierFlags:0 action:@selector(close)]];
++}
++
++- (void)close {
++  NSString *alt = _field.text ?: @"";
++  [self leave:_editable && ![alt isEqual:_alt] ? alt : nil changed:_editable && ![alt isEqual:_alt]];
++}
++- (void)remove { [self leave:nil changed:YES]; }
++- (void)erased { [self leave:nil changed:NO]; }
++
++- (void)leave:(NSString *)alt changed:(BOOL)changed {
++  void (^finish)(NSString *) = _finish;
++  _finish = nil;
++  if (finish && changed) finish(alt);
++  [self.presentingViewController dismissViewControllerAnimated:YES completion:nil];
++}
++
++- (void)forgetShared {
++  if (_shared) [NSFileManager.defaultManager removeItemAtURL:_shared error:nil];
++  _shared = nil;
++}
++
++// MARK: - Sharing
++
++- (id)activityViewControllerPlaceholderItem:(UIActivityViewController *)sheet { return _shared; }
++
++// The clipboard only remembers where a file is, and the file is gone once the sheet closes. It gets the picture itself.
++- (id)activityViewController:(UIActivityViewController *)sheet itemForActivityType:(UIActivityType)type {
++  return [type isEqual:UIActivityTypeCopyToPasteboard] ? _bytes : _shared;
++}
++
++- (NSString *)activityViewController:(UIActivityViewController *)sheet dataTypeIdentifierForActivityType:(UIActivityType)type {
++  return [UTType typeWithMIMEType:_type].identifier ?: UTTypeImage.identifier;
++}
++
++// The only time a picture is on disk as itself: while it is handed to another app.
++- (void)share {
++  NSString *name = [NSString stringWithFormat:@"%@.%@", _text[@"image"], [_type componentsSeparatedByString:@"/"].lastObject];
++  NSURL *url = [NSFileManager.defaultManager.temporaryDirectory URLByAppendingPathComponent:name];
++  if (![_bytes writeToURL:url options:NSDataWritingAtomic | NSDataWritingFileProtectionComplete error:nil]) return;
++  _shared = url;
++  UIActivityViewController *sheet = [[UIActivityViewController alloc] initWithActivityItems:@[self] applicationActivities:nil];
++  // Would need permission for the photo library, and ends the app without it.
++  sheet.excludedActivityTypes = @[UIActivityTypeSaveToCameraRoll];
++  sheet.popoverPresentationController.sourceView = _share;
++  sheet.completionWithItemsHandler = ^(UIActivityType type, BOOL done, NSArray *items, NSError *error) { [self forgetShared]; };
++  [self presentViewController:sheet animated:YES completion:nil];
++}
++@end
+diff --git a/ios/interfaces/NotesPictures.h b/ios/interfaces/NotesPictures.h
+new file mode 100644
+index 0000000..9a113df
+--- /dev/null
++++ b/ios/interfaces/NotesPictures.h
+@@ -0,0 +1,16 @@
++#pragma once
++#import <UIKit/UIKit.h>
++@class EnrichedTextInputView, ImageData;
++
++@interface NotesPictures : NSObject
++- (instancetype)initWithInput:(EnrichedTextInputView *)input;
++- (void)pick;
++/// The clipboard's pictures, unless they only accompany words. NO when there are none to insert.
++- (BOOL)paste:(UIPasteboard *)pasteboard;
++@end
++
++@interface NotePictureAttachment : NSTextAttachment
++- (instancetype)initWithData:(ImageData *)data ink:(UIColor *)ink;
++/// Its file is here and could be opened.
++@property(nonatomic, readonly) BOOL ready;
++@end
+diff --git a/ios/interfaces/NotesPictures.mm b/ios/interfaces/NotesPictures.mm
+new file mode 100644
+index 0000000..37f9bb5
+--- /dev/null
++++ b/ios/interfaces/NotesPictures.mm
+@@ -0,0 +1,640 @@
++#import "NotesPictures.h"
++#import "EnrichedTextInputView.h"
++#import "ImageData.h"
++#import "LinkCard.h"
++#import "NoteImageCodec.h"
++#import "NoteImageFile.h"
++#import "NotePictureViewer.h"
++#import "StyleHeaders.h"
++#import "extensions/LayoutManagerExtension.h"
++#import <PhotosUI/PhotosUI.h>
++#import <React/RCTEventEmitter.h>
++#import <React/RCTUtils.h>
++#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
++
++// The editor never receives a file name or a key. A request has no relationship
++// to text storage until JS returns a committed id. Confine replies and the
++// cache to the main queue, and all ImageIO work to one worker.
++typedef void (^Reply)(NSDictionary *);
++@interface NotesPictureBridge : RCTEventEmitter
++- (void)request:(NSDictionary *)message reply:(Reply)reply;
++- (void)prepare:(NSData *)source done:(void (^)(NSDictionary *))done;
++@end
++
++static __weak NotesPictureBridge *bridge;
++static NSDictionary *words;
++static NSUInteger epoch;
++static NSCache<NSString *, UIImage *> *cache;
++static NSString *const changed = @"NotesPicturesChanged";
++
++static dispatch_queue_t worker() {
++  static dispatch_queue_t queue;
++  static dispatch_once_t once;
++  dispatch_once(&once, ^{ queue = dispatch_queue_create("notes.picture.codec", DISPATCH_QUEUE_SERIAL); });
++  return queue;
++}
++
++static const NSUInteger MaxFile = 5*1024*1024;
++
++static NSURL *folder() {
++  NSURL *root = [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory
++                                                    inDomains:NSUserDomainMask].firstObject;
++  return [root URLByAppendingPathComponent:@"NoteImages" isDirectory:YES];
++}
++
++static NSURL *place(NSString *identifier) {
++  return [[NSUUID alloc] initWithUUIDString:identifier] ? [folder() URLByAppendingPathComponent:identifier.lowercaseString] : nil;
++}
++
++// Whole or not at all, with the same protection and backup as the notes database: iOS's defaults.
++static BOOL keep(NSData *file, NSString *identifier) {
++  NSURL *url = place(identifier);
++  if (!url || file.length > MaxFile) return NO;
++  [NSFileManager.defaultManager createDirectoryAtURL:folder() withIntermediateDirectories:YES attributes:nil error:nil];
++  return [file writeToURL:url options:NSDataWritingAtomic error:nil];
++}
++
++static NSData *decoded(NSString *value) {
++  return [value isKindOfClass:NSString.class] ? [[NSData alloc] initWithBase64EncodedString:value options:0] : nil;
++}
++
++static NSDictionary *opened(NSString *identifier, NSString *key) {
++  NSURL *url = place(identifier);
++  NSData *file = url ? [NSData dataWithContentsOfURL:url] : nil;
++  return file ? [NoteImageFile open:file identifier:identifier key:decoded(key)] : nil;
++}
++
++@implementation NotesPictureBridge {
++  NSMutableDictionary<NSString *, Reply> *_replies;
++  // Made smaller, and waiting for JavaScript to name them.
++  NSMutableDictionary<NSString *, NSDictionary *> *_prepared;
++  NSURLSession *_network;
++}
++RCT_EXPORT_MODULE(NotesPictures)
+++ (BOOL)requiresMainQueueSetup { return YES; }
++- (dispatch_queue_t)methodQueue { return dispatch_get_main_queue(); }
++- (NSArray *)supportedEvents { return @[@"NotesPicture"]; }
++- (NSDictionary *)constantsToExport {
++  return @{@"directory":folder().absoluteString};
++}
++
++RCT_EXPORT_METHOD(configure:(NSDictionary *)strings) {
++  bridge = self;
++  words = strings;
++  _replies = [NSMutableDictionary dictionary];
++  _prepared = [NSMutableDictionary dictionary];
++  [_network invalidateAndCancel];
++  NSURLSessionConfiguration *plain = NSURLSessionConfiguration.ephemeralSessionConfiguration;
++  // Long, for 5 MB over a slow connection. Clearing cuts it short.
++  plain.timeoutIntervalForResource = 180;
++  plain.URLCache = nil;
++  _network = [NSURLSession sessionWithConfiguration:plain];
++  cache = [NSCache new];
++  cache.totalCostLimit = 64*1024*1024;
++  [self refresh];
++}
++
++RCT_EXPORT_METHOD(refresh) {
++  [NSNotificationCenter.defaultCenter postNotificationName:changed object:nil];
++}
++
++RCT_EXPORT_METHOD(clear) {
++  epoch++;
++  bridge = nil;
++  [_replies removeAllObjects];
++  [_prepared removeAllObjects];
++  [_network invalidateAndCancel];
++  _network = nil;
++  [cache removeAllObjects];
++  [NSNotificationCenter.defaultCenter postNotificationName:@"NotesPicturesErased" object:nil];
++  [self refresh];
++}
++
++- (void)request:(NSDictionary *)message reply:(Reply)reply {
++  NSString *token = NSUUID.UUID.UUIDString;
++  NSMutableDictionary *event = [message mutableCopy];
++  event[@"token"] = token;
++  _replies[token] = reply;
++  [self sendEventWithName:@"NotesPicture" body:event];
++}
++
++RCT_EXPORT_METHOD(reply:(NSString *)token result:(NSDictionary *)result) {
++  Reply reply = _replies[token];
++  [_replies removeObjectForKey:token];
++  if (reply) reply(result);
++}
++
++// {token, width, height}, or nil when it isn't a picture. Calls back on the main queue.
++- (void)prepare:(NSData *)source done:(void (^)(NSDictionary *))done {
++  NSUInteger session = epoch;
++  dispatch_async(worker(), ^{
++    NSDictionary *picture;
++    @autoreleasepool { picture = [NoteImageCodec prepare:source]; }
++    dispatch_async(dispatch_get_main_queue(), ^{
++      if (!picture || session != epoch) { done(nil); return; }
++      NSString *token = NSUUID.UUID.UUIDString;
++      self->_prepared[token] = picture;
++      done(@{@"picture":token, @"width":picture[@"width"], @"height":picture[@"height"]});
++    });
++  });
++}
++
++// For import. With an id, first looks whether that image is here with these very bytes.
++RCT_EXPORT_METHOD(prepare:(NSString *)encoded identifier:(NSString *)identifier key:(NSString *)key
++                  resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject) {
++  dispatch_async(worker(), ^{
++    NSData *data = decoded(encoded);
++    if (key.length && [opened(identifier, key)[@"bytes"] isEqual:data]) {
++      CGImageRef image = [NoteImageCodec thumbnail:data longest:2048];
++      if (image) {
++        resolve(@{@"same":@YES, @"width":@(CGImageGetWidth(image)), @"height":@(CGImageGetHeight(image))});
++        CGImageRelease(image);
++        return;
++      }
++    }
++    dispatch_async(dispatch_get_main_queue(), ^{
++      [self prepare:data done:^(NSDictionary *result) {
++        if (result) resolve(result);
++        else reject(@"invalid_image", @"Invalid image", nil);
++      }];
++    });
++  });
++}
++
++// Encrypts and saves a prepared picture. Resolves with the file's size.
++RCT_EXPORT_METHOD(store:(NSString *)token identifier:(NSString *)identifier key:(NSString *)key
++                  resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject) {
++  NSDictionary *picture = _prepared[token];
++  [_prepared removeObjectForKey:token];
++  dispatch_async(worker(), ^{
++    NSData *file = picture ? [NoteImageFile seal:picture[@"bytes"] type:picture[@"type"] identifier:identifier key:decoded(key)] : nil;
++    if (file && keep(file, identifier)) resolve(@(file.length));
++    else reject(@"not_saved", @"Couldn't save the image", nil);
++  });
++}
++
++// For export: {type, encoded}, or null.
++RCT_EXPORT_METHOD(read:(NSString *)identifier key:(NSString *)key
++                  resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject) {
++  dispatch_async(worker(), ^{
++    NSDictionary *picture = opened(identifier, key);
++    resolve(picture ? @{@"type":picture[@"type"], @"encoded":[picture[@"bytes"] base64EncodedStringWithOptions:0]} : nil);
++  });
++}
++
++static BOOL accepted(NSURLResponse *response) {
++  NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 0;
++  return status >= 200 && status < 300;
++}
++
++RCT_EXPORT_METHOD(upload:(NSString *)identifier to:(NSString *)address
++                  resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject) {
++  NSURL *file = place(identifier), *url = [NSURL URLWithString:address];
++  if (!file || !url || !_network) { reject(@"not_sent", @"Upload failed", nil); return; }
++  NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url];
++  request.HTTPMethod = @"PUT";
++  [request setValue:@"application/octet-stream" forHTTPHeaderField:@"Content-Type"];
++  [[_network uploadTaskWithRequest:request fromFile:file completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
++    if (accepted(response) && !error) resolve(nil);
++    else reject(@"not_sent", @"Upload failed", error);
++  }] resume];
++}
++
++// YES when it opened and is kept, NO when the store doesn't have a good one.
++RCT_EXPORT_METHOD(download:(NSString *)identifier from:(NSString *)address key:(NSString *)key
++                  resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject) {
++  NSURL *url = [NSURL URLWithString:address];
++  if (!url || !_network) { reject(@"not_fetched", @"Download failed", nil); return; }
++  NSUInteger session = epoch;
++  [[_network downloadTaskWithURL:url completionHandler:^(NSURL *file, NSURLResponse *response, NSError *error) {
++    if (!error && [(NSHTTPURLResponse *)response statusCode] == 404) { resolve(@NO); return; }
++    NSNumber *size;
++    [file getResourceValue:&size forKey:NSURLFileSizeKey error:nil];
++    if (error || !accepted(response) || size.unsignedIntegerValue > MaxFile) { reject(@"not_fetched", @"Download failed", error); return; }
++    NSData *bytes = [NSData dataWithContentsOfURL:file];
++    dispatch_async(worker(), ^{
++      if (session != epoch) { reject(@"not_fetched", @"Stopped", nil); return; }
++      if (!bytes || ![NoteImageFile open:bytes identifier:identifier key:decoded(key)]) resolve(@NO);
++      else if (keep(bytes, identifier)) resolve(@YES);
++      else reject(@"not_saved", @"Couldn't save the image", nil);
++    });
++  }] resume];
++}
++@end
++
++// JavaScript only hands over the key. The file is read, opened and made small on the worker.
++static void loadPicture(NSString *identifier, NSUInteger size, void (^done)(UIImage *, NSData *, NSString *)) {
++  NSUInteger session = epoch;
++  [bridge request:@{@"id":identifier} reply:^(NSDictionary *result) {
++    NSString *key = result[@"key"];
++    if (!key) { done(nil, nil, nil); return; }
++    dispatch_async(worker(), ^{
++      @autoreleasepool {
++        NSDictionary *picture = opened(identifier, key);
++        NSData *data = picture[@"bytes"];
++        CGImageRef cg = [NoteImageCodec thumbnail:data longest:size];
++        UIImage *image = cg ? [UIImage imageWithCGImage:cg] : nil;
++        if (cg) CGImageRelease(cg);
++        dispatch_async(dispatch_get_main_queue(), ^{ if (session == epoch) done(image, data, picture[@"type"]); });
++      }
++    });
++  }];
++}
++
++// Keeps pictures on neighbouring lines apart.
++static const CGFloat Gap = 4;
++
++@implementation NotePictureAttachment {
++  ImageData *_data;
++  UIColor *_ink;
++  __weak NSLayoutManager *_layout;
++  NSString *_loading;
++  BOOL _missing, _shown;
++}
++
++- (instancetype)initWithData:(ImageData *)data ink:(UIColor *)ink {
++  if ((self = [super initWithData:nil ofType:nil])) {
++    _data = data;
++    _ink = ink ?: UIColor.labelColor;
++    self.accessibilityTraits = UIAccessibilityTraitImage | UIAccessibilityTraitButton;
++    self.accessibilityLabel = data.alt.length ? data.alt : words[@"image"];
++    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refresh:) name:changed object:nil];
++  }
++  return self;
++}
++
++- (CGRect)attachmentBoundsForTextContainer:(NSTextContainer *)container proposedLineFragment:(CGRect)line
++                             glyphPosition:(CGPoint)position characterIndex:(NSUInteger)index {
++  CGFloat width = MIN(MIN(MAX(1,_data.width),480), MAX(1,line.size.width-2*container.lineFragmentPadding));
++  CGFloat height = width * MAX(1,_data.height) / MAX(1,_data.width);
++  return CGRectMake(0,0,width,MAX(1,MIN(2048,height))+2*Gap);
++}
++
++- (BOOL)ready { return _shown; }
++
++- (void)redraw {
++  // Its place may have moved since it was drawn. The size never changes, so the layout stays.
++  NSTextStorage *storage = _layout.textStorage;
++  [storage enumerateAttribute:NSAttachmentAttributeName inRange:NSMakeRange(0,storage.length) options:0
++      usingBlock:^(id value, NSRange range, BOOL *stop) {
++    if (value != self) return;
++    *stop = YES;
++    [self->_layout invalidateDisplayForCharacterRange:range];
++  }];
++}
++
++- (void)refresh:(NSNotification *)notification {
++  // Also one drawn before the app was ready to hand over pictures.
++  if (_shown && bridge) return;
++  _loading = nil;
++  _missing = _shown = NO;
++  [self redraw];
++}
++
++- (UIImage *)imageForBounds:(CGRect)bounds textContainer:(NSTextContainer *)container characterIndex:(NSUInteger)index {
++  if (CGRectIsEmpty(bounds)) return nil;
++  _layout = container.layoutManager;
++  CGFloat scale = MIN(UIScreen.mainScreen.scale, 1440/MAX(bounds.size.width,bounds.size.height));
++  NSUInteger size = MAX(1,ceil(MAX(bounds.size.width,bounds.size.height)*scale));
++  NSString *key = [NSString stringWithFormat:@"%@/%lu",_data.identifier,(unsigned long)size];
++  UIImage *photo = [cache objectForKey:key];
++  _shown = _shown || photo;
++  if (!photo && !_missing && !_loading && _layout.input && bridge) {
++    _loading = key;
++    __weak NotePictureAttachment *weak = self;
++    loadPicture(_data.identifier, size, ^(UIImage *result, NSData *bytes, NSString *type) {
++      if (result) [cache setObject:result forKey:key
++                             cost:CGImageGetBytesPerRow(result.CGImage)*CGImageGetHeight(result.CGImage)];
++      NotePictureAttachment *att = weak;
++      if (!att || att->_loading != key) return;
++      att->_loading = nil;
++      att->_missing = !result;
++      att->_shown = result != nil;
++      if (result) [att redraw];
++    });
++  }
++  UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
++  format.scale = scale;
++  UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:bounds.size format:format];
++  return [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
++    CGRect box = CGRectMake(0, Gap, bounds.size.width, bounds.size.height-2*Gap);
++    [[UIBezierPath bezierPathWithRoundedRect:box cornerRadius:16] addClip];
++    [[UIColor colorWithWhite:.5 alpha:.14] setFill];
++    UIRectFill(box);
++    if (photo) { [photo drawInRect:box]; return; }
++    NSMutableParagraphStyle *style = [NSMutableParagraphStyle new];
++    style.alignment = NSTextAlignmentCenter;
++    NSDictionary *attrs = @{NSFontAttributeName:[UIFont preferredFontForTextStyle:UIFontTextStyleFootnote],
++        NSForegroundColorAttributeName:self->_ink, NSParagraphStyleAttributeName:style};
++    NSString *label = words[@"waiting"];
++    CGFloat height = ceil([label boundingRectWithSize:bounds.size options:NSStringDrawingUsesLineFragmentOrigin
++                                          attributes:attrs context:nil].size.height);
++    [label drawInRect:CGRectMake(0,MAX(0,(bounds.size.height-height)/2),bounds.size.width,height) withAttributes:attrs];
++  }];
++}
++@end
++
++@interface NotesPictures () <PHPickerViewControllerDelegate, UIGestureRecognizerDelegate, UIDropInteractionDelegate,
++                             UITextDropDelegate>
++@end
++
++@implementation NotesPictures {
++  __weak EnrichedTextInputView *_input;
++  __weak UITextView *_view;
++  UITapGestureRecognizer *_tap;
++  BOOL _opening;
++}
++
++- (instancetype)initWithInput:(EnrichedTextInputView *)input {
++  if ((self = [super init])) {
++    _input = input;
++    _view = input.textView;
++    _tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(tapped:)];
++    _tap.delegate = self;
++    [_view addGestureRecognizer:_tap];
++    // The text view refuses pictures that come alone, and they then reach the view around it.
++    [input addInteraction:[[UIDropInteraction alloc] initWithDelegate:self]];
++    // Those that come with their address (from Safari) it would take as a link.
++    _view.textDropDelegate = self;
++  }
++  return self;
++}
++
++// MARK: - Adding
++
++- (void)pick {
++  if (!_view.editable) return;
++  PHPickerConfiguration *config = [PHPickerConfiguration new];
++  config.filter = PHPickerFilter.imagesFilter;
++  config.selectionLimit = 0;
++  if (@available(iOS 15, *)) config.selection = PHPickerConfigurationSelectionOrdered;
++  // Runs outside the app, so it needs no access to the library.
++  PHPickerViewController *picker = [[PHPickerViewController alloc] initWithConfiguration:config];
++  picker.delegate = self;
++  [RCTPresentedViewController() presentViewController:picker animated:YES completion:nil];
++}
++
++- (void)picker:(PHPickerViewController *)picker didFinishPicking:(NSArray<PHPickerResult *> *)results {
++  [picker dismissViewControllerAnimated:YES completion:nil];
++  [self insertProviders:[results valueForKey:@"itemProvider"] at:NSMaxRange(_view.selectedRange)];
++}
++
++- (BOOL)paste:(UIPasteboard *)pasteboard {
++  if (!_view.editable || !pasteboard.hasImages) return NO;
++  // Copied cells and paragraphs often carry a picture of themselves. The words are what was copied.
++  NSMutableArray *words = [pasteboard.strings ?: @[] mutableCopy];
++  for (NSURL *url in pasteboard.URLs) [words removeObject:url.absoluteString];
++  for (id html in [pasteboard valuesForPasteboardType:UTTypeHTML.identifier inItemSet:nil]) {
++    NSString *text = [html isKindOfClass:NSData.class] ? [[NSString alloc] initWithData:html encoding:NSUTF8StringEncoding] : html;
++    if (![text isKindOfClass:NSString.class]) continue;
++    [words addObject:[text stringByReplacingOccurrencesOfString:@"(?s)<style.*?</style>|<title.*?</title>|<!--.*?-->|<[^>]*>|&nbsp;"
++        withString:@"" options:NSRegularExpressionSearch range:NSMakeRange(0,text.length)]];
++  }
++  if ([[words componentsJoinedByString:@""] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length)
++    return NO;
++  return [self insertProviders:pasteboard.itemProviders at:NSMaxRange(_view.selectedRange)];
++}
++
++static BOOL onlyPictures(id<UIDropSession> session) {
++  return [session hasItemsConformingToTypeIdentifiers:@[UTTypeImage.identifier]] &&
++      ![session hasItemsConformingToTypeIdentifiers:@[UTTypePlainText.identifier, UTTypeRTF.identifier]];
++}
++
++- (BOOL)dropInteraction:(UIDropInteraction *)interaction canHandleSession:(id<UIDropSession>)session {
++  return _view.editable && !session.localDragSession && onlyPictures(session);
++}
++
++- (UIDropProposal *)dropInteraction:(UIDropInteraction *)interaction sessionDidUpdate:(id<UIDropSession>)session {
++  return [[UIDropProposal alloc] initWithDropOperation:UIDropOperationCopy];
++}
++
++- (void)dropInteraction:(UIDropInteraction *)interaction performDrop:(id<UIDropSession>)session {
++  UITextPosition *place = [_view closestPositionToPoint:[session locationInView:_view]];
++  [self drop:session at:place];
++}
++
++- (UITextDropProposal *)textDroppableView:(UIView<UITextDroppable> *)view proposalForDrop:(id<UITextDropRequest>)drop {
++  if (!_view.editable || drop.isSameView || !onlyPictures(drop.dropSession)) return drop.suggestedProposal;
++  UITextDropProposal *proposal = [[UITextDropProposal alloc] initWithDropOperation:UIDropOperationCopy];
++  proposal.dropPerformer = UITextDropPerformerDelegate;
++  return proposal;
++}
++
++- (void)textDroppableView:(UIView<UITextDroppable> *)view willPerformDrop:(id<UITextDropRequest>)drop {
++  if (_view.editable && !drop.isSameView && onlyPictures(drop.dropSession)) [self drop:drop.dropSession at:drop.dropPosition];
++}
++
++- (void)drop:(id<UIDropSession>)session at:(UITextPosition *)place {
++  NSInteger at = place ? [_view offsetFromPosition:_view.beginningOfDocument toPosition:place] : _view.textStorage.length;
++  [self insertProviders:[session.items valueForKey:@"itemProvider"] at:at];
++}
++
++- (BOOL)insertProviders:(NSArray<NSItemProvider *> *)providers at:(NSUInteger)start {
++  NSMutableArray *queue = [NSMutableArray array];
++  for (NSItemProvider *item in providers)
++    if ([item hasItemConformingToTypeIdentifier:UTTypeImage.identifier]) [queue addObject:item];
++  if (!queue.count || !bridge) return NO;
++  // Follow edits made here or by another device while pictures are prepared.
++  __block NSUInteger at = start;
++  __block BOOL replaced = NO;
++  NSTextStorage *storage = _view.textStorage;
++  id observer = [NSNotificationCenter.defaultCenter addObserverForName:NSTextStorageDidProcessEditingNotification
++      object:storage queue:nil usingBlock:^(NSNotification *note) {
++    if (!(storage.editedMask & NSTextStorageEditedCharacters)) return;
++    NSRange now = storage.editedRange;
++    NSUInteger oldEnd = NSMaxRange(now) - storage.changeInLength;
++    if (!now.location && now.length == storage.length) replaced = YES;
++    if (at >= oldEnd) at += storage.changeInLength;
++    else if (at > now.location) at = NSMaxRange(now);
++  }];
++  [self prepare:queue into:[NSMutableArray array] session:epoch done:^(NSArray *pictures) {
++    [NSNotificationCenter.defaultCenter removeObserver:observer];
++    // A new version of the whole note keeps the caret's place, so go there.
++    UITextView *view = self->_view;
++    [self insert:pictures at:MIN(replaced ? NSMaxRange(view.selectedRange) : at, view.textStorage.length)];
++  }];
++  return YES;
++}
++
++// One at a time, so that only one full size is ever decoded.
++- (void)prepare:(NSMutableArray<NSItemProvider *> *)queue into:(NSMutableArray *)pictures session:(NSUInteger)session
++           done:(void (^)(NSArray *))done {
++  NSItemProvider *item = queue.firstObject;
++  if (!item || session != epoch) { done(session == epoch ? pictures : @[]); return; }
++  [queue removeObjectAtIndex:0];
++  [item loadDataRepresentationForTypeIdentifier:UTTypeImage.identifier completionHandler:^(NSData *data, NSError *error) {
++    dispatch_async(dispatch_get_main_queue(), ^{
++      if (session != epoch || !bridge) { done(@[]); return; }
++      [bridge prepare:data done:^(NSDictionary *prepared) {
++        if (session != epoch || !bridge) { done(@[]); return; }
++        // The file and its row are saved before the note may mention it.
++        [bridge request:prepared ?: @{@"error":@YES} reply:^(NSDictionary *result) {
++          if (result[@"id"]) {
++            ImageData *image = [ImageData new];
++            image.uri = [@"notes-image:" stringByAppendingString:result[@"id"]];
++            image.alt = @"";
++            image.width = [result[@"width"] doubleValue];
++            image.height = [result[@"height"] doubleValue];
++            if (image.identifier) [pictures addObject:image];
++          }
++          [self prepare:queue into:pictures session:session done:done];
++        }];
++      }];
++    });
++  }];
++}
++
++// The end of the list, quote, heading or code around a place, where web puts a picture too. NSNotFound in plain text.
++- (NSUInteger)endOfBlockAt:(NSUInteger)at {
++  NSTextStorage *s = _view.textStorage;
++  NSRange line = [s.string paragraphRangeForRange:NSMakeRange(at,0)];
++  for (NSArray *kinds in @[@[@(CodeBlock)], @[@(BlockQuote)],
++                           @[@(UnorderedList),@(OrderedList),@(CheckboxList),@(DashedList)],
++                           @[@(H1)],@[@(H2)],@[@(H3)],@[@(H4)],@[@(H5)],@[@(H6)]]) {
++    BOOL (^inside)(NSRange) = ^BOOL(NSRange range) {
++      // A last line without text, such as a new note's title, has its style only in what is typed next.
++      if (!range.length && self->_view.selectedRange.location != range.location) return NO;
++      for (NSNumber *kind in kinds) if ([self->_input.stylesDict[kind] detect:range]) return YES;
++      return NO;
++    };
++    if (!inside(line)) continue;
++    while (NSMaxRange(line) < s.length) {
++      NSRange next = [s.string paragraphRangeForRange:NSMakeRange(NSMaxRange(line),0)];
++      if ([kinds[0] integerValue] >= H1 || !inside(next)) break;
++      line = next;
++    }
++    NSUInteger end = NSMaxRange(line);
++    return line.length && [s.string characterAtIndex:end-1] == '\n' ? end-1 : end;
++  }
++  return NSNotFound;
++}
++
++- (void)insert:(NSArray<ImageData *> *)pictures at:(NSUInteger)at {
++  if (!pictures.count || !_view.window || !_view.editable) return;
++  if (_view.markedTextRange) [_view unmarkText];
++  at = MIN(at, _view.textStorage.length);
++  NSUInteger end = [self endOfBlockAt:at], caret;
++  NSString *lines = [ImageData linesIn:_view.textStorage.string at:&at after:end count:pictures.count caret:&caret];
++  NSMutableDictionary *plain = [_input->defaultTypingAttributes mutableCopy];
++  NSMutableAttributedString *text = [[NSMutableAttributedString alloc] initWithString:lines attributes:plain];
++  // The break that ends the line before belongs to that line.
++  if ([lines hasPrefix:@"\n"]) {
++    BOOL empty = !at || [_view.textStorage.string characterAtIndex:at-1] == '\n';
++    NSMutableDictionary *before = [(empty ? _view.typingAttributes :
++        [_view.textStorage attributesAtIndex:at-1 effectiveRange:nil]) mutableCopy];
++    for (NSString *key in @[LinkCardKey, NSAttachmentAttributeName, @"EnrichedImage", @"EnrichedManualLink", @"EnrichedAutomaticLink"])
++      [before removeObjectForKey:key];
++    [text setAttributes:before range:NSMakeRange(0,1)];
++  }
++  _input.blockEmitting = YES;
++  [_view.textStorage insertAttributedString:text atIndex:at];
++  NSUInteger from = at;
++  for (ImageData *picture in pictures) {
++    NSRange place = [_view.textStorage.string rangeOfString:@"\uFFFC" options:NSLiteralSearch
++                                                     range:NSMakeRange(from, at+lines.length-from)];
++    [self write:picture at:place.location];
++    from = NSMaxRange(place);
++  }
++  [_input.attributesManager addDirtyRange:NSMakeRange(at, lines.length)];
++  if (!_view.isFirstResponder) [_view becomeFirstResponder];
++  _view.selectedRange = NSMakeRange(MIN(caret, _view.textStorage.length), 0);
++  if (caret >= _view.textStorage.length) _view.typingAttributes = plain;
++  _input.blockEmitting = NO;
++  [_input pictureEdited];
++  // Once the editor has laid itself out again and knows its new height.
++  __weak UITextView *view = _view;
++  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC/10), dispatch_get_main_queue(), ^{
++    if (view.selectedTextRange) [view scrollRectToVisible:[view caretRectForPosition:view.selectedTextRange.end] animated:YES];
++  });
++}
++
++- (void)write:(ImageData *)picture at:(NSUInteger)index {
++  StylePair *pair = [StylePair new];
++  pair.rangeValue = [NSValue valueWithRange:NSMakeRange(index,1)];
++  pair.styleValue = picture;
++  [_input.stylesDict[@(Image)] reapplyFromStylePair:pair];
++}
++
++// MARK: - Opening
++
++- (ImageData *)pictureAt:(CGPoint)p index:(NSUInteger *)index {
++  if (!_view.textStorage.length) return nil;
++  NSLayoutManager *layout = _view.layoutManager;
++  CGPoint point = CGPointMake(p.x-_view.textContainerInset.left, p.y-_view.textContainerInset.top);
++  NSUInteger glyph = [layout glyphIndexForPoint:point inTextContainer:_view.textContainer];
++  if (glyph >= layout.numberOfGlyphs) return nil;
++  *index = [layout characterIndexForGlyphAtIndex:glyph];
++  ImageData *image = [_view.textStorage attribute:@"EnrichedImage" atIndex:*index effectiveRange:nil];
++  if (!image.identifier) return nil;
++  CGRect box = [layout boundingRectForGlyphRange:NSMakeRange(glyph,1) inTextContainer:_view.textContainer];
++  return CGRectContainsPoint(box, point) ? image : nil;
++}
++
++- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gr shouldReceiveTouch:(UITouch *)touch {
++  NSUInteger index;
++  ImageData *image = _view.markedTextRange ? nil : [self pictureAt:[touch locationInView:_view] index:&index];
++  // Nothing to open while it waits for the other device, so the touch stays the text's.
++  return image && [[_view.textStorage attribute:NSAttachmentAttributeName atIndex:index effectiveRange:nil] ready];
++}
++
++- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gr shouldBeRequiredToFailByGestureRecognizer:(UIGestureRecognizer *)other {
++  // The text view would place the caret, and bring up the keyboard, behind the picture.
++  return [NSStringFromClass(other.class) containsString:@"Tap"];
++}
++
++- (void)tapped:(UITapGestureRecognizer *)tap {
++  NSUInteger index;
++  ImageData *image = [self pictureAt:[tap locationInView:_view] index:&index];
++  if (!image || _opening) return;
++  _opening = YES;
++  __weak NotesPictures *weak = self;
++  loadPicture(image.identifier, 2048, ^(UIImage *photo, NSData *bytes, NSString *type) {
++    NotesPictures *owner = weak;
++    if (!owner) return;
++    owner->_opening = NO;
++    if (!photo || !owner->_view.window) return;
++    NotePictureViewer *viewer = [[NotePictureViewer alloc] initWithPicture:photo bytes:bytes type:type
++        description:image.alt editable:owner->_view.editable text:words finish:^(NSString *alt) {
++      [weak change:image near:index description:alt];
++    }];
++    [RCTPresentedViewController() presentViewController:viewer animated:YES completion:nil];
++  });
++}
++
++// The note may have changed under the viewer. The same image, or nothing.
++- (void)change:(ImageData *)image near:(NSUInteger)near description:(NSString *)alt {
++  NSTextStorage *s = _view.textStorage;
++  __block NSUInteger found = NSNotFound, distance = NSUIntegerMax;
++  [s enumerateAttribute:@"EnrichedImage" inRange:NSMakeRange(0,s.length)
++                options:NSAttributedStringEnumerationLongestEffectiveRangeNotRequired
++             usingBlock:^(ImageData *value, NSRange range, BOOL *stop) {
++    if (![value.identifier isEqual:image.identifier]) return;
++    for (NSUInteger i = range.location; i < NSMaxRange(range); i++) {
++      NSUInteger away = i > near ? i-near : near-i;
++      if (away < distance) { distance = away; found = i; }
++    }
++  }];
++  if (found == NSNotFound || !_view.editable) return;
++  if (_view.markedTextRange) [_view unmarkText];
++  _input.blockEmitting = YES;
++  if (alt) {
++    ImageData *next = [ImageData new];
++    next.uri = image.uri;
++    next.width = image.width;
++    next.height = image.height;
++    next.alt = alt;
++    [self write:next at:found];
++    [_input.attributesManager addDirtyRange:NSMakeRange(found,1)];
++  } else {
++    // Alone on its line, the line goes too.
++    NSRange line = [s.string paragraphRangeForRange:NSMakeRange(found,1)];
++    NSRange gone = line.length == 2 && line.location == found ? line : NSMakeRange(found,1);
++    [s replaceCharactersInRange:gone withString:@""];
++    _view.selectedRange = NSMakeRange(MIN(gone.location, s.length), 0);
++    [_input.attributesManager addDirtyRange:NSMakeRange(MIN(gone.location, s.length), 0)];
++    [_input.stylesDict[@(Image)] removeTyping];
++  }
++  _input.blockEmitting = NO;
++  [_input pictureEdited];
++}
++@end
+diff --git a/ios/styles/ImageStyle.mm b/ios/styles/ImageStyle.mm
+index 0fd2c34..c1d5cac 100644
+--- a/ios/styles/ImageStyle.mm
++++ b/ios/styles/ImageStyle.mm
+@@ -1,5 +1,6 @@
+ #import "EnrichedTextInputView.h"
+ #import "interfaces/ImageAttachment.h"
++#import "interfaces/NotesPictures.h"
+ #import "interfaces/StyleHeaders.h"
+ #import "utils/TextInsertionUtils.h"
+ 
+@@ -31,6 +32,13 @@ - (void)reapplyFromStylePair:(StylePair *)pair {
+     return;
+   }
+ 
++  if (imageData.identifier) {
++    NotePictureAttachment *picture = [[NotePictureAttachment alloc] initWithData:imageData ink:self.host.config.primaryColor];
++    [self.host.textView.textStorage addAttributes:@{NSAttachmentAttributeName:picture, ImageAttributeName:imageData}
++                                           range:range];
++    return;
++  }
++  if (!imageData.html) return;
+   ImageAttachment *attachment =
+       [[ImageAttachment alloc] initWithImageData:imageData];
+   attachment.delegate = (id)self.host;
+@@ -103,7 +111,7 @@ - (void)addImageAtRange:(NSRange)range
+               imageData:(ImageData *)imageData
+           withSelection:(BOOL)withSelection
+          withDirtyRange:(BOOL)withDirtyRange {
+-  if (!imageData)
++  if (!imageData.html)
+     return;
+ 
+   ImageAttachment *attachment =
+diff --git a/ios/utils/TextInsertionUtils.mm b/ios/utils/TextInsertionUtils.mm
+index 28cc31c..95ea093 100644
+--- a/ios/utils/TextInsertionUtils.mm
++++ b/ios/utils/TextInsertionUtils.mm
+@@ -18,6 +18,7 @@ + (void)insertText:(NSString *)text
+   NSMutableDictionary<NSAttributedStringKey, id> *copiedAttrs =
+       [textView.typingAttributes mutableCopy];
+   [copiedAttrs removeObjectForKey:LinkCardKey];
++  [copiedAttrs removeObjectForKey:@"EnrichedImage"];
+   [copiedAttrs removeObjectForKey:NSAttachmentAttributeName];
+   if (additionalAttrs != nullptr) {
+     [copiedAttrs addEntriesFromDictionary:additionalAttrs];
+diff --git a/src/native/EnrichedTextInput.tsx b/src/native/EnrichedTextInput.tsx
+index 2b980cb..9807c5a 100644
+--- a/src/native/EnrichedTextInput.tsx
++++ b/src/native/EnrichedTextInput.tsx
+@@ -16,7 +16,7 @@ import EnrichedTextInputNativeComponent, {
+   type OnSetValueResultEvent,
+ } from '../spec/EnrichedTextInputNativeComponent';
+ import {
+-  processColor,
++  Platform, processColor,
+   type ColorValue,
+   type HostComponent,
+   type HostInstance,
+@@ -313,6 +313,9 @@ export const EnrichedTextInput = ({
+     removeLink: (start: number, end: number) => {
+       Commands.removeLink(nullthrows(nativeRef.current), start, end);
+     },
++    pickImages: () => {
++      if (Platform.OS === 'ios') Commands.notesLink(nullthrows(nativeRef.current), '{"pickImages":true}');
++    },
+     setImage: (uri: string, width: number, height: number) => {
+       Commands.addImage(nullthrows(nativeRef.current), uri, width, height);
+     },
+diff --git a/src/types.ts b/src/types.ts
+index 0ee6a68..299c730 100644
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -658,6 +658,7 @@ export interface EnrichedTextInputInstance {
+    * @param width  - Width of the image.
+    * @param height - Height of the image.
+    */
++  pickImages?: () => void;
+   setImage: (src: string, width: number, height: number) => void;
+ 
+   /**

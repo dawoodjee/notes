@@ -190,6 +190,8 @@ Ours, in order:
 
 - **`0044-web-note-images`** (ours). Web keeps private image addresses inert during DOM parsing. The app stores files before insertion and renders a temporary URL through the node view. The editor inserts whole paragraphs, maps the caret across decoding, and separates undo steps. The shared sample for a pill in code exposed a lost link on any edit elsewhere, so the code-block plugin preserves the destination.
 
+- **`0045-ios-note-images`** (ours). A note's picture is one U+FFFC that holds only its id, size and description, drawn by `NotePictureAttachment`. `NotesPictures` picks (Apple's picker, so no access to the library), pastes, drops and opens; `NoteImageCodec` makes smaller and strips location and other metadata; `NotePictureViewer` is the full-screen view. **JavaScript never sees a picture**: it gives ids and keys and writes the row, while `NoteImageFile` encrypts with the OpenSSL that SQLCipher brings, because the same work in JavaScript takes a second for each megabyte with the app standing still. Pasted pictures are no longer written to temporary files. `tests/iosPictures.mm` runs on a Mac.
+
 - **Code:** `package.json` points `main` and `exports` at `src/`, so Metro compiles the TypeScript like the app's own code, with no JS build step.
 - **Types:** they come from `lib/typescript/`, declaration files generated in the clone with `npx tsc -p tsconfig.build.json --noEmit false --declaration --emitDeclarationOnly --outDir <dir>`.
   - Why not from `src/`: the app's `tsc` would then typecheck the library's source against the app's React Native types. NativeWind widens `style.cursor` to `string` there, which fails three library files that are correct on their own terms.
@@ -210,7 +212,7 @@ Ours, in order:
 
 1. Clone upstream and check out the new tag.
 2. `git fetch origin pull/836/head:pr836 && git merge pr836`. Resolve conflicts with `0000` as the guide.
-3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply` the plain diffs `0007` to `0044` in order.
+3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply` the plain diffs `0007` to `0045` in order.
 4. Run the tests above, then copy `src android ios cpp Package.swift *.podspec react-native.config.js package.json LICENSE README.md` over this folder. Regenerate `lib/typescript` and the codegen output, and re-apply the `package.json` edits described above.
 
 ## Going back to npm

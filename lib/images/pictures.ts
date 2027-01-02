@@ -81,8 +81,10 @@ export function listenForPictures() {
   picturesModule.configure(imageText);
   return {
     remove() {
+      const at = listeners.indexOf(me);
+      if (at < 0) return;
       listener.remove();
-      listeners.splice(listeners.indexOf(me), 1);
+      listeners.splice(at, 1);
       if (!listeners.length) picturesModule.clear();
     },
   };

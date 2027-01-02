@@ -68,3 +68,14 @@ export function planImages({ rows, held, used, now }: ImagePlanInput): ImagePlan
   }
   return plan;
 }
+
+/**
+ * Images that could be gone for good when this device is wiped. The server only
+ * keeps them for days. A phone or tablet can't tell who else has one; the web
+ * can, because `saved_at` says that one of them does.
+ */
+export function lostBySigningOut(
+  rows: { id: string; saved_at: string | null }[], used: ReadonlySet<string> | null, durable: boolean
+): number {
+  return rows.filter((row) => used?.has(row.id) !== false && (durable || !row.saved_at)).length;
+}

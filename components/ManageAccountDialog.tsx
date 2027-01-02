@@ -27,7 +27,8 @@ import {
   suggestAvailableUsername,
 } from '@/lib/auth/username';
 import { randomName } from '@/lib/auth/randomName';
-import { getPendingWriteCount, getPendingWrites, logout } from '@/lib/auth/logout';
+import { imageText } from '@/lib/images/strings';
+import { getImagesAtRisk, getPendingWriteCount, getPendingWrites, logout } from '@/lib/auth/logout';
 import {
   IdentitySummary,
   canUnlink,
@@ -405,7 +406,7 @@ export default function ManageAccountDialog({ isOpen, onClose }: ManageAccountDi
   // visibly not working, which is the actual message.
   const [flash, setFlash] = useState(0);
   /** Set when logging out would lose changes; asks first, in place of the list. */
-  const [unsynced, setUnsynced] = useState<string | null>(null);
+  const [unsynced, setUnsynced] = useState<{ title: string; message: string } | null>(null);
   const missingEmail = email.trim().length === 0;
 
   // Deliberately not just "the box is empty".
@@ -525,19 +526,26 @@ export default function ManageAccountDialog({ isOpen, onClose }: ManageAccountDi
     // dialog exists to prevent. Names are now decoration on the warning;
     // the count alone decides whether the user is asked.
     const pendingCount = await getPendingWriteCount();
-    if (pendingCount === 0) {
+    const images = await getImagesAtRisk();
+    if (pendingCount === 0 && images === 0) {
       await logout();
       onClose();
       return;
     }
 
+    const aboutImages = images > 0 ? imageText.logOut : '';
+    if (pendingCount === 0) {
+      setUnsynced({ title: imageText.logOutTitle, message: aboutImages });
+      return;
+    }
+
     const pending = await getPendingWrites();
     const names = pending.length > 0 ? pending.map((p) => `"${p.title}"`).join(', ') : null;
-    setUnsynced(
+    const words =
       names
         ? `${pending.length === 1 ? "This note hasn't" : "These notes haven't"} finished syncing yet and will be lost if you log out now: ${names}`
-        : `You have ${pendingCount} unsynced ${pendingCount === 1 ? 'change' : 'changes'} that will be lost if you log out now.`
-    );
+        : `You have ${pendingCount} unsynced ${pendingCount === 1 ? 'change' : 'changes'} that will be lost if you log out now.`;
+    setUnsynced({ title: 'You have unsynced changes', message: [words, aboutImages].filter(Boolean).join('\n\n') });
   }
 
   useOverlay(isOpen, () => void handleAttemptClose());
@@ -560,8 +568,8 @@ export default function ManageAccountDialog({ isOpen, onClose }: ManageAccountDi
         {unsynced ? (
           <View className="px-5 pt-6">
             <ConfirmStep
-              title="You have unsynced changes"
-              message={unsynced}
+              title={unsynced.title}
+              message={unsynced.message}
               confirmLabel="Log Out Anyway"
               onCancel={() => setUnsynced(null)}
               onConfirm={() =>

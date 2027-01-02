@@ -6,7 +6,7 @@ import { coalesceCrud } from '../lib/sync/coalesceCrud';
 import { newImageKey, openImage, sealImage } from '../lib/images/imageFile';
 import { fitInside, keepPng, isTooBig, MAX_FILE, MAX_INPUT } from '../lib/images/imageSize';
 import { imageIdsIn, imageTag } from '../lib/images/imageTag';
-import { planImages, KEEP_UNUSED_MS, type ImageRow, type ImagePlanInput } from '../lib/images/plan';
+import { planImages, KEEP_UNUSED_MS, type ImageRow, type ImagePlanInput, lostBySigningOut } from '../lib/images/plan';
 import { presign } from '../supabase/functions/images/sigv4';
 import { handleImage, type ImageServer } from '../supabase/functions/images/rules';
 
@@ -259,5 +259,27 @@ describe('the image function', () => {
       expect((await ask(server().s, 'me', { action: 'send', id: ID, size })).status).toBe(400);
     for (const body of [null, {}, { action: 'send' }, { action: 'send', id: '../x', size: 5 }, { action: 'nope', id: ID }])
       expect((await ask(server().s, 'me', body)).status).toBe(400);
+  });
+});
+
+describe('logging out with images', () => {
+  const rows = [
+    { id: 'a', sent_at: null, saved_at: null },
+    { id: 'b', sent_at: '2027-01-01', saved_at: null },
+    { id: 'c', sent_at: '2027-01-01', saved_at: '2027-01-01' },
+    { id: 'gone', sent_at: null, saved_at: null },
+  ];
+  const used = new Set(['a', 'b', 'c']);
+  it('warns on the web about those no phone or tablet has', () => {
+    expect(lostBySigningOut(rows, used, false)).toBe(2);
+  });
+  it('warns on a phone or tablet about all in use: it cannot tell who else has them', () => {
+    expect(lostBySigningOut(rows, used, true)).toBe(3);
+  });
+  it('counts every image when it cannot tell which are used', () => {
+    expect(lostBySigningOut(rows, null, true)).toBe(4);
+  });
+  it('is quiet without images', () => {
+    expect(lostBySigningOut([], used, true)).toBe(0);
   });
 });
