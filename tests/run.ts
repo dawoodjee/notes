@@ -19,6 +19,7 @@ import './sheetShape.test';
 import './swipeIndent.test';
 import './writing.test';
 import './addresses.test';
+import './images.test';
 import './midnight.test';
 import './about.test';
 import './undoHistory.test';

@@ -51,6 +51,11 @@ streams:
   user_settings:
     auto_subscribe: true
     query: SELECT * FROM user_settings WHERE user_id = auth.user_id()
+  # Stage 4b. The translation of user_images in sync-rules.yaml.
+  user_images:
+    auto_subscribe: true
+    query: SELECT * FROM images WHERE user_id = auth.user_id()
+
   # Stage 15b. How every device learns its account is pending deletion and must
   # suspend. PowerSync needs an `id` column; this table's key is user_id.
   user_account_deletion:

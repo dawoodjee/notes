@@ -73,6 +73,17 @@ export async function reEncryptLocalNotes(
       converted++;
     }
 
+    // Each image's own key, which is all that is under the account's key: the
+    // files themselves don't change (lib/images/imageFile.ts).
+    const images = await tx.getAll<{ id: string; key: string }>('SELECT id, key FROM images');
+    for (const image of images) {
+      if (!isEncrypted(image.key ?? '')) continue;
+      const plain = read([image.key]);
+      if (!plain) continue;
+      await tx.execute('UPDATE images SET key = ? WHERE id = ?', [encrypt(plain[0], newKey), image.id]);
+      converted++;
+    }
+
     return { converted, skipped };
   });
 }

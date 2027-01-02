@@ -67,6 +67,19 @@ export const foldersTable = new Table({
 
 // Deliberately localOnly with no user_id and no Postgres counterpart: which note
 // you had open is per-device, so syncing it would fight across devices.
+/**
+ * One small row per image in a note (stage 4b). The picture is a separate
+ * encrypted file, kept by the device (lib/images/).
+ */
+export const imagesTable = new Table({
+  user_id: column.text, // NULL until an account claims it, like a note
+  key: column.text, // the image's own key, in an enc:v1 envelope
+  bytes: column.integer, // the encrypted file's size
+  created_at: column.text,
+  sent_at: column.text, // server-written: when the file last reached the store
+  wanted_at: column.text, // a device needs it sent again
+});
+
 export const uiStateTable = new Table(
   {
     last_opened_note_id: column.text,
@@ -269,6 +282,7 @@ export const accountDeletionsTable = new Table({
 export const AppSchema = new Schema({
   notes: notesTable,
   folders: foldersTable,
+  images: imagesTable,
   user_settings: userSettingsTable,
   account_deletions: accountDeletionsTable,
   ui_state: uiStateTable,
