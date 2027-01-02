@@ -310,7 +310,7 @@ static const CGFloat Gap = 4;
       att->_loading = nil;
       att->_missing = !result;
       att->_shown = result != nil;
-      if (result) [att redraw];
+      [att redraw];
     });
   }
   UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
@@ -322,6 +322,8 @@ static const CGFloat Gap = 4;
     [[UIColor colorWithWhite:.5 alpha:.14] setFill];
     UIRectFill(box);
     if (photo) { [photo drawInRect:box]; return; }
+    // Not while it is only being read: nothing is waited for then.
+    if (!self->_missing) return;
     NSMutableParagraphStyle *style = [NSMutableParagraphStyle new];
     style.alignment = NSTextAlignmentCenter;
     NSDictionary *attrs = @{NSFontAttributeName:[UIFont preferredFontForTextStyle:UIFontTextStyleFootnote],

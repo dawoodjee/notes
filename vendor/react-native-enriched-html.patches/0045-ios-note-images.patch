@@ -931,10 +931,10 @@ index 0000000..9a113df
 +@end
 diff --git a/ios/interfaces/NotesPictures.mm b/ios/interfaces/NotesPictures.mm
 new file mode 100644
-index 0000000..37f9bb5
+index 0000000..9b945a8
 --- /dev/null
 +++ b/ios/interfaces/NotesPictures.mm
-@@ -0,0 +1,640 @@
+@@ -0,0 +1,642 @@
 +#import "NotesPictures.h"
 +#import "EnrichedTextInputView.h"
 +#import "ImageData.h"
@@ -1247,7 +1247,7 @@ index 0000000..37f9bb5
 +      att->_loading = nil;
 +      att->_missing = !result;
 +      att->_shown = result != nil;
-+      if (result) [att redraw];
++      [att redraw];
 +    });
 +  }
 +  UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
@@ -1259,6 +1259,8 @@ index 0000000..37f9bb5
 +    [[UIColor colorWithWhite:.5 alpha:.14] setFill];
 +    UIRectFill(box);
 +    if (photo) { [photo drawInRect:box]; return; }
++    // Not while it is only being read: nothing is waited for then.
++    if (!self->_missing) return;
 +    NSMutableParagraphStyle *style = [NSMutableParagraphStyle new];
 +    style.alignment = NSTextAlignmentCenter;
 +    NSDictionary *attrs = @{NSFontAttributeName:[UIFont preferredFontForTextStyle:UIFontTextStyleFootnote],
