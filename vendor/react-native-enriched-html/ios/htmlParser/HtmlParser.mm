@@ -6,6 +6,7 @@
 #import "interfaces/CustomStyleData.h"
 #import "interfaces/ImageData.h"
 #import "interfaces/LinkData.h"
+#import "interfaces/LinkCard.h"
 #import "interfaces/MentionParams.h"
 #import "interfaces/StyleHeaders.h"
 #import "interfaces/StylePair.h"
@@ -587,6 +588,11 @@
 + (NSArray *_Nonnull)getTextAndStylesFromHtml:(NSString *_Nonnull)fixedHtml
                                        config:
                                            (EnrichedConfig *_Nullable)config {
+  return [self getTextAndStylesFromHtml:fixedHtml cardsFrom:NSNotFound];
+}
+
++ (NSArray *)getTextAndStylesFromHtml:(NSString *)fixedHtml
+                             cardsFrom:(NSUInteger)firstCard {
   NSMutableString *plainText = [[NSMutableString alloc] initWithString:@""];
   NSMutableDictionary *ongoingTags = [[NSMutableDictionary alloc] init];
   NSMutableArray *initiallyProcessedTags = [[NSMutableArray alloc] init];
@@ -617,6 +623,24 @@
     unichar currentCharacterChar = [fixedHtml characterAtIndex:i];
 
     if (currentCharacterChar == '<') {
+      // Count a card in plainText immediately, so all enclosing styles,
+      // list states and alignments use the same offsets as TextKit. Images
+      // and dividers are still inserted later by applyProcessedStyles.
+      if (!insideTag && firstCard != NSNotFound &&
+          !ongoingTags[@"mention"] && !ongoingTags[@"a"] && !ongoingTags[@"code"] &&
+          i + 1 < fixedHtml.length && [fixedHtml characterAtIndex:i + 1] == 'a') {
+        LinkCard *card = [LinkCard cardInHTML:fixedHtml atIndex:i];
+        if (card) {
+          BOOL asText = ongoingTags[@"codeblock"] || (NSUInteger)i < firstCard;
+          NSString *display = asText ? card.link.text : @"\uFFFC";
+          NSRange position = NSMakeRange(plainText.length + precedingImageCount, display.length);
+          [initiallyProcessedTags addObject:@[card, [NSValue valueWithRange:position], @(asText)]];
+          [plainText appendString:display];
+          lastTagWasBr = NO;
+          i += card.html.length - 1;
+          continue;
+        }
+      }
       // opening the tag, mark that we are inside and getting its name
       insideTag = YES;
       gettingTagName = YES;
@@ -841,6 +865,14 @@
   NSMutableArray *processedStyles = [[NSMutableArray alloc] init];
 
   for (NSArray *arr in initiallyProcessedTags) {
+    if ([arr[0] isKindOfClass:LinkCard.class]) {
+      StylePair *pair = [StylePair new];
+      pair.rangeValue = arr[1];
+      BOOL asText = [arr[2] boolValue];
+      pair.styleValue = asText ? [arr[0] fallbackLink] : arr[0];
+      [processedStyles addObject:@[@(asText ? Link : Card), pair]];
+      continue;
+    }
     NSString *tagName = (NSString *)arr[0];
     NSValue *tagRangeValue = (NSValue *)arr[1];
     NSMutableString *params = [[NSMutableString alloc] initWithString:@""];
@@ -1133,7 +1165,7 @@
     for (NSNumber *type in host.stylesDict) {
       StyleBase *style = host.stylesDict[type];
       // we do not want to add <></> tags for alignment
-      if ([style isKindOfClass:[AlignmentStyle class]]) {
+      if (type.integerValue == Card || [style isKindOfClass:[AlignmentStyle class]]) {
         continue;
       }
       if ([style detect:currentRange]) {
@@ -1144,6 +1176,27 @@
         }
       } else if ([previousActiveStyles member:type]) {
         [currentActiveStylesBeginning removeObjectForKey:type];
+      }
+    }
+
+    // Only an intact, wholly selected fallback can reuse the original
+    // marks. Partial copies and changed words use the normal link writer.
+    NSString *fallbackHTML = nil;
+    NSUInteger consumed = 1;
+    if ([currentActiveStyles containsObject:@(Link)]) {
+      LinkStyle *links = host.stylesDict[@(Link)];
+      LinkData *data = [host.textView.textStorage attribute:links.getKey
+          atIndex:currentRange.location effectiveRange:nil];
+      if (data.sourceCard) {
+        NSRange whole = [links getFullLinkRangeAt:currentRange.location];
+        if (whole.location == currentRange.location && NSMaxRange(whole) <= NSMaxRange(range)) {
+          fallbackHTML = [data originalHTMLForLabel:
+              [host.textView.textStorage.string substringWithRange:whole]];
+          if (fallbackHTML) {
+            [currentActiveStyles removeObject:@(Link)];
+            consumed = whole.length;
+          }
+        }
       }
     }
 
@@ -1514,8 +1567,14 @@
         }
       }
 
-      // append the letter and escape it if needed
-      [result appendString:[NSString stringByEscapingHtml:currentCharacterStr]];
+      // Outer marks belong to the normal style stack. Inner marks belong to
+      // the card, including where two identical anchors touch.
+      LinkCard *card = currentCharacterChar == 0xFFFC
+          ? [host.textView.textStorage attribute:LinkCardKey
+                                         atIndex:currentRange.location effectiveRange:nil] : nil;
+      [result appendString:card.html ?: fallbackHTML ?:
+          [NSString stringByEscapingHtml:currentCharacterStr]];
+      i += consumed - 1;
 
       // track CustomStyleData for the next character's data-change check
       lastCustomStyleData =

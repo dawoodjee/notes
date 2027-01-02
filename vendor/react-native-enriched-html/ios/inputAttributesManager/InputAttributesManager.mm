@@ -26,8 +26,8 @@
   // setup customAttributes
   NSMutableSet *_customAttrsSet = [[NSMutableSet alloc] init];
   for (StyleBase *style in _input->stylesDict.allValues) {
-    // A divider belongs only to its attachment, never the next keystroke.
-    if (![style isKindOfClass:DividerStyle.class])
+    // Divider and card metadata must never reach the next keystroke.
+    if (![style isKindOfClass:DividerStyle.class] && ![style isKindOfClass:LinkCardStyle.class])
       [_customAttrsSet addObject:[style getKey]];
   }
   _customAttributesKeys = _customAttrsSet;

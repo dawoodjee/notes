@@ -178,6 +178,8 @@ Ours, in order:
 - **`0034-typed-dividers`** (ours). On web and iOS, typing four hyphens or underscores alone, or three followed by Space or Enter, makes a divider with a plain line below it. Backspace or Undo restores the literal line. iOS counts smart dashes without changing punctuation elsewhere. WebKit gets the empty heading before focus so the title stays a heading.
 - **`0035-web-links`** (ours). Web link gestures and undoable commands, presentation-only mark views for Title, URL, Pill and Wide, card navigation, scoped automatic linking and code panel spacing. Web and iOS keep image descriptions. Public web link options also appear in the checked-in TypeScript declarations.
 
+- **`0036-ios-pill-card`** (ours, trial on `parity-4-trial-card`). The iOS input draws a Pill as one attachment. Its attribute keeps the label, address, Notes fields and validated original anchor, including inline marks. Copy and save use that anchor. Plain text and JS selections use the expanded label in UTF-16. A partial Find match selects the whole card. In code the link stays text. No preview images are fetched. The app's macOS harness is `tests/iosLinkCard.mm`.
+
 - **Code:** `package.json` points `main` and `exports` at `src/`, so Metro compiles the TypeScript like the app's own code, with no JS build step.
 - **Types:** they come from `lib/typescript/`, declaration files generated in the clone with `npx tsc -p tsconfig.build.json --noEmit false --declaration --emitDeclarationOnly --outDir <dir>`.
   - Why not from `src/`: the app's `tsc` would then typecheck the library's source against the app's React Native types. NativeWind widens `style.cursor` to `string` there, which fails three library files that are correct on their own terms.
@@ -198,7 +200,7 @@ Ours, in order:
 
 1. Clone upstream and check out the new tag.
 2. `git fetch origin pull/836/head:pr836 && git merge pr836`. Resolve conflicts with `0000` as the guide.
-3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply` the plain diffs `0007` to `0035` in order.
+3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply` the plain diffs `0007` to `0036` in order.
 4. Run the tests above, then copy `src android ios cpp Package.swift *.podspec react-native.config.js package.json LICENSE README.md` over this folder. Regenerate `lib/typescript` and the codegen output, and re-apply the `package.json` edits described above.
 
 ## Going back to npm

@@ -3,6 +3,7 @@
 #import "extensions/StringExtension.h"
 #import "htmlParser/HtmlParser.h"
 #import "interfaces/StyleHeaders.h"
+#import "interfaces/LinkCard.h"
 #import "utils/AlignmentUtils.h"
 #import "utils/TextInsertionUtils.h"
 #import "utils/TextListsUtils.h"
@@ -106,11 +107,7 @@
     return;
   }
 
-  // remove zero width spaces before copying the text
-  NSString *plainText = [typedInput->textView.textStorage.string
-      substringWithRange:typedInput->textView.selectedRange];
-  NSString *fixedPlainText =
-      [plainText stringByReplacingOccurrencesOfString:@"\u200B" withString:@""];
+  NSString *fixedPlainText = [self.textStorage notesTextInRange:self.selectedRange];
 
   NSString *parsedHtml =
       [HtmlParser parseToHtmlFromRange:typedInput->textView.selectedRange
@@ -119,6 +116,16 @@
   NSMutableAttributedString *attrStr = [[typedInput->textView.textStorage
       attributedSubstringFromRange:typedInput->textView.selectedRange]
       mutableCopy];
+  // RTF consumers should also get text and a destination, never a
+  // serialized application-specific attachment. HTML carries all the marks.
+  [attrStr enumerateAttribute:LinkCardKey inRange:NSMakeRange(0, attrStr.length)
+      options:NSAttributedStringEnumerationReverse
+      usingBlock:^(LinkCard *card, NSRange range, BOOL *stop) {
+    if (!card) return;
+    NSAttributedString *words = [[NSAttributedString alloc] initWithString:card.link.text
+        attributes:@{NSLinkAttributeName:card.link.url}];
+    [attrStr replaceCharactersInRange:range withAttributedString:words];
+  }];
   NSRange fullAttrStrRange = NSMakeRange(0, attrStr.length);
   [attrStr.mutableString replaceOccurrencesOfString:@"\u200B"
                                          withString:@""
@@ -252,11 +259,21 @@
           initiallyProcessedHtml = [@"\n" stringByAppendingString:initiallyProcessedHtml];
         }
       }
-      currentRange.length > 0
-          ? [typedInput->parser replaceFromHtml:initiallyProcessedHtml
-                                          range:currentRange]
-          : [typedInput->parser insertFromHtml:initiallyProcessedHtml
-                                      location:currentRange.location];
+      // Inserting plain characters moves the caret before styles have
+      // landed. Never publish that intermediate U+FFFC or its offsets.
+      BOOL wasBlocking = typedInput->blockEmitting;
+      typedInput->blockEmitting = YES;
+      @try {
+        if (currentRange.length) {
+          [typedInput->parser replaceFromHtml:initiallyProcessedHtml range:currentRange];
+        } else {
+          [typedInput->parser insertFromHtml:initiallyProcessedHtml location:currentRange.location];
+        }
+      } @finally {
+        typedInput->blockEmitting = wasBlocking;
+      }
+      [typedInput anyTextMayHaveBeenModified];
+      [self.delegate textViewDidChangeSelection:self];
       if (beforeRule && self.textStorage.length > oldLength) {
         NSUInteger inserted = self.textStorage.length - oldLength;
         self.selectedRange = NSMakeRange(currentRange.location + inserted - 1, 0);

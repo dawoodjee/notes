@@ -1,4 +1,5 @@
 #import "LinkData.h"
+#import "LinkCard.h"
 
 @implementation LinkData
 
@@ -16,6 +17,7 @@
     copy.text = [self.text copyWithZone:zone];
     copy.url = [self.url copyWithZone:zone];
     copy.notes = self.notes;
+    copy.sourceCard = self.sourceCard;
     copy.isManual = self.isManual;
   }
   return copy;
@@ -32,8 +34,15 @@
       (!self.url && !linkData.url) || [self.url isEqualToString:linkData.url];
   BOOL equalIsManual = (self.isManual == linkData.isManual);
 
-  return equalText && equalUrl && equalIsManual &&
+  return equalText && equalUrl && equalIsManual && self.sourceCard == linkData.sourceCard &&
          (self.notes == linkData.notes || [self.notes isEqual:linkData.notes]);
+}
+
+- (NSString *)originalHTMLForLabel:(NSString *)label {
+  LinkData *original = self.sourceCard.link;
+  if (!original || ![original.url isEqual:self.url] || ![original.notes isEqual:self.notes] ||
+      [original.text compare:label options:NSLiteralSearch] != NSOrderedSame) return nil;
+  return self.sourceCard.html;
 }
 
 - (BOOL)isEqual:(id)other {

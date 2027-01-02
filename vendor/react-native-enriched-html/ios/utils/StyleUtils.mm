@@ -217,6 +217,7 @@
     dict[@([baseClasses[i] getType])] = instance;
   }
 
+  if (isInput) dict[@(Card)] = [[LinkCardStyle alloc] initWithHost:host];
   return [dict copy];
 }
 

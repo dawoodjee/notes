@@ -32,6 +32,11 @@
 @interface InlineCodeStyle : StyleBase
 @end
 
+@class LinkCard;
+@interface LinkCardStyle : StyleBase
+- (void)applyCard:(LinkCard *)card range:(NSRange)range;
+@end
+
 @interface LinkStyle : StyleBase
 - (void)addLink:(LinkData *)linkData
             range:(NSRange)range

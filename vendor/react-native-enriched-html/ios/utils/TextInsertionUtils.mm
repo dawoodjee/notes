@@ -1,4 +1,5 @@
 #import "TextInsertionUtils.h"
+#import "interfaces/LinkCard.h"
 #import <React/UIView+React.h>
 
 @implementation TextInsertionUtils
@@ -16,6 +17,8 @@
 
   NSMutableDictionary<NSAttributedStringKey, id> *copiedAttrs =
       [textView.typingAttributes mutableCopy];
+  [copiedAttrs removeObjectForKey:LinkCardKey];
+  [copiedAttrs removeObjectForKey:NSAttachmentAttributeName];
   if (additionalAttrs != nullptr) {
     [copiedAttrs addEntriesFromDictionary:additionalAttrs];
   }
@@ -48,7 +51,7 @@
   // list, quote and code lines rely on that, but a divider or image must not
   // spread to the letters that replace it.
   NSRange newRange = NSMakeRange(range.location, text.length);
-  for (NSString *key in @[ @"EnrichedDivider", @"EnrichedImage", NSAttachmentAttributeName ]) {
+  for (NSString *key in @[ @"EnrichedDivider", @"EnrichedImage", LinkCardKey, NSAttachmentAttributeName ]) {
     [textView.textStorage removeAttribute:key range:newRange];
   }
   if (additionalAttrs != nullptr) {
