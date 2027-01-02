@@ -13,6 +13,13 @@ import com.adawoodjee.notes.poc.ui.voice.ModelDialog
 import com.adawoodjee.notes.poc.voice.VoiceModels
 import com.adawoodjee.notes.poc.voice.VoiceSession
 import com.adawoodjee.notes.poc.work.SyncRetryWorker
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.adawoodjee.notes.core.images.NoteImage
+import com.adawoodjee.notes.data.images.ImagesWaiting
+import com.adawoodjee.notes.poc.editor.NotePictures
+import com.adawoodjee.notes.poc.editor.TappedPicture
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -105,6 +112,14 @@ import kotlin.math.abs
 
 private const val AUTOSAVE_IDLE_MS = 1000L
 
+private val TappedPictureSaver = listSaver<TappedPicture?, Any?>(
+    save = { it?.run { listOf(segmentId, at, image.id, image.alt, image.width, image.height) }.orEmpty() },
+    restore = {
+        if (it.isEmpty()) null else TappedPicture(it[0] as String?, it[1] as Int,
+            NoteImage(it[2] as String, it[3] as String, it[4] as Int, it[5] as Int))
+    },
+)
+
 @Composable
 fun NoteEditorScreen(
     note: NoteEntity,
@@ -178,6 +193,42 @@ fun NoteEditorScreen(
         else VoiceSession(context, app.database.noteDao(), scope)
     }
     LaunchedEffect(voice) { voice?.restore(note.id) }
+
+    val canEditPictures = !note.isTrashed && !note.decryptFailed
+    val preferences = remember { com.adawoodjee.notes.poc.ui.theme.UiPreferences(context) }
+    var pictureNotice by remember(note.id) { mutableStateOf(false) }
+    var addedPictures by remember(note.id) { mutableStateOf(false) }
+    // Kept as plain values, so turning the phone doesn't close the picture.
+    var openPicture by rememberSaveable(note.id, stateSaver = TappedPictureSaver) { mutableStateOf<TappedPicture?>(null) }
+    val pictures = remember(note.id) {
+        app?.let {
+            PictureAdder(context, it.images, scope, onAdded = {
+                addedPictures = true
+                if (!preferences.pictureNoticeShown) pictureNotice = true
+            }, onTrouble = { message -> Toast.makeText(context, message, Toast.LENGTH_LONG).show() })
+        }
+    }
+    val choosePictures = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
+        controller.voiceEditor()?.let { pictures?.add(it, uris) }
+    }
+    if (app != null) {
+        LaunchedEffect(controller) {
+            app.images.changes.collect {
+                NotePictures.arrived()
+                controller.redrawPictures()
+            }
+        }
+        if (addedPictures) LaunchedEffect(Unit) {
+            app.imageSync.waiting.collect { reason ->
+                val message = when (reason) {
+                    ImagesWaiting.FULL -> R.string.picture_full
+                    ImagesWaiting.NOT_SET_UP -> R.string.picture_unavailable
+                    else -> return@collect
+                }
+                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
     LaunchedEffect(voice?.error) {
         if (voice?.draft == null) voice?.error?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
     }
@@ -396,6 +447,7 @@ fun NoteEditorScreen(
         scope.launch {
             try {
                 if (voice?.saveBeforeLeaving() == false) return@launch
+                pictures?.finish()
                 // A keystroke can arrive while an earlier autosave is writing.
                 do {
                     if (!flushAndSave()) return@launch
@@ -443,6 +495,13 @@ fun NoteEditorScreen(
             context.startActivity(Intent.createChooser(shareIntent, "Share note"))
         }
     }
+
+    controller.onPictureTapped = {
+        voice?.pause()
+        if (formatPanelOpen) closeFormatPanel(restoreKeyboard = false) else controller.dismissKeyboard()
+        openPicture = it
+    }
+    controller.onPicturesReceived = { editor, uris, permission -> pictures?.add(editor, uris, permission) }
 
     BackHandler {
         when {
@@ -889,6 +948,9 @@ fun NoteEditorScreen(
                 onOutdent = { controller.outdentList() },
                 onToggleQuote = { controller.setBlockStyle(if (styleState.quote) "p" else "blockquote") },
                 onToggleInlineCode = { controller.toggleInlineCode() },
+                onAddPicture = {
+                    choosePictures.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                },
             )
         }
 
@@ -915,6 +977,17 @@ fun NoteEditorScreen(
                     }) { Text(stringResource(R.string.editor_retry)) }
                 },
             ) { Text(stringResource(message)) }
+        }
+        if (pictureNotice && failure == null) {
+            androidx.compose.material3.Snackbar(
+                modifier = Modifier.align(Alignment.BottomCenter).imePadding().padding(12.dp),
+                action = {
+                    androidx.compose.material3.TextButton(onClick = {
+                        preferences.pictureNoticeShown = true
+                        pictureNotice = false
+                    }) { Text(stringResource(android.R.string.ok)) }
+                },
+            ) { Text(stringResource(R.string.picture_first)) }
         }
         if (movingNote) {
             FolderPickerSheet(
@@ -971,5 +1044,21 @@ fun NoteEditorScreen(
                 onDismiss = { activeLink = null },
             )
         }
+    }
+    // Over the whole screen, outside the padding above.
+    openPicture?.let { picture ->
+        PictureViewer(
+            tapped = picture,
+            editable = canEditPictures,
+            load = { id -> app?.images?.read(id) },
+            onClose = { description ->
+                if (description != null) controller.changePicture(picture, description)
+                openPicture = null
+            },
+            onRemove = {
+                controller.changePicture(picture, null)
+                openPicture = null
+            },
+        )
     }
 }

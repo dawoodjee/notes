@@ -113,6 +113,7 @@ class ImageSync(
     val waiting: StateFlow<ImagesWaiting?> = _waiting
     private var job: Job? = null
     private var again = false
+    val running: Boolean @Synchronized get() = job?.isActive == true
     /** Once while the app is open: a file that is bad where it came from would be sent and refused forever. */
     private val asked = HashSet<String>()
 

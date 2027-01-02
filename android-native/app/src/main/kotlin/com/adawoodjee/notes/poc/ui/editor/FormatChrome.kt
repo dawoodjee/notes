@@ -28,6 +28,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import com.adawoodjee.notes.poc.R
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -85,6 +87,7 @@ fun FloatingFormatPill(
     onOutdent: () -> Unit,
     onToggleQuote: () -> Unit,
     onToggleInlineCode: () -> Unit,
+    onAddPicture: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = NotesThemeTokens.colors
@@ -142,7 +145,16 @@ fun FloatingFormatPill(
                     )
                 }
 
-                // Contextual slot right after Aa (Decision #5): Outdent/Indent on list line, else last-used list
+                PillSlot {
+                    PillIconButton(
+                        label = stringResource(R.string.picture_add),
+                        icon = NotesIcons.Image,
+                        selected = false,
+                        onClick = onAddPicture,
+                    )
+                }
+
+                // Contextual slot after that (Decision #5): Outdent/Indent on list line, else last-used list
                 if (onListLine) {
                     PillSlot {
                         PillIconButton(

@@ -14,7 +14,6 @@
     <string name="picture_failed">Couldn’t save this image here.</string>
     <string name="picture_full">Image storage is full. Your pictures will wait here.</string>
     <string name="picture_unavailable">Image sync isn’t set up. Your pictures will stay here.</string>
-    <string name="picture_log_out_title">Images live on your devices</string>
     <string name="picture_log_out">Images that aren’t on another phone or tablet will be lost if you log out now. Export your notes first to keep them.</string>
     <string name="picture_missing">Some images are missing on this device and couldn’t be exported.</string>
 </resources>
