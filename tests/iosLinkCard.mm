@@ -1,0 +1,86 @@
+// Run on macOS from the repo root. No UIKit, pods, simulator or app required.
+// mkdir -p .pill-build
+// lib=vendor/react-native-enriched-html
+// clang -std=c99 -I$lib/cpp/GumboParser -c $lib/cpp/parser/GumboNormalizer.c -o .pill-build/gumbo.o
+// clang++ -std=c++17 -fobjc-arc -framework Foundation -I$lib/ios -I$lib/cpp/parser -I$lib/cpp/GumboParser tests/iosLinkCard.mm $lib/ios/interfaces/{LinkData,LinkCard}.mm $lib/ios/extensions/StringExtension.mm $lib/cpp/parser/GumboParser.cpp .pill-build/gumbo.o -o .pill-build/test && .pill-build/test
+#import "interfaces/LinkCard.h"
+#include "GumboParser.hpp"
+#include <cassert>
+
+int main() {
+  @autoreleasepool {
+    NSString *html = @"<a href=\"https://www.example.test/?x=1&amp;y=2\" data-notes-layout=\"pill\" "
+                      "data-notes-next=\"&quot;hi&quot;\" data-notes-title=\"Title\">"
+                      "عربي <b>👩🏿‍💻 &amp; <i>é</i></b></a>";
+    auto normalized = GumboParser::normalizePastedHtml(html.UTF8String);
+    assert(normalized.find(html.UTF8String) != std::string::npos);
+    LinkCard *card = [LinkCard cardInHTML:html atIndex:0];
+    assert([card.html isEqual:html]);
+    assert([card.link.url isEqual:@"https://www.example.test/?x=1&y=2"]);
+    assert([card.link.notes[@"data-notes-next"] isEqual:@"\"hi\""]);
+    assert([card.link.text isEqual:@"عربي 👩🏿‍💻 & é"]);
+    NSString *outer = [NSString stringWithFormat:@"<b>Before %@ after</b>", html];
+    assert([[LinkCard cardInHTML:outer atIndex:10].html isEqual:html]);
+    LinkData *fallback = [card.fallbackLink copy];
+    assert([[fallback originalHTMLForLabel:card.link.text] isEqual:html]);
+    assert(![fallback originalHTMLForLabel:@"Edited"]);
+    assert([fallback isEqual:card.fallbackLink]);
+    assert(![fallback isEqual:[LinkCard cardInHTML:html atIndex:0].fallbackLink]);
+    assert([card.caption isEqual:card.link.text]);
+    assert([card.site isEqual:@"example.test"]);
+    NSString *urlLabel = @"<a href=\"https://a.test\" data-notes-title=\"A\" data-notes-layout=\"pill\">a.test</a>";
+    assert([[LinkCard cardInHTML:urlLabel atIndex:0].caption isEqual:@"A"]);
+    for (NSString *bad in @[@"<b>unclosed", @"<hr>", @"<img src=\"x\"/>", @"<i onclick=\"x\">hi</i>", @"x\ny", @""]) {
+      NSString *source = [urlLabel stringByReplacingOccurrencesOfString:@">a.test<" withString:
+          [NSString stringWithFormat:@">%@<", bad]];
+      assert(![LinkCard cardInHTML:source atIndex:0]);
+    }
+    for (NSString *style in @[@"square", @"title", @"url", @"pill\" onclick=\"evil"]) {
+      assert(![LinkCard cardInHTML:[html stringByReplacingOccurrencesOfString:@"pill" withString:style] atIndex:0]);
+    }
+    assert(![LinkCard cardInHTML:[html stringByReplacingOccurrencesOfString:@"https:" withString:@"javascript:"] atIndex:0]);
+
+    // A hidden empty line, emoji, two identical cards, an image and normal text.
+    NSMutableAttributedString *doc = [[NSMutableAttributedString alloc] initWithString:@"\u200b\n🚲\ufffc\ufffc\ufffc!"];
+    [doc addAttribute:LinkCardKey value:card range:NSMakeRange(4, 2)];
+    NSString *label = card.link.text;
+    NSUInteger n = label.length;
+    assert(([doc.notesText isEqual:[NSString stringWithFormat:@"\n🚲%@%@\ufffc!", label, label]]));
+    assert([[doc notesTextInRange:NSMakeRange(4, 1)] isEqual:label]);
+    assert(NSEqualRanges([doc notesRange:NSMakeRange(5, 2)], NSMakeRange(3+n, n+1)));
+    assert(NSEqualRanges([doc storageRangeFrom:3+n to:3+n], NSMakeRange(5, 0)));
+    assert(NSEqualRanges([doc storageRangeFrom:4 to:5], NSMakeRange(4, 1)));
+    assert(NSEqualRanges([doc storageRangeFrom:4 to:4+n], NSMakeRange(4, 2)));
+    assert(NSEqualRanges([doc storageRangeFrom:4+n*2 to:999], NSMakeRange(7, 1)));
+    for (NSUInteger i = 2; i <= doc.length; i++) {
+      NSRange selection = NSMakeRange(i, 0);
+      NSUInteger visible = [doc notesRange:selection].location;
+      assert(NSEqualRanges([doc storageRangeFrom:visible to:visible], selection));
+    }
+    NSData *json = [NSData dataWithContentsOfFile:@"tests/fixtures/editorNotes.json"];
+    NSArray *notes = [NSJSONSerialization JSONObjectWithData:json options:0 error:nil];
+    NSUInteger count = 0;
+    for (NSDictionary *note in notes) {
+      NSString *source = note[@"html"];
+      NSUInteger start = 0;
+      while (start < source.length) {
+        NSRange anchor = [source rangeOfString:@"<a " options:0 range:NSMakeRange(start, source.length-start)];
+        if (!anchor.length) break;
+        NSRange end = [source rangeOfString:@"</a>" options:0 range:NSMakeRange(anchor.location, source.length-anchor.location)];
+        assert(end.length);
+        start = NSMaxRange(end);
+        NSString *fragment = [source substringWithRange:NSMakeRange(anchor.location, start-anchor.location)];
+        LinkCard *sample = [LinkCard cardInHTML:source atIndex:anchor.location];
+        if ([fragment containsString:@"data-notes-layout=\"pill\""]) {
+          assert([sample.html isEqual:fragment]);
+          count++;
+        } else {
+          assert(!sample);
+        }
+      }
+    }
+    assert(count > 20);
+    printf("%lu Pill anchors across %lu shared notes checked\n", (unsigned long)count, (unsigned long)notes.count);
+    puts("Pill HTML, Gumbo paste, captions and UTF-16 offsets passed");
+  }
+}

@@ -55,6 +55,12 @@ describe('insertSpoken', () => {
     expect(put(note, text, 2, [['p', 'Buy milk']])).toEqual(['<p>a</p>\n<p>Buy milk</p>\n<hr>\n<p>b</p>', 10]);
     expect(put(note, text, 1, [['p', 'Buy milk']])).toEqual(['<p>a Buy milk</p>\n<hr>\n<p>b</p>', 10]);
   });
+  it('keeps dictated words and spaces outside a pill at either edge', () => {
+    const card = '<a href="https://a.b/" data-notes-layout="pill"><b>Map</b>🚲</a>';
+    const inner = `<p>x${card}y</p>`;
+    expect(put(inner, 'xMap🚲y', 1, [['p', 'Sam']])).toEqual([`<p>x Sam ${card}y</p>`, 5]);
+    expect(put(inner, 'xMap🚲y', 6, [['p', 'Sam']])).toEqual([`<p>x${card} Sam y</p>`, 10]);
+  });
   it('a styled link elsewhere in the note is left alone', () => {
     const link = '<p><a href="https://a.b/" data-notes-layout="pill" data-notes-title="A &gt; B">A</a>, c</p>';
     expect(put(`<p>x</p>\n${link}`, 'x\nA, c', 1, [['p', 'Sam']])[0]).toBe(`<p>x Sam</p>\n${link}`);
