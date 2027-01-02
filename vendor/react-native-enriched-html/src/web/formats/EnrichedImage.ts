@@ -17,11 +17,28 @@ export const EnrichedImage = Image.extend({
     };
   },
 
+  parseHTML() {
+    return [
+      { tag: 'img[data-notes-src]', getAttrs: el => {
+        const src = el.getAttribute('data-notes-src') ?? '';
+        return /^notes-image:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(src) ? { src } : false;
+      } },
+      { tag: 'img[src]:not([data-notes-src])', getAttrs: el => /^https?:\/\//i.test(el.getAttribute('src') ?? '') ? {} : false },
+    ];
+  },
+
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      src: { default: null, parseHTML: el => el.getAttribute('data-notes-src') ?? el.getAttribute('src') },
+    };
+  },
+
   renderHTML({ node }) {
     return [
       'img',
       {
-        src: node.attrs.src,
+        [/^notes-image:/i.test(node.attrs.src) ? 'data-notes-src' : 'src']: node.attrs.src,
         alt: node.attrs.alt,
         width: node.attrs.width,
         height: node.attrs.height,

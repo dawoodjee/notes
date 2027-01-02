@@ -1,3 +1,4 @@
+import { stripMetadata } from './metadata';
 import { excessive, tooManyPixels } from './checks';
 import { fitInside, JPEG_QUALITY, keepPng, MAX_FILE, MAX_INPUT, WEBP_QUALITY } from './imageSize';
 import type { ImageType } from './imageFile';
@@ -31,7 +32,8 @@ export async function resize(file: Blob) {
         if (keepPng({ png: png.size, other: result.size, otherType: result.type, seeThrough })) result = png;
       }
       if (result.size + 45 <= MAX_FILE) {
-        return { width, height, type: result.type as ImageType, bytes: new Uint8Array(await result.arrayBuffer()) };
+        const type = result.type as ImageType;
+        return { width, height, type, bytes: stripMetadata(new Uint8Array(await result.arrayBuffer()), type) };
       }
       size = fitInside(width, height, Math.floor(Math.max(width, height) * 0.8));
     }

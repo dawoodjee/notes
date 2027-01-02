@@ -88,7 +88,7 @@ export type NotesAction =
  */
 function toVisibleLines(body: string): string[] {
   return body
-    .replace(/<img\b[^>]*>/gi, tag => /\salt="([^"]+)"/i.exec(tag)?.[1] || imageText.image)
+    .replace(/<img\b[^>]*>/gi, tag => /\salt="([^"]+)"/i.exec(tag)?.[1].trim() || imageText.image)
     .replace(/&nbsp;/gi, ' ')
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/p>/gi, '\n')
@@ -124,7 +124,7 @@ function toVisibleLines(body: string): string[] {
  * separately -- an unreadable note reads as empty here, and it is not.
  */
 export function isBlankNote(body: string): boolean {
-  return !/<hr\s*\/?>/i.test(body) && toVisibleLines(body).length === 0;
+  return !/<(?:hr\s*\/?|img\b[^>]*)>/i.test(body) && toVisibleLines(body).length === 0;
 }
 
 /**

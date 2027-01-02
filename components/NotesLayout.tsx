@@ -629,8 +629,9 @@ export default function NotesLayout() {
   // is lib/notes/saveQueue.ts.
   const openId = selectedNote?.id;
   const handleNoteChange = useCallback(
-    (html: string) => {
+    (html: string, immediate = false) => {
       if (openId) noteSaves.put(openId, html);
+      if (immediate) void noteSaves.flush();
     },
     [openId]
   );

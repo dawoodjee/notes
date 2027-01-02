@@ -656,6 +656,15 @@ export interface EnrichedTextInputProps extends Omit<ViewProps, 'children'> {
             focus: () => void;
         }) => void;
     };
+    webImages?: {
+        add: (files: File[]) => Promise<{ src: string; alt: string; width: number; height: number }[]>;
+        active: () => boolean;
+        edited: () => void;
+        render: (props: {
+          src: string; alt: string; width: number; height: number; editable: boolean; selected: boolean;
+          apply: (alt: string | null) => void;
+        }) => import('react').ReactNode;
+    };
     webLinks?: {
         style: string;
         address: (raw: string, picture?: boolean) => string | null;

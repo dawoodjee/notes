@@ -12,6 +12,8 @@ export function prepareHtmlForTiptap(
   useHtmlNormalizer: boolean | undefined,
   sanitizationConfig?: SanitizationConfig
 ): string {
+  // Never let WebKit attempt to load a private address during DOM parsing.
+  html = html.replace(/(<img\b[^>]*?\s)src=(["']notes-image:[a-f0-9-]+["'])/gi, '$1data-notes-src=$2');
   return sanitizeHtml(protectDividers(html), sanitizationConfig, (clean) =>
     prepareCleanHtml(clean, useHtmlNormalizer)
   );
@@ -33,7 +35,8 @@ export function normalizeHtmlFromTiptap(
   getSanitizationConfig: () => SanitizationConfig | undefined
 ): string {
   const sanitizationConfig = getSanitizationConfig();
-  return sanitizeHtml(protectDividers(html), sanitizationConfig, normalizeCleanHtml);
+  return sanitizeHtml(protectDividers(html), sanitizationConfig, normalizeCleanHtml)
+    .replace(/(<img\b[^>]*?\s)data-notes-src=/gi, '$1src=');
 }
 
 function normalizeCleanHtml(html: string) {

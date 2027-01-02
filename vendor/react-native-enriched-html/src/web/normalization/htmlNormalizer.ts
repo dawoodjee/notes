@@ -338,7 +338,8 @@ function emitAttributes(el: Element, name: string): string {
         .join('');
     case 'img':
       return (
-        (el.getAttribute('src') ? emitOneAttr(el, 'src') : ' src=""') +
+        (el.hasAttribute('data-notes-src') ? emitOneAttr(el, 'data-notes-src') :
+          el.getAttribute('src') ? emitOneAttr(el, 'src') : ' src=""') +
         emitOneAttr(el, 'alt') +
         emitOneAttr(el, 'width') +
         emitOneAttr(el, 'height')

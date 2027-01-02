@@ -1,3 +1,4 @@
+import { imageStore, localLinks } from '../imageStore';
 import { execFileSync } from 'node:child_process';
 import { editor, expect, failing, fromMenu, letTheDatabaseFail, makeFolder, openNotes, row, SAVING, showFolders, test, write, type Page } from '../fixtures';
 
@@ -327,7 +328,6 @@ test.describe('both devices write in the same line', () => {
   });
 });
 
-import { imageStore, localLinks } from '../imageStore';
 
 test('pictures cross devices, expired or damaged copies are requested again, quotas and ownership hold', async ({ page, otherDevice }) => {
   const store = await imageStore();
@@ -338,7 +338,7 @@ test('pictures cross devices, expired or damaged copies are requested again, quo
     await localLinks(page);
     await localLinks(otherDevice);
     await openNotes(page);
-    await write(page, 'Photographs', 'Our trip');
+    await write(page, 'Photographs');
     const picture = { name: 'sample.png', mimeType: 'image/png', buffer: await editor(page).screenshot() };
     async function add(count: number) {
       const picker = page.waitForEvent('filechooser');
@@ -347,7 +347,8 @@ test('pictures cross devices, expired or damaged copies are requested again, quo
     }
     const firstRequest = page.waitForRequest('**/functions/v1/images', { timeout: 90000 });
     await add(4);
-    await expect(editor(page).locator('img')).toHaveCount(4);
+    await expect(editor(page).locator('img[src^="blob:"]')).toHaveCount(4);
+    await expect(row(page, 'Photographs')).toContainText('Image');
     await signIn(page);
     const words = await saveRecoveryCode(page);
     await expect.poll(() => sql(`select count(*) from images where user_id=${owner} and sent_at is not null`), { timeout: 45000 }).toBe('4');
@@ -370,6 +371,21 @@ test('pictures cross devices, expired or damaged copies are requested again, quo
     store.damaged.clear();
     await otherDevice.reload();
     await expect(editor(otherDevice).locator('img[src^="blob:"]')).toHaveCount(4);
+    // Both tabs see one device store. An upload acknowledged by the function
+    // must not repeat while the other tab waits for its PowerSync checkpoint.
+    const tab = await page.context().newPage();
+    await localLinks(tab);
+    await openNotes(tab);
+    await expect(editor(tab).locator('img[src^="blob:"]')).toHaveCount(4);
+    await page.context().setOffline(true);
+    await add(1);
+    await expect(editor(page).locator('img[src^="blob:"]')).toHaveCount(5);
+    expect(store.puts).toHaveLength(7);
+    await page.context().setOffline(false);
+    await expect(editor(otherDevice).locator('img[src^="blob:"]')).toHaveCount(5, { timeout: 45000 });
+    await expect(editor(tab).locator('img[src^="blob:"]')).toHaveCount(5, { timeout: 45000 });
+    expect(store.puts).toHaveLength(8);
+    await tab.close();
     const foreign = sql(`with u as (insert into auth.users(id,email) values(gen_random_uuid(),'e2e-${run}-foreign@example.test') returning id)
       insert into images(id,user_id,key,bytes,sent_at) select gen_random_uuid(),id,'enc:v1:test',1,now() from u returning id`);
     const token = await firstRequest;
@@ -383,7 +399,7 @@ test('pictures cross devices, expired or damaged copies are requested again, quo
     const full = page.waitForResponse(r => r.url().endsWith('/images') && r.status() === 507);
     await add(1);
     expect(await (await full).json()).toEqual({ error: 'account full' });
-    await expect(editor(page).locator('img')).toHaveCount(5);
+    await expect(editor(page).locator('img[src^="blob:"]')).toHaveCount(6);
   } finally {
     store.close();
     sql(`delete from image_uploads where user_id=${owner}`);

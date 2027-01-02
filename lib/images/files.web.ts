@@ -36,6 +36,12 @@ export const updateInfo = (id: string, change: Partial<Info>) => transaction<voi
 });
 
 export function storeFile(id: string, bytes: Uint8Array, local: boolean) {
+  try {
+    if (!localStorage.getItem('notes-image-persist')) {
+      localStorage.setItem('notes-image-persist', '1');
+      void navigator.storage?.persist?.().catch(() => {});
+    }
+  } catch { /* Storage policy may deny persistence. The file can still be stored. */ }
   return transaction<void>('readwrite', (info, files) => {
     files.put(bytes, id);
     info.put({ unused: null, local }, id);
@@ -63,9 +69,9 @@ export const imageFiles: ImageFiles = {
 };
 
 export function withFiles<T>(run: () => Promise<T>) {
-  return navigator.locks.request(name, run);
+  return navigator.locks.request(name, { mode: 'shared' }, run);
 }
 
 export async function eraseImages() {
-  await withFiles(() => transaction<void>('readwrite', (info, files) => { info.clear(); files.clear(); }));
+  await navigator.locks.request(name, () => transaction<void>('readwrite', (info, files) => { info.clear(); files.clear(); }));
 }

@@ -21,10 +21,18 @@ export function sanitizeHtml(
   // link metadata, leaving attribute names and URLs subject to every check.
   // Keep tokens through DOM serialization (older engines emit raw < and >).
   const values: string[] = [];
-  const prefix = /data-notes-/i.test(html) ? crypto.randomUUID() : '';
+  const prefix = /data-notes-|<img\b/i.test(html) ? crypto.randomUUID() : '';
   const purifier = prefix ? DOMPurify(window) : DOMPurify;
   if (prefix) {
     purifier.addHook('uponSanitizeAttribute', (node, attr) => {
+      if (node.nodeName === 'IMG') {
+        if (attr.attrName === 'src' && !/^https?:\/\//i.test(attr.attrValue)) attr.keepAttr = false;
+        if (attr.attrName === 'alt') {
+          attr.attrValue = prefix + values.length;
+          values.push(escapeText(node.getAttribute('alt') ?? ''));
+        }
+        return;
+      }
       if (node.nodeName !== 'A' || !/^data-notes-[a-z0-9-]+$/.test(attr.attrName)) return;
       const raw = node.getAttribute(attr.attrName);
       if (raw !== null) {

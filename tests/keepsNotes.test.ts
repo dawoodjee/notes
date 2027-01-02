@@ -7,12 +7,13 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it, expect } from './harness';
-import { isBlankNote } from '../types/note';
+import { isBlankNote, noteToPlainText, parseNoteContent } from '../types/note';
 import { readLines, writeLines } from '../lib/sync/noteLines';
 import { mergeBody } from '../lib/powersync/mergeBody';
 import { sameWords } from '../lib/notes/editGate';
 import { htmlToMarkdown } from '../lib/dataio/htmlToMarkdown';
 import { markdownToHtml } from '../lib/dataio/markdownToHtml';
+
 
 const NOTES: { name: string; html: string }[] = JSON.parse(
   readFileSync(join(__dirname, 'fixtures/editorNotes.json'), 'utf8')
@@ -82,8 +83,6 @@ describe('a divider counts', () => {
     expect(markdownToHtml('> a\n>\n> ---\n').html).toBe(wrap('<blockquote><p>a</p><p>---</p></blockquote>'));
   });
 });
-
-import { noteToPlainText, parseNoteContent } from '../types/note';
 describe('image-only notes', () => {
   const picture = NOTES.find(n => n.name === 'Image alone')!.html.match(/<img[^>]+>/)![0];
   const body = wrap('<h1></h1>\n<p>' + picture + '</p>');
@@ -92,4 +91,10 @@ describe('image-only notes', () => {
   it('has readable shared text', () => expect(noteToPlainText(body)).toBe('Image'));
   it('taking the picture away counts as an edit', () =>
     expect(sameWords(body, body.replace(picture, ''))).toBe(false));
+});
+
+it('a whitespace-only description cannot make a picture blank', () => {
+  const body = wrap('<p><img src="notes-image:3f0c9a52-6a1e-4c0b-9a57-0d6a1a2b3c4d" alt="  " width="24" height="32"/></p>');
+  expect(isBlankNote(body)).toBe(false);
+  expect(parseNoteContent(body).preview).toBe('Image');
 });

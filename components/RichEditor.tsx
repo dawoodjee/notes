@@ -1,3 +1,4 @@
+import { webImages, ImageNotice } from './NotePictures';
 import { useEditorLocal } from '@/lib/settings/editorLocal';
 import { editorCopy } from '@/lib/settings/editorCopy';
 import { useLinkPopup } from './LinkPopup';
@@ -130,7 +131,7 @@ export interface RichEditorProps {
    * the same text. See isOwnEcho in lib/notes/editGate.ts.
    */
   contentRev?: string | null;
-  onChange?: (html: string) => void;
+  onChange?: (html: string, immediate?: boolean) => void;
   /** Filled in with "hand over unsaved typing now", for whoever is about to leave the note. */
   handOverRef?: { current: (() => void) | null };
   autoFocus?: boolean;
@@ -1129,9 +1130,17 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       );
 
       lastTypedAtRef.current = Date.now();
+      // An image edit is discrete. Hand it to the save queue immediately,
+      // even if the user closes the viewer and reloads straight away.
+      const pictures = (body: string) => body.match(/<img\b[^>]*notes-image:[^>]*>/gi)?.join('');
+      const changed = IS_WEB && pictures(html) !== pictures(lastHandledRef.current ?? '');
       lastHandledRef.current = html;
-
-      saveSoon(html);
+      if (changed) {
+        if (timerRef.current) clearTimeout(timerRef.current);
+        timerRef.current = null;
+        unsavedHtmlRef.current = null;
+        onChangeRef.current?.(html, true);
+      } else saveSoon(html);
       if (mutedRef.current) settleSoon();
     },
     [rememberEcho, setHistory, reportWebFlags, saveSoon, settleSoon]
@@ -1528,6 +1537,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
   return (
     <Box className="flex-1 bg-background flex flex-col">
       {popup}
+      <ImageNotice />
       {/* touchAction / userSelect are web-only. RNGH's defaults ('none' for
           both) would stop a finger scrolling the note and stop text selection
           in a phone browser; vertical panning stays the browser's, and a
@@ -1541,6 +1551,14 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
           ref={ref}
           onScroll={event => { dateScroll.value = event.nativeEvent.contentOffset.y; }}
           editable={!readOnly}
+          {...(webImages && { webImages: {
+            ...webImages,
+            active: () => noteIdRef.current === noteId,
+            edited: () => {
+              personActedRef.current = userActedRef.current = true;
+              renditionUntilRef.current = restoringUntilRef.current = 0;
+            },
+          } })}
           {...(iosLinks && { iosLinks, linkRegex: null })}
           {...(webLinks && { webLinks, linkRegex: /^https?:\/\/[a-z0-9.-]+\.[a-z]{2,63}(?:[/?#]\S*)?$/i })}
           defaultValue={seedRef.current}

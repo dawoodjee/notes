@@ -47,6 +47,7 @@ export function watchImages(user: string | null) {
   async function pass() {
     if (!active()) return;
     const rows = await db.getAll<Row>('SELECT * FROM images');
+    if (!rows.length) return;
     const complete = !user || db.currentStatus.hasSynced === true;
     const used = complete ? usedImages(true, await listAllNotes()) : null;
     if (!active()) return;
@@ -78,7 +79,7 @@ export function watchImages(user: string | null) {
     timer = setTimeout(async () => {
       if (running) { again = true; return; }
       running = true;
-      try { await withFiles(pass); } catch { /* Offline or locked. Next tick retries. */ }
+      try { await navigator.locks.request('notes-image-transfer', () => withFiles(pass)); } catch { /* Offline or locked. Next tick retries. */ }
       finally {
         running = false;
         if (again && active()) { again = false; schedule(); }

@@ -83,7 +83,7 @@ export interface NoteEditorPaneProps {
   onBackToList: () => void;
   onTrashNote: (id: string) => void;
   onSetHiddenFromApi: (id: string, hidden: boolean) => void;
-  onNoteChange: (html: string) => void;
+  onNoteChange: (html: string, immediate?: boolean) => void;
   /** See RichEditor: hands over typing that is still waiting to be saved. */
   handOverRef?: { current: (() => void) | null };
   /** The editor is now showing a stored version of this note -- see RichEditor. */
