@@ -85,8 +85,10 @@ object HtmlCodec {
         body.trimStart().startsWith(ENRICHED_PREFIX)
 
     fun toEnrichedHtml(body: String): String {
-        if (isEnrichedHtml(body)) return CROSSED_LIST.replace(body, "$1$4\n$3")
-        val trimmed = body.trim()
+        val repaired = if ("</blockquote>" in body || "</codeblock>" in body)
+            CROSSED_LIST.replace(body, "$1$4\n$3") else body
+        if (isEnrichedHtml(repaired)) return repaired
+        val trimmed = repaired.trim()
         if (trimmed.isEmpty()) return EMPTY_ENRICHED_NOTE
 
         var html = trimmed

@@ -49,15 +49,16 @@ export function isEnrichedHtml(body: string): boolean {
  * drifting a little further each time.
  */
 export function toEnrichedHtml(body: string): string {
-  if (isEnrichedHtml(body)) {
+  if (body.includes('</blockquote>') || body.includes('</codeblock>')) {
     // Pre-0037 iOS closed the preceding box one line late. Only swap
     // complete writer lines, with a matching box and a first list item.
-    return body.replace(
+    body = body.replace(
       /^(<(blockquote|codeblock)>\n(?:<p(?: style="[^"\n]*")?>[^\n]*<\/p>\n|<br>\n)+)(<(?:(?:ol|ul)(?: data-indent="\d+")?|ul (?:data-indent="\d+" data-type="(?:dash|checkbox)"|data-type="(?:dash|checkbox)"(?: data-indent="\d+")?))(?: style="text-align: [a-z]+")?>)\n(<\/\2>)(?=\n<li(?: |>))/gm,
       '$1$4\n$3',
     );
   }
 
+  if (isEnrichedHtml(body)) return body;
   const trimmed = body.trim();
 
   // An empty note is a real and very common state -- it is what every new note

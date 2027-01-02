@@ -58,5 +58,9 @@
   [
     "<html>\n<blockquote>\n<p>q</p>\n<p>é</p>\n<ol class=\"other\">\n</blockquote>\n<li>t</li>\n</ol>\n</html>",
     null
+  ],
+  [
+    "<blockquote>\n<p>q</p>\n<ol>\n</blockquote>\n<li>t</li>\n</ol>",
+    "<html>\n<blockquote>\n<p>q</p>\n</blockquote>\n<ol>\n<li>t</li>\n</ol>\n</html>"
   ]
 ]
