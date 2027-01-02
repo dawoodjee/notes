@@ -1,5 +1,9 @@
 package com.adawoodjee.notes.data.sync
 
+import com.adawoodjee.notes.data.images.ImageAnswer
+import com.adawoodjee.notes.data.images.ImageServer
+import com.adawoodjee.notes.data.images.RemoteImage
+import com.adawoodjee.notes.data.images.RemoteImageState
 import com.adawoodjee.notes.data.security.Vault
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -39,7 +43,7 @@ class SupabaseSyncTransport(
     private val authClient: SupabaseAuthClient,
     private val httpClient: OkHttpClient = OkHttpClient(),
     private val clockEpochSec: () -> Long = { System.currentTimeMillis() / 1000L },
-) : SyncTransport {
+) : SyncTransport, ImageServer {
     private val rootUrl: HttpUrl = baseUrl.trimEnd('/').let { "$it/".toHttpUrl() }
     private val tokenRefreshMutex = Mutex()
 
@@ -408,6 +412,70 @@ class SupabaseSyncTransport(
         }
     }
 
+    override suspend fun states(): List<RemoteImageState> {
+        val all = ArrayList<RemoteImageState>()
+        while (true) {
+            // The server answers with 1000 rows at most.
+            val url = rootUrl.newBuilder()
+                .addPathSegments("rest/v1/images")
+                .addPostgrestQueryParam("select", "id,sent_at,wanted_at,saved_at")
+                .addPostgrestQueryParam("order", "id")
+                .addPostgrestQueryParam("limit", IMAGE_PAGE.toString())
+                .apply { all.lastOrNull()?.let { addPostgrestQueryParam("id", "gt.${it.id}") } }
+                .build()
+            val page = json.decodeFromString<List<RemoteImageState>>(executeAuthenticated(url) { get() })
+            all += page
+            if (page.size < IMAGE_PAGE) return all
+        }
+    }
+
+    override suspend fun images(ids: List<String>): List<RemoteImage> {
+        val url = rootUrl.newBuilder()
+            .addPathSegments("rest/v1/images")
+            .addPostgrestQueryParam("select", "id,user_id,key,bytes,created_at,saved_at")
+            .addPostgrestQueryParam("id", "in.(${ids.joinToString(",")})")
+            .build()
+        return json.decodeFromString(executeAuthenticated(url) { get() })
+    }
+
+    override suspend fun add(image: RemoteImage) {
+        val url = rootUrl.newBuilder()
+            .addPathSegments("rest/v1/images")
+            .addPostgrestQueryParam("on_conflict", "id")
+            .build()
+        executeAuthenticated(url) {
+            // Ignored when it is there: an earlier answer may have been lost on the way.
+            addHeader("Prefer", "resolution=ignore-duplicates,return=minimal")
+            post(json.encodeToString(image).toRequestBody(JSON_MEDIA_TYPE))
+        }
+    }
+
+    override suspend fun mark(id: String, column: String, time: String) {
+        val url = rootUrl.newBuilder()
+            .addPathSegments("rest/v1/images")
+            .addPostgrestQueryParam("id", "eq.$id")
+            .addPostgrestQueryParam(column, "is.null")
+            .build()
+        val payload = buildJsonObject { put(column, JsonPrimitive(time)) }.toString()
+        executeAuthenticated(url) { patch(payload.toRequestBody(JSON_MEDIA_TYPE)) }
+    }
+
+    override suspend fun ask(action: String, id: String, size: Long?): ImageAnswer {
+        val url = rootUrl.newBuilder().addPathSegments("functions/v1/images").build()
+        val payload = buildJsonObject {
+            put("action", JsonPrimitive(action))
+            put("id", JsonPrimitive(id))
+            if (size != null) put("size", JsonPrimitive(size))
+        }.toString()
+        return try {
+            json.decodeFromString(executeAuthenticated(url) { post(payload.toRequestBody(JSON_MEDIA_TYPE)) })
+        } catch (e: SupabaseHttpException) {
+            // A refusal says why. Anything else is the server's trouble, for later.
+            runCatching { json.decodeFromString<ImageAnswer>(e.responseBody) }.getOrNull()
+                ?.takeIf { it.error != null && e.statusCode != 500 } ?: throw e
+        }
+    }
+
     private suspend fun ensureFreshAccessToken(): String {
         val current = vault.getSession() ?: throw IllegalStateException("No active auth session")
         if (current.expiresAtEpochSec - clockEpochSec() > TOKEN_REFRESH_MARGIN_SEC) {
@@ -508,6 +576,7 @@ class SupabaseSyncTransport(
         private const val PREFER_RETURN_REPRESENTATION = "return=representation"
         private const val PREFER_UPSERT_RETURN_REPRESENTATION =
             "resolution=merge-duplicates,return=representation"
+        private const val IMAGE_PAGE = 1000
         private const val TOKEN_REFRESH_MARGIN_SEC = 60L
 
         private val jsonWithExplicitNulls: Json = Json {

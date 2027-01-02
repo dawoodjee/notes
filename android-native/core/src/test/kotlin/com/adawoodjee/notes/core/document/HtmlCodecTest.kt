@@ -200,4 +200,16 @@ class HtmlCodecTest {
         assertTrue(parsed.segments.any { it is ImageSegment && it.attachmentId == "att-123" && it.alt == "A \"quoted\" & <escaped> caption" })
         assertEquals(html, parsed.toHtml())
     }
+
+    // Leaving a blank note deletes it, so a picture has to count as content.
+    @Test
+    fun `a picture is content, and is named in the list`() {
+        val img = "<img src=\"notes-image:3f0c9a52-6a1e-4c0b-9a57-0d6a1a2b3c4d\" alt=\"\" width=\"3\" height=\"2\"/>"
+        val note = "<html>\n<h1></h1>\n<p>$img</p>\n</html>"
+        assertFalse(HtmlCodec.isBlankNote(note))
+        assertEquals("Image", HtmlCodec.parseTitleAndSnippet(note).title)
+        val described = note.replace("alt=\"\"", "alt=\"Tea &amp; cake\"")
+        assertEquals("Tea & cake", HtmlCodec.parseTitleAndSnippet(described).title)
+        assertEquals("Tea & cake", HtmlCodec.toPlainText(described))
+    }
 }

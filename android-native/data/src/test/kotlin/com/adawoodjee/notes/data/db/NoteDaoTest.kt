@@ -471,13 +471,13 @@ class NoteDaoTest {
             v2Helper.writableDatabase.close()
             v2Helper.close()
 
-            // Opening at version 4 via Room executes both migrations AND Room's strict TableInfo schema validator.
+            // Opening at the current version via Room executes both migrations AND Room's strict TableInfo schema validator.
             val migratedRoomDb = androidx.room.Room.databaseBuilder(
                 context,
                 NotesDatabase::class.java,
                 dbFile.absolutePath,
             )
-                .addMigrations(NotesDatabaseProvider.MIGRATION_1_2, NotesDatabaseProvider.MIGRATION_2_3, NotesDatabaseProvider.MIGRATION_3_4)
+                .addMigrations(NotesDatabaseProvider.MIGRATION_1_2, NotesDatabaseProvider.MIGRATION_2_3, NotesDatabaseProvider.MIGRATION_3_4, NotesDatabaseProvider.MIGRATION_4_5)
                 .allowMainThreadQueries()
                 .build()
 
@@ -508,6 +508,7 @@ class NoteDaoTest {
                     ),
                 )
                 assertNotNull(migratedRoomDb.undoHistoryDao().getHistory("v2-note"))
+                assertEquals(emptyList<ImageEntity>(), migratedRoomDb.imageDao().all())
             } finally {
                 migratedRoomDb.close()
             }
@@ -703,8 +704,8 @@ class NoteDaoTest {
     }
 
     @Test
-    fun `UserSettingDao AccountDeletionDao and AppLockStorage work at Room version 4`() = runTest {
-        assertEquals("Room schema version", 4, database.openHelper.writableDatabase.version)
+    fun `UserSettingDao AccountDeletionDao and AppLockStorage work at the current Room version`() = runTest {
+        assertEquals("Room schema version", 5, database.openHelper.writableDatabase.version)
 
         val userSettingDao = database.userSettingDao()
         val accountDeletionDao = database.accountDeletionDao()

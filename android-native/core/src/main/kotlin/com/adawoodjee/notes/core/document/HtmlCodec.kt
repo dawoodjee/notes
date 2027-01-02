@@ -70,6 +70,10 @@ private val ANY_TAG_RE: Regex = Regex("<[^>]+>")
 
 private val SENTENCE_TERMINATOR_RE: Regex = Regex("[.?!]+\\s+")
 private val WORD_SPLIT_RE: Regex = Regex("[\\s(]+")
+private val IMG_RE: Regex = Regex("<img\\b[^>]*>", RegexOption.IGNORE_CASE)
+private val IMG_ALT_RE: Regex = Regex("\\salt=\"([^\"]+)\"", RegexOption.IGNORE_CASE)
+// Without words, but nothing to throw away. As in types/note.ts.
+private val CONTENT_TAG_RE: Regex = Regex("<(?:hr\\s*/?|img\\b[^>]*)>", RegexOption.IGNORE_CASE)
 private val SINGLE_UPPER_RE: Regex = Regex("^[A-Z]$")
 private val NON_ALPHA_RE: Regex = Regex("[^A-Za-z]")
 
@@ -381,7 +385,8 @@ object HtmlCodec {
 
     fun wrapBody(body: String): String = "$ENRICHED_PREFIX\n$body$ENRICHED_SUFFIX"
 
-    fun isBlankNote(body: String): Boolean = !body.contains("<hr>", ignoreCase = true) && toVisibleLines(body).isEmpty()
+    fun isBlankNote(body: String): Boolean =
+        !CONTENT_TAG_RE.containsMatchIn(body) && toVisibleLines(body).isEmpty()
 
     fun toPlainText(body: String): String =
         decodeEntities(toVisibleLines(body).joinToString("\n\n"))
@@ -601,6 +606,7 @@ private fun writeUnits(units: List<DocUnit>): String {
 
 private fun toVisibleLines(body: String): List<String> =
     body
+        .replace(IMG_RE) { tag -> IMG_ALT_RE.find(tag.value)?.groupValues?.get(1)?.trim()?.ifEmpty { null } ?: "Image" }
         .replace(NBSP_ENTITY_RE, " ")
         .replace(BR_TAG_RE, "\n")
         .replace(CLOSE_P_RE, "\n")

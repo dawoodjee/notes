@@ -19,8 +19,9 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         UndoHistoryEntity::class,
         UserSettingEntity::class,
         AccountDeletionEntity::class,
+        ImageEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class NotesDatabase : RoomDatabase() {
@@ -30,6 +31,7 @@ abstract class NotesDatabase : RoomDatabase() {
     abstract fun undoHistoryDao(): UndoHistoryDao
     abstract fun userSettingDao(): UserSettingDao
     abstract fun accountDeletionDao(): AccountDeletionDao
+    abstract fun imageDao(): ImageDao
 }
 
 object NotesDatabaseProvider {
@@ -117,6 +119,15 @@ object NotesDatabaseProvider {
         }
     }
 
+    val MIGRATION_4_5 = object : Migration(4, 5) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("""CREATE TABLE IF NOT EXISTS images (
+                id TEXT NOT NULL PRIMARY KEY, `key` TEXT NOT NULL, bytes INTEGER NOT NULL,
+                created_at TEXT NOT NULL, sent_at TEXT, wanted_at TEXT, saved_at TEXT,
+                is_new INTEGER NOT NULL, unused_since INTEGER)""")
+        }
+    }
+
     private val ftsCallback = object : RoomDatabase.Callback() {
         override fun onCreate(db: SupportSQLiteDatabase) {
             super.onCreate(db)
@@ -147,7 +158,7 @@ object NotesDatabaseProvider {
             dbName,
         )
             .openHelperFactory(factory)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
             .addCallback(ftsCallback)
             .build()
     }

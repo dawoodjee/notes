@@ -146,6 +146,7 @@ object ArchiveLayout {
         scope: ExportScope,
         exportedAt: String,
         converted: Map<String, MarkdownResult>? = null,
+        imagePath: (src: String) -> String? = { null },
     ): ExportPlan {
         val byId = folders.associateBy { it.id }
         val childrenOf = LinkedHashMap<String?, MutableList<LayoutFolder>>()
@@ -239,7 +240,9 @@ object ArchiveLayout {
                 dir = "$TRASH_DIR/$dir"
             }
 
-            val result = converted?.get(note.id) ?: MarkdownCodec.htmlToMarkdown(note.body)
+            val result = converted?.get(note.id) ?: MarkdownCodec.htmlToMarkdown(note.body) { src ->
+                imagePath(src)?.let { "../".repeat(dir.count { c -> c == '/' }) + it }
+            }
             val taken = takenIn.getOrPut(dir) { HashSet() }
             val file = uniqueName(safeName(note.title, "Untitled"), taken, ".md")
 

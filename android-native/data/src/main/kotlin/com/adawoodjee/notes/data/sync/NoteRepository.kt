@@ -12,6 +12,9 @@ import com.adawoodjee.notes.core.document.HtmlCodec
 import com.adawoodjee.notes.core.folder.FOLDER_KIND_USER
 import com.adawoodjee.notes.core.folder.FolderTree
 import com.adawoodjee.notes.core.folder.MAX_FOLDER_DEPTH
+import com.adawoodjee.notes.core.images.MAX_INPUT
+import com.adawoodjee.notes.core.images.NoteImage
+import com.adawoodjee.notes.core.images.imageIdOf
 import com.adawoodjee.notes.core.settings.isValidSettingKey
 import com.adawoodjee.notes.core.settings.settingRowId
 import com.adawoodjee.notes.core.sync.DirtyColumns
@@ -31,12 +34,16 @@ import com.adawoodjee.notes.data.db.UndoHistoryEntity
 import com.adawoodjee.notes.data.db.UserSettingDao
 import com.adawoodjee.notes.data.db.UserSettingEntity
 import com.adawoodjee.notes.data.db.toFolderItem
+import com.adawoodjee.notes.data.images.ImageCodec
+import com.adawoodjee.notes.data.images.ImageStore
+import com.adawoodjee.notes.data.images.ImageSync
 import com.adawoodjee.notes.data.security.Vault
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
 import java.nio.charset.StandardCharsets
@@ -64,6 +71,7 @@ data class ExportSummary(
     val trashedCount: Int,
     val skippedCount: Int,
     val simplifiedCount: Int,
+    val missingImages: Int = 0,
 )
 
 /**
@@ -79,6 +87,8 @@ class NoteRepository(
     private val undoHistoryDao: UndoHistoryDao? = null,
     private val userSettingDao: UserSettingDao? = null,
     private val accountDeletionDao: AccountDeletionDao? = null,
+    private val images: ImageStore? = null,
+    private val imageSync: ImageSync? = null,
 ) {
     val syncStatus: StateFlow<SyncStatus> =
         syncEngine?.syncStatus ?: MutableStateFlow(SyncStatus.Idle)
@@ -600,6 +610,7 @@ class NoteRepository(
     }
 
     suspend fun wipeLocalDataOnSignOut() {
+        imageSync?.stop()
         vault.clearSessionAndAccountKey()
         if (syncEngine != null) {
             syncEngine.clearAllLocalTables()
@@ -612,6 +623,7 @@ class NoteRepository(
         undoHistoryDao?.deleteAll()
         userSettingDao?.deleteAll()
         accountDeletionDao?.deleteAll()
+        images?.erase()
     }
 
     /**
@@ -644,11 +656,20 @@ class NoteRepository(
             )
         }
 
+        // Found while the notes are written out: each image's place in the archive, or null when it isn't here.
+        val media = LinkedHashMap<String, String?>()
+        val read = images?.reader()
+
         val plan = ArchiveLayout.planExport(
             folders = layoutFolders,
             notes = layoutNotes,
             scope = scope,
             exportedAt = nowIsoProvider(),
+            imagePath = { src ->
+                imageIdOf(src)?.let { id ->
+                    media.getOrPut(id) { read?.invoke(id)?.let { "Images/$id.${it.type.substringAfter('/')}" } }
+                }
+            },
         )
 
         val zos = ZipOutputStream(outputStream, StandardCharsets.UTF_8)
@@ -660,6 +681,12 @@ class NoteRepository(
                 }
                 zos.closeEntry()
             }
+            for ((id, path) in media) {
+                val picture = path?.let { read?.invoke(id) } ?: continue
+                zos.putNextEntry(ZipEntry(path))
+                zos.write(picture.bytes)
+                zos.closeEntry()
+            }
         } finally {
             zos.finish()
         }
@@ -669,6 +696,7 @@ class NoteRepository(
             trashedCount = plan.trashedCount,
             skippedCount = plan.skipped.size,
             simplifiedCount = plan.simplified.size,
+            missingImages = media.values.count { it == null },
         )
     }
 
@@ -681,7 +709,22 @@ class NoteRepository(
         placement: ImportPlacement = ImportPlacement.NEW_FOLDER,
         rootFolderName: String = "Imported Notes",
     ): ImportSummary {
-        val rawEntries = readGuardedZipEntries(inputStream)
+        val folder = File(System.getProperty("java.io.tmpdir"), "import-${UUID.randomUUID()}")
+        return try {
+            importNotes(inputStream, placement, rootFolderName, folder)
+        } finally {
+            folder.deleteRecursively()
+        }
+    }
+
+    private suspend fun importNotes(
+        inputStream: InputStream,
+        placement: ImportPlacement,
+        rootFolderName: String,
+        pictureFolder: File,
+    ): ImportSummary {
+        val pictures = HashMap<String, File>()
+        val rawEntries = readGuardedZipEntries(inputStream, pictureFolder, pictures)
         val tree = ArchiveLayout.buildImportTree(rawEntries)
 
         var importedNotes = 0
@@ -725,13 +768,25 @@ class NoteRepository(
             null
         }
 
-        fun convertFileToHtml(file: ImportFile): String {
+        val restored = HashMap<String, NoteImage?>()
+
+        suspend fun convertFileToHtml(file: ImportFile): String {
             val markdown = if (tree.fromThisApp) {
                 file.text
             } else {
                 ArchiveLayout.withTitleHeading(file.text, file.stem)
             }
-            return MarkdownCodec.markdownToHtml(markdown)
+            // Ask the converter which images the note really shows: never one in a code sample.
+            val shown = HashMap<String, String>()
+            if (pictures.isNotEmpty()) MarkdownCodec.markdownToHtmlDetailed(markdown) { src ->
+                archivePath(file.path, src)?.takeIf { it in pictures }?.let { shown[src] = it }
+                null
+            }
+            for (path in shown.values) if (path !in restored) {
+                val id = imageIdOf("notes-image:" + path.substringAfterLast('/').substringBeforeLast('.'))!!
+                restored[path] = images?.restore(id, pictures.getValue(path).readBytes())
+            }
+            return MarkdownCodec.markdownToHtmlDetailed(markdown) { src -> shown[src]?.let { restored[it] } }.html
         }
 
         suspend fun insertImportedNote(bodyHtml: String, folderId: String?, isTrashed: Boolean) {
@@ -839,23 +894,42 @@ class NoteRepository(
         )
     }
 
-    private fun readGuardedZipEntries(inputStream: InputStream): List<ImportZipEntry> {
+    /** Where a link in the file at [from] leads inside the archive. */
+    private fun archivePath(from: String, link: String): String? {
+        val parts = from.split('/').dropLast(1).toMutableList()
+        for (part in link.split('/')) when (part) {
+            "." -> Unit
+            ".." -> parts.removeLastOrNull() ?: return null
+            else -> parts.add(part)
+        }
+        return parts.joinToString("/")
+    }
+
+    private fun readGuardedZipEntries(
+        inputStream: InputStream,
+        pictureFolder: File,
+        pictures: MutableMap<String, File>,
+    ): List<ImportZipEntry> {
         val entries = ArrayList<ImportZipEntry>()
         val zis = ZipInputStream(inputStream, StandardCharsets.UTF_8)
         val buffer = ByteArray(8 * 1024)
         var totalBytes = 0L
+        var pictureBytes = 0L
 
         var zipEntry = zis.nextEntry
         while (zipEntry != null) {
             val rawName = zipEntry.name
             validateSafeZipPath(rawName)
-            if (entries.size >= MAX_IMPORT_ENTRY_COUNT) {
+            if (entries.size + pictures.size >= MAX_IMPORT_ENTRY_COUNT) {
                 throw IllegalArgumentException("ZIP archive contains too many entries (> $MAX_IMPORT_ENTRY_COUNT)")
             }
 
             if (zipEntry.isDirectory || rawName.endsWith("/") || rawName.endsWith("\\")) {
                 entries.add(ImportZipEntry(path = rawName, text = null))
             } else {
+                // Pictures go to a file of their own: together they can be more than fits in memory.
+                val name = rawName.replace('\\', '/').split('/').filter { it.isNotEmpty() && it != "." }.joinToString("/")
+                val picture = images != null && PICTURE_ENTRY_RE.containsMatchIn(name)
                 if (zipEntry.size > MAX_IMPORT_ENTRY_BYTES) {
                     throw IllegalArgumentException("ZIP entry '$rawName' exceeds 10 MB limit")
                 }
@@ -865,17 +939,22 @@ class NoteRepository(
                     val read = zis.read(buffer)
                     if (read == -1) break
                     entryBytes += read
-                    totalBytes += read
+                    if (picture) pictureBytes += read else totalBytes += read
                     if (entryBytes > MAX_IMPORT_ENTRY_BYTES) {
                         throw IllegalArgumentException("ZIP entry '$rawName' exceeds 10 MB limit")
                     }
-                    if (totalBytes > MAX_IMPORT_TOTAL_BYTES) {
-                        throw IllegalArgumentException("ZIP archive expands beyond 50 MB total limit")
+                    if (pictureBytes > MAX_IMPORT_PICTURE_BYTES || totalBytes > MAX_IMPORT_TOTAL_BYTES) {
+                        throw IllegalArgumentException("ZIP archive is too large once unpacked")
                     }
                     entryOut.write(buffer, 0, read)
                 }
-                val text = String(entryOut.toByteArray(), StandardCharsets.UTF_8)
-                entries.add(ImportZipEntry(path = rawName, text = text))
+                if (picture) {
+                    pictureFolder.mkdirs()
+                    pictures[name] = File(pictureFolder, pictures.size.toString()).apply { writeBytes(entryOut.toByteArray()) }
+                } else {
+                    val text = String(entryOut.toByteArray(), StandardCharsets.UTF_8)
+                    entries.add(ImportZipEntry(path = rawName, text = text))
+                }
             }
 
             zis.closeEntry()
@@ -939,6 +1018,8 @@ class NoteRepository(
         const val MAX_SETTING_VALUE_LENGTH: Int = 4096
         const val MAX_IMPORT_ENTRY_BYTES: Long = 10L * 1024L * 1024L
         const val MAX_IMPORT_TOTAL_BYTES: Long = 50L * 1024L * 1024L
+        private const val MAX_IMPORT_PICTURE_BYTES: Long = 500L * 1024L * 1024L
+        private val PICTURE_ENTRY_RE = Regex("(^|/)Images/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\\.(png|webp|jpeg)$", RegexOption.IGNORE_CASE)
         const val MAX_IMPORT_FOLDER_DEPTH: Int = MAX_FOLDER_DEPTH
         private const val MAX_IMPORT_ENTRY_COUNT: Int = 10_000
         private val WINDOWS_DRIVE_PREFIX_RE: Regex = Regex("^[A-Za-z]:")
