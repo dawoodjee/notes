@@ -42,11 +42,28 @@
   return self;
 }
 
+- (CGSize)picturePixels:(NSTextContainer *)container {
+  BOOL wide = [_card.link.notes[@"data-notes-layout"] isEqual:@"square"];
+  CGFloat scale = UIScreen.mainScreen.scale;
+  CGFloat width = wide ? MIN(480, MAX(1, container.size.width - 8)) : 44;
+  return CGSizeMake(width * scale, (wide ? width * 9/16 : width) * scale);
+}
+
 - (CGRect)attachmentBoundsForTextContainer:(NSTextContainer *)container
                       proposedLineFragment:(CGRect)line
                              glyphPosition:(CGPoint)position
                             characterIndex:(NSUInteger)index {
   CGFloat available = MAX(1, line.size.width - 2 * container.lineFragmentPadding);
+  // A picture already in memory shows from the first layout, or a Wide card would
+  // start small and push the text down after every undo and paste.
+  NSString *url = _card.link.notes[@"data-notes-image"];
+  if (!_photo && !_requested && url.length) {
+    id ready = [LinkPreview pictureInMemory:url pixels:[self picturePixels:container]];
+    if (ready) {
+      _photo = [UIImage imageWithCGImage:(__bridge CGImageRef)ready];
+      _requested = YES;
+    }
+  }
   if (_photo && [_card.link.notes[@"data-notes-layout"] isEqual:@"square"]) {
     CGFloat width = MIN(480, MAX(1, available - 8));
     return CGRectMake(0, 0, MIN(available, width + 8), width * 9 / 16 + 5);
@@ -62,9 +79,7 @@
   NSString *url = _card.link.notes[@"data-notes-image"];
   if (!_requested && url.length && container.layoutManager.input) {
     _requested = YES;
-    CGFloat scale = UIScreen.mainScreen.scale;
-    CGFloat width = wide ? MIN(480, MAX(1, container.size.width - 8)) : 44;
-    CGSize pixels = CGSizeMake(width * scale, (wide ? width * 9/16 : width) * scale);
+    CGSize pixels = [self picturePixels:container];
     __weak LinkCardAttachment *weak = self;
     __weak id<NotesPictureHost> host = container.layoutManager.input;
     [LinkPreview picture:url pixels:pixels completion:^(CGImageRef image, NSString *address) {
@@ -82,9 +97,7 @@
     if (banner) box = CGRectMake(4, 5, width, MAX(1, bounds.size.height - 5));
     UIBezierPath *border = [UIBezierPath bezierPathWithRoundedRect:CGRectInset(box, 1, 1)
                                                      cornerRadius:16];
-    [[self->_ink colorWithAlphaComponent:0.16] setStroke];
     border.lineWidth = 2;
-
 
     CGFloat side = MIN(44, MAX(0, width - 10));
     CGRect art = CGRectMake(self->_rtl ? CGRectGetMaxX(box) - 5 - side : 9,
@@ -120,6 +133,8 @@
       [initial drawAtPoint:CGPointMake(CGRectGetMidX(art) - size.width / 2,
                                       CGRectGetMidY(art) - size.height / 2) withAttributes:attrs];
     }
+    // Last: drawing text changes the stroke colour.
+    [[self->_ink colorWithAlphaComponent:0.16] setStroke];
     [border stroke];
     if (width <= 69) return;
     NSMutableParagraphStyle *paragraph = [NSMutableParagraphStyle new];

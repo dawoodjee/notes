@@ -186,6 +186,7 @@ Ours, in order:
 - **`0040-ios-link-commands`** (ours). NotesLinks passes visible ranges, fields and window coordinates through a Fabric event. The app owns the menu. Commands use a per-popup ticket and check the selected run again. Only explicit actions and typed addresses followed by Space initiate page lookup. A transient occurrence object guards the reply. The HTML event distinguishes a link action from a preview completing it for the app's undo history. The Android manager implements the shared command as a no-op.
 - **`0041-ios-code-panel`** (ours). The input and its measurement snapshot use the same TextKit line fragment geometry for 13-point code, 1.42 line height, 12-point side insets and 13 points above the capitals and below the baseline.
 - **`0042-ios-link-selection`** (ours). Emit selection once after a complete link command, keep a preview's caret on a composed character boundary and match Android's finger swipe timing, distance and angle. Swiping a list item still nests it.
+- **`0043-ios-link-touch`** (ours). Found on the simulator. A swipe across a card makes iPadOS's swipe back wait, or it left the note too, and is measured from where the finger landed. A double-tap opens a link without also selecting it. A picture already in memory shows from the first layout. Borders are grey, not the last colour used. Only 192.0.0.0/24 and 192.0.2.0/24 are private, not all of 192.0: WordPress hosts pictures there.
 
 - **Code:** `package.json` points `main` and `exports` at `src/`, so Metro compiles the TypeScript like the app's own code, with no JS build step.
 - **Types:** they come from `lib/typescript/`, declaration files generated in the clone with `npx tsc -p tsconfig.build.json --noEmit false --declaration --emitDeclarationOnly --outDir <dir>`.
@@ -207,7 +208,7 @@ Ours, in order:
 
 1. Clone upstream and check out the new tag.
 2. `git fetch origin pull/836/head:pr836 && git merge pr836`. Resolve conflicts with `0000` as the guide.
-3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply` the plain diffs `0007` to `0042` in order.
+3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply` the plain diffs `0007` to `0043` in order.
 4. Run the tests above, then copy `src android ios cpp Package.swift *.podspec react-native.config.js package.json LICENSE README.md` over this folder. Regenerate `lib/typescript` and the codegen output, and re-apply the `package.json` edits described above.
 
 ## Going back to npm

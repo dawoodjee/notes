@@ -13,6 +13,9 @@ int main() {
     NSData *hosts = [NSData dataWithContentsOfFile:@"tests/fixtures/privateHosts.json"];
     for (NSString *host in [NSJSONSerialization JSONObjectWithData:hosts options:0 error:nil])
       assert((![LinkPreview publicURL:[NSString stringWithFormat:@"https://%@/a.png", host]]));
+    hosts = [NSData dataWithContentsOfFile:@"tests/fixtures/publicHosts.json"];
+    for (NSString *host in [NSJSONSerialization JSONObjectWithData:hosts options:0 error:nil])
+      assert(([LinkPreview publicURL:[NSString stringWithFormat:@"https://%@/a.png", host]]));
     for (NSString *raw in @[@"http://example.org", @"https://example.org:8080", @"https://user:pass@example.org",
                              @"https://example.org@evil.org", @"file:///tmp", @"https://@example.org"])
       assert(![LinkPreview publicURL:raw]);

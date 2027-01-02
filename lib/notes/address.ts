@@ -22,10 +22,10 @@ export function address(raw: string, picture = false): string | null {
       // Global unicast only. Excludes mapped, local, multicast and loopback.
       if (!/^\[[23][a-f\d]{3}:/.test(host) || /^\[(2002:|2001:(db8:|0:|:))/.test(host)) return null;
     } else if (/^\d+(\.\d+){3}$/.test(host)) {
-      const [a,b] = host.split('.').map(Number);
+      const [a,b,c] = host.split('.').map(Number);
       if (a === 0 || a === 10 || a === 127 || a >= 224 ||
           (a === 100 && b >= 64 && b < 128) || (a === 169 && b === 254) ||
-          (a === 172 && b >= 16 && b < 32) || (a === 192 && (b === 168 || b === 0)) ||
+          (a === 172 && b >= 16 && b < 32) || (a === 192 && (b === 168 || (b === 0 && (c === 0 || c === 2)))) ||
           (a === 198 && (b === 18 || b === 19))) return null;
     } else if (!host.includes('.') || /\.(local|localhost|internal|lan|home|arpa)$/.test(host) ||
       host.split('.').some(part => !/^[a-z\d](?:[a-z\d-]*[a-z\d])?$/.test(part))) return null;

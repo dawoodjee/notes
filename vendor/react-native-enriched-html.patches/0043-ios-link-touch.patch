@@ -1,0 +1,176 @@
+diff --git a/ios/interfaces/LinkCardAttachment.mm b/ios/interfaces/LinkCardAttachment.mm
+index 9b561db..e95488c 100644
+--- a/ios/interfaces/LinkCardAttachment.mm
++++ b/ios/interfaces/LinkCardAttachment.mm
+@@ -42,11 +42,28 @@ - (instancetype)initWithCard:(LinkCard *)card
+   return self;
+ }
+ 
++- (CGSize)picturePixels:(NSTextContainer *)container {
++  BOOL wide = [_card.link.notes[@"data-notes-layout"] isEqual:@"square"];
++  CGFloat scale = UIScreen.mainScreen.scale;
++  CGFloat width = wide ? MIN(480, MAX(1, container.size.width - 8)) : 44;
++  return CGSizeMake(width * scale, (wide ? width * 9/16 : width) * scale);
++}
++
+ - (CGRect)attachmentBoundsForTextContainer:(NSTextContainer *)container
+                       proposedLineFragment:(CGRect)line
+                              glyphPosition:(CGPoint)position
+                             characterIndex:(NSUInteger)index {
+   CGFloat available = MAX(1, line.size.width - 2 * container.lineFragmentPadding);
++  // A picture already in memory shows from the first layout, or a Wide card would
++  // start small and push the text down after every undo and paste.
++  NSString *url = _card.link.notes[@"data-notes-image"];
++  if (!_photo && !_requested && url.length) {
++    id ready = [LinkPreview pictureInMemory:url pixels:[self picturePixels:container]];
++    if (ready) {
++      _photo = [UIImage imageWithCGImage:(__bridge CGImageRef)ready];
++      _requested = YES;
++    }
++  }
+   if (_photo && [_card.link.notes[@"data-notes-layout"] isEqual:@"square"]) {
+     CGFloat width = MIN(480, MAX(1, available - 8));
+     return CGRectMake(0, 0, MIN(available, width + 8), width * 9 / 16 + 5);
+@@ -62,9 +79,7 @@ - (UIImage *)imageForBounds:(CGRect)bounds
+   NSString *url = _card.link.notes[@"data-notes-image"];
+   if (!_requested && url.length && container.layoutManager.input) {
+     _requested = YES;
+-    CGFloat scale = UIScreen.mainScreen.scale;
+-    CGFloat width = wide ? MIN(480, MAX(1, container.size.width - 8)) : 44;
+-    CGSize pixels = CGSizeMake(width * scale, (wide ? width * 9/16 : width) * scale);
++    CGSize pixels = [self picturePixels:container];
+     __weak LinkCardAttachment *weak = self;
+     __weak id<NotesPictureHost> host = container.layoutManager.input;
+     [LinkPreview picture:url pixels:pixels completion:^(CGImageRef image, NSString *address) {
+@@ -82,10 +97,8 @@ - (UIImage *)imageForBounds:(CGRect)bounds
+     if (banner) box = CGRectMake(4, 5, width, MAX(1, bounds.size.height - 5));
+     UIBezierPath *border = [UIBezierPath bezierPathWithRoundedRect:CGRectInset(box, 1, 1)
+                                                      cornerRadius:16];
+-    [[self->_ink colorWithAlphaComponent:0.16] setStroke];
+     border.lineWidth = 2;
+ 
+-
+     CGFloat side = MIN(44, MAX(0, width - 10));
+     CGRect art = CGRectMake(self->_rtl ? CGRectGetMaxX(box) - 5 - side : 9,
+                             CGRectGetMidY(box) - side / 2, side, side);
+@@ -120,6 +133,8 @@ - (UIImage *)imageForBounds:(CGRect)bounds
+       [initial drawAtPoint:CGPointMake(CGRectGetMidX(art) - size.width / 2,
+                                       CGRectGetMidY(art) - size.height / 2) withAttributes:attrs];
+     }
++    // Last: drawing text changes the stroke colour.
++    [[self->_ink colorWithAlphaComponent:0.16] setStroke];
+     [border stroke];
+     if (width <= 69) return;
+     NSMutableParagraphStyle *paragraph = [NSMutableParagraphStyle new];
+diff --git a/ios/interfaces/LinkPreview.h b/ios/interfaces/LinkPreview.h
+index 1bd034c..fd4b156 100644
+--- a/ios/interfaces/LinkPreview.h
++++ b/ios/interfaces/LinkPreview.h
+@@ -6,6 +6,8 @@
+ + (NSURL *)publicURL:(NSString *)raw;
+ + (NSDictionary *)metadata:(NSData *)html base:(NSURL *)base;
+ + (void)lookup:(NSString *)raw completion:(void (^)(NSDictionary *fields))done;
++// The picture as a CGImageRef, or nil if it is not in memory. Returned as an object so it stays alive.
+++ (id)pictureInMemory:(NSString *)raw pixels:(CGSize)pixels;
+ + (void)picture:(NSString *)raw pixels:(CGSize)pixels
+      completion:(void (^)(CGImageRef image, NSString *address))done;
+ @end
+diff --git a/ios/interfaces/LinkPreview.mm b/ios/interfaces/LinkPreview.mm
+index 92cff7a..a79324d 100644
+--- a/ios/interfaces/LinkPreview.mm
++++ b/ios/interfaces/LinkPreview.mm
+@@ -15,7 +15,7 @@ static BOOL routable(int family, const void *address) {
+         (b == 1 && ((!bytes[2] && !bytes[3]) || (bytes[2] == 13 && bytes[3] == 184)))));
+   return family == AF_INET && a != 0 && a != 10 && a != 127 && a < 224 &&
+       !(a == 100 && b >= 64 && b < 128) && !(a == 169 && b == 254) &&
+-      !(a == 172 && b >= 16 && b < 32) && !(a == 192 && (b == 0 || b == 168)) &&
++      !(a == 172 && b >= 16 && b < 32) && !(a == 192 && (b == 168 || (b == 0 && (bytes[2] == 0 || bytes[2] == 2)))) &&
+       !(a == 198 && (b == 18 || b == 19));
+ }
+ 
+@@ -230,13 +230,26 @@ static id thumbnail(NSData *data, CGSize pixels) {
+   return [dir URLByAppendingPathComponent:name];
+ }
+ 
+-+ (void)picture:(NSString *)raw pixels:(CGSize)pixels completion:(void (^)(CGImageRef, NSString *))done {
++static NSCache *pictures() {
+   static NSCache *cache;
+   static dispatch_once_t once;
+   dispatch_once(&once, ^{ cache = [NSCache new]; cache.totalCostLimit = 16*1024*1024; });
++  return cache;
++}
++
++static NSString *pictureKey(NSString *raw, CGSize pixels) {
++  return [NSString stringWithFormat:@"%@|%.0fx%.0f",raw,pixels.width,pixels.height];
++}
++
+++ (id)pictureInMemory:(NSString *)raw pixels:(CGSize)pixels {
++  return [pictures() objectForKey:pictureKey(raw, pixels)];
++}
++
+++ (void)picture:(NSString *)raw pixels:(CGSize)pixels completion:(void (^)(CGImageRef, NSString *))done {
++  NSCache *cache = pictures();
+   [workers() addOperationWithBlock:^{
+     NSURL *url = [self publicURL:raw], *finalURL = url;
+-    NSString *key = [NSString stringWithFormat:@"%@|%.0fx%.0f",raw,pixels.width,pixels.height];
++    NSString *key = pictureKey(raw, pixels);
+     id result = [cache objectForKey:key];
+     if (url && !result) {
+       NSURL *file = cacheFile(raw);
+diff --git a/ios/interfaces/NotesLinks.mm b/ios/interfaces/NotesLinks.mm
+index a86e79e..9950cf4 100644
+--- a/ios/interfaces/NotesLinks.mm
++++ b/ios/interfaces/NotesLinks.mm
+@@ -20,6 +20,7 @@ @implementation NotesLinks {
+   UITapGestureRecognizer *_tap, *_doubleTap, *_secondary;
+   UIPanGestureRecognizer *_swipe;
+   NSTimeInterval _downAt;
++  CGPoint _downPoint;
+ }
+ 
+ - (instancetype)initWithInput:(EnrichedTextInputView *)input {
+@@ -105,18 +106,30 @@ - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gr shouldReceiveTouch:(UITouch
+         [_input isListLineAtPoint:[touch locationInView:_input]]) return NO;
+     _swipeRange = range;
+     _downAt = NSProcessInfo.processInfo.systemUptime;
++    _downPoint = [touch locationInView:_view.window];
+   }
+   return YES;
+ }
+ 
++// A swipe that belongs to the page around the editor, such as iPadOS's swipe back.
++- (BOOL)isPageSwipe:(UIGestureRecognizer *)other {
++  return [other isKindOfClass:UIPanGestureRecognizer.class] && other.view && ![other.view isDescendantOfView:_view];
++}
++
+ - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gr
+     shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)other {
++  if (gr == _swipe && [self isPageSwipe:other]) return NO;
+   return gr != _doubleTap && gr != _secondary && other != _doubleTap;
+ }
+ 
+ - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gr shouldBeRequiredToFailByGestureRecognizer:(UIGestureRecognizer *)other {
+-  return (gr == _doubleTap || gr == _secondary) && [other isKindOfClass:UITapGestureRecognizer.class] &&
+-      other != _tap && other != _secondary && other != _doubleTap &&
++  // Otherwise one swipe changes the card's style and leaves the note.
++  if (gr == _swipe) return [self isPageSwipe:other];
++  if (other == _tap || other == _secondary || other == _doubleTap) return NO;
++  // The text view selects what is double-tapped with a recognizer that isn't always a UITapGestureRecognizer.
++  // If it ran too, the card would be left selected and the next key would replace it.
++  if (gr == _doubleTap && [NSStringFromClass(other.class) containsString:@"Tap"]) return YES;
++  return gr == _secondary && [other isKindOfClass:UITapGestureRecognizer.class] &&
+       ((UITapGestureRecognizer *)other).numberOfTapsRequired >= 2;
+ }
+ 
+@@ -143,7 +156,10 @@ - (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)gr {
+ - (void)swiped:(UIPanGestureRecognizer *)swipe {
+   if (swipe.state != UIGestureRecognizerStateEnded || _view.selectedRange.length || _view.markedTextRange ||
+       NSProcessInfo.processInfo.systemUptime - _downAt > 0.5) return;
+-  CGPoint delta = [swipe translationInView:_view.window];
++  // From where the finger landed: translationInView starts again at zero once the swipe is recognized,
++  // so a fast swipe that arrives in one piece would count as no movement.
++  CGPoint now = [swipe locationInView:_view.window];
++  CGPoint delta = CGPointMake(now.x-_downPoint.x, now.y-_downPoint.y);
+   if (fabs(delta.x) < 48 || fabs(delta.x) < 2 * fabs(delta.y)) return;
+   NSRange range;
+   if ([self linkAt:_swipeRange.location range:&range] && NSEqualRanges(range, _swipeRange)) {

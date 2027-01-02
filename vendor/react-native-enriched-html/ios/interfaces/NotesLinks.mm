@@ -20,6 +20,7 @@
   UITapGestureRecognizer *_tap, *_doubleTap, *_secondary;
   UIPanGestureRecognizer *_swipe;
   NSTimeInterval _downAt;
+  CGPoint _downPoint;
 }
 
 - (instancetype)initWithInput:(EnrichedTextInputView *)input {
@@ -105,18 +106,30 @@
         [_input isListLineAtPoint:[touch locationInView:_input]]) return NO;
     _swipeRange = range;
     _downAt = NSProcessInfo.processInfo.systemUptime;
+    _downPoint = [touch locationInView:_view.window];
   }
   return YES;
 }
 
+// A swipe that belongs to the page around the editor, such as iPadOS's swipe back.
+- (BOOL)isPageSwipe:(UIGestureRecognizer *)other {
+  return [other isKindOfClass:UIPanGestureRecognizer.class] && other.view && ![other.view isDescendantOfView:_view];
+}
+
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gr
     shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)other {
+  if (gr == _swipe && [self isPageSwipe:other]) return NO;
   return gr != _doubleTap && gr != _secondary && other != _doubleTap;
 }
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gr shouldBeRequiredToFailByGestureRecognizer:(UIGestureRecognizer *)other {
-  return (gr == _doubleTap || gr == _secondary) && [other isKindOfClass:UITapGestureRecognizer.class] &&
-      other != _tap && other != _secondary && other != _doubleTap &&
+  // Otherwise one swipe changes the card's style and leaves the note.
+  if (gr == _swipe) return [self isPageSwipe:other];
+  if (other == _tap || other == _secondary || other == _doubleTap) return NO;
+  // The text view selects what is double-tapped with a recognizer that isn't always a UITapGestureRecognizer.
+  // If it ran too, the card would be left selected and the next key would replace it.
+  if (gr == _doubleTap && [NSStringFromClass(other.class) containsString:@"Tap"]) return YES;
+  return gr == _secondary && [other isKindOfClass:UITapGestureRecognizer.class] &&
       ((UITapGestureRecognizer *)other).numberOfTapsRequired >= 2;
 }
 
@@ -143,7 +156,10 @@
 - (void)swiped:(UIPanGestureRecognizer *)swipe {
   if (swipe.state != UIGestureRecognizerStateEnded || _view.selectedRange.length || _view.markedTextRange ||
       NSProcessInfo.processInfo.systemUptime - _downAt > 0.5) return;
-  CGPoint delta = [swipe translationInView:_view.window];
+  // From where the finger landed: translationInView starts again at zero once the swipe is recognized,
+  // so a fast swipe that arrives in one piece would count as no movement.
+  CGPoint now = [swipe locationInView:_view.window];
+  CGPoint delta = CGPointMake(now.x-_downPoint.x, now.y-_downPoint.y);
   if (fabs(delta.x) < 48 || fabs(delta.x) < 2 * fabs(delta.y)) return;
   NSRange range;
   if ([self linkAt:_swipeRange.location range:&range] && NSEqualRanges(range, _swipeRange)) {

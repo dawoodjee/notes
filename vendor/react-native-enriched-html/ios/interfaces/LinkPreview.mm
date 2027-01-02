@@ -15,7 +15,7 @@ static BOOL routable(int family, const void *address) {
         (b == 1 && ((!bytes[2] && !bytes[3]) || (bytes[2] == 13 && bytes[3] == 184)))));
   return family == AF_INET && a != 0 && a != 10 && a != 127 && a < 224 &&
       !(a == 100 && b >= 64 && b < 128) && !(a == 169 && b == 254) &&
-      !(a == 172 && b >= 16 && b < 32) && !(a == 192 && (b == 0 || b == 168)) &&
+      !(a == 172 && b >= 16 && b < 32) && !(a == 192 && (b == 168 || (b == 0 && (bytes[2] == 0 || bytes[2] == 2)))) &&
       !(a == 198 && (b == 18 || b == 19));
 }
 
@@ -230,13 +230,26 @@ static NSURL *cacheFile(NSString *url) {
   return [dir URLByAppendingPathComponent:name];
 }
 
-+ (void)picture:(NSString *)raw pixels:(CGSize)pixels completion:(void (^)(CGImageRef, NSString *))done {
+static NSCache *pictures() {
   static NSCache *cache;
   static dispatch_once_t once;
   dispatch_once(&once, ^{ cache = [NSCache new]; cache.totalCostLimit = 16*1024*1024; });
+  return cache;
+}
+
+static NSString *pictureKey(NSString *raw, CGSize pixels) {
+  return [NSString stringWithFormat:@"%@|%.0fx%.0f",raw,pixels.width,pixels.height];
+}
+
++ (id)pictureInMemory:(NSString *)raw pixels:(CGSize)pixels {
+  return [pictures() objectForKey:pictureKey(raw, pixels)];
+}
+
++ (void)picture:(NSString *)raw pixels:(CGSize)pixels completion:(void (^)(CGImageRef, NSString *))done {
+  NSCache *cache = pictures();
   [workers() addOperationWithBlock:^{
     NSURL *url = [self publicURL:raw], *finalURL = url;
-    NSString *key = [NSString stringWithFormat:@"%@|%.0fx%.0f",raw,pixels.width,pixels.height];
+    NSString *key = pictureKey(raw, pixels);
     id result = [cache objectForKey:key];
     if (url && !result) {
       NSURL *file = cacheFile(raw);

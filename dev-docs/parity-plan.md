@@ -186,6 +186,19 @@ Branch `parity-4-ipad-images`, shared with stage 4b. **Approved by Adam, 2027-01
 
 **An old bug found, live on the iPad:** editing a note with a quote or code block directly above a list saved the list's tags crossed (`<blockquote>…<ol></blockquote><li>`), which the sync merge can't read. Saving is fixed here. Notes already saved that way are repaired when read, in the next run.
 
+### Stage 4 outcome, 2027-01-02
+
+Checked on the iPad simulator with real touches and keys: all four styles, popup, Edit, Remove, undo and redo, swipes both ways, double-tap, a typed address looking up its title, copying a whole note and pasting it back, code panels, and a letter typed into each of the 54 sample notes.
+
+| Found there and fixed | |
+|---|---|
+| Swiping a card to the right also left the note | The page's own swipe now waits |
+| Double-tap opened the page and left the card selected, so the next key would have replaced it | Only ours runs |
+| Pictures from WordPress-hosted sites never loaded, on iPad and web | All of 192.0 was treated as private; only two small parts are |
+| A quote or code block directly above a list was saved with crossed tags, in the released iPad app too | Patch `0037`, and a repair when such a note is opened. **Released iPads still write it until the next update** |
+
+**Not checked:** trackpad and Cmd+K, VoiceOver, larger text, and a real iPad.
+
 ## Stage 4b plan: images
 
 **Approved by Adam, 2027-01-02.** Builds on Adam's decisions of 2026-12-24 and 2026-12-27 in `iteration-5-plan.md`: no lasting copy on the server, encrypted images wait on Cloudflare R2 for at most 7 days, drawn as wide as the text up to 480, corners of 16.
@@ -320,4 +333,5 @@ Adam: "can we also do images w the right compression", then "go, i'll set up the
 - **A synced `images` table,** so that devices can ask each other for an image after its 7 days. *Cost:* the server can see how many images an account has, their sizes and times. Never the picture, nor its note.
 - **`expo-image-picker` and `expo-image-manipulator`** on iPad.
 - **Cloudflare R2,** in an account Adam opens. *Cost:* one more company, and no spending cap found, so uploads stop at 8 GB in all.
+- **Each image has its own key,** kept in its row under the account's key. Joining another account then changes a line of text per image, not every file on every device. *Cost:* without its row, a file can't be opened, so rows are never deleted while the account lasts.
 - **Both stages share one test pass.** *Cost:* link cards on iPad wait for images, unless Cloudflare holds images up.
