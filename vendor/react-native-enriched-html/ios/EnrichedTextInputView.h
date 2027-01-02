@@ -50,6 +50,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)emitOnMentionEvent:(NSString *)indicator text:(nullable NSString *)text;
 - (void)emitOnPasteImagesEvent:(NSArray<NSDictionary *> *)images;
 - (void)emitNotesLink:(NSDictionary *)event;
+- (void)emitCurrentSelection;
 - (void)editSelectedLink;
 - (void)dismissLink;
 - (BOOL)isListLineAtPoint:(CGPoint)point;

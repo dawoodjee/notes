@@ -3042,7 +3042,13 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
 }
 
 - (void)textViewDidChangeSelection:(UITextView *)textView {
-  // emit the event
+  [self emitCurrentSelection];
+  [self manageSelectionBasedChanges];
+}
+
+// Also called once after a link transaction. Delegate callbacks inside
+// the transaction run with events blocked until storage and marks agree.
+- (void)emitCurrentSelection {
   NSString *textAtSelection = [textView.textStorage notesTextInRange:textView.selectedRange];
   NSRange visibleRange = [textView.textStorage notesRange:textView.selectedRange];
 
@@ -3056,9 +3062,6 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
          .end = static_cast<int>(NSMaxRange(visibleRange)),
          .text = [textAtSelection toCppString]});
   }
-
-  // manage selection changes
-  [self manageSelectionBasedChanges];
 }
 
 // this function isn't called always when some text changes (for example setting

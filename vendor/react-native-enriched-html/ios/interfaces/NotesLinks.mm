@@ -18,7 +18,8 @@
   NSRange _range, _swipeRange;
   NSAttributedString *_snapshot;
   UITapGestureRecognizer *_tap, *_doubleTap, *_secondary;
-  UISwipeGestureRecognizer *_left, *_right;
+  UIPanGestureRecognizer *_swipe;
+  NSTimeInterval _downAt;
 }
 
 - (instancetype)initWithInput:(EnrichedTextInputView *)input {
@@ -32,12 +33,10 @@
     _secondary = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(tapped:)];
     _secondary.buttonMaskRequired = UIEventButtonMaskSecondary;
     _secondary.allowedTouchTypes = @[@(UITouchTypeIndirectPointer)];
-    _left = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(swiped:)];
-    _left.direction = UISwipeGestureRecognizerDirectionLeft;
-    _right = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(swiped:)];
-    for (UISwipeGestureRecognizer *swipe in @[_left, _right])
-      swipe.allowedTouchTypes = @[@(UITouchTypeDirect)];
-    for (UIGestureRecognizer *gr in @[_tap, _doubleTap, _secondary, _left, _right]) {
+    _swipe = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(swiped:)];
+    _swipe.maximumNumberOfTouches = 1;
+    _swipe.allowedTouchTypes = @[@(UITouchTypeDirect)];
+    for (UIGestureRecognizer *gr in @[_tap, _doubleTap, _secondary, _swipe]) {
       gr.delegate = self;
       gr.cancelsTouchesInView = NO;
       [_view addGestureRecognizer:gr];
@@ -100,10 +99,12 @@
   if (_view.selectedRange.length || _view.markedTextRange) return NO;
   NSRange range;
   if (![self hit:[touch locationInView:_view] range:&range]) return NO;
-  if (gr == _left || gr == _right) {
-    if (!_view.editable || [touch locationInView:nil].x < 24 ||
+  if (gr == _swipe) {
+    CGFloat x = [touch locationInView:nil].x;
+    if (!_view.editable || x < 24 || x > _view.window.bounds.size.width - 24 ||
         [_input isListLineAtPoint:[touch locationInView:_input]]) return NO;
     _swipeRange = range;
+    _downAt = NSProcessInfo.processInfo.systemUptime;
   }
   return YES;
 }
@@ -133,11 +134,22 @@
   [self show:tap == _secondary ? @"menu" : open ? @"open" : @"popup" range:range];
 }
 
-- (void)swiped:(UISwipeGestureRecognizer *)swipe {
-  if (_view.selectedRange.length || _view.dragging || _view.markedTextRange) return;
+- (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)gr {
+  if (gr != _swipe) return YES;
+  CGPoint delta = [_swipe translationInView:_view.window];
+  return fabs(delta.x) > 2 * fabs(delta.y);
+}
+
+- (void)swiped:(UIPanGestureRecognizer *)swipe {
+  if (swipe.state != UIGestureRecognizerStateEnded || _view.selectedRange.length || _view.markedTextRange ||
+      NSProcessInfo.processInfo.systemUptime - _downAt > 0.5) return;
+  CGPoint delta = [swipe translationInView:_view.window];
+  if (fabs(delta.x) < 48 || fabs(delta.x) < 2 * fabs(delta.y)) return;
   NSRange range;
-  if ([self linkAt:_swipeRange.location range:&range] && NSEqualRanges(range, _swipeRange))
-    [self show:swipe == _left ? @"next" : @"previous" range:range];
+  if ([self linkAt:_swipeRange.location range:&range] && NSEqualRanges(range, _swipeRange)) {
+    [[UISelectionFeedbackGenerator new] selectionChanged];
+    [self show:delta.x < 0 ? @"next" : @"previous" range:range];
+  }
 }
 
 - (void)editSelection {
@@ -209,8 +221,12 @@
 
 - (void)changeRange:(NSRange)range to:(NSDictionary *)change {
   NSRange whole;
-  if ([self linkAt:range.location range:&whole] && NSMaxRange(range) <= NSMaxRange(whole))
+  if ([self linkAt:range.location range:&whole] && NSMaxRange(range) <= NSMaxRange(whole)) {
     range = whole;
+  } else if (!range.length && range.location &&
+             [_view.textStorage attribute:LinkCardKey atIndex:range.location-1 effectiveRange:nil]) {
+    range = NSMakeRange(range.location-1, 1);
+  }
   [self replace:range change:change preview:nil spaceAt:NSNotFound];
 }
 
@@ -249,7 +265,7 @@
   data.notes = [old fieldsForAddress:url style:change[@"style"] preview:preview] ?:
       @{@"data-notes-layout":change[@"style"] ?: _style ?: @"title"};
   LinkCard *card = [LinkCard cardWithLink:data innerHTML:inner];
-  if (!card) return NO;
+  if (!card && change) return NO;
   BOOL code = [_input.stylesDict[@(CodeBlock)] any:r] || (!r.length && [_input.stylesDict[@(CodeBlock)] detect:r]);
   BOOL box = change && card.attachment && !code;
   NSString *output = box ? @"\uFFFC" : change && !code ? card.display : label;
@@ -308,7 +324,9 @@
     auto map = [&](NSUInteger i) {
       if (i <= r.location) return i;
       if (i >= NSMaxRange(r)) return NSMaxRange(next) + (i - NSMaxRange(r));
-      return next.location + MIN(i-r.location, next.length);
+      NSUInteger offset = MIN(i-r.location, next.length);
+      if (offset < next.length) offset = [output rangeOfComposedCharacterSequenceAtIndex:offset].location;
+      return next.location + offset;
     };
     NSUInteger start = map(selection.location);
     _view.selectedRange = NSMakeRange(start, map(NSMaxRange(selection))-start);
@@ -318,11 +336,14 @@
     _view.typingAttributes = attrs;
   }
   _input.blockEmitting = NO;
+  [_input emitCurrentSelection];
   [_input anyTextMayHaveBeenModified];
   _changeKind = nil;
   if (preview) {
-    [_input scrollLine:top toGap:gap];
-    [_input holdScroll];
+    if (!_view.dragging && !_view.decelerating) {
+      [_input scrollLine:top toGap:gap];
+      [_input holdScroll];
+    }
   } else if (change && (different || change[@"style"])) {
     [self lookup:data displayed:output];
   }
