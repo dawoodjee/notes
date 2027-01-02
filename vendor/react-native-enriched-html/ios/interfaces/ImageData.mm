@@ -37,17 +37,18 @@
   return [NSString stringWithFormat:@"<img src=\"%@\"%@ width=\"%ld\" height=\"%ld\"/>",
       [NSString stringByEscapingHtmlAttribute:self.uri], alt, (long)self.width, (long)self.height];
 }
-+ (NSString *)linesIn:(NSString *)text range:(NSRange *)range code:(NSRange)code count:(NSUInteger)count {
-  if (code.location != NSNotFound) *range = NSMakeRange(NSMaxRange(code), 0);
-  BOOL before = range->location && [text characterAtIndex:range->location-1] != '\n';
-  BOOL after = NSMaxRange(*range) < text.length && [text characterAtIndex:NSMaxRange(*range)] == '\n';
-  NSMutableString *lines = [NSMutableString string];
-  if (before) [lines appendString:@"\n"];
-  for (NSUInteger i = 0; i < count; i++) {
-    if (i) [lines appendString:@"\n"];
-    [lines appendString:@"\uFFFC"];
-  }
-  if (!after) [lines appendString:@"\n"];
+// Where pictures go for a caret at `at`: their own lines, never cutting a structure in two.
++ (NSString *)linesIn:(NSString *)text at:(NSUInteger *)at after:(NSUInteger)end count:(NSUInteger)count caret:(NSUInteger *)caret {
+  BOOL block = end != NSNotFound;
+  if (block) *at = end;
+  BOOL before = block || (*at && [text characterAtIndex:*at-1] != '\n');
+  BOOL stop = *at < text.length && [text characterAtIndex:*at] == '\n';
+  // Past a break that is there already, which keeps the style of the line it ends.
+  if (before && stop) { ++*at; before = stop = NO; }
+  else if (before) stop = NO;
+  NSMutableString *lines = [NSMutableString stringWithString:before ? @"\n" : @""];
+  for (NSUInteger i = 0; i < count; i++) [lines appendString:i+1 == count && stop ? @"\uFFFC" : @"\uFFFC\n"];
+  *caret = *at + lines.length + (stop ? 1 : 0);
   return lines;
 }
 @end

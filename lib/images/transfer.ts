@@ -29,8 +29,19 @@ export interface ImageApi {
   get(url: string): Promise<Uint8Array | null>;
 }
 
+/** How whole files travel. iOS does this outside JavaScript, which is far too slow for megabytes there. */
+export interface ImageCarrier {
+  /** Null when the file isn't here. */
+  size(id: string): Promise<number | null>;
+  put(url: string, id: string): Promise<void>;
+  /** Kept only when it opens. False when the store has none, or a bad one. */
+  get(url: string, id: string, key: Uint8Array): Promise<boolean>;
+}
+
 export interface MoveInput {
   files: ImageFiles;
+  /** Left out: read into memory, through `api`. */
+  carrier?: ImageCarrier;
   api: ImageApi;
   rows: (ImageRow & { saved_at?: string | null })[];
   /** Durable devices only. Also repair a crash between rename and UPDATE. */
@@ -50,6 +61,7 @@ export type Waiting = 'connection' | 'full' | 'not set up' | null;
 
 export async function moveImages(input: MoveInput): Promise<{ sent: string[]; got: string[]; waiting: Waiting }> {
   const { files, api, session, now } = input;
+  const carrier = input.carrier ?? inMemory(files, api);
   const held = await files.list();
   const plan = planImages({ rows: input.rows, held, used: input.used, now });
   const out = { sent: [] as string[], got: [] as string[], waiting: null as Waiting };
@@ -92,30 +104,49 @@ export async function moveImages(input: MoveInput): Promise<{ sent: string[]; go
     return null;
   };
 
-  await each(plan.send, async (id) => {
-    if (full) return;
-    const bytes = await files.read(id);
-    const url = bytes && (await link('send', id, bytes.length));
-    if (!bytes || !url) return;
-    await api.put(url, bytes);
-    if ((await api.ask('sent', id)).ok) out.sent.push(id);
-  });
-
+  // First what a note here is waiting for: sending can take minutes.
   await each(plan.fetch, async (id) => {
     const key = input.keyOf(id);
     if (!key) return;
     const url = await link('fetch', id);
     if (!url) return;
-    const bytes = await api.get(url);
-    if (!bytes || !opens(bytes, id, key)) return askAgain(id);
-    await files.write(id, bytes);
+    if (!(await carrier.get(url, id, key))) return askAgain(id);
     out.got.push(id);
     if (receipts.has(id)) await input.saved!(id);
+  });
+
+  await each(plan.send, async (id) => {
+    if (full) return;
+    const size = await carrier.size(id);
+    const url = size && (await link('send', id, size));
+    if (!url) return;
+    await carrier.put(url, id);
+    if ((await api.ask('sent', id)).ok) out.sent.push(id);
   });
 
   if (session.off) out.waiting = 'not set up';
   else if (full) out.waiting = 'full';
   return out;
+}
+
+function inMemory(files: ImageFiles, api: ImageApi): ImageCarrier {
+  let last: { id: string; bytes: Uint8Array | null } | undefined;
+  const read = async (id: string) => (last?.id === id ? last : (last = { id, bytes: await files.read(id) })).bytes;
+  return {
+    size: async (id) => (await read(id))?.length ?? null,
+    put: async (url, id) => {
+      const bytes = await read(id);
+      last = undefined;
+      if (!bytes) throw new Error('The file went away');
+      await api.put(url, bytes);
+    },
+    get: async (url, id, key) => {
+      const bytes = await api.get(url);
+      if (!bytes || !opens(bytes, id, key)) return false;
+      await files.write(id, bytes);
+      return true;
+    },
+  };
 }
 
 function opens(bytes: Uint8Array, id: string, key: Uint8Array): boolean {

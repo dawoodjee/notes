@@ -46,7 +46,8 @@ export function planImages({ rows, held, used, now }: ImagePlanInput): ImagePlan
 
   for (const row of rows) {
     if (held.has(row.id)) {
-      if (!row.sent_at || row.wanted_at) plan.send.push(row.id);
+      // Removed again before it was sent: nobody is waiting for it.
+      if (row.wanted_at || (!row.sent_at && used?.has(row.id) !== false)) plan.send.push(row.id);
     } else if (used?.has(row.id) && row.sent_at) {
       // Never sent: its own device sends it without being asked.
       if (now - Date.parse(row.sent_at) < WAITS_MS) plan.fetch.push(row.id);

@@ -6,7 +6,7 @@ import { imageFiles, infoOf, updateInfo, withFiles } from './files';
 import { MAX_FILE } from './imageSize';
 import { readKey } from './key';
 import { imageText } from './strings';
-import { moveImages, type ImageApi } from './transfer';
+import { moveImages, type ImageApi, type ImageCarrier } from './transfer';
 import type { ImageRow } from './plan';
 
 /** Long, for 5 MB over a slow connection. `stop` cuts it short. */
@@ -56,6 +56,7 @@ const request = (r: Row) => JSON.stringify([r.user_id, r.sent_at, r.wanted_at]);
 
 interface Environment {
   durable: boolean;
+  carrier?: ImageCarrier;
   exclusive(pass: () => Promise<void>): Promise<void>;
   refresh(): void;
   notify(message: string): void;
@@ -85,7 +86,7 @@ export function watch(user: string | null, env: Environment) {
       eligible.push(row);
     }
     const result = await moveImages({
-      api, files: imageFiles, rows: eligible, used, session, now: Date.now(),
+      api, files: imageFiles, carrier: env.carrier, rows: eligible, used, session, now: Date.now(),
       saved: env.durable ? async id => {
         if (active()) await db.execute('UPDATE images SET saved_at=? WHERE id=? AND saved_at IS NULL',
           [new Date().toISOString(), id]);

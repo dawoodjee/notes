@@ -1934,7 +1934,6 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
 }
 
 - (void)replaceContent:(NSString *)value {
-  [_notesPictures invalidate];
   [_notesLinks dismiss];
   NSString *initiallyProcessedHtml = [parser initiallyProcessHtml:value];
   if (initiallyProcessedHtml == nullptr) {

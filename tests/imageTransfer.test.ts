@@ -56,6 +56,27 @@ describe('moving image files between devices', () => {
     expect([...openImage(other.kept.get(A)!.bytes, A, key).bytes]).toEqual([1, 2, 3]);
   });
 
+  it('fetches what a note is waiting for before it sends, however slow sending is', async () => {
+    const c = cloud();
+    c.store.set(B, file(B));
+    await moveImages(input({
+      files: device([A]).files, api: c.api, used: new Set([A, B]),
+      rows: [{ id: A, sent_at: null, wanted_at: null }, { id: B, sent_at: sent, wanted_at: null }],
+    }));
+    expect(c.calls).toEqual(['fetch b', 'send a', 'sent a']);
+  });
+
+  it('does not send what no note uses, unless another device asks or it cannot be told', async () => {
+    const calls = async (over: Partial<MoveInput>) => {
+      const c = cloud();
+      await moveImages(input({ files: device([A]).files, api: c.api, ...over }));
+      return c.calls.length;
+    };
+    expect(await calls({ used: new Set() })).toBe(0);
+    expect(await calls({ used: new Set(), rows: [{ id: A, sent_at: null, wanted_at: sent }] })).toBe(2);
+    expect(await calls({ used: null })).toBe(2);
+  });
+
   it('never keeps a cut-off or wrong file, and asks for it again once', async () => {
     const c = cloud();
     c.store.set(A, file(A).slice(0, -3));

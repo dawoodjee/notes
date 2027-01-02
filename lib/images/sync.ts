@@ -1,5 +1,5 @@
 import { Alert, AppState } from 'react-native';
-import { onErase, picturesModule } from './files';
+import { imageCarrier, onErase, picturesModule } from './files';
 import { imageText } from './strings';
 import { watch } from './watch';
 import { listenForPictures } from './pictures';
@@ -9,7 +9,7 @@ let lastPass = Promise.resolve();
 export function watchImages(user: string | null) {
   if (!picturesModule) return;
   return watch(user, {
-    durable: true,
+    durable: true, carrier: imageCarrier,
     refresh: () => picturesModule.refresh(),
     notify: message => Alert.alert(imageText.image, message),
     exclusive(pass) {
@@ -29,7 +29,6 @@ export function watchImages(user: string | null) {
           onErase.delete(stop);
           listener.remove();
           foreground.remove();
-          picturesModule.clear();
         },
       };
     },

@@ -1,6 +1,7 @@
 import { NativeModules, Platform } from 'react-native';
 import { imageIdOf } from './imageTag';
-import type { ImageFiles } from './transfer';
+import { bytesToBase64 } from '../crypto/base64';
+import type { ImageCarrier, ImageFiles } from './transfer';
 
 type Info = { unused: number | null; sentFor?: string };
 export const picturesModule = Platform.OS === 'ios' ? NativeModules.NotesPictures : undefined;
@@ -36,6 +37,20 @@ export async function updateInfo(id: string, change: Partial<Info>) {
   const info = await infoOf(id);
   if (file(id).exists) file(id, '.json').write(JSON.stringify({ ...info, ...change }));
 }
+
+/** Natively, straight between the store and the encrypted file. */
+export const imageCarrier: ImageCarrier = {
+  async size(id) {
+    const source = file(id);
+    return source.exists ? source.size : null;
+  },
+  put: (url, id) => picturesModule.upload(id, url),
+  async get(url, id, key) {
+    const old = file(id, '.json');
+    if (old.exists) old.delete();
+    return picturesModule.download(id, url, bytesToBase64(key));
+  },
+};
 
 export const imageFiles: ImageFiles = {
   async list() {

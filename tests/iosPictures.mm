@@ -1,8 +1,9 @@
 // From the root, after checking load:
 // lib=vendor/react-native-enriched-html
-// clang++ -std=c++17 -fobjc-arc -framework Foundation -framework ImageIO -framework CoreGraphics -I$lib/ios tests/iosPictures.mm $lib/ios/interfaces/{ImageData,NoteImageCodec}.mm $lib/ios/extensions/StringExtension.mm -o /tmp/iosPictures && /tmp/iosPictures
+// clang++ -std=c++17 -fobjc-arc -framework Foundation -framework ImageIO -framework CoreGraphics -framework Security -I$(brew --prefix openssl@3)/include -L$(brew --prefix openssl@3)/lib -lcrypto -I$lib/ios tests/iosPictures.mm $lib/ios/interfaces/{ImageData,NoteImageCodec,NoteImageFile}.mm $lib/ios/extensions/StringExtension.mm -o /tmp/iosPictures && /tmp/iosPictures
 #import "interfaces/ImageData.h"
 #import "interfaces/NoteImageCodec.h"
+#import "interfaces/NoteImageFile.h"
 #import <ImageIO/ImageIO.h>
 #include <cassert>
 
@@ -27,7 +28,7 @@ static NSData *example(bool transparent, NSString *type) {
   return data;
 }
 
-int main() {
+int main(int argc, char **argv) {
   @autoreleasepool {
     NSData *json = [NSData dataWithContentsOfFile:@"tests/fixtures/editorNotes.json"];
     NSRegularExpression *img = [NSRegularExpression regularExpressionWithPattern:@"<img ([^>]+)/>" options:0 error:nil];
@@ -46,15 +47,23 @@ int main() {
       assert(!data.html.length);
     }
     assert([ImageData fromAttributes:@"src=\"https://example.org/a.png\""].identifier == nil);
-    NSString *text = @"🚲 beforeafter";
-    NSRange range = NSMakeRange(9,0);
-    NSString *insert = [ImageData linesIn:text range:&range code:NSMakeRange(NSNotFound,0) count:2];
-    assert([insert isEqual:@"\n\ufffc\n\ufffc\n"]);
-    assert([[text stringByReplacingCharactersInRange:range withString:insert] isEqual:@"🚲 before\n\ufffc\n\ufffc\nafter"]);
-    text = @"one\ntwo\nnext";
-    range = NSMakeRange(1,2);
-    insert = [ImageData linesIn:text range:&range code:NSMakeRange(0,7) count:1];
-    assert([[text stringByReplacingCharactersInRange:range withString:insert] isEqual:@"one\ntwo\n\ufffc\nnext"]);
+    struct { NSString *text; NSUInteger at, end, count; NSString *result; NSUInteger caret; } places[] = {
+      {@"🚲 beforeafter", 9, NSNotFound, 2, @"🚲 before\n\ufffc\n\ufffc\nafter", 14},
+      {@"before\nafter", 6, NSNotFound, 1, @"before\n\ufffc\nafter", 9},
+      {@"before\nafter", 7, NSNotFound, 1, @"before\n\ufffc\nafter", 9},
+      {@"before\n\nafter", 7, NSNotFound, 1, @"before\n\ufffc\nafter", 9},
+      {@"before", 6, NSNotFound, 1, @"before\n\ufffc\n", 9},
+      {@"", 0, NSNotFound, 1, @"\ufffc\n", 2},
+      // Inside code, lists, quotes and headings: after all of it.
+      {@"one\ntwo\nnext", 1, 7, 1, @"one\ntwo\n\ufffc\nnext", 10},
+      {@"one\ntwo", 1, 7, 1, @"one\ntwo\n\ufffc\n", 10},
+    };
+    for (auto &place : places) {
+      NSUInteger at = place.at, caret;
+      NSString *lines = [ImageData linesIn:place.text at:&at after:place.end count:place.count caret:&caret];
+      NSString *result = [place.text stringByReplacingCharactersInRange:NSMakeRange(at,0) withString:lines];
+      if (![result isEqual:place.result] || caret != place.caret) { NSLog(@"%@ %lu", result, caret); abort(); }
+    }
     assert(![NoteImageCodec prepare:[NSData data]]);
     for (NSString *type in @[@"public.jpeg", @"public.heic", @"public.png"]) {
       bool transparent = [type isEqual:@"public.png"];
@@ -74,6 +83,31 @@ int main() {
       CGImageRelease(thumbnail);
       printf("%s -> %s, %lu bytes\n", type.UTF8String, [output[@"type"] UTF8String], bytes.length);
     }
-    puts("Image HTML, orientation, metadata, dimensions and thumbnails passed");
+    NSData *(^raw)(NSString *) = ^(NSString *value) { return [[NSData alloc] initWithBase64EncodedString:value options:0]; };
+    json = [NSData dataWithContentsOfFile:@"tests/fixtures/imageFiles.json"];
+    for (NSDictionary *sample in [NSJSONSerialization JSONObjectWithData:json options:0 error:nil]) {
+      NSData *file = raw(sample[@"file"]), *key = raw(sample[@"key"]), *bytes = raw(sample[@"bytes"]);
+      NSString *name = sample[@"id"];
+      NSDictionary *opened = [NoteImageFile open:file identifier:name key:key];
+      assert([opened[@"type"] isEqual:sample[@"type"]] && [opened[@"bytes"] isEqual:bytes]);
+      assert([NoteImageFile open:file identifier:name.uppercaseString key:key]);
+      assert(![NoteImageFile open:file identifier:NSUUID.UUID.UUIDString key:key]);
+      assert(![NoteImageFile open:[file subdataWithRange:NSMakeRange(0,file.length-1)] identifier:name key:key]);
+      NSMutableData *other = [key mutableCopy];
+      ((uint8_t *)other.mutableBytes)[3] ^= 1;
+      assert(![NoteImageFile open:file identifier:name key:other]);
+      NSData *again = [NoteImageFile seal:bytes type:sample[@"type"] identifier:name key:key];
+      assert(again.length == file.length && ![again isEqual:file]);
+      assert([[NoteImageFile open:again identifier:name key:key][@"bytes"] isEqual:bytes]);
+    }
+    if (argc > 1) {
+      // For JavaScript to open: NODE reads it back with lib/images/imageFile.ts.
+      NSData *big = [NSMutableData dataWithLength:3000001];
+      NSDate *start = NSDate.date;
+      NSData *file = [NoteImageFile seal:big type:@"image/png" identifier:@"3F0C9A52-6a1e-4c0b-9a57-0d6a1a2b3c4d" key:[NSMutableData dataWithLength:32]];
+      printf("3 MB sealed in %.1f ms\n", -1000*start.timeIntervalSinceNow);
+      [file writeToFile:@(argv[1]) atomically:YES];
+    }
+    puts("Image HTML, files, orientation, metadata, dimensions and thumbnails passed");
   }
 }

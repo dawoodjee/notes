@@ -11,5 +11,5 @@
 + (instancetype)fromAttributes:(NSString *)attributes;
 @property(nonatomic, readonly) NSString *identifier;
 @property(nonatomic, readonly) NSString *html;
-+ (NSString *)linesIn:(NSString *)text range:(NSRange *)range code:(NSRange)code count:(NSUInteger)count;
++ (NSString *)linesIn:(NSString *)text at:(NSUInteger *)at after:(NSUInteger)end count:(NSUInteger)count caret:(NSUInteger *)caret;
 @end
