@@ -1,5 +1,7 @@
 package com.adawoodjee.notes.core.document
 
+import java.io.File
+import kotlinx.serialization.json.*
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -8,6 +10,19 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class HtmlCodecTest {
+    @Test
+    fun `repair only crossed iOS lists on read`() {
+        val path = "tests/fixtures/crossedLists.json"
+        val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, path).exists() }
+        for (case in Json.parseToJsonElement(File(root, path).readText()).jsonArray) {
+            val input = case.jsonArray[0].jsonPrimitive.content
+            val fixed = case.jsonArray[1].jsonPrimitive.contentOrNull
+            if (fixed != null) assertNotNull(readLines(input))
+            assertEquals(fixed ?: input, toEnrichedHtml(input))
+            assertEquals(fixed ?: input, toEnrichedHtml(toEnrichedHtml(input)))
+        }
+    }
+
 
     @Test
     fun `toEnrichedHtml seeds empty note and migrates TenTap strong and em tags`() {

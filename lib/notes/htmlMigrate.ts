@@ -49,7 +49,14 @@ export function isEnrichedHtml(body: string): boolean {
  * drifting a little further each time.
  */
 export function toEnrichedHtml(body: string): string {
-  if (isEnrichedHtml(body)) return body;
+  if (isEnrichedHtml(body)) {
+    // Pre-0037 iOS closed the preceding box one line late. Only swap
+    // complete writer lines, with a matching box and a first list item.
+    return body.replace(
+      /^(<(blockquote|codeblock)>\n(?:<p(?: style="[^"\n]*")?>[^\n]*<\/p>\n|<br>\n)+)(<(?:ol|ul(?: data-type="(?:dash|checkbox)")?)(?: data-indent="\d+")?>)\n(<\/\2>)(?=\n<li(?: |>))/gm,
+      '$1$4\n$3',
+    );
+  }
 
   const trimmed = body.trim();
 

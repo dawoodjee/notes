@@ -10,7 +10,18 @@ import { describe, it, expect } from './harness';
 import { isBlankNote } from '../types/note';
 import { toEnrichedHtml, isEnrichedHtml, stripEnrichedWrapper } from '../lib/notes/htmlMigrate';
 
+import crossed from './fixtures/crossedLists.json';
+import { readLines } from '../lib/sync/noteLines';
+
 describe('toEnrichedHtml', () => {
+  for (const [input, repaired] of crossed) {
+    it('repairs only crossed iOS lists in memory ' + input, () => {
+      const html = input!;
+      if (repaired) expect(readLines(html) !== null).toBe(true);
+      expect(toEnrichedHtml(html)).toBe(repaired ?? html);
+      expect(toEnrichedHtml(toEnrichedHtml(html))).toBe(repaired ?? html);
+    });
+  }
   it('wraps a legacy body', () => {
     expect(toEnrichedHtml('<h1>Note</h1>')).toBe('<html>\n<h1>Note</h1>\n</html>');
   });
